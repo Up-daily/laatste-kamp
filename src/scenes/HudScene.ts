@@ -20,6 +20,7 @@ import type { WapenNaam } from '../config/wapens';
 import { verbeteringen, type Verbetering } from '../systemen/Ervaring';
 import { meetgegevens } from '../systemen/meten';
 import { Joystick } from '../menu/Joystick';
+import { Knijpen } from '../menu/Knijpen';
 import { scherm, isDwars, SCHERM_VERANDERD } from '../scherm';
 import { isTestmodus, kiesManifest, zetTestmodusAan, zetTestmodusUit } from '../systemen/proefomgeving';
 import {
@@ -47,6 +48,8 @@ export class HudScene extends Phaser.Scene {
   private titel!: Phaser.GameObjects.Text;
   private ondertitel!: Phaser.GameObjects.Text;
   private joystick!: Joystick;
+  /** Zoomen door met twee vingers te knijpen. */
+  private knijpen!: Knijpen;
   private balk!: Levensbalk;
   private balkDeel = 1;
   private nachtTekst!: Phaser.GameObjects.Text;
@@ -130,6 +133,7 @@ export class HudScene extends Phaser.Scene {
     this.vliegMunten.length = 0;
     this.maakTitel();
     this.joystick = new Joystick(this);
+    this.knijpen = new Knijpen(this, this.joystick, () => this.spel.zoom, (zoom) => this.spel.zetZoom(zoom));
 
     // Levensbalk van het kampvuur, altijd bovenin. Daaronder het nachtnummer en de muntenteller.
     this.balk = uiterlijk.levensbalk(this, BALK_BREEDTE, this.tekst(teksten.vuur, letters.stencil, 14, palet.oudPapier.hex));
@@ -226,17 +230,27 @@ export class HudScene extends Phaser.Scene {
       !this.dwars && !this.spel.isOver && !this.gepauzeerd && !this.heldBord && this.spel.held.levend && this.spel.fase !== 'ochtend';
     if (this.joystick.actief && !mag) this.joystick.loslaten();
     this.joystick.actief = mag;
+    // Knijpen (zoomen) mag ook als de held neerligt, maar niet achter een bord, bij pauze of als de telefoon dwars is.
+    const magKnijpen = !this.dwars && !this.gepauzeerd && !this.heldBord && this.spel.fase !== 'ochtend';
+    if (this.knijpen.actief && !magKnijpen) this.knijpen.stop();
+    this.knijpen.actief = magKnijpen;
   }
 
   // ---------------------------------------------------------------- munten
 
+  /** Van een plek op de kaart naar een plek op het scherm (de spelcamera kan in- of uitgezoomd zijn). */
+  private opScherm(x: number, y: number): { x: number; y: number } {
+    const beeld = this.spel.cameras.main.worldView;
+    return { x: (x - beeld.x) * this.spel.zoom, y: (y - beeld.y) * this.spel.zoom };
+  }
+
   /** Een opgepakte munt vliegt van zijn plek op het scherm naar het blikje. */
   private muntNaarTeller(x: number, y: number): void {
     if (this.inVlucht >= MAX_VLIEGENDE_MUNTEN) return; // telt meteen mee
-    const beeld = this.spel.cameras.main.worldView;
     const { breedte, hoogte } = scherm;
-    const sx = Phaser.Math.Clamp(x - beeld.x, 0, breedte);
-    const sy = Phaser.Math.Clamp(y - beeld.y, 0, hoogte);
+    const plek = this.opScherm(x, y);
+    const sx = Phaser.Math.Clamp(plek.x, 0, breedte);
+    const sy = Phaser.Math.Clamp(plek.y, 0, hoogte);
     let munt = this.vliegMunten.find((m) => !m.visible);
     if (!munt) {
       munt = uiterlijk.munt(this).setDepth(60);
@@ -559,12 +573,12 @@ export class HudScene extends Phaser.Scene {
 
   /** Een tekstje op een plek in de wereld dat opstijgt en vervaagt ("+3 kogels", "+10 XP"). */
   private zweefTekst(x: number, y: number, inhoud: string, kleur: string, grootte: number): void {
-    const beeld = this.spel.cameras.main.worldView;
+    const plek = this.opScherm(x, y);
     const tekst = this.tekst(inhoud, letters.stencil, grootte, kleur)
       .setOrigin(0.5)
       .setShadow(1, 2, palet.nachtzwart.hex, 0, false, true)
       .setDepth(55)
-      .setPosition(x - beeld.x, y - beeld.y)
+      .setPosition(plek.x, plek.y)
       .setScale(0.7);
     this.tweens.add({ targets: tekst, scale: 1, duration: 200, ease: 'Back.easeOut' });
     this.tweens.add({ targets: tekst, y: tekst.y - 44, alpha: 0, delay: 700, duration: 900, ease: 'Quad.easeIn', onComplete: () => tekst.destroy() });
@@ -1181,9 +1195,9 @@ export class HudScene extends Phaser.Scene {
 
     for (const z of this.spel.zombies.lijst) {
       if (!z.actief) continue;
-      // Op het scherm (de camera zoomt mee met de scherpte, dus 1 wereldpunt = 1 beeldpunt).
-      const sx = z.x - beeld.x;
-      const sy = z.y - beeld.y;
+      // Op het scherm (rekening houdend met hoe ver de speler heeft gezoomd).
+      const sx = (z.x - beeld.x) * this.spel.zoom;
+      const sy = (z.y - beeld.y) * this.spel.zoom;
       if (sx > -rand && sx < breedte + rand && sy > -rand && sy < hoogte + rand) continue;
 
       const dx = sx - mx;

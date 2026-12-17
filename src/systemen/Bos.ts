@@ -3,7 +3,8 @@
 //   onder een kruin zie je ze dus niet, in de open plekken tussen de bomen wel. Dicht bos is 's nachts een risico.
 // - Alleen de stam in het midden duwt je een klein stukje opzij; daarna loop je gewoon rechtdoor verder.
 // - Zombies lopen rechtdoor door het bos (geen omweg meer). Zo kunnen ze onverwacht uit het bos komen.
-// - Een zombie onder een kruin is verstopt: de held schiet er niet vanzelf op (zie SpelScene).
+// - Een zombie onder een kruin is verstopt: vanaf open terrein schiet de held er niet vanzelf op. Staat de held zelf
+//   onder de bomen, dan wel (zie SpelScene). Dit wordt nergens uitgelegd: spelers ontdekken het zelf.
 // Snel genoeg voor veel bomen en veel zombies: de bomen liggen per vakje in een bakje, en we kijken alleen
 // naar de bakjes rond een figuur. De bomen staan stil; hun beelden worden één keer gemaakt.
 
@@ -17,6 +18,8 @@ export interface Boom {
   y: number;
   /** Straal van de kruin (wat je ziet, van bovenaf). */
   kruin: number;
+  /** Het beeld (alleen zichtbaar als de boom in of vlak bij beeld staat). */
+  beeld: Phaser.GameObjects.Image;
 }
 
 interface Punt {
@@ -64,11 +67,39 @@ export class Bos {
             y = (vy + tussen(0.2, 0.8)) * this.vakje;
             if (!this.bomen.some((b) => Math.hypot(b.x - x, b.y - y) < (b.kruin + kruin) * 0.65)) break;
           }
-          const boom: Boom = { x, y, kruin };
+          const beeld = uiterlijk.boom(scene, x, y, kruin, toeval()).setDepth(diepte).setVisible(false);
+          const boom: Boom = { x, y, kruin, beeld };
           this.bomen.push(boom);
           this.bakje(x, y)?.push(boom);
-          uiterlijk.boom(scene, x, y, kruin, toeval()).setDepth(diepte);
         }
+      }
+    }
+  }
+
+  /** Welke vakjes nu getekend worden (x0, y0, x1, y1), zodat we alleen iets doen als dat verandert. */
+  private getoond = [0, 0, -1, -1];
+
+  /**
+   * Alleen de bomen in (en vlak rond) het beeld tekenen. Scheelt veel werk op de grote kaart:
+   * de telefoon tekent dan een paar honderd bomen in plaats van alle bomen.
+   */
+  toon(beeld: Phaser.Geom.Rectangle): void {
+    const rand = this.grootste;
+    const x0 = Math.max(0, Math.floor((beeld.x - rand) / this.vakje));
+    const y0 = Math.max(0, Math.floor((beeld.y - rand) / this.vakje));
+    const x1 = Math.min(this.breed - 1, Math.floor((beeld.right + rand) / this.vakje));
+    const y1 = Math.min(this.hoog - 1, Math.floor((beeld.bottom + rand) / this.vakje));
+    const [ox0, oy0, ox1, oy1] = this.getoond;
+    if (x0 === ox0 && y0 === oy0 && x1 === ox1 && y1 === oy1) return;
+    this.zetZichtbaar(ox0, oy0, ox1, oy1, false);
+    this.zetZichtbaar(x0, y0, x1, y1, true);
+    this.getoond = [x0, y0, x1, y1];
+  }
+
+  private zetZichtbaar(x0: number, y0: number, x1: number, y1: number, zichtbaar: boolean): void {
+    for (let vy = y0; vy <= y1; vy++) {
+      for (let vx = x0; vx <= x1; vx++) {
+        for (const boom of this.bakjes[vy * this.breed + vx]) boom.beeld.setVisible(zichtbaar);
       }
     }
   }

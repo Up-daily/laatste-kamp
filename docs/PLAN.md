@@ -2,6 +2,11 @@
 
 Dit is het plan voor het spel. De gemaakte keuzes staan in hoofdstuk 8 ("Besluiten"). Ideeën voor na fase 1 staan in hoofdstuk 9. De vaste werkafspraken staan in `docs/WERKAFSPRAKEN.md`.
 
+## Ontwerpregels
+
+- **Verborgen logische mechanismen.** Veel logische regels worden niet uitgelegd (niet in de tutorial, niet op kaarten, niet in meldingen). Spelers ontdekken ze zelf. Het effect moet wel merkbaar zijn. Voorbeelden: vanuit open terrein niet in het bos schieten maar vanuit het bos wel; verder schieten vanaf een heuvel; toren op een heuvel ziet verder; bos naast je muur is gevaarlijk. De tutorial leert alleen de basis.
+  - Bij dit soort regels voegen we nooit uitlegteksten toe.
+
 ---
 
 ## 1. Techniek
@@ -99,7 +104,7 @@ Elke stap past in één werksessie en is daarna speelbaar op de telefoon. De vol
 | K3 | **Vakjes onderin (pistool en mes) en looten.** Onderin staan kleine vakjes: pistool en mes. Eén tik wisselt wat de held vasthoudt. Zijn de kogels op, dan springt hij vanzelf naar het mes. Looten: overdag loop je naar een lichaam. Er verschijnt een balkje dat in 2,5 seconde volloopt, en de held bukt. Daarna krijg je buit (kogels en munten) en verdwijnt het lichaam. 's Nachts kan looten niet. | Wissel tussen pistool en mes; start de joystick niet? Loot de lichamen van nacht 1. Krijg je kogels en munten? Stopt het balkje als je wegloopt? | Zwaar |
 | K4 | **Ervaringspunten.** Elke verslagen zombie levert ervaringspunten op (kort "+XP" bij de zombie, een klein balkje in de HUD). Bij genoeg punten krijg je een verbeterpunt. Overdag en in de pauze besteed je die in het bord "Held": meer leven, sneller lopen, meer dragen (dragen werkt pas vanaf K8). Elke verbetering heeft een paar niveaus. Ervaringspunten blijven als de held doodgaat; bij game over gaan ze voorlopig terug naar nul. | Verdien punten en besteed ze. Merk je het verschil? Blijven ze na doodgaan? | Middel |
 | K5 | **De bijl.** De eerste zombie die je loot, levert gegarandeerd de hakbijl op, met de melding "Hakbijl gevonden!" (sinds 0.3.1; eerst was het bij zonsopgang na nacht 1). Hij komt in de rij met spullen boven het vakje. Met de bijl slaat de held vanzelf naar zombies dichtbij: meer schade dan het mes, minder bereik dan het pistool. Hakken komt in K7. | Kies de bijl. Slaat hij harder dan het mes? Zie je de zwaai? | Licht |
-| K6 | **Gras en bos.** De lege kaart met raster wordt één vaste kaart met gras en bosjes bomen rond het kamp. Klaar in 0.4.0: de kaart staat als tekstraster in `src/config/kaart.ts` (`.` gras, `B` bos), met een open plek rond het vuur. Aangepast in 0.5.0: de held en zombies lopen onder de boomkruinen door en worden eronder getekend (je ziet ze er niet). Alleen de stam geeft een klein duwtje opzij. Zombies lopen rechtdoor door het bos en kunnen er onverwacht uit komen. Een zombie onder een kruin is verstopt: de held schiet er niet vanzelf op, maar staat hij heel dichtbij, dan pakt de held vanzelf mes of bijl. | Loop door het bos. Blijf je haken aan bomen? Blijft het spel vlot? | Middel |
+| K6 | **Gras en bos.** De lege kaart met raster wordt één vaste kaart met gras en bosjes bomen rond het kamp. Klaar in 0.4.0: de kaart staat als tekstraster in `src/config/kaart.ts` (`.` gras, `B` bos), met een open plek rond het vuur. Aangepast in 0.5.0: de held en zombies lopen onder de boomkruinen door en worden eronder getekend (je ziet ze er niet). Alleen de stam geeft een klein duwtje opzij. Zombies lopen rechtdoor door het bos en kunnen er onverwacht uit komen. Een zombie onder een kruin is verstopt: vanaf open terrein schiet de held er niet vanzelf op, maar staat hij heel dichtbij, dan pakt de held vanzelf mes of bijl. Staat de held zelf onder de bomen, dan schiet hij gewoon op alles (sinds 0.6.0; een verborgen regel, zie de ontwerpregels). In 0.6.0 is de kaart groter geworden (64 × 64 vakjes, meer bos) en kun je zoomen door met twee vingers te knijpen. | Loop door het bos. Blijf je haken aan bomen? Blijft het spel vlot? | Middel |
 | K7 | **Hakken.** Met de bijl in de hand hakt de held overdag vanzelf als hij bij een boom staat: armbeweging, houtsnippers, de boom schudt en valt om. Er blijven stammen liggen. Een zombie dichtbij gaat voor. | Hak een boom om. Zie je elke slag? Hoeveel stammen krijg je? | Middel |
 | K8 | **Dragen.** De held pakt vanzelf stammen op (eerst 2 tegelijk) en je ziet ze op zijn rug. Zolang er geen opslag is, breng je ze rechtstreeks naar een bouwplan. | Pak stammen op. Zie je ze op zijn rug? Kun je er niet meer dan 2 dragen? | Middel |
 | K9 | **Bouwplan tekenen.** Overdag is er de knop "Bouwen". Je tekent een opslag (vierkant hekje), of trekt met je duim een muur van punt A naar punt B. Het plan is een doorschijnende blauwe bouwtekening, met het benodigde hout erbij. Wissen en "Terug" kunnen ook. De dagklok loopt door. | Teken een opslag en een paar muren. Kun je ze weer wissen? Is goed te zien hoeveel hout nodig is? | Zwaar |
@@ -251,7 +256,7 @@ Alle getallen komen in `instellingen.ts` en de voorwerpkaarten. Het is een begin
 | Wat | Voorstel |
 |---|---|
 | Kogels bij de start | 60 (genoeg voor nacht 1 met wat missers: 12 zombies × 2 kogels) |
-| Kogels als buit | Sinds 0.5.0: een lichaam heeft gemiddeld ongeveer evenveel kogels als je nodig had om die zombie neer te schieten (keer 1,1 voor missers), met spreiding. Je krijgt dus ongeveer terug wat je verschiet. De held draagt hooguit 100 kogels; de rest blijft in het lichaam (later: naar de opslag, en meer dragen met een kogelriem of verbetering). |
+| Kogels als buit | Sinds 0.5.0: een lichaam heeft gemiddeld ongeveer evenveel kogels als je nodig had om die zombie neer te schieten (keer 1,1 voor missers), met spreiding. Je krijgt dus ongeveer terug wat je verschiet. De held draagt hooguit 100 kogels (later meer met een kogelriem of verbetering); de rest blijft in het lichaam. Lichamen die bij het begin van de nacht nog niet geloot zijn, verdwijnen met hun buit (besluit 13). |
 | Mes (reserve) | 20 schade, 2,5 slagen per seconde, bereik 28. Een loper in nacht 1 heeft 20 leven: één slag. Zombies slaan 1 keer per seconde, dus de held is sneller. |
 | Bijl (basis) | 30 schade, 1,5 slagen per seconde, bereik 34. Hakken: 1 slag per 0,7 seconde. |
 | Pistool (basis) | Zoals nu: 10 schade, 2 schoten per seconde, bereik 220. |
@@ -357,6 +362,7 @@ Hier is alleen gelezen; er is niets gerepareerd. De volledige uitleg staat in he
 - Versie 0.3.0: K4 (ervaringspunten), K5 (de bijl) en de twee wielen.
 - Versie 0.4.0: K6 (gras en bos), de nacht eindigt op tijd (zombies vluchten), kiezen in de rij op de richting van het vegen.
 - Versie 0.5.0: gloed rond het vuur alleen 's nachts, kogelbuit in balans, hooguit 100 kogels, onder boomkruinen door lopen (zombies verstopt in het bos).
+- Versie 0.6.0: grotere kaart met meer bos, zombies verschijnen in een ring rond het kamp, zoomen met twee vingers, vanuit het bos op alles schieten, onregelmatige kampgrond.
 - Versie 0.3.1: één vakje met een openklappende rij, de bijl bij het eerste lichaam, "−" in het bord Held, "Level up!", een passend testmenu en een meetblok voor de wazige bovenkant.
 - Het versienummer staat in `package.json` (veld `version`). Het spel leest het daar bij het bouwen uit.
 - Op het pauzebord staat de versie met de datum van de bouw, bijvoorbeeld "v0.2.0 · 17 dec".
@@ -580,6 +586,7 @@ laatste-kamp/
       - er volgt een genadeperiode met rustigere nachten;
       - de golven passen zich aan de sterkte van het kamp aan.
     - **Voorlopig:** vuur gedoofd = opnieuw vanaf nacht 1, met de startmunten.
+13. **Lichamen bij het begin van de nacht** (0.6.0): lichamen die bij het begin van de nacht nog niet (helemaal) geloot zijn, verdwijnen met hun buit, ook met de kogels die de held niet kon dragen. Dat is pech voor de speler; er gaat niets naar de opslag.
 
 ---
 

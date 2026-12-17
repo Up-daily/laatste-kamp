@@ -32,8 +32,8 @@ export const instellingen = {
   /** De speelkaart. Afstanden zijn in beeldpunten. */
   kaart: {
     vakjeGrootte: 64, //  grootte van één vakje in het raster (voor muren en torens)
-    vakjesBreed: 40, //   aantal vakjes in de breedte
-    vakjesHoog: 40, //    aantal vakjes in de hoogte
+    vakjesBreed: 64, //   aantal vakjes in de breedte (64 x 64 = 4096 x 4096 beeldpunten: ruimte voor een groot kamp)
+    vakjesHoog: 64, //    aantal vakjes in de hoogte
   },
 
   /** Het bos op de kaart (stap K6). Waar het bos staat, staat in src/config/kaart.ts. */
@@ -80,6 +80,11 @@ export const instellingen = {
     naIjlen: 0.12,
     /** Is de held dood, dan schuift de camera in zoveel seconden rustig naar het kampvuur. */
     naarVuurSeconden: 1.2,
+    /**
+     * Zoomen door met twee vingers te knijpen (geen knoppen). 1 = gewone maat, kleiner = verder weg (meer overzicht).
+     * De HUD zoomt niet mee.
+     */
+    zoom: { start: 0.75, kleinste: 0.5, grootste: 1.3 },
   },
 
   /** De held. Zijn wapen staat in src/config/wapens.ts. */
@@ -210,6 +215,8 @@ export const instellingen = {
     duwKracht: 0.5, //          hoe hard zombies elkaar opzij duwen (0 = niet, 1 = meteen helemaal)
     verschijnSeconden: 0.4, //  zo lang duurt het verschijnen van een nieuwe zombie
     maxLichamen: 200, //        nooit meer lichamen tegelijk op de grond (de oudste verdwijnt dan)
+    /** Zombies verschijnen in een ring rond het kamp, op deze afstand van het vuur (kleinste, grootste), niet aan de rand van de grote kaart. */
+    verschijnAfstand: [1100, 1400] as const,
     vluchtSnelheid: 1.8, //     bij zonsopgang vluchten ze zoveel keer zo snel als ze lopen naar de rand, en verdwijnen
   },
 
