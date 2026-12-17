@@ -15,14 +15,21 @@ const BOOM = 'vormen-boom';
 /** Hoeveel boomvormen er zijn, en hoe groot het plaatje van een boom is (de kruin vult het bijna). */
 const BOOM_VORMEN = 3;
 const BOOM_MAAT = 72;
+const KAMPGROND = 'vormen-kampgrond';
+/**
+ * Plaatjes van de kaart (gras, bomen, kampgrond) tekenen we zoveel keer zo fijn als hun maat in de wereld.
+ * Zo blijven ze scherp, ook ingezoomd op een telefoon met een scherp scherm (scherpte 3 x zoom 1,3 = 3,9).
+ */
+const FIJN = 4;
 
 /** Eenmalig een stukje gras (128 × 128) dat over de hele kaart herhaald wordt: één vlak, dus snel. */
 function grasTextuur(scene: Phaser.Scene): string {
   if (scene.textures.exists(GRAS)) return GRAS;
   const maat = 128;
-  const doek = scene.textures.createCanvas(GRAS, maat, maat);
+  const doek = scene.textures.createCanvas(GRAS, maat * FIJN, maat * FIJN);
   if (!doek) return GRAS;
   const ctx = doek.getContext();
+  ctx.scale(FIJN, FIJN);
   ctx.fillStyle = palet.mosgrauw.hex;
   ctx.fillRect(0, 0, maat, maat);
   // Vaste plukjes gras: lichte en donkere streepjes (altijd hetzelfde, zodat de naden niet opvallen).
@@ -50,14 +57,131 @@ function grasTextuur(scene: Phaser.Scene): string {
 }
 
 /**
+ * Eenmalig een plaatje van een zombie in deze kleur (één per zombiesoort). Een vast plaatje tekent veel sneller
+ * dan een getekende vorm die elk beeld opnieuw wordt opgebouwd: zo blijven 80 zombies in beeld soepel.
+ * Het midden van de zombie ligt op (ZOMBIE_MIDDEN, ZOMBIE_MIDDEN) in het plaatje.
+ */
+const ZOMBIE_MAAT = 38;
+const ZOMBIE_MIDDEN = 17;
+function zombieTextuur(scene: Phaser.Scene, kleur: Kleur): string {
+  const sleutel = `vormen-zombie-${kleur.hex}`;
+  if (scene.textures.exists(sleutel)) return sleutel;
+  const doek = scene.textures.createCanvas(sleutel, ZOMBIE_MAAT * FIJN, ZOMBIE_MAAT * FIJN);
+  if (!doek) return sleutel;
+  const ctx = doek.getContext();
+  ctx.scale(FIJN, FIJN);
+  ctx.translate(ZOMBIE_MIDDEN, ZOMBIE_MIDDEN);
+  const rondje = (x: number, y: number, r: number, vul: string, rand?: { kleur: string; dikte: number }) => {
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fillStyle = vul;
+    ctx.fill();
+    if (rand) {
+      ctx.strokeStyle = rand.kleur;
+      ctx.lineWidth = rand.dikte;
+      ctx.stroke();
+    }
+  };
+  const blok = (x: number, y: number, b: number, h: number) => {
+    ctx.fillStyle = kleur.hex;
+    ctx.fillRect(x, y, b, h);
+    ctx.strokeStyle = palet.mosgrauw.hex;
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(x, y, b, h);
+  };
+  // Schaduw.
+  rondje(3, 3, 12, doorzichtig(palet.nachtzwart, 0.45));
+  // Armen naar voren gestoken.
+  blok(4, -10, 13, 5);
+  blok(4, 5, 13, 5);
+  // Lijf.
+  rondje(0, 0, 12, kleur.hex, { kleur: palet.mosgrauw.hex, dikte: 2 });
+  // Hoofd (van boven gezien) en een wond.
+  rondje(2, 0, 5.5, palet.mosgrauw.hex);
+  rondje(-6, 5, 2.5, doorzichtig(palet.roest, 0.9));
+  doek.refresh();
+  return sleutel;
+}
+
+/**
+ * Eenmalig de kampgrond: een onregelmatige plek platgetrapte aarde die zacht overgaat in het gras.
+ * Geen perfecte cirkels: veel zachte vlekken op een grillige rand, met wat steentjes en plukjes gras.
+ * `straal` is ongeveer hoe ver de aarde reikt (in de wereld); het plaatje is iets groter voor de zachte rand.
+ */
+function kampgrondTextuur(scene: Phaser.Scene, straal: number): string {
+  if (scene.textures.exists(KAMPGROND)) return KAMPGROND;
+  const maat = Math.ceil(straal * 2.6);
+  const fijn = 2; // zachte vlekken hoeven minder fijn
+  const doek = scene.textures.createCanvas(KAMPGROND, maat * fijn, maat * fijn);
+  if (!doek) return KAMPGROND;
+  const ctx = doek.getContext();
+  ctx.scale(fijn, fijn);
+  const m = maat / 2;
+  let s = 31;
+  const toeval = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+  // Een grillige rand: de straal golft rond (een paar golven over elkaar).
+  const golven = [0, 1, 2].map(() => ({ fase: toeval() * Math.PI * 2, sterkte: 0.08 + toeval() * 0.1 }));
+  const rand = (hoek: number) => straal * (1 + golven.reduce((som, g, i) => som + Math.sin(hoek * (i + 2) + g.fase) * g.sterkte, 0));
+  const vlek = (x: number, y: number, r: number, alpha: number) => {
+    const verloop = ctx.createRadialGradient(x, y, 0, x, y, r);
+    verloop.addColorStop(0, doorzichtig(palet.aarde, alpha));
+    verloop.addColorStop(0.6, doorzichtig(palet.aarde, alpha * 0.6));
+    verloop.addColorStop(1, doorzichtig(palet.aarde, 0));
+    ctx.fillStyle = verloop;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+  };
+  // Veel zachte vlekken binnen de grillige rand: in het midden dichter, naar buiten toe losser.
+  for (let i = 0; i < 140; i++) {
+    const hoek = toeval() * Math.PI * 2;
+    const deel = Math.sqrt(toeval());
+    const afstand = rand(hoek) * deel * 0.85;
+    vlek(m + Math.cos(hoek) * afstand, m + Math.sin(hoek) * afstand, straal * (0.18 + toeval() * 0.22), 0.16 + (1 - deel) * 0.14);
+  }
+  // Een paar uitlopers (paadjes die het gras in gaan).
+  for (let p = 0; p < 4; p++) {
+    const hoek = toeval() * Math.PI * 2;
+    for (let k = 0; k < 6; k++) {
+      const afstand = rand(hoek) * (0.8 + k * 0.1);
+      const zij = hoek + (toeval() - 0.5) * 0.15;
+      vlek(m + Math.cos(zij) * afstand, m + Math.sin(zij) * afstand, straal * (0.12 - k * 0.012), 0.14);
+    }
+  }
+  // Steentjes en plukjes gras die nog net overeind staan.
+  for (let i = 0; i < 40; i++) {
+    const hoek = toeval() * Math.PI * 2;
+    const afstand = rand(hoek) * Math.sqrt(toeval()) * 0.9;
+    const x = m + Math.cos(hoek) * afstand;
+    const y = m + Math.sin(hoek) * afstand;
+    if (toeval() < 0.5) {
+      ctx.fillStyle = doorzichtig(palet.nachtzwart, 0.18);
+      ctx.beginPath();
+      ctx.ellipse(x, y, 1.5 + toeval() * 2, 1 + toeval() * 1.5, toeval() * 3, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      ctx.strokeStyle = doorzichtig(palet.zombiegroen, 0.14);
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + (toeval() - 0.5) * 4, y - 3 - toeval() * 3);
+      ctx.stroke();
+    }
+  }
+  doek.refresh();
+  return KAMPGROND;
+}
+
+/**
  * Eenmalig de boomvormen, naast elkaar op één plaatje (frames 0, 1, 2). Van bovenaf: schaduw, een donkere kruin
  * met lichtere bollen erop. Eén plaatje voor alle bomen: honderden bomen tekenen gaat zo in één keer.
  */
 function boomTextuur(scene: Phaser.Scene): string {
   if (scene.textures.exists(BOOM)) return BOOM;
-  const doek = scene.textures.createCanvas(BOOM, BOOM_MAAT * BOOM_VORMEN, BOOM_MAAT);
+  const doek = scene.textures.createCanvas(BOOM, BOOM_MAAT * BOOM_VORMEN * FIJN, BOOM_MAAT * FIJN);
   if (!doek) return BOOM;
   const ctx = doek.getContext();
+  ctx.scale(FIJN, FIJN);
   const r = BOOM_MAAT / 2 - 5;
   const rondje = (x: number, y: number, straal: number, kleur: string) => {
     ctx.fillStyle = kleur;
@@ -82,7 +206,7 @@ function boomTextuur(scene: Phaser.Scene): string {
     }
     rondje(mx - r * 0.25, my - r * 0.25, r * 0.4, doorzichtig(palet.zombiegroen, 0.18));
     rondje(mx, my, r * 0.16, doorzichtig(palet.nachtzwart, 0.18));
-    doek.add(v, 0, v * BOOM_MAAT, 0, BOOM_MAAT, BOOM_MAAT);
+    doek.add(v, 0, v * BOOM_MAAT * FIJN, 0, BOOM_MAAT * FIJN, BOOM_MAAT * FIJN);
   }
   doek.refresh();
   return BOOM;
@@ -131,12 +255,11 @@ function maakTexturen(scene: Phaser.Scene): void {
 export const vormen: Uiterlijk = {
   grond(scene, breedte, hoogte, vakje) {
     // Gras over de hele kaart: één herhaald plaatje (snel, ook op oude telefoons).
-    scene.add.tileSprite(0, 0, breedte, hoogte, grasTextuur(scene)).setOrigin(0);
+    scene.add.tileSprite(0, 0, breedte, hoogte, grasTextuur(scene)).setOrigin(0).setTileScale(1 / FIJN);
     const g = scene.add.graphics();
 
-    // Kampgrond rond het midden: een vlek aarde (de open plek om te bouwen).
-    g.fillStyle(palet.aarde.getal, 0.55).fillCircle(breedte / 2, hoogte / 2, vakje * 3.2);
-    g.fillStyle(palet.aarde.getal, 0.35).fillCircle(breedte / 2, hoogte / 2, vakje * 4.5);
+    // Kampgrond rond het midden: een onregelmatige plek platgetrapte aarde (de open plek om te bouwen).
+    scene.add.image(breedte / 2, hoogte / 2, kampgrondTextuur(scene, vakje * 2.6)).setScale(1 / 2);
 
     // Rand van de kaart.
     g.lineStyle(6, palet.roest.getal, 0.6).strokeRect(0, 0, breedte, hoogte);
@@ -146,7 +269,7 @@ export const vormen: Uiterlijk = {
     const vorm = Math.min(BOOM_VORMEN - 1, Math.floor(variant * BOOM_VORMEN));
     return scene.add
       .image(x, y, boomTextuur(scene), vorm)
-      .setScale((kruin * 2) / (BOOM_MAAT - 10))
+      .setScale((kruin * 2) / (BOOM_MAAT - 10) / FIJN)
       .setRotation(variant * Math.PI * 6);
   },
 
@@ -240,18 +363,11 @@ export const vormen: Uiterlijk = {
   },
 
   zombie(scene, kleur: Kleur) {
-    const g = scene.add.graphics();
-    // Schaduw.
-    g.fillStyle(palet.nachtzwart.getal, 0.45).fillCircle(3, 3, 12);
-    // Armen naar voren gestoken.
-    g.fillStyle(kleur.getal, 1).fillRect(4, -10, 13, 5).fillRect(4, 5, 13, 5);
-    g.lineStyle(1.5, palet.mosgrauw.getal, 1).strokeRect(4, -10, 13, 5).strokeRect(4, 5, 13, 5);
-    // Lijf.
-    g.fillStyle(kleur.getal, 1).fillCircle(0, 0, 12);
-    g.lineStyle(2, palet.mosgrauw.getal, 1).strokeCircle(0, 0, 12);
-    // Hoofd (van boven gezien) en een wond.
-    g.fillStyle(palet.mosgrauw.getal, 1).fillCircle(2, 0, 5.5);
-    g.fillStyle(palet.roest.getal, 0.9).fillCircle(-6, 5, 2.5);
+    // Schaduw, armen naar voren, lijf, hoofd en een wond: één vast plaatje per kleur (snel).
+    const g = scene.add
+      .image(0, 0, zombieTextuur(scene, kleur))
+      .setOrigin(ZOMBIE_MIDDEN / ZOMBIE_MAAT)
+      .setScale(1 / FIJN);
     // Licht kort op bij een treffer: de lichtste kleur uit het palet.
     const oplicht = scene.add.circle(0, 0, 13, palet.oudPapier.getal).setAlpha(0).setVisible(false);
     return { beeld: scene.add.container(0, 0, [g, oplicht]), oplicht };

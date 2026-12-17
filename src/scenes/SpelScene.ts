@@ -201,16 +201,19 @@ export class SpelScene extends Phaser.Scene {
     }
 
     this.stuurCamera(echt);
+    this.bos.toon(this.cameras.main.worldView);
     this.tekenSfeer();
   }
 
   /**
-   * Waar richt de held op? Zombies onder een boomkruin zijn verstopt: daar richt hij niet vanzelf op.
+   * Waar richt de held op? Staat hij zelf onder de bomen, dan schiet hij gewoon op alles (in het bos en erbuiten).
+   * Vanaf open terrein zijn zombies onder een boomkruin verstopt: daar richt hij niet vanzelf op.
    * Behalve als er een heel dichtbij staat (binnen het bereik van mes of bijl): dan pakt hij vanzelf zijn
    * slagwapen (`nood`), ook als hij zelf in het bos staat of het pistool vasthoudt.
    */
   private kiesDoel(): { doel: Zombie | null; nood: WapenNaam | null } {
     const { x, y } = this.held;
+    if (this.bos.onderKruin(x, y)) return { doel: this.zombies.dichtstbij(x, y, this.held.wapen.bereik), nood: null };
     const slagwapen = this.held.slagwapen;
     const vlakbij = this.zombies.dichtstbij(x, y, wapens[slagwapen].bereik);
     if (vlakbij && this.bos.onderKruin(vlakbij.x, vlakbij.y)) {
@@ -535,10 +538,20 @@ export class SpelScene extends Phaser.Scene {
     camera.setScroll(nuX + (camera.scrollX - nuX) * deel, nuY + (camera.scrollY - nuY) * deel);
   }
 
-  /** De camera beslaat het hele canvas en zoomt mee met de scherpte. */
+  /** De camera beslaat het hele canvas en zoomt mee met de scherpte (en met hoe ver de speler heeft gezoomd). */
   private schik(): void {
     const camera = this.cameras.main;
     camera.setSize(this.scale.width, this.scale.height);
-    camera.setZoom(scherm.scherpte);
+    camera.setZoom(scherm.scherpte * this.zoom);
+  }
+
+  /** Hoe ver ingezoomd (1 = gewone maat, kleiner = verder weg). Knijpen met twee vingers verandert dit. */
+  zoom: number = instellingen.camera.zoom.start;
+
+  /** Zoomen (knijpen): binnen de kleinste en grootste stand uit de instellingen. */
+  zetZoom(zoom: number): void {
+    const { kleinste, grootste } = instellingen.camera.zoom;
+    this.zoom = Phaser.Math.Clamp(zoom, kleinste, grootste);
+    this.schik();
   }
 }

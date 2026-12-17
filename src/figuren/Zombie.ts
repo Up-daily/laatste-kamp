@@ -142,9 +142,14 @@ export class Zombie {
     this.scene.tweens.add({ targets: this.beeld, scale: { from: 1.15, to: 1 }, duration: 160, ease: 'Quad.easeOut' });
   }
 
-  /** Beeld bijwerken na het bewegen. */
-  teken(dt: number, loopt: boolean): void {
+  /**
+   * Beeld bijwerken na het bewegen. Buiten beeld (`inBeeld` false) tekenen we hem niet: dat scheelt veel werk
+   * met veel zombies op de grote kaart.
+   */
+  teken(dt: number, loopt: boolean, inBeeld: boolean): void {
     if (loopt) this.waggel += dt * 7;
+    this.beeld.setVisible(inBeeld);
+    if (!inBeeld) return;
     const zwaai = loopt ? Math.sin(this.waggel) * 0.18 : 0;
     this.beeld.setPosition(this.x, this.y).setRotation(this.hoek + zwaai);
   }

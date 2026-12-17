@@ -96,7 +96,7 @@ export class Zombies {
     return beste;
   }
 
-  /** Laat een zombie uit de golf verschijnen op een willekeurige plek aan de rand. Geeft false als het maximum bereikt is. */
+  /** Laat een zombie uit de golf verschijnen op een willekeurige plek rond het kamp. Geeft false als het maximum bereikt is. */
   laatVerschijnen(): boolean {
     if (this.golfDelen.length === 0) return false;
     const golf = kiesSoort(this.golfDelen);
@@ -107,7 +107,7 @@ export class Zombies {
       zombie = new Zombie(this.scene, this.diepte);
       this.lijst.push(zombie);
     }
-    const { x, y } = plekAanDeRand();
+    const { x, y } = plekRondHetKamp();
     zombie.wekOp(x, y, golf);
     return true;
   }
@@ -219,7 +219,9 @@ export class Zombies {
       z.x = Phaser.Math.Clamp(z.x, straal, kaartMaat.breedte - straal);
       z.y = Phaser.Math.Clamp(z.y, straal, kaartMaat.hoogte - straal);
 
-      z.teken(dt, vuur.brandt && !z.slaat);
+      const marge = 40;
+      const inBeeld = z.x > zicht.x - marge && z.x < zicht.right + marge && z.y > zicht.y - marge && z.y < zicht.bottom + marge;
+      z.teken(dt, vuur.brandt && !z.slaat, inBeeld);
       if (z.vluchtend) {
         // Aan de rand, of uit beeld: weg (geen lichaam, geen buit). Wat je niet ziet, hoeft niet helemaal tot de rand te lopen.
         const aanRand = z.x <= rand || z.y <= rand || z.x >= kaartMaat.breedte - rand || z.y >= kaartMaat.hoogte - rand;
@@ -269,19 +271,18 @@ function kiesSoort(delen: readonly GolfDeel[]): GolfDeel {
   return delen[delen.length - 1];
 }
 
-/** Een willekeurige plek vlak binnen de rand van de kaart. */
-function plekAanDeRand(): Punt {
+/**
+ * Een willekeurige plek in een ring rond het kamp (het vuur staat in het midden van de kaart),
+ * op instellingen.zombies.verschijnAfstand. Zo duurt het niet lang voor ze er zijn, ook op de grote kaart.
+ */
+function plekRondHetKamp(): Punt {
   const binnen = instellingen.zombies.straal + 8;
   const { breedte, hoogte } = kaartMaat;
-  const langs = Math.random();
-  switch (Phaser.Math.Between(0, 3)) {
-    case 0:
-      return { x: binnen + langs * (breedte - 2 * binnen), y: binnen };
-    case 1:
-      return { x: breedte - binnen, y: binnen + langs * (hoogte - 2 * binnen) };
-    case 2:
-      return { x: binnen + langs * (breedte - 2 * binnen), y: hoogte - binnen };
-    default:
-      return { x: binnen, y: binnen + langs * (hoogte - 2 * binnen) };
-  }
+  const [dichtst, verst] = instellingen.zombies.verschijnAfstand;
+  const hoek = Math.random() * Math.PI * 2;
+  const afstand = Phaser.Math.FloatBetween(dichtst, verst);
+  return {
+    x: Phaser.Math.Clamp(breedte / 2 + Math.cos(hoek) * afstand, binnen, breedte - binnen),
+    y: Phaser.Math.Clamp(hoogte / 2 + Math.sin(hoek) * afstand, binnen, hoogte - binnen),
+  };
 }

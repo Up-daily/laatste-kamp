@@ -12,6 +12,8 @@ export class Joystick {
   private readonly midden = new Phaser.Math.Vector2();
   /** Uit (bijvoorbeeld als de telefoon dwars is). */
   actief = true;
+  /** Even uit omdat er met twee vingers geknepen (gezoomd) wordt. */
+  geblokkeerd = false;
 
   constructor(private readonly scene: Phaser.Scene) {
     const delen = uiterlijk.joystick(scene, instellingen.joystick.straal);
@@ -34,7 +36,7 @@ export class Joystick {
 
   private neer(p: Phaser.Input.Pointer, onderVinger: Phaser.GameObjects.GameObject[]): void {
     // Tik je op een knop of bord, dan is dat geen joystick.
-    if (!this.actief || this.vinger !== null || onderVinger.length > 0) return;
+    if (!this.actief || this.geblokkeerd || this.vinger !== null || onderVinger.length > 0) return;
     this.vinger = p.id;
     const { x, y } = this.punt(p);
     this.midden.set(x, y);
