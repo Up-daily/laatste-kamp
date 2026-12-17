@@ -39,14 +39,9 @@ export const instellingen = {
   /** Het bos op de kaart (stap K6). Waar het bos staat, staat in src/config/kaart.ts. */
   bos: {
     bomenPerVakje: [1, 2] as const, // zoveel bomen per bosvakje (kleinste, grootste)
-    boomStraal: [13, 19] as const, //  hoe groot een boom is bij botsen (kleinste, grootste)
-    kruin: 1.55, //                    de kruin (wat je ziet) is zoveel keer zo groot als de botsing
-    vooruitKijken: 44, //              zo ver vooruit kijkt een zombie naar een boom in de weg
-    uitwijken: 1.6, //                 hoe hard hij dan opzij buigt
-    /** Is het vakje vóór een zombie bos, dan loopt hij langs de rand: hij probeert deze hoeken opzij (graden). */
-    randHoeken: [35, 70, 105, 140] as const,
-    zombieDikte: 0.5, //               tegen bomen telt een zombie zoveel keer zo breed (smaller = hij wringt zich tussen bomen door)
-    vastSeconden: 1.2, //              komt een zombie zo lang bijna niet van zijn plek, dan probeert hij de andere kant
+    kruinStraal: [20, 29] as const, // hoe groot een boomkruin is (kleinste, grootste); held en zombies lopen eronder door
+    stamDuw: 9, //                     wie vlakbij de stam komt, wordt tot zo ver van het midden opzij geduwd (een klein duwtje)
+    verstoptDeel: 0.8, //              een zombie is verstopt als hij binnen dit deel van een kruin staat (0.8 = 80% van de straal)
   },
 
   /** Waar je mee begint. */
@@ -101,6 +96,7 @@ export const instellingen = {
     herstelNaSeconden: 3, //      zo lang niet geslagen, dan vult zijn leven vanzelf langzaam aan
     herstelPerSeconde: 2, //      zoveel leven per seconde (van bijna dood tot vol: ongeveer 50 seconden)
     reserve: 'mes' as WapenNaam, // zijn kogels op? dan pakt hij vanzelf dit wapen
+    maxKogels: 100, //           zoveel kogels draagt hij hooguit (later meer met een kogelriem of verbetering); de rest blijft in het lichaam
     /**
      * Zijn spullen aan het begin (de rij boven het vakje onderin). Wat hij vindt, komt erachter:
      * de hakbijl zit gegarandeerd bij de eerste zombie die je loot.
@@ -126,8 +122,13 @@ export const instellingen = {
   looten: {
     seconden: 2.5, //               zo lang duurt doorzoeken (het balkje loopt vol)
     bereik: 34, //                  zo dicht moet de held bij het lichaam staan (midden tot midden)
-    kogelKans: 0.65, //             kans op kogels per lichaam
-    kogels: [1, 3] as const, //     zoveel kogels (kleinste, grootste)
+    /**
+     * Kogels in een lichaam: gemiddeld evenveel als je nodig had om zo'n zombie neer te schieten
+     * (leven / schade van het pistool, naar boven afgerond), keer kogelsPerSchot. 1.1 = iets meer, voor missers.
+     * Per lichaam wisselt het: van (1 - spreiding) tot (1 + spreiding) keer dat gemiddelde.
+     */
+    kogelsPerSchot: 1.1,
+    kogelSpreiding: 0.5,
     muntKans: 0.5, //               kans op munten per lichaam (munten vind je alleen nog door te looten)
     munten: [1, 2] as const, //     zoveel munten (kleinste, grootste)
   },

@@ -571,8 +571,10 @@ export class HudScene extends Phaser.Scene {
   }
 
   /** Wat je vond bij het looten: een tekstje dat boven het lichaam opstijgt en vervaagt. */
-  private toonBuit(x: number, y: number, kogels: number, munten: number): void {
+  private toonBuit(x: number, y: number, kogels: number, munten: number, kogelsBlijven = false): void {
     this.zweefTekst(x, y - 34, teksten.buit(kogels, munten), kogels + munten > 0 ? palet.gloed.hex : palet.oudPapier.hex, 18);
+    // De held is vol: de rest blijft in het lichaam.
+    if (kogelsBlijven) this.zweefTekst(x, y - 10, teksten.kogelsVol, palet.oudPapier.hex, 16);
   }
 
   /** Overdag: hoe lang het nog licht is. */
@@ -629,10 +631,10 @@ export class HudScene extends Phaser.Scene {
     kop.setShadow(1, 2, palet.nachtzwart.hex, 0, false, true);
     const bord = uiterlijk.bord(this, 300, 260, kop);
     kop.setY(-92);
-    this.zonRegels = [0, 1, 2].map((i) =>
+    this.zonRegels = [0, 1].map((i) =>
       this.tekst('', letters.typemachine, 18, palet.oudPapier.hex)
         .setOrigin(0.5)
-        .setY(-44 + i * 28)
+        .setY(-30 + i * 32)
         .setShadow(1, 1, palet.nachtzwart.hex, 0, false, true),
     );
     const knop = this.knop(teksten.zonOp.naarDag, 210, 50, 20, () => this.spel.naarDag());
@@ -646,7 +648,6 @@ export class HudScene extends Phaser.Scene {
     const t = teksten.zonOp;
     this.zonRegels[0].setText(t.verslagen(verslag.verslagen));
     this.zonRegels[1].setText(t.gevlucht(verslag.gevlucht));
-    this.zonRegels[2].setText(t.kogelsOver(verslag.kogelsOver));
 
     this.zonLaag.setVisible(true).setAlpha(0);
     this.tweens.add({ targets: this.zonLaag, alpha: 1, duration: 600 });

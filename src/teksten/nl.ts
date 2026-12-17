@@ -22,6 +22,8 @@ export const teksten = {
     nuLaden: 'Nu laden',
     later: 'Later',
   },
+  /** De held kan niet meer kogels dragen: de rest blijft in het lichaam. */
+  kogelsVol: 'Vol: de rest blijft liggen',
   /** Wat je vond bij het looten, bijvoorbeeld "+3 kogels, +1 munt". */
   buit: (kogels: number, munten: number) => {
     const delen: string[] = [];
@@ -38,7 +40,6 @@ export const teksten = {
     kop: 'De zon komt op',
     verslagen: (aantal: number) => `Zombies verslagen: ${aantal}`,
     gevlucht: (aantal: number) => `Zombies gevlucht: ${aantal}`,
-    kogelsOver: (aantal: number) => `Kogels over: ${aantal}`,
     naarDag: 'Naar de dag',
   },
   wapens: {
