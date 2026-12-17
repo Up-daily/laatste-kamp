@@ -67,27 +67,262 @@ Het spel draait op **Cloudflare Workers**, niet op Cloudflare Pages. Er is geen 
 
 ---
 
-## 3. Fase 1 in kleine stappen
+## 3. Fase 1 in kleine stappen (nieuw, na de koerswijziging)
 
-Elke stap past in één werksessie. Na elke stap kun je het spel openen en iets nieuws zien of doen.
+**Koerswijziging (besluit van de eigenaar):** geen winkel en geen geld meer. Laatste Kamp wordt een overlevings- en bouwgame.
+- Overdag werk je: hakken, looten en bouwen.
+- 's Nachts overleef je.
+- Je bouwt met materialen (eerst hout, later steen) volgens een bouwplan dat je zelf tekent.
+- Je wordt sterker door buit: kogels, voorwerpen en lantaarns, met zeldzaamheid.
+
+Stap 1 tot en met 8 en 9a van het oude plan zijn klaar. Het oude stappenplan staat onderaan als "Oud stappenplan (vervangen)".
+
+**Uitgangspunt: één duim.**
+- Je loopt met de joystick.
+- Acties gaan vanzelf als je ergens bij staat met het juiste ding in je hand:
+  - bijl + boom = hakken;
+  - bij een lichaam = looten;
+  - bij een bouwplan = hout neerleggen.
+- Bewust tikken doe je alleen om:
+  - te wisselen wat je vasthoudt;
+  - kaarten te bekijken;
+  - bouwplannen te tekenen.
+
+### 3.1 Het nieuwe stappenplan
+
+Elke stap past in één werksessie en is daarna speelbaar op de telefoon. De volgorde maakt de kern zo snel mogelijk speelbaar: eerst overleven met beperkte kogels, dan looten, dan hout, dan bouwen.
 
 | # | Wat er komt | Hoe test je het | Zwaarte |
 |---|---|---|---|
-| 1 | **Basis en online zetten.** Project opgezet, het spel staat online. Je ziet een donkere kaart met een raster en het kampvuur (oranje rondje dat flakkert) in het midden. Het kleurenpalet en het instellingenbestand bestaan al. | Open de link op je telefoon. Zie je het kampvuur en de donkere kaart? Draai je telefoon: past het beeld zich aan? | Licht |
-| 2 | **Held, joystick en camera.** Een blokje als held. Waar je je duim neerzet, verschijnt een joystick. De camera volgt de held, die niet van de kaart af kan. | Loop rond met je duim. Volgt de camera soepel? Zoomt of scrollt de browser per ongeluk? Kom je bij de rand van de kaart? | Middel |
-| 3 | **Zombies en game over.** Zombies (groenige rondjes) verschijnen aan de rand en lopen naar het kampvuur. Het kampvuur heeft een levensbalk. Gaat het uit, dan komt een "game over"-bord en begin je opnieuw. | Wacht af en laat het kampvuur sneuvelen. Verschijnt het game over-bord? Werkt "Opnieuw"? | Middel |
-| 4 | **Automatisch schieten en raakgevoel.** De held schiet vanzelf op de dichtstbijzijnde zombie. Een geraakte zombie licht kort wit op en wordt een stukje teruggeduwd. Dode zombies vallen uiteen in een paar snippers. | Loop naar zombies toe. Schiet de held op de dichtstbijzijnde? Voelt elke treffer duidelijk? | Middel |
-| 5 | **Held sterft en komt terug.** Zombies doen de held pijn. Bij nul leven valt hij neer, je ziet een aftelling en hij komt terug bij het kampvuur. | Laat de held doodgaan. Klopt de wachttijd met het instellingenbestand? | Licht |
-| 6 | **Munten.** Dode zombies laten munten vallen. Die springen weg en blijven even liggen. Munten binnen bereik van de held vliegen naar hem toe en dan naar de teller. De teller "tikt" op. | Schiet zombies neer en loop in de buurt van munten. Vliegen ze naar je toe? Klopt de teller? | Middel |
-| 7 | **Nachten en golven.** Een nacht heeft een ingestelde tijd en golven uit het instellingenbestand. Elke nacht komen er meer en sterkere zombies. De nacht eindigt pas als **de tijd om is én alle zombies dood zijn**. Munten die dan nog liggen, gaan bij zonsopgang vanzelf naar de teller. Daarna verschijnt het bord "De zon komt op". | Speel 3 nachten. Worden ze zwaarder? Gaat de nacht door zolang er nog een zombie leeft? Komen achtergebleven munten op de teller? | Middel |
-| 8 | **Dag, de knop "Start de nacht" en pauze.** Overdag is het licht, komen er geen zombies en staat er een houten bord met "Start de nacht". Er is geen wachttijd en de held hoeft overdag niets op te rapen. De nacht wordt donker met het kampvuurlicht. Er komt een **pauzeknop**. Het spel pauzeert ook vanzelf als je naar een andere app gaat. | Wissel een paar keer tussen dag en nacht. Druk op pauze. Ga midden in een nacht naar een andere app en kom terug: staat het spel stil? | Middel |
-| 9a | **Winkel.** Overdag open je de winkel (een houten bord) en geef je munten uit. Wat je koopt, komt in je voorraad. Zonder genoeg munten kun je niets kopen. | Open de winkel en koop iets. Gaan de munten eraf? Werkt kopen zonder munten niet? | Middel |
-| 9b | **Muren plaatsen.** Je plaatst een muur uit je voorraad door **op een vakje te tikken** (slepen eventueel later). Zombies blijven staan bij een muur en slaan hem kapot. | Bouw een muurtje en kijk of zombies erop stuklopen. Kun je geen muur plaatsen op een bezet vakje? | Zwaar |
-| 10 | **Torens.** Koop en plaats een toren. Die schiet vanzelf op zombies binnen bereik, met een kleine vuurflits. | Zet een toren neer en kijk of hij helpt. | Middel |
-| 11 | **Upgradekeuze in de ochtend.** Na elke nacht kies je één van twee upgrades, getoond als twee briefjes die aan een prikbord hangen. | Kies verschillende upgrades. Merk je het effect de volgende nacht? | Middel |
-| 12 | **Afwerking en balans.** Het scherm trilt licht bij grote klappen. Kleine verbeteringen aan het spelgevoel. Samen spelen we nachten 1 tot 10 en stellen we de waarden bij. | Speel 10 nachten. Is het spannend maar haalbaar? Noteer wat te makkelijk of te moeilijk is. | Middel |
+| K1 | **Kogels in plaats van munten.** De held begint met een beperkt aantal kogels. De teller bovenin telt kogels in plaats van munten. Zijn de kogels op, dan pakt de held vanzelf zijn mes: hij slaat naar zombies dichtbij, met een duidelijke zwaai. In nacht 1 gaat een zombie in één messlag dood. Zombies laten geen munten meer vallen. De winkelknop is weg uit beeld; de code blijft staan tot jij zegt dat hij weg mag. | Speel nacht 1 en schiet alles leeg. Pakt de held vanzelf zijn mes? Zie je de zwaai? Kun je nacht 1 nog winnen? | Middel |
+| K2 | **Lichamen en vanzelf dag en nacht.** Dode zombies blijven liggen tot de dag. De dag heeft een klok en gaat vanzelf over in de nacht. "Start de nacht" maakt de dag korter; langer maken kan niet. Het licht rond de held verdwijnt: alleen het kampvuur geeft licht. Zombies buiten het licht zijn nog zwak te zien. | Wacht een hele dag af: begint de nacht vanzelf? Blijven de lichamen liggen? Zie je zombies in het donker nog net? | Licht |
+| K3 | **Looten.** Overdag loop je naar een lichaam. Er verschijnt een balkje dat in 2,5 seconde volloopt, en de held bukt. Daarna krijg je buit (eerst alleen kogels) en verdwijnt het lichaam. 's Nachts kan looten niet. | Loot de lichamen van nacht 1. Krijg je kogels? Stopt het balkje als je wegloopt? | Middel |
+| K4 | **Vakjes onderin en de bijl.** Onderin staan kleine vakjes: pistool en bijl. Eén tik wisselt wat de held vasthoudt. Aan het eind van nacht 1 krijg je vanzelf een hakbijl. Met de bijl slaat de held vanzelf naar zombies dichtbij: meer schade dan het mes, minder bereik dan het pistool. | Wissel tijdens een nacht tussen pistool en bijl. Start de joystick niet per ongeluk als je een vakje aantikt? | Middel |
+| K5 | **Gras en bos.** De lege kaart met raster wordt gras met bosjes bomen rond het kamp. Bomen houden de held en zombies tegen. | Loop door het bos. Blijf je haken aan bomen? Blijft het spel vlot op je telefoon? | Middel |
+| K6 | **Hakken.** Met de bijl in de hand hakt de held overdag vanzelf als hij bij een boom staat. Je ziet een armbeweging en houtsnippers, de boom schudt en valt na een paar slagen om. Er blijven stammen liggen. Komt er een zombie dichtbij, dan gaat die voor. | Hak een boom om. Zie je elke slag? Hoeveel stammen krijg je? | Middel |
+| K7 | **Dragen.** De held pakt vanzelf stammen op (eerst 2 tegelijk) en je ziet ze op zijn rug. Hij brengt ze naar een houtstapel bij het kampvuur; de teller telt hout. | Breng 3 bomen naar het kamp. Klopt het hout op de teller? | Middel |
+| K8 | **Bouwplan tekenen.** Overdag is er de knop "Bouwen". Je trekt met je duim een muur van punt A naar punt B. Die verschijnt als doorschijnende blauwe bouwtekening, met het benodigde hout erbij. Wissen en "Terug" kunnen ook. Er wordt nog niets echt gebouwd. | Teken een paar muren. Kun je ze weer wissen? Is goed te zien hoeveel hout nodig is? | Zwaar |
+| K9 | **Bouwen met hout.** Loop met hout naar de bouwtekening: de held legt het vanzelf neer en het stuk muur wordt stap voor stap echt. Zombies blijven staan bij een muur en slaan hem kapot. Hout op de stapel kun je daar weer ophalen. | Bouw een muur af en laat zombies erop stuklopen. | Zwaar |
+| K10 | **Poort.** In het bouwplan maak je van een stuk muur een poort. De held loopt erdoor, zombies niet. | Loop door de poort heen en terug. Slaan zombies de poort kapot? | Middel |
+| K11 | **Voorwerpkaarten en zeldzaamheid.** Buit kan nu ook een voorwerp zijn: een beter pistool, een bijl of een mes, in vier zeldzaamheden. Vind je iets nieuws, dan verschijnt de kaart in beeld, met een gekleurde rand voor de zeldzaamheid. Dubbel tikken op een vakje toont de kaart. | Loot tot je een voorwerp vindt. Verschijnt de kaart? Is de zeldzaamheid duidelijk? | Middel |
+| K12 | **Verzamelmenu.** Een menu met alle gevonden kaarten. Niet-gevonden kaarten zijn een lege plek. | Open het menu na een paar nachten. Staan alle gevonden kaarten erin? | Licht |
+| K13 | **Lantaarns.** Lantaarns zijn buit, van basis tot legendarisch. De held draagt er een aan zijn riem, en die geeft licht om hem heen. Rond dag 3 vind je zeker een basislantaarn. | Speel tot dag 3: vind je de lantaarn? Is het verschil in licht te zien? | Middel |
+| K14 | **Toren van hout en posten.** In het bouwplan kun je een houten toren tekenen en met hout bouwen. Op muren en torens zie je lege posten: plekken voor poppetjes in fase 2. Wat een toren in fase 1 doet, is een open vraag (zie 3.9). | Bouw een toren. Zie je de posten? | Middel |
+| K15 | **Rivier en bergen.** Op de kaart komen een rivier en bergen. Niemand kan erdoor; alleen over een brug of een doorwaadbare plek kom je de rivier over. Zombies lopen voorlopig eenvoudig langs de rand (zie 3.6). | Komen zombies vast te zitten bij de rivier? | Zwaar |
+| K16 | **Zombies zoeken hun weg.** Zombies zoeken een route om muren, rivier en bergen heen. Is er geen route, dan slaan ze zich door de zwakste muur. | Bouw een kamp met één poort. Gaan zombies naar de poort of om de muur heen? | Zwaar |
+| K17 | **Steen.** Rotsen bij de bergen leveren steen. Stenen muren zijn sterker. Mogelijk komt hiervoor een houweel als vakje. | Bouw een stuk stenen muur. Houdt het langer stand? | Middel |
+| K18 | **Afwerking en balans.** Samen spelen we nachten 1 tot 10 en stellen we de waarden bij. | Speel 10 nachten. Is het spannend maar haalbaar? | Middel |
 
-**Over stap 9b (zombies en muren):** in fase 1 lopen zombies rechtstreeks naar het kampvuur. Staat er een muur in de weg, dan blijven ze staan en slaan ze erop tot hij kapot is. Slim om muren heen lopen (padzoeken) is veel zwaarder. Dat bewaren we voor later, als het nodig blijkt.
+**Later (niet in fase 1):**
+- het landschap aanpassen, zoals een kanaal graven: fase 3;
+- poppetjes op posten en een overlevende die laat looten: fase 2;
+- slapen: idee voor later.
+
+### 3.2 Wat blijft, wat verandert en wat eruit gaat
+
+**Blijft (hergebruiken):**
+- held, joystick, camera en kampvuur;
+- zombies en golven per nacht;
+- schieten, raakgevoel en snippers;
+- held die doodgaat en terugkomt;
+- de nachtlogica: de nacht eindigt als de tijd om is én alle zombies dood zijn;
+- dag en nacht met donker en kampvuurlicht, de pauze en het testmenu;
+- houten borden en knoppen;
+- het instellingenbestand, de teksten en het palet;
+- de stijlcontrole en het geheime testgebaar;
+- de pijltjes aan de schermrand;
+- de kaartjes voor wapens (`wapens.ts`) en zombies (`zombies.ts`).
+
+**Verandert:**
+- De **teller bovenin** wordt een kogelteller, met later hout ernaast. Het tik-effect blijft.
+- **Wapens** worden voorwerpkaarten:
+  - `wapens.ts` krijgt mes, bijl en lantaarn erbij, en per kaart een zeldzaamheid;
+  - het kaartje krijgt extra eigenschappen, zoals aanvalssnelheid, kracht, bereik en lichtsterkte.
+- **Dag en nacht:** de dag krijgt een klok en gaat vanzelf over in de nacht. "Start de nacht" blijft als manier om de dag in te korten.
+- **Licht:** het licht rond de held vervalt. Daarvoor in de plaats komt het licht van de lantaarn (stap K13). De rekenmanier voor het donker blijft.
+- **Zonsopgang-bord:** in plaats van "munten verdiend" komt "verslagen" en eventueel gevonden voorwerpen te staan.
+- **Testmenu:** "+100 munten" wordt "+50 kogels" en "+20 hout".
+- **Muur en toren in `instellingen.ts`:** in plaats van een prijs in munten krijgen ze een prijs in hout. De toren wordt niet meer steeds duurder; dat paste bij geld, niet bij materialen.
+- **Bouwen:** in plaats van muren uit een voorraad op een vakje plaatsen, teken je een bouwplan.
+
+**Gaat eruit (alleen genoemd, niets verwijderd zonder jouw toestemming):**
+- Munten:
+  - `src/systemen/Munten.ts`;
+  - het muntplaatje in `vormen.ts`;
+  - de muntenteller-teksten;
+  - `instellingen.munten`, `start.munten` en het nachtbonusgeld (`nacht.bonusBasis` en `bonusPerNacht`);
+  - `munten` bij zombies en golven.
+- De winkel: `src/config/winkel.ts`, het winkelbord in `HudScene.ts`, de prijskaartjes en de winkelteksten.
+- De voorraad (muren en torens kopen): `voorraad`, `koop()`, `prijs()` en het voorraadregeltje.
+- Het licht rond de held (`dagNacht.heldLicht`).
+- De ochtend-upgradekeuze (oude stap 11). Zie 3.9: voorstel is dat die vervalt.
+
+Voorstel: in stap K1 haal ik munten en winkel uit beeld, maar laat ik de code staan. Pas als jij toestemming geeft, verwijder ik die bestanden in één aparte opruimstap.
+
+### 3.3 Het landschap: met de hand of per spel anders?
+
+| | Met de hand getekend | Per spel anders (gegenereerd) |
+|---|---|---|
+| **Voordelen** | Je bepaalt precies waar bos, rivier en bergen liggen. Makkelijk eerlijk en goed te balanceren. Altijd mooi. | Elk spel is anders, dus je speelt het vaker. Geen tekenwerk per kaart. |
+| **Nadelen** | Na een paar keer ken je de kaart. Elke kaart kost tekenwerk. | Soms een lelijke of oneerlijke kaart (kamp ingesloten door bergen, geen bos dichtbij). Moeilijker te testen en te balanceren. |
+
+**Voorstel: een mengvorm, in twee stappen.**
+1. **Fase 1:** één kaart met de hand, als raster van vakjes (64 × 64 pixels) in een eenvoudig tekstbestand. Een letter per vakje: `.` gras, `B` bos, `~` rivier, `^` berg, `=` brug. De precieze plek van elke boom binnen een bosvak kiezen we met een vast willekeurig getal ("zaadje"), zodat het natuurlijk oogt maar altijd hetzelfde is. Dit is makkelijk te maken en te testen.
+2. **Later:** hetzelfde raster wordt door een generator gevuld, met een nieuw zaadje per spel en vaste regels:
+   - er ligt altijd bos binnen bereik van het vuur;
+   - de rivier loopt altijd van rand tot rand;
+   - het vuur staat nooit ingesloten.
+
+   Met het zaadje kun je een goede kaart ook delen of opnieuw spelen.
+
+**Op weg naar echte plaatjes in GTA 2-stijl (fase 4):**
+- Het raster van vakjes past precies bij tegels (tiles). Phaser kan een raster rechtstreeks als "tegelkaart" tekenen.
+- In fase 1 tekent `vormen.ts` gekleurde vlakken. In fase 4 kiest `plaatjes.ts` per vakje een tegel uit een tegelset. Dat gaat via dezelfde ingang `uiterlijk.ts`.
+- Overgangen (oever van de rivier, rand van het bos) worden "slimme tegels": de tegel kijkt naar zijn buren en kiest het passende randje.
+- Bergen en gebouwen krijgen in fase 4 hoogte, door een dak en zijkanten iets te verschuiven met de camera mee. Dat is het bekende 2,5D-effect van GTA 2. Spelregels veranderen daar niet door; het is alleen uiterlijk.
+
+### 3.4 Bouwplannen tekenen met één duim
+
+- **Knop "Bouwen"** (alleen overdag, onderin bij de vakjes). Die zet de **bouwstand** aan:
+  - De camera zoomt uit, zodat je het hele kamp ziet. Zo hoef je niet te schuiven.
+  - De joystick staat uit.
+  - Onderin verschijnt een balk met: **Muur, Poort, Toren, Wissen, Terug, Klaar**.
+  - De dagklok loopt door. Zo blijft de dag spannend, en tekenen gaat snel. Zie 3.9.
+- **Muur trekken van A naar B:** kies "Muur" en zet je duim neer (punt A). Sleep naar punt B en laat los.
+  - De muur klikt vast aan het raster: recht, of schuin onder 45 graden.
+  - Tijdens het slepen zie je de blauwe tekening en het benodigde hout, bijvoorbeeld "30 hout".
+  - Rood betekent dat het niet kan, bijvoorbeeld in de rivier of door een boom.
+- **Toren:** kies "Toren" en tik op een plek. Je ziet eerst een blauwe schaduw. Tik nog eens om te bevestigen, of tik ergens anders om hem te verplaatsen.
+- **Poort:** kies "Poort" en tik op een stuk geplande (of gebouwde) muur. Dat stuk wordt een poort.
+- **Draaien:** is niet nodig.
+  - De richting van een muur volgt uit het slepen.
+  - Een poort volgt de muur.
+  - Een toren is rond of vierkant.
+- **Verwijderen:** kies "Wissen" en tik op een stuk plan; dat stuk verdwijnt.
+  - Is een muur al deels gebouwd, dan vraagt een houten bordje "Afbreken?". Je krijgt de helft van het hout terug.
+- **Terug:** maakt de laatste actie ongedaan.
+- **Klaar:** sluit de bouwstand. Overdag blijft het plan zichtbaar als doorschijnende blauwe tekening. 's Nachts zie je het plan niet.
+
+### 3.5 De vakjes voor wat je vasthoudt, en de voorwerpkaarten
+
+**De vakjes:**
+- Twee tot vier vierkantjes van 48 pixels, onderaan rechts in een rij.
+  - Ze staan boven de veilige rand, zodat de veegbalk van de iPhone niet in de weg zit.
+  - De TEST-knop staat linksonder; daar is geen botsing.
+- **Wisselen:** één tik op een vakje. Het gekozen vakje heeft een oranje rand (kampvuurkleur).
+- **Kogels:** in het pistoolvakje staan de kogels klein in de hoek. Zijn ze op, dan wordt dat getal rood (roest) en zie je een klein mesje over het pistool.
+- **Joystick:** de joystick start nergens waar een knop of vakje ligt. Dat werkt al zo voor alle knoppen. De rest van het scherm blijft vrij voor de joystick.
+  - De vakjes zijn klein en half doorzichtig tot je ze aanraakt.
+- **Dubbel tikken op een vakje** toont de kaart van dat voorwerp. Dit is veilig: de eerste tik wisselt naar dat voorwerp, en dat wilde je meestal toch al.
+
+**De voorwerpkaarten:**
+- Een staande kaart, ongeveer 220 × 300 pixels, van oud papier, met:
+  - bovenaan de naam in Permanent Marker;
+  - in het midden het voorwerp (eerst een eenvoudige vorm);
+  - onderaan de eigenschappen als korte balkjes, bijvoorbeeld kracht, snelheid, bereik en licht;
+  - een gekleurde rand voor de zeldzaamheid.
+- **Nieuw voorwerp gevonden:** de kaart komt kort groot in beeld en het spel loopt door. Na 2,5 seconde, of als je tikt, vliegt de kaart naar het vakje of het verzamelmenu.
+- **Verzamelmenu:** een knop in het pauzemenu. Het is een raster van kleine kaarten; niet-gevonden kaarten zijn een lege plek met een vraagteken.
+- **Zeldzaamheid en randkleur:**
+  - basis: bot (grijsbeige);
+  - zeldzaam: een nieuwe kleur "blauwdruk" (blauw);
+  - episch: een nieuwe kleur "paars";
+  - legendarisch: gloed (goud).
+
+  Het palet heeft nu geen blauw en geen paars. Ik stel voor er twee kleuren aan toe te voegen; "blauwdruk" is ook de kleur van de bouwtekening. Zie 3.9.
+- **In de code:** de kaarten bouwen voort op `wapens.ts`. Dat wordt een algemeen bestand met voorwerpen (`voorwerpen.ts`), met per voorwerp een soort, een zeldzaamheid en eigenschappen. Een zeldzamer voorwerp is hetzelfde kaartje met hogere getallen.
+
+### 3.6 Zombies en muren, poort en landschap
+
+1. **Eerst eenvoudig (stap K9 en K10):**
+   - Zombies lopen recht naar het vuur, of naar de held als die dichtbij en hoorbaar is. Dat doen ze nu ook al.
+   - Staat er een muur of poort in de weg, dan blijven ze staan en slaan ze erop tot hij kapot is.
+   - Bomen duwen zombies opzij, net zoals ze nu al elkaar opzij duwen. Zo glijden ze langs een boom.
+2. **Rivier en bergen (stap K15):** water en bergen zijn "hard": niemand loopt erdoorheen. Een zombie die vastloopt, glijdt langs de rand. Vlakbij een brug kiest hij die. Het is eenvoudig, maar het kan een zombie laten hangen. Daarom komt K16 er direct achteraan.
+3. **Padzoeken (stap K16):**
+   - Eén **stromingskaart** voor alle zombies samen. Vanaf het vuur rekenen we voor elk vakje uit welke kant het snelst naar het vuur leidt. Elke zombie kijkt alleen naar zijn eigen vakje en loopt die kant op. Dat is snel, ook met 80 zombies, en hoeft alleen opnieuw als er iets gebouwd of gesloopt wordt.
+   - Een muur telt als "duur maar mogelijk", rivier en berg als "onmogelijk". Is de weg om de muur heen veel langer, dan slaan zombies zich door de muur heen. Anders lopen ze naar de poort of om de muur heen.
+   - Later (fase 3) kun je met een gegraven kanaal de stroming sturen. Dat werkt dan vanzelf, omdat de stromingskaart opnieuw wordt berekend.
+
+### 3.7 Eerste balans
+
+Alle getallen komen in `instellingen.ts` en de voorwerpkaarten. Het is een begin; in K18 stellen we het samen bij.
+
+| Wat | Voorstel |
+|---|---|
+| Kogels bij de start | 60 (genoeg voor nacht 1 met wat missers: 12 zombies × 2 kogels) |
+| Kogels als buit | 65% kans per lichaam op 1 tot 3 kogels (gemiddeld ongeveer 1,3 per lichaam). Je schiet dus meer dan je terugvindt: de bijl en het mes blijven nodig. |
+| Mes (reserve) | 20 schade, 2,5 slagen per seconde, bereik 28. Een loper in nacht 1 heeft 20 leven: één slag. Zombies slaan 1 keer per seconde, dus de held is sneller. |
+| Bijl (basis) | 30 schade, 1,5 slagen per seconde, bereik 34. Hakken: 1 slag per 0,7 seconde. |
+| Pistool (basis) | Zoals nu: 10 schade, 2 schoten per seconde, bereik 220. |
+| Boom | 4 slagen (ongeveer 3 seconden), levert 3 tot 4 stammen. 1 stam = 1 hout. |
+| Dragen | 2 stammen tegelijk. Later meer, met een draagframe of rugzak als buit. |
+| Muur van hout | 10 hout per stuk muur van 2 vakjes (128 pixels), 150 leven per stuk |
+| Poort van hout | 15 hout, 200 leven |
+| Toren van hout | 30 hout, 300 leven, 2 posten |
+| Posten op muren | 1 post per 4 stukken muur (ongeveer 8 vakjes) |
+| Muur van steen (K17) | 10 steen per stuk, 400 leven |
+| Dag | 150 seconden. Met de knop "Start de nacht" kun je eerder beginnen. |
+| Nacht | Zoals nu: 75 tot 120 seconden, en pas klaar als alle zombies dood zijn |
+| Looten | 2,5 seconden per lichaam |
+| Hakken | ongeveer 3 seconden per boom |
+| Kampvuurlicht | straal 300 (zoals nu) |
+| Lantaarn | basis 90, zeldzaam 130, episch 180, legendarisch 250 (straal van het licht) |
+| Kans op een voorwerp per lichaam | 12% |
+| Zeldzaamheid van dat voorwerp | basis 70%, zeldzaam 22%, episch 7%, legendarisch 1% |
+| Zeker gevonden | de hakbijl aan het eind van nacht 1; een basislantaarn bij het looten op dag 3 |
+| Zeldzaamheid en eigenschappen | elke trede +25% op de belangrijkste eigenschappen (legendarisch dus ongeveer ×1,9 basis) |
+
+**Een rekensom voor dag 1:**
+- Een rondje bos → stapel kost ongeveer 8 seconden, met 2 stammen per keer.
+- Een stuk muur (10 hout) kost dus 5 rondjes, ongeveer 40 seconden, plus het hakken.
+- Daarnaast loot je de lichamen: 12 × 2,5 seconde = 30 seconden.
+- In een dag van 150 seconden bouw je zo 2 tot 3 stukken muur.
+
+Dat voelt krap, en dat is de bedoeling: je moet kiezen tussen looten en bouwen. Is het te krap, dan draaien we eerst aan de dagduur en het aantal stammen per keer.
+
+### 3.8 Onderzoek: het geheime gebaar in de app op het beginscherm (iPhone)
+
+Hier is alleen gelezen; er is niets gerepareerd. De volledige uitleg staat in het verslag (`_verslag/LAATSTE.md`).
+
+- **Waarschijnlijkste oorzaak:** de app op het beginscherm draait een **oude versie van het spel**, van vóór het gebaar.
+  - Een iPhone laadt zo'n app niet opnieuw als je hem opent; hij gaat verder waar hij was, soms dagen lang.
+  - De online versie heeft het gebaar wel (gecontroleerd).
+- **Oplossing nu:** de app helemaal sluiten (omhoog vegen in de appwisselaar) en opnieuw openen.
+- **Oplossing in de code** (aparte kleine stap, met jouw akkoord):
+  - Het spel kijkt bij openen en bij terugkomen in de app of er een nieuwere versie is, en laadt dan vanzelf opnieuw. Dat gebeurt alleen overdag of bij de pauze, nooit midden in een nacht.
+  - Het versienummer komt klein op het pauzebord, zodat je kunt zien welke versie draait.
+  - Het tikvlak van het gebaar wordt iets groter.
+
+### 3.9 Risico's en open vragen
+
+**Risico's:**
+
+| Risico | Wat we eraan doen |
+|---|---|
+| Het spel wordt veel groter dan het oude plan | Strikt kleine stappen. Na elke stap speelbaar. Fase 2-dingen (poppetjes, overlevende laten looten) niet in fase 1. |
+| Veel lopen tussen bos en kamp wordt saai | Bos dicht bij het kamp, dragen later uit te breiden, en de held loopt sneller met lege handen. Vroeg testen in K7. |
+| Bouwplan tekenen met één duim op een klein scherm is priegelig | Uitzoomen in de bouwstand, vastklikken aan het raster, "Terug"-knop. Testen in K8 op jouw telefoon. |
+| Bomen, rivier en 80 zombies maken oude telefoons traag | Bomen als één getekende laag in plaats van losse figuren. Stromingskaart voor padzoeken in plaats van per zombie rekenen. Meten in K5 en K16. |
+| Zombies blijven hangen achter rivier of muur voordat padzoeken er is | K15 en K16 direct na elkaar. In K15 een simpele uitweg: wie te lang stilstaat, glijdt langs de rand. |
+| Kogels raken op en het spel voelt onfair | Mes en bijl zijn sterk genoeg voor nacht 1 tot 3. Gegarandeerde kogels in het testmenu. Balans in K18. |
+| Eén verlies maakt je te zwak (neerwaartse spiraal) | Zoals besloten: geen spiraal. Voorstel: na een gedoofd vuur houd je je gevonden kaarten in het verzamelmenu, maar begin je met basisspullen. |
+
+**Open vragen voor jou:**
+1. **Upgradekeuze in de ochtend (oude stap 11):** voorstel is die te laten vervallen. Sterker worden gaat via buit en zeldzaamheid. Ervaring bewaren we voor fase 3. Akkoord?
+2. **Wat doet een houten toren in fase 1,** zonder poppetjes?
+   - a) Hij doet niets tot fase 2; je bouwt hem alvast.
+   - b) De held kan erop staan en schiet dan verder.
+   - c) Hij schiet zelf zwak, zoals in het oude plan.
+
+   Voorstel: b.
+3. **Waar breng je het hout heen:** eerst naar een houtstapel bij het vuur (voorstel), of rechtstreeks naar het bouwplan?
+4. **Loopt de dagklok door tijdens het tekenen van een bouwplan?** Voorstel: ja.
+5. **Twee nieuwe paletkleuren:** "blauwdruk" (blauw, voor bouwtekening en zeldzaam) en "paars" (episch). Akkoord?
+6. **Game over (vuur gedoofd):** wat houd je? Voorstel: je gevonden kaarten blijven in het verzamelmenu, je spullen en gebouwen zijn weg, je begint bij nacht 1.
+7. **Kaart:** in fase 1 één vaste, met de hand gemaakte kaart (voorstel), of meteen elk spel anders?
+8. **Opruimen:** mag ik munten, winkel en voorraad echt verwijderen, en zo ja vanaf welke stap? Voorstel: in K1 alleen uit beeld, verwijderen in een aparte stap na jouw akkoord.
+9. **Hakbijl in nacht 1:** krijg je die bij de zonsopgang na nacht 1 (voorstel), of halverwege de nacht?
 
 ---
 
@@ -125,6 +360,8 @@ Tijdens het ontwikkelen komt er ook een verborgen testknop (alleen op de proefli
 ---
 
 ## 5. Eerste voorstel voor de balans (nachten 1 tot 10)
+
+_Na de koerswijziging: alles over munten, kopen en upgrades hieronder vervalt. De nieuwe balans staat in 3.7. Zombies per nacht, leven, snelheid en nachtduur blijven gelden._
 
 ### Vaste waarden
 
@@ -285,7 +522,7 @@ laatste-kamp/
 4. **GitHub-account Up-daily.** Deze repository hoort bij Up-daily. De algemene GitHub-inlog op deze computer (GreenzRotterdam, voor ander werk) blijft ongewijzigd. Pull requests opent de eigenaar zelf; Claude geeft steeds de directe link.
 5. **Moeilijkheid.** Nacht 10 is haalbaar voor een gemiddelde speler, maar met moeite.
 6. **Muren plaatsen** door per vakje te tikken. Slepen eventueel later.
-7. **Munten.** 's Nachts vliegen munten binnen bereik naar de held. Munten die blijven liggen, gaan bij zonsopgang vanzelf naar de teller. Overdag hoeft de held niets op te rapen.
+7. **Munten** (vervallen door de koerswijziging, zie hoofdstuk 3). 's Nachts vliegen munten binnen bereik naar de held. Munten die blijven liggen, gaan bij zonsopgang vanzelf naar de teller. Overdag hoeft de held niets op te rapen.
 
 ### Aanvullingen op het stappenplan
 
@@ -347,3 +584,30 @@ Zoals al gepland in hoofdstuk 1 en 6: plaatjes in GTA 2-stijl (via `plaatjes.ts`
   - **trainen:** wachters doen meer schade;
   - **zuinig:** het kamp gebruikt minder eten.
 - **Belangrijkste taak:** de commander zet de wachters vanzelf aan de kant waar de zombies vandaan komen.
+
+---
+
+## Oud stappenplan (vervangen)
+
+_Vervangen door hoofdstuk 3 na de koerswijziging. Stap 1 tot en met 8 en 9a hiervan zijn gebouwd._
+
+Elke stap past in één werksessie. Na elke stap kun je het spel openen en iets nieuws zien of doen.
+
+| # | Wat er komt | Hoe test je het | Zwaarte |
+|---|---|---|---|
+| 1 | **Basis en online zetten.** Project opgezet, het spel staat online. Je ziet een donkere kaart met een raster en het kampvuur (oranje rondje dat flakkert) in het midden. Het kleurenpalet en het instellingenbestand bestaan al. | Open de link op je telefoon. Zie je het kampvuur en de donkere kaart? Draai je telefoon: past het beeld zich aan? | Licht |
+| 2 | **Held, joystick en camera.** Een blokje als held. Waar je je duim neerzet, verschijnt een joystick. De camera volgt de held, die niet van de kaart af kan. | Loop rond met je duim. Volgt de camera soepel? Zoomt of scrollt de browser per ongeluk? Kom je bij de rand van de kaart? | Middel |
+| 3 | **Zombies en game over.** Zombies (groenige rondjes) verschijnen aan de rand en lopen naar het kampvuur. Het kampvuur heeft een levensbalk. Gaat het uit, dan komt een "game over"-bord en begin je opnieuw. | Wacht af en laat het kampvuur sneuvelen. Verschijnt het game over-bord? Werkt "Opnieuw"? | Middel |
+| 4 | **Automatisch schieten en raakgevoel.** De held schiet vanzelf op de dichtstbijzijnde zombie. Een geraakte zombie licht kort wit op en wordt een stukje teruggeduwd. Dode zombies vallen uiteen in een paar snippers. | Loop naar zombies toe. Schiet de held op de dichtstbijzijnde? Voelt elke treffer duidelijk? | Middel |
+| 5 | **Held sterft en komt terug.** Zombies doen de held pijn. Bij nul leven valt hij neer, je ziet een aftelling en hij komt terug bij het kampvuur. | Laat de held doodgaan. Klopt de wachttijd met het instellingenbestand? | Licht |
+| 6 | **Munten.** Dode zombies laten munten vallen. Die springen weg en blijven even liggen. Munten binnen bereik van de held vliegen naar hem toe en dan naar de teller. De teller "tikt" op. | Schiet zombies neer en loop in de buurt van munten. Vliegen ze naar je toe? Klopt de teller? | Middel |
+| 7 | **Nachten en golven.** Een nacht heeft een ingestelde tijd en golven uit het instellingenbestand. Elke nacht komen er meer en sterkere zombies. De nacht eindigt pas als **de tijd om is én alle zombies dood zijn**. Munten die dan nog liggen, gaan bij zonsopgang vanzelf naar de teller. Daarna verschijnt het bord "De zon komt op". | Speel 3 nachten. Worden ze zwaarder? Gaat de nacht door zolang er nog een zombie leeft? Komen achtergebleven munten op de teller? | Middel |
+| 8 | **Dag, de knop "Start de nacht" en pauze.** Overdag is het licht, komen er geen zombies en staat er een houten bord met "Start de nacht". Er is geen wachttijd en de held hoeft overdag niets op te rapen. De nacht wordt donker met het kampvuurlicht. Er komt een **pauzeknop**. Het spel pauzeert ook vanzelf als je naar een andere app gaat. | Wissel een paar keer tussen dag en nacht. Druk op pauze. Ga midden in een nacht naar een andere app en kom terug: staat het spel stil? | Middel |
+| 9a | **Winkel.** Overdag open je de winkel (een houten bord) en geef je munten uit. Wat je koopt, komt in je voorraad. Zonder genoeg munten kun je niets kopen. | Open de winkel en koop iets. Gaan de munten eraf? Werkt kopen zonder munten niet? | Middel |
+| 9b | **Muren plaatsen.** Je plaatst een muur uit je voorraad door **op een vakje te tikken** (slepen eventueel later). Zombies blijven staan bij een muur en slaan hem kapot. | Bouw een muurtje en kijk of zombies erop stuklopen. Kun je geen muur plaatsen op een bezet vakje? | Zwaar |
+| 10 | **Torens.** Koop en plaats een toren. Die schiet vanzelf op zombies binnen bereik, met een kleine vuurflits. | Zet een toren neer en kijk of hij helpt. | Middel |
+| 11 | **Upgradekeuze in de ochtend.** Na elke nacht kies je één van twee upgrades, getoond als twee briefjes die aan een prikbord hangen. | Kies verschillende upgrades. Merk je het effect de volgende nacht? | Middel |
+| 12 | **Afwerking en balans.** Het scherm trilt licht bij grote klappen. Kleine verbeteringen aan het spelgevoel. Samen spelen we nachten 1 tot 10 en stellen we de waarden bij. | Speel 10 nachten. Is het spannend maar haalbaar? Noteer wat te makkelijk of te moeilijk is. | Middel |
+
+**Over stap 9b (zombies en muren):** in fase 1 lopen zombies rechtstreeks naar het kampvuur. Staat er een muur in de weg, dan blijven ze staan en slaan ze erop tot hij kapot is. Slim om muren heen lopen (padzoeken) is veel zwaarder. Dat bewaren we voor later, als het nodig blijkt.
+
