@@ -1,6 +1,6 @@
 # Laatste Kamp: plan
 
-Dit is het plan voor het spel. Er staat nog geen code in. Alles hieronder is een voorstel; de open vragen staan in hoofdstuk 8.
+Dit is het plan voor het spel. Er staat nog geen code in. De gemaakte keuzes staan in hoofdstuk 8 ("Besluiten").
 
 ---
 
@@ -37,11 +37,19 @@ GTA 2 ziet er van bovenaf uit, maar gebouwen lijken hoogte te hebben. Dat kunnen
 
 ## 2. Testen op je telefoon
 
-### Advies: Cloudflare Pages (gratis)
+### Besluit: Cloudflare Workers met statische bestanden (gratis)
 
-1. Je maakt eenmalig een gratis Cloudflare-account en koppelt het aan de GitHub-repository. Ik leg dat stap voor stap uit als het zover is (stap 1 van fase 1).
-2. **Elke keer dat je een pull request samenvoegt**, wordt het spel automatisch bijgewerkt op een vast adres, bijvoorbeeld `laatste-kamp.pages.dev`.
-3. **Bij elke pull request** krijg je ook een eigen proeflink. Zo kun je een stap op je telefoon testen vóórdat je samenvoegt.
+Het spel draait op **Cloudflare Workers**, niet op Cloudflare Pages. Er is geen eigen servercode: Cloudflare stuurt alleen de gebouwde bestanden uit de map `dist` naar de speler. De instellingen daarvoor staan in `wrangler.jsonc` in de repository.
+
+1. Het Cloudflare-account is gekoppeld aan de GitHub-repository `Up-daily/laatste-kamp`. De instellingen in Cloudflare zijn:
+   - bouwcommando `npm run build`;
+   - deploycommando `npx wrangler deploy`;
+   - commando voor proefversies `npx wrangler preview`;
+   - proefversies (preview builds) aan.
+2. **Vast adres:** elke keer dat je een pull request samenvoegt in `main`, wordt het spel automatisch bijgewerkt op `https://laatste-kamp.<subdomein>.workers.dev`. Het `<subdomein>` is de naam van je Cloudflare-account. Je vindt het hele adres in Cloudflare onder **Workers & Pages**, project **laatste-kamp** (bij "Domains & Routes" of rechtsboven bij "Visit").
+3. **Proeflink per pull request:** bij elke push naar een branch met een pull request bouwt Cloudflare een proefversie. De link vind je zo:
+   - **in de pull request op GitHub:** onderaan bij de controles (checks), op de regel van Cloudflare, via "Details". Cloudflare zet de link vaak ook als reactie in de pull request.
+   - **in Cloudflare:** Workers & Pages, project laatste-kamp, tabblad **Deployments** (of "Builds"). Klik op de build van jouw branch.
 4. Open de link op je telefoon en kies **"Zet op beginscherm"**. Daarna start het spel schermvullend vanaf je beginscherm.
 
 **Accounts die je nodig hebt**
@@ -53,7 +61,7 @@ GTA 2 ziet er van bovenaf uit, maar gebouwen lijken hoogte te hebben. Dat kunnen
 | Google Play (fase 4) | Android-app | Eenmalig ca. 25 dollar |
 | Apple Developer (fase 4) | iPhone-app | Ca. 99 dollar per jaar |
 
-**Besluit:** we gebruiken Cloudflare Pages. De repository blijft privé. (GitHub Pages valt af, omdat dat alleen gratis is voor openbare repositories.)
+**Besluit:** we gebruiken Cloudflare Workers (statische bestanden). De repository blijft privé. (GitHub Pages valt af, omdat dat alleen gratis is voor openbare repositories.)
 
 **Spelen op de telefoon:** het spel staat **rechtop** (portret) en vult het hele scherm.
 
@@ -271,7 +279,7 @@ laatste-kamp/
 
 1. **Rechtop.** Het spel wordt gespeeld met de telefoon rechtop (portret).
 2. **Nederlands.** Alle teksten die de speler ziet, staan in één bestand: `src/teksten/nl.ts`. Zo is vertalen later makkelijk.
-3. **Cloudflare Pages.** Het spel komt online via een gratis Cloudflare-account. De repository blijft privé.
+3. **Cloudflare Workers** (statische bestanden, zie hoofdstuk 2). Het spel komt online via een gratis Cloudflare-account. De repository blijft privé.
 4. **GitHub-account Up-daily.** Deze repository hoort bij Up-daily. De algemene GitHub-inlog op deze computer (GreenzRotterdam, voor ander werk) blijft ongewijzigd. Pull requests opent de eigenaar zelf; Claude geeft steeds de directe link.
 5. **Moeilijkheid.** Nacht 10 is haalbaar voor een gemiddelde speler, maar met moeite.
 6. **Muren plaatsen** door per vakje te tikken. Slepen eventueel later.

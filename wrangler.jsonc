@@ -1,0 +1,14 @@
+// Cloudflare Workers: serveert de gebouwde map dist als statische website.
+// Er is geen eigen servercode; Cloudflare stuurt alleen de bestanden uit dist.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "laatste-kamp",
+  "compatibility_date": "2026-11-01",
+  // Geen gebruiksgegevens naar Cloudflare sturen vanaf deze computer.
+  "send_metrics": false,
+  "assets": {
+    "directory": "./dist",
+    // Onbekend adres? Dan het spel zelf tonen in plaats van een foutpagina.
+    "not_found_handling": "single-page-application"
+  }
+}
