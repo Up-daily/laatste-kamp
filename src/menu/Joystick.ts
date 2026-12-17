@@ -32,8 +32,9 @@ export class Joystick {
     return this.scene.cameras.main.getWorldPoint(p.x, p.y);
   }
 
-  private neer(p: Phaser.Input.Pointer): void {
-    if (!this.actief || this.vinger !== null) return;
+  private neer(p: Phaser.Input.Pointer, onderVinger: Phaser.GameObjects.GameObject[]): void {
+    // Tik je op een knop of bord, dan is dat geen joystick.
+    if (!this.actief || this.vinger !== null || onderVinger.length > 0) return;
     this.vinger = p.id;
     const { x, y } = this.punt(p);
     this.midden.set(x, y);

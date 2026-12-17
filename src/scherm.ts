@@ -5,36 +5,50 @@
 //   (position: absolute), zodat het canvas zelf nooit de pagina groter kan maken.
 // - Het canvas krijgt echte schermpixels (breedte x scherpte). Phaser toont het daarna
 //   weer op de gewone maat (zoom = 1 / scherpte). Zo is alles scherp op telefoons.
-// - Bij elke maatverandering (draaien, adresbalk, venster) meten we opnieuw.
+// - Begint een draai of maatverandering, dan leggen we meteen een effen donker scherm
+//   (#dekking) over alles heen. Pas als de maat even stil blijft staan, passen we het spel
+//   aan, laten het één keer tekenen en laten het donkere scherm kort vervagen.
+//   Zo zie je nooit een half beeld of een bord op de verkeerde plek.
 
 import Phaser from 'phaser';
 import { instellingen } from './config/instellingen';
 
-/** De huidige schermmaat in gewone beeldpunten, en de scherpte. */
-export const scherm = { breedte: 1, hoogte: 1, scherpte: 1 };
+/** De huidige schermmaat in gewone beeldpunten, de scherpte en de vrije ruimte bovenaan. */
+export const scherm = { breedte: 1, hoogte: 1, scherpte: 1, veiligBoven: 0 };
 
 export const SCHERM_VERANDERD = 'scherm-veranderd';
 
+type Maat = typeof scherm;
+
+function element(id: string): HTMLElement | null {
+  return document.getElementById(id);
+}
+
 function houder(): HTMLElement {
-  const el = document.getElementById('spel');
+  const el = element('spel');
   if (!el) throw new Error('Het vak #spel ontbreekt in index.html');
   return el;
 }
 
-/** Meet de schermmaat opnieuw. Geeft true als er iets veranderd is. */
-function meet(): boolean {
+/** Meet het scherm, zonder iets aan te passen. */
+function lees(): Maat {
   const vak = houder().getBoundingClientRect();
-  const breedte = Math.max(1, Math.round(vak.width));
-  const hoogte = Math.max(1, Math.round(vak.height));
-  const scherpte = Math.min(window.devicePixelRatio || 1, instellingen.scherm.maxScherpte);
-  const anders = breedte !== scherm.breedte || hoogte !== scherm.hoogte || scherpte !== scherm.scherpte;
-  Object.assign(scherm, { breedte, hoogte, scherpte });
-  return anders;
+  const veilig = element('veilig');
+  return {
+    breedte: Math.max(1, Math.round(vak.width)),
+    hoogte: Math.max(1, Math.round(vak.height)),
+    scherpte: Math.min(window.devicePixelRatio || 1, instellingen.scherm.maxScherpte),
+    veiligBoven: veilig ? Math.round(parseFloat(getComputedStyle(veilig).paddingTop) || 0) : 0,
+  };
+}
+
+function gelijk(a: Maat, b: Maat): boolean {
+  return a.breedte === b.breedte && a.hoogte === b.hoogte && a.scherpte === b.scherpte && a.veiligBoven === b.veiligBoven;
 }
 
 /** Instellingen voor Phaser bij het starten. */
 export function beginMaat(): Phaser.Types.Core.ScaleConfig {
-  meet();
+  Object.assign(scherm, lees());
   return {
     mode: Phaser.Scale.NONE,
     width: Math.round(scherm.breedte * scherm.scherpte),
@@ -43,25 +57,85 @@ export function beginMaat(): Phaser.Types.Core.ScaleConfig {
   };
 }
 
+/** Het donkere scherm meteen tonen (zonder overgang). */
+function dek(): void {
+  const el = element('dekking');
+  if (!el) return;
+  el.style.transition = 'none';
+  el.style.opacity = '1';
+}
+
+/** Het donkere scherm rustig laten vervagen. */
+function onthul(): void {
+  const el = element('dekking');
+  if (!el) return;
+  el.style.transition = `opacity ${instellingen.scherm.draaiVervaagSeconden}s ease-out`;
+  el.style.opacity = '0';
+}
+
 /** Past het spel aan zodra het scherm van maat verandert. */
 export function volgScherm(spel: Phaser.Game): void {
-  const pasAan = (): void => {
-    if (!meet()) return;
+  const { draaiWachtSeconden, draaiMaxWachtSeconden } = instellingen.scherm;
+  let kandidaat: Maat | null = null; // de laatst gemeten maat tijdens het wachten
+  let stilSinds = 0; //                 sinds wanneer die maat niet meer verandert
+  let begonnen = 0; //                  wanneer het wachten begon
+  let wachtOpDraai = false; //          na een draai: wacht tot de maat echt anders is
+  let klok: number | undefined;
+
+  const pasToe = (maat: Maat): void => {
+    Object.assign(scherm, maat);
     spel.scale.setZoom(1 / scherm.scherpte);
     spel.scale.resize(Math.round(scherm.breedte * scherm.scherpte), Math.round(scherm.hoogte * scherm.scherpte));
     spel.events.emit(SCHERM_VERANDERD);
+    // Eerst twee keer laten tekenen in de nieuwe maat, dan pas het donkere scherm weghalen.
+    requestAnimationFrame(() => requestAnimationFrame(onthul));
   };
 
+  const controleer = (): void => {
+    const nu = performance.now();
+    const maat = lees();
+    if (!kandidaat || !gelijk(maat, kandidaat)) {
+      kandidaat = maat;
+      stilSinds = nu;
+    }
+    const anders = !gelijk(maat, scherm);
+    if (wachtOpDraai && anders) wachtOpDraai = false;
+    // Na een draai geeft de iPhone de nieuwe maat soms laat door: wacht daarop (maar niet eindeloos).
+    const draaiKlaar = !wachtOpDraai || nu - begonnen > draaiMaxWachtSeconden * 1000;
+    const stil = nu - stilSinds >= draaiWachtSeconden * 1000;
+    if (!draaiKlaar || !stil) return;
+
+    window.clearInterval(klok);
+    klok = undefined;
+    kandidaat = null;
+    wachtOpDraai = false;
+    if (anders) pasToe(maat);
+    else onthul();
+  };
+
+  const begin = (draai: boolean): void => {
+    if (draai) wachtOpDraai = true;
+    if (klok === undefined) {
+      // Niets veranderd en geen draai? Dan hoeft er niets te gebeuren.
+      if (!draai && gelijk(lees(), scherm)) return;
+      dek();
+      begonnen = performance.now();
+      kandidaat = null;
+      klok = window.setInterval(controleer, 40);
+    }
+    controleer();
+  };
+
+  const maatSignaal = (): void => begin(false);
+  const draaiSignaal = (): void => begin(true);
+
   // Het vak zelf verandert van maat (draaien, adresbalk): het betrouwbaarste signaal.
-  new ResizeObserver(pasAan).observe(houder());
-  window.addEventListener('resize', pasAan);
-  window.visualViewport?.addEventListener('resize', pasAan);
-  // Na het draaien is de nieuwe maat soms pas later bekend: nog twee keer nameten.
-  window.addEventListener('orientationchange', () => {
-    pasAan();
-    window.setTimeout(pasAan, 250);
-    window.setTimeout(pasAan, 800);
-  });
+  new ResizeObserver(maatSignaal).observe(houder());
+  window.addEventListener('resize', maatSignaal);
+  window.visualViewport?.addEventListener('resize', maatSignaal);
+  // De draai zelf: meteen donker maken, ook als de nieuwe maat nog niet bekend is.
+  window.addEventListener('orientationchange', draaiSignaal);
+  screen.orientation?.addEventListener('change', draaiSignaal);
 }
 
 /** Is dit een telefoon of tablet die dwars wordt gehouden? */

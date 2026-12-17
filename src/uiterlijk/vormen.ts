@@ -80,7 +80,166 @@ export const vormen: Uiterlijk = {
     flakker(scene, vlam, { schaal: [0.85, 1.15], alpha: [0.85, 1], duur: [60, 180] });
     flakker(scene, kern, { schaal: [0.7, 1.25], alpha: [0.8, 1], duur: [50, 140] });
 
-    return scene.add.container(x, y, [gloed, hout1, hout2, vlam, kern, vonken]);
+    // Gloed en vlam zitten in een eigen laagje, zodat ze samen kleiner kunnen worden.
+    const gloedDeel = scene.add.container(0, 0, [gloed]);
+    const vlamDeel = scene.add.container(0, 0, [vlam, kern]);
+    // Kort oplichten in roest als het vuur geraakt wordt.
+    const flits = scene.add.circle(0, 0, 21, palet.roest.getal).setAlpha(0);
+    // Smeulende kolen als het vuur uit is.
+    const kolen = scene.add.container(0, 4, [
+      scene.add.circle(-7, 0, 4, palet.roest.getal),
+      scene.add.circle(5, -3, 3, palet.kampvuur.getal),
+      scene.add.circle(2, 5, 3, palet.roest.getal),
+    ]);
+    kolen.setVisible(false);
+    const kolenGloed = scene.tweens.add({
+      targets: kolen,
+      alpha: { from: 0.35, to: 0.9 },
+      duration: 900,
+      yoyo: true,
+      repeat: -1,
+      paused: true,
+    });
+    const rook = scene.add.particles(0, -4, VONK, {
+      speedX: { min: -12, max: 12 },
+      speedY: { min: -40, max: -15 },
+      lifespan: { min: 900, max: 1800 },
+      alpha: { start: 0.5, end: 0 },
+      scale: { start: 2.5, end: 5 },
+      tint: palet.beton.getal,
+      emitting: false,
+    });
+
+    const beeld = scene.add.container(x, y, [gloedDeel, hout1, hout2, kolen, vlamDeel, flits, vonken, rook]);
+
+    return {
+      beeld,
+      grootte(deel) {
+        gloedDeel.setScale(deel);
+        vlamDeel.setScale(deel);
+      },
+      geraakt(seconden) {
+        scene.tweens.killTweensOf(flits);
+        flits.setAlpha(0.85);
+        scene.tweens.add({ targets: flits, alpha: 0, duration: seconden * 1000, ease: 'Quad.easeOut' });
+      },
+      doof() {
+        gloedDeel.setVisible(false);
+        vlamDeel.setVisible(false);
+        vonken.stop();
+        kolen.setVisible(true);
+        kolenGloed.resume();
+        rook.explode(14);
+      },
+      ontsteek() {
+        gloedDeel.setVisible(true);
+        vlamDeel.setVisible(true);
+        vonken.start();
+        kolen.setVisible(false);
+        kolenGloed.pause();
+        flits.setAlpha(0);
+      },
+    };
+  },
+
+  zombie(scene) {
+    const g = scene.add.graphics();
+    // Schaduw.
+    g.fillStyle(palet.nachtzwart.getal, 0.45).fillCircle(3, 3, 12);
+    // Armen naar voren gestoken.
+    g.fillStyle(palet.zombiegroen.getal, 1).fillRect(4, -10, 13, 5).fillRect(4, 5, 13, 5);
+    g.lineStyle(1.5, palet.mosgrauw.getal, 1).strokeRect(4, -10, 13, 5).strokeRect(4, 5, 13, 5);
+    // Lijf.
+    g.fillStyle(palet.zombiegroen.getal, 1).fillCircle(0, 0, 12);
+    g.lineStyle(2, palet.mosgrauw.getal, 1).strokeCircle(0, 0, 12);
+    // Hoofd (van boven gezien) en een wond.
+    g.fillStyle(palet.mosgrauw.getal, 1).fillCircle(2, 0, 5.5);
+    g.fillStyle(palet.roest.getal, 0.9).fillCircle(-6, 5, 2.5);
+    return scene.add.container(0, 0, [g]);
+  },
+
+  pijltje(scene) {
+    const g = scene.add.graphics();
+    g.fillStyle(palet.nachtzwart.getal, 0.6).fillTriangle(9, 0, -5, -8, -5, 8);
+    g.fillStyle(palet.zombiegroen.getal, 1).fillTriangle(7, 0, -4, -6, -4, 6);
+    g.fillStyle(palet.zombiegroen.getal, 0.8).fillRect(-11, -1.5, 5, 3);
+    return scene.add.container(0, 0, [g]);
+  },
+
+  levensbalk(scene, breedte, label) {
+    const hoogte = 24;
+    const links = -breedte / 2;
+    const boven = -hoogte / 2;
+    const ruimte = label.width + 18; // plek voor het woordje
+    const balkLinks = links + ruimte;
+    const balkBreedte = breedte - ruimte - 6;
+    const balkBoven = boven + 5;
+    const balkHoogte = hoogte - 10;
+
+    // Houten plankje met een donkere gleuf.
+    const plank = scene.add.graphics();
+    plank.fillStyle(palet.nachtzwart.getal, 0.6).fillRect(links + 3, boven + 3, breedte, hoogte);
+    plank.fillStyle(palet.hout.getal, 1).fillRect(links, boven, breedte, hoogte);
+    plank.lineStyle(2, palet.aarde.getal, 1).strokeRect(links, boven, breedte, hoogte);
+    plank.fillStyle(palet.nachtzwart.getal, 1).fillRect(balkLinks, balkBoven, balkBreedte, balkHoogte);
+
+    const vulling = scene.add.graphics();
+    const streepjes = scene.add.graphics();
+    streepjes.lineStyle(1, palet.nachtzwart.getal, 0.55);
+    for (let i = 1; i < 10; i++) {
+      const sx = balkLinks + (balkBreedte * i) / 10;
+      streepjes.lineBetween(sx, balkBoven, sx, balkBoven + balkHoogte);
+    }
+
+    label.setOrigin(0, 0.5).setPosition(links + 9, 0);
+
+    let doel = 1;
+    let nagloei = 1;
+    const teken = (): void => {
+      vulling.clear();
+      // Wat er net af ging, blijft even oplichten en zakt dan mee.
+      if (nagloei > doel) {
+        vulling.fillStyle(palet.oudPapier.getal, 0.75);
+        vulling.fillRect(balkLinks + balkBreedte * doel, balkBoven, balkBreedte * (nagloei - doel), balkHoogte);
+      }
+      const kleur = doel < 0.25 ? palet.roest : palet.kampvuur;
+      vulling.fillStyle(kleur.getal, 1).fillRect(balkLinks, balkBoven, balkBreedte * doel, balkHoogte);
+      vulling.fillStyle(palet.gloed.getal, 0.7).fillRect(balkLinks, balkBoven, balkBreedte * doel, 3);
+    };
+    teken();
+
+    const beeld = scene.add.container(0, 0, [plank, vulling, streepjes, label]);
+    beeld.setSize(breedte, hoogte);
+    return {
+      beeld,
+      zet(deel) {
+        doel = Phaser.Math.Clamp(deel, 0, 1);
+        if (nagloei < doel) nagloei = doel;
+        teken();
+      },
+      bijwerken(dt) {
+        if (nagloei <= doel) return;
+        nagloei = Math.max(doel, nagloei - dt * 0.35);
+        teken();
+      },
+    };
+  },
+
+  knop(scene, breedte, hoogte, tekst) {
+    const g = scene.add.graphics();
+    const links = -breedte / 2;
+    const boven = -hoogte / 2;
+    g.fillStyle(palet.nachtzwart.getal, 0.6).fillRect(links + 4, boven + 5, breedte, hoogte);
+    g.fillStyle(palet.kampvuur.getal, 1).fillRect(links, boven, breedte, hoogte);
+    g.fillStyle(palet.gloed.getal, 0.5).fillRect(links, boven, breedte, 4);
+    g.lineStyle(3, palet.roest.getal, 1).strokeRect(links, boven, breedte, hoogte);
+    // Afgebladderde verf in de hoeken.
+    g.fillStyle(palet.hout.getal, 1).fillTriangle(links, boven + hoogte, links + 14, boven + hoogte, links, boven + hoogte - 9);
+    g.fillTriangle(-links, boven, -links - 10, boven, -links, boven + 7);
+    tekst.setOrigin(0.5).setPosition(0, 1);
+    const beeld = scene.add.container(0, 0, [g, tekst]);
+    beeld.setSize(breedte, hoogte);
+    return beeld;
   },
 
   held(scene, x, y) {

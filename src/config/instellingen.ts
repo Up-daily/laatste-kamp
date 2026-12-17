@@ -3,8 +3,8 @@
 //  Pas hier gerust getallen aan. Verander alleen de getallen, niet de namen.
 //  Lijsten met 10 getallen gaan over nacht 1 tot en met 10 (van links naar rechts).
 //
-//  Let op: in stap 1 worden alleen de kaart en het kampvuur gebruikt.
-//  De rest staat er al, zodat alle waarden vanaf het begin op één plek staan.
+//  Nog niet alles wordt al gebruikt (schieten, munten en nachten komen later).
+//  Die waarden staan er al, zodat alles vanaf het begin op één plek staat.
 // ============================================================================
 
 export const instellingen = {
@@ -24,6 +24,12 @@ export const instellingen = {
   scherm: {
     /** Hoe scherp het beeld maximaal is (x schermpixels). Lager = sneller op oude telefoons. */
     maxScherpte: 3,
+    /** Bij draaien: zo lang moet de nieuwe maat stil blijven staan voor we opnieuw tekenen. */
+    draaiWachtSeconden: 0.25,
+    /** Bij draaien: langer dan dit wachten we nooit op de nieuwe maat. */
+    draaiMaxWachtSeconden: 1,
+    /** Bij draaien: zo lang duurt het vervagen van het donkere scherm. */
+    draaiVervaagSeconden: 0.25,
   },
 
   /** De titel bij het starten. */
@@ -61,7 +67,21 @@ export const instellingen = {
   /** Het kampvuur in het midden. Gaat het uit, dan is het game over. */
   kampvuur: {
     leven: 500,
-    botsStraal: 26, // hoe dicht de held bij het vuur kan komen
+    botsStraal: 26, //        hoe dicht de held en zombies bij het vuur kunnen komen
+    kleinsteVlam: 0.35, //    zo klein is de vlam vlak voor hij dooft (1 = volle vlam)
+    oplichtSeconden: 0.15, // zo lang licht het vuur op als het geraakt wordt
+  },
+
+  /**
+   * Proefgolf: alleen tot stap 7, daarna komen de echte nachten.
+   * Begonnen met de waarden van nacht 1.
+   */
+  proefgolf: {
+    aantal: 12, //            zoveel zombies komen er
+    tussenSeconden: 2.5, //   tijd tussen twee zombies
+    eersteNaSeconden: 2, //   wachttijd voor de eerste zombie
+    leven: 20,
+    snelheid: 55, //          beeldpunten per seconde
   },
 
   /** De nachten. */
@@ -81,6 +101,25 @@ export const instellingen = {
     munten: [1, 1, 1, 1, 1.25, 2, 2, 2, 2, 2],
     schade: 10, //          per klap
     klappenPerSeconde: 1,
+    straal: 12, //              hoe groot een zombie is bij botsen
+    maxTegelijk: 80, //         nooit meer zombies tegelijk op de kaart (voor oude telefoons)
+    duwKracht: 0.5, //          hoe hard zombies elkaar opzij duwen (0 = niet, 1 = meteen helemaal)
+    verschijnSeconden: 0.4, //  zo lang duurt het verschijnen van een nieuwe zombie
+  },
+
+  /** Pijltjes aan de schermrand voor zombies buiten beeld. */
+  pijltjes: {
+    marge: 14, //        afstand tot de schermrand
+    maxAfstand: 900, //  zombies verder dan dit buiten beeld krijgen een vaag pijltje
+  },
+
+  /** Verborgen testmenu (alleen op proeflinks en op je eigen computer). */
+  testmenu: {
+    tikken: 3, //            zo vaak snel tikken op de levensbalk om het te openen
+    binnenSeconden: 1.2, //  binnen deze tijd
+    tijdVersnelling: 3,
+    extraZombies: 10,
+    vuurBijnaOpProcent: 5,
   },
 
   /** Muur (één vakje). */

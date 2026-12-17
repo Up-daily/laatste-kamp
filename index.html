@@ -52,6 +52,27 @@
         touch-action: none;
       }
 
+      /* Donker scherm tijdens draaien: verbergt het spel tot de nieuwe maat stabiel is. */
+      #dekking {
+        position: fixed;
+        inset: 0;
+        z-index: 5;
+        background: #0E0F10;
+        opacity: 0;
+        pointer-events: none;
+      }
+      /* Meet hoeveel ruimte de inkeping of statusbalk bovenaan inneemt. */
+      #veilig {
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 0;
+        height: 0;
+        padding-top: env(safe-area-inset-top, 0px);
+        visibility: hidden;
+        pointer-events: none;
+      }
+
       /* Laadscherm: een smeulend vuurtje. Verdwijnt zodra het spel klaar is. */
       #laden {
         position: fixed;
@@ -98,6 +119,8 @@
   </head>
   <body>
     <div id="spel"></div>
+    <div id="dekking"></div>
+    <div id="veilig"></div>
     <div id="laden" role="status">
       <svg width="120" height="120" viewBox="0 0 120 120" aria-hidden="true">
         <circle class="gloed" cx="60" cy="64" r="44" fill="#E8842A" opacity="0.4" />
