@@ -61,7 +61,7 @@
         opacity: 0;
         pointer-events: none;
       }
-      /* Meet hoeveel ruimte de inkeping of statusbalk bovenaan inneemt. */
+      /* Meet hoeveel ruimte de inkeping (boven) en de veegbalk (onder) innemen. */
       #veilig {
         position: fixed;
         top: 0;
@@ -69,6 +69,7 @@
         width: 0;
         height: 0;
         padding-top: env(safe-area-inset-top, 0px);
+        padding-bottom: env(safe-area-inset-bottom, 0px);
         visibility: hidden;
         pointer-events: none;
       }

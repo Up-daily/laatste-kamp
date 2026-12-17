@@ -10,8 +10,13 @@ export const teksten = {
   vuur: 'VUUR',
   gedoofd: 'Het vuur is gedoofd.',
   opnieuw: 'Opnieuw',
+  terugOver: (seconden: number) => `Terug over ${seconden}`,
+  testLabel: 'TEST',
   testmenu: {
     kop: 'TESTMENU',
+    heldBijnaDood: 'Held bijna dood',
+    zombieSchadeUit: 'Zombie-schade uit',
+    zombieSchadeAan: 'Zombie-schade aan',
     tijdSnel: (keer: number) => `Tijd x${keer}`,
     tijdGewoon: 'Tijd x1',
     zombiesErbij: (aantal: number) => `${aantal} zombies erbij`,

@@ -13,8 +13,8 @@
 import Phaser from 'phaser';
 import { instellingen } from './config/instellingen';
 
-/** De huidige schermmaat in gewone beeldpunten, de scherpte en de vrije ruimte bovenaan. */
-export const scherm = { breedte: 1, hoogte: 1, scherpte: 1, veiligBoven: 0 };
+/** De huidige schermmaat in gewone beeldpunten, de scherpte en de vrije ruimte boven en onder. */
+export const scherm = { breedte: 1, hoogte: 1, scherpte: 1, veiligBoven: 0, veiligOnder: 0 };
 
 export const SCHERM_VERANDERD = 'scherm-veranderd';
 
@@ -34,16 +34,18 @@ function houder(): HTMLElement {
 function lees(): Maat {
   const vak = houder().getBoundingClientRect();
   const veilig = element('veilig');
+  const stijl = veilig ? getComputedStyle(veilig) : null;
   return {
     breedte: Math.max(1, Math.round(vak.width)),
     hoogte: Math.max(1, Math.round(vak.height)),
     scherpte: Math.min(window.devicePixelRatio || 1, instellingen.scherm.maxScherpte),
-    veiligBoven: veilig ? Math.round(parseFloat(getComputedStyle(veilig).paddingTop) || 0) : 0,
+    veiligBoven: stijl ? Math.round(parseFloat(stijl.paddingTop) || 0) : 0,
+    veiligOnder: stijl ? Math.round(parseFloat(stijl.paddingBottom) || 0) : 0,
   };
 }
 
 function gelijk(a: Maat, b: Maat): boolean {
-  return a.breedte === b.breedte && a.hoogte === b.hoogte && a.scherpte === b.scherpte && a.veiligBoven === b.veiligBoven;
+  return a.breedte === b.breedte && a.hoogte === b.hoogte && a.scherpte === b.scherpte && a.veiligBoven === b.veiligBoven && a.veiligOnder === b.veiligOnder;
 }
 
 /** Instellingen voor Phaser bij het starten. */
