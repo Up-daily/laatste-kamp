@@ -5,15 +5,15 @@ Nieuwe bestanden komen pas in het spel als ze hier staan.
 
 ## Lettertypes (`letters/`)
 
-Gedownload op 17 december 2026 uit de officiële Google Fonts-repository: https://github.com/google/fonts
+Gedownload op 17 december 2026 (als .ttf) uit de officiële Google Fonts-repository: https://github.com/google/fonts
 
 | Bestand | Lettertype | Ontwerper | Licentie | Licentietekst |
 |---|---|---|---|---|
-| `BlackOpsOne-Regular.ttf` | Black Ops One | James Grieshaber, Eben Sorkin | SIL Open Font License 1.1 | `letters/OFL-BlackOpsOne.txt` |
-| `SpecialElite-Regular.ttf` | Special Elite | Astigmatic (Brian J. Bonislawsky) | Apache License 2.0 | `letters/LICENSE-Apache-2.0.txt` |
-| `PermanentMarker-Regular.ttf` | Permanent Marker | Font Diner | Apache License 2.0 | `letters/LICENSE-Apache-2.0.txt` |
+| `BlackOpsOne-Regular.woff2` | Black Ops One | James Grieshaber, Eben Sorkin | SIL Open Font License 1.1 | `letters/OFL-BlackOpsOne.txt` |
+| `SpecialElite-Regular.woff2` | Special Elite | Astigmatic (Brian J. Bonislawsky) | Apache License 2.0 | `letters/LICENSE-Apache-2.0.txt` |
+| `PermanentMarker-Regular.woff2` | Permanent Marker | Font Diner | Apache License 2.0 | `letters/LICENSE-Apache-2.0.txt` |
 
-**Omgezet naar .woff2** (17 december 2026, zelfde lettertypes, alleen kleiner verpakt, met het hulpmiddel wawoff2). Het spel laadt de `.woff2`-bestanden. De `.ttf`-originelen en de licentieteksten blijven staan. De licenties staan omzetten toe; de namen blijven ongewijzigd.
+**Omgezet naar .woff2** (17 december 2026, zelfde lettertypes, alleen kleiner verpakt, met het hulpmiddel wawoff2). Alleen de `.woff2`-bestanden en de licentieteksten staan in het project; de `.ttf`-originelen zijn verwijderd en altijd opnieuw te halen via de bronnen hieronder. De licenties staan omzetten toe; de namen blijven ongewijzigd.
 
 **Wat mag:** beide licenties staan gebruik in een spel toe, ook gratis of betaald verspreid, ook in een app.
 
