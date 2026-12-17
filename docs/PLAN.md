@@ -53,7 +53,9 @@ GTA 2 ziet er van bovenaf uit, maar gebouwen lijken hoogte te hebben. Dat kunnen
 | Google Play (fase 4) | Android-app | Eenmalig ca. 25 dollar |
 | Apple Developer (fase 4) | iPhone-app | Ca. 99 dollar per jaar |
 
-**Alternatief: GitHub Pages.** Dan heb je geen extra account nodig. Nadelen: het werkt alleen gratis als de repository openbaar is, en je krijgt geen proeflink per pull request.
+**Besluit:** we gebruiken Cloudflare Pages. De repository blijft privé. (GitHub Pages valt af, omdat dat alleen gratis is voor openbare repositories.)
+
+**Spelen op de telefoon:** het spel staat **rechtop** (portret) en vult het hele scherm.
 
 ---
 
@@ -68,15 +70,16 @@ Elke stap past in één werksessie. Na elke stap kun je het spel openen en iets 
 | 3 | **Zombies en game over.** Zombies (groenige rondjes) verschijnen aan de rand en lopen naar het kampvuur. Het kampvuur heeft een levensbalk. Gaat het uit, dan komt een "game over"-bord en begin je opnieuw. | Wacht af en laat het kampvuur sneuvelen. Verschijnt het game over-bord? Werkt "Opnieuw"? | Middel |
 | 4 | **Automatisch schieten en raakgevoel.** De held schiet vanzelf op de dichtstbijzijnde zombie. Een geraakte zombie licht kort wit op en wordt een stukje teruggeduwd. Dode zombies vallen uiteen in een paar snippers. | Loop naar zombies toe. Schiet de held op de dichtstbijzijnde? Voelt elke treffer duidelijk? | Middel |
 | 5 | **Held sterft en komt terug.** Zombies doen de held pijn. Bij nul leven valt hij neer, je ziet een aftelling en hij komt terug bij het kampvuur. | Laat de held doodgaan. Klopt de wachttijd met het instellingenbestand? | Licht |
-| 6 | **Munten.** Dode zombies laten munten vallen. Die springen weg, blijven even liggen en vliegen naar de teller als de held in de buurt komt. De teller "tikt" op. | Schiet zombies neer en raap munten op. Klopt de teller? | Middel |
-| 7 | **Nachten en golven.** Een nacht duurt een ingestelde tijd en heeft golven uit het instellingenbestand. Elke nacht komen er meer en sterkere zombies. Aan het eind van de nacht: "De zon komt op"-bord. | Speel 3 nachten. Worden ze zwaarder? Klopt de duur? | Middel |
-| 8 | **Dag en de knop "Start de nacht".** Overdag is het licht, komen er geen zombies en staat er een houten bord met "Start de nacht". Er is geen wachttijd. De nacht wordt donker met het kampvuurlicht. | Wissel een paar keer tussen dag en nacht. Is het verschil duidelijk? | Middel |
-| 9 | **Winkel en muren.** Overdag open je een winkel (een houten bord) en koop je muren. Je tikt op het raster om ze te plaatsen. Zombies blijven staan bij een muur en slaan hem kapot. | Bouw een muurtje en kijk of zombies erop stuklopen. Kun je niet plaatsen zonder munten? | Zwaar |
+| 6 | **Munten.** Dode zombies laten munten vallen. Die springen weg en blijven even liggen. Munten binnen bereik van de held vliegen naar hem toe en dan naar de teller. De teller "tikt" op. | Schiet zombies neer en loop in de buurt van munten. Vliegen ze naar je toe? Klopt de teller? | Middel |
+| 7 | **Nachten en golven.** Een nacht heeft een ingestelde tijd en golven uit het instellingenbestand. Elke nacht komen er meer en sterkere zombies. De nacht eindigt pas als **de tijd om is én alle zombies dood zijn**. Munten die dan nog liggen, gaan bij zonsopgang vanzelf naar de teller. Daarna verschijnt het bord "De zon komt op". | Speel 3 nachten. Worden ze zwaarder? Gaat de nacht door zolang er nog een zombie leeft? Komen achtergebleven munten op de teller? | Middel |
+| 8 | **Dag, de knop "Start de nacht" en pauze.** Overdag is het licht, komen er geen zombies en staat er een houten bord met "Start de nacht". Er is geen wachttijd en de held hoeft overdag niets op te rapen. De nacht wordt donker met het kampvuurlicht. Er komt een **pauzeknop**. Het spel pauzeert ook vanzelf als je naar een andere app gaat. | Wissel een paar keer tussen dag en nacht. Druk op pauze. Ga midden in een nacht naar een andere app en kom terug: staat het spel stil? | Middel |
+| 9a | **Winkel.** Overdag open je de winkel (een houten bord) en geef je munten uit. Wat je koopt, komt in je voorraad. Zonder genoeg munten kun je niets kopen. | Open de winkel en koop iets. Gaan de munten eraf? Werkt kopen zonder munten niet? | Middel |
+| 9b | **Muren plaatsen.** Je plaatst een muur uit je voorraad door **op een vakje te tikken** (slepen eventueel later). Zombies blijven staan bij een muur en slaan hem kapot. | Bouw een muurtje en kijk of zombies erop stuklopen. Kun je geen muur plaatsen op een bezet vakje? | Zwaar |
 | 10 | **Torens.** Koop en plaats een toren. Die schiet vanzelf op zombies binnen bereik, met een kleine vuurflits. | Zet een toren neer en kijk of hij helpt. | Middel |
 | 11 | **Upgradekeuze in de ochtend.** Na elke nacht kies je één van twee upgrades, getoond als twee briefjes die aan een prikbord hangen. | Kies verschillende upgrades. Merk je het effect de volgende nacht? | Middel |
 | 12 | **Afwerking en balans.** Het scherm trilt licht bij grote klappen. Kleine verbeteringen aan het spelgevoel. Samen spelen we nachten 1 tot 10 en stellen we de waarden bij. | Speel 10 nachten. Is het spannend maar haalbaar? Noteer wat te makkelijk of te moeilijk is. | Middel |
 
-**Over stap 9 (zombies en muren):** in fase 1 lopen zombies rechtstreeks naar het kampvuur. Staat er een muur in de weg, dan blijven ze staan en slaan ze erop tot hij kapot is. Slim om muren heen lopen (padzoeken) is veel zwaarder. Dat bewaren we voor later, als het nodig blijkt.
+**Over stap 9b (zombies en muren):** in fase 1 lopen zombies rechtstreeks naar het kampvuur. Staat er een muur in de weg, dan blijven ze staan en slaan ze erop tot hij kapot is. Slim om muren heen lopen (padzoeken) is veel zwaarder. Dat bewaren we voor later, als het nodig blijkt.
 
 ---
 
@@ -142,6 +145,8 @@ Tijdens het ontwikkelen komt er ook een verborgen testknop (alleen op de proefli
 | 8 | 52 | 45 | 68 | 2 | 110 | 154 |
 | 9 | 60 | 50 | 70 | 2 | 115 | 175 |
 | 10 | 70 | 56 | 72 | 2 | 120 | 200 |
+
+**Doel (besluit):** nacht 10 is haalbaar voor een gemiddelde speler, maar met moeite.
 
 **Idee achter deze getallen:** na nacht 1 kun je net een toren of een paar muren kopen. Rond nacht 4 tot 5 heb je zonder torens het gevoel dat je het niet redt. In nacht 10 komt bijna 4000 zombie-leven op je af. Dat kan alleen met een paar torens en goede upgrades. Dit is een begin; in stap 12 stellen we het samen bij.
 
@@ -226,6 +231,8 @@ laatste-kamp/
 │  ├─ main.ts                  start het spel
 │  ├─ config/
 │  │  └─ instellingen.ts       ALLE spelwaarden (hoofdstuk 4)
+│  ├─ teksten/
+│  │  └─ nl.ts                 ALLE teksten die de speler ziet (Nederlands)
 │  ├─ stijl/
 │  │  ├─ palet.ts              alle kleuren
 │  │  ├─ letters.ts            alle lettertypes
@@ -260,12 +267,18 @@ laatste-kamp/
 | Het spel groeit sneller dan gepland | We houden ons strikt aan de fasen en bouwen niets uit fase 2 tot en met 4 in fase 1. |
 | Een passend pakket plaatjes met vrije licentie is moeilijk te vinden | Op tijd zoeken (al tijdens fase 2 tot 3) en eerst de licentie controleren. |
 
-### Open vragen voor jou
+### Besluiten
 
-1. **Rechtop of dwars?** Wil je de telefoon rechtop houden (makkelijk met één hand) of dwars (meer kaart in beeld, meer GTA-gevoel)? Mijn advies: rechtop.
-2. **Taal van het spel:** Nederlands of Engels? (Dit plan gaat uit van Nederlands.)
-3. **Online zetten:** ga je akkoord met een gratis Cloudflare-account? Of wordt de repository openbaar, zodat GitHub Pages ook kan?
-4. **GitHub-account:** op deze computer is de GitHub-hulptool ingelogd als **GreenzRotterdam**, terwijl de repository bij **Up-daily** hoort. Is dat goed zo, of moet alles onder Up-daily gebeuren?
-5. **Moeilijkheid:** moet nacht 10 voor een gemiddelde speler haalbaar zijn, of is dat al het moment waarop het meestal misgaat?
-6. **Muren plaatsen:** per vakje tikken (precies), of een lijn slepen (sneller)? Mijn advies: tikken in fase 1, slepen eventueel later.
-7. **Mag de held overdag rondlopen** om munten op te rapen die nog liggen? Mijn advies: ja, munten die blijven liggen gaan bij zonsopgang vanzelf naar de teller.
+1. **Rechtop.** Het spel wordt gespeeld met de telefoon rechtop (portret).
+2. **Nederlands.** Alle teksten die de speler ziet, staan in één bestand: `src/teksten/nl.ts`. Zo is vertalen later makkelijk.
+3. **Cloudflare Pages.** Het spel komt online via een gratis Cloudflare-account. De repository blijft privé.
+4. **GitHub-account Up-daily.** Deze repository hoort bij Up-daily. De algemene GitHub-inlog op deze computer (GreenzRotterdam, voor ander werk) blijft ongewijzigd. Pull requests opent de eigenaar zelf; Claude geeft steeds de directe link.
+5. **Moeilijkheid.** Nacht 10 is haalbaar voor een gemiddelde speler, maar met moeite.
+6. **Muren plaatsen** door per vakje te tikken. Slepen eventueel later.
+7. **Munten.** 's Nachts vliegen munten binnen bereik naar de held. Munten die blijven liggen, gaan bij zonsopgang vanzelf naar de teller. Overdag hoeft de held niets op te rapen.
+
+### Aanvullingen op het stappenplan
+
+8. **Pauze** (stap 8): een pauzeknop. Het spel pauzeert ook vanzelf als de speler naar een andere app gaat.
+9. **Einde van de nacht** (stap 7): een nacht eindigt pas als de tijd om is én alle zombies dood zijn.
+10. **Stap 9 gesplitst:** 9a (winkel openen en munten uitgeven) en 9b (muren plaatsen en zombies die muren kapotslaan).

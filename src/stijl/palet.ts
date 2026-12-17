@@ -1,0 +1,37 @@
+// HET kleurenpalet "Asfalt en kampvuur".
+// Dit is de ENIGE plek waar kleuren staan. Elders in de code gebruik je palet.naam.
+// De stijlcontrole (npm run stijl) keurt elke andere kleur af.
+
+function kleur(hex: string) {
+  return {
+    /** Als tekst, bijvoorbeeld voor teksten in het spel. */
+    hex,
+    /** Als getal, zoals Phaser het graag heeft voor vormen. */
+    getal: Number.parseInt(hex.slice(1), 16),
+  } as const;
+}
+
+export const palet = {
+  nachtzwart: kleur('#0E0F10'), // achtergrond, donkerte 's nachts
+  asfalt: kleur('#1D1F1E'), //     wegen, donkere vlakken, de kaart
+  beton: kleur('#4A4C47'), //      muren, gebouwen, rasterlijnen
+  mosgrauw: kleur('#2E3628'), //   gras, ondergrond
+  aarde: kleur('#4B3D2E'), //      zandpaden, kampgrond
+  hout: kleur('#6E4B2C'), //       borden, houten muren, menu's
+  oudPapier: kleur('#D6CBB0'), //  tekst, briefjes
+  kampvuur: kleur('#E8842A'), //   vuur, licht, belangrijke knoppen
+  gloed: kleur('#F3C25B'), //      vonken, munten, felste licht
+  zombiegroen: kleur('#7A8B4C'), // zombies
+  roest: kleur('#8E3B25'), //      schade, gevaar, levensbalk
+  bot: kleur('#B9B29E'), //        de held (fase 1)
+} as const;
+
+export type Kleur = (typeof palet)[keyof typeof palet];
+
+/** Een paletkleur met doorzichtigheid, als CSS-tekst (voor kleurverlopen in gloed). */
+export function doorzichtig(k: Kleur, alpha: number): string {
+  const r = (k.getal >> 16) & 255;
+  const g = (k.getal >> 8) & 255;
+  const b = k.getal & 255;
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}
