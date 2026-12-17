@@ -197,6 +197,47 @@ export const vormen: Uiterlijk = {
     return { beeld: scene.add.container(0, 0, [blikje, getal]), blikje, getal };
   },
 
+  kogelTeller(scene, getal) {
+    // Drie kogels naast elkaar: koperen hulzen met een donkere punt.
+    const g = scene.add.graphics();
+    for (const x of [-7, 0, 7]) {
+      g.fillStyle(palet.nachtzwart.getal, 0.5).fillRect(x - 2, -7, 6, 17);
+      g.fillStyle(palet.gloed.getal, 1).fillRect(x - 3, -4, 6, 13);
+      g.fillStyle(palet.beton.getal, 1).fillTriangle(x - 3, -4, x + 3, -4, x, -11);
+      g.lineStyle(1, palet.kampvuur.getal, 1).strokeRect(x - 3, -4, 6, 13);
+    }
+    const icoon = scene.add.container(0, 0, [g]);
+    getal.setOrigin(0, 0.5).setPosition(14, 1);
+    return { beeld: scene.add.container(0, 0, [icoon, getal]), icoon, getal };
+  },
+
+  lichaam(scene, kleur) {
+    // Plat op de grond: een donkere plas, het lijf grauw en uitgestrekt, de armen opzij.
+    const g = scene.add.graphics();
+    g.fillStyle(palet.roest.getal, 0.35).fillEllipse(-2, 3, 34, 24);
+    g.fillStyle(kleur.getal, 0.75).fillRect(-4, -15, 5, 12).fillRect(-4, 3, 5, 12);
+    g.fillStyle(kleur.getal, 0.75).fillEllipse(0, 0, 26, 18);
+    g.lineStyle(1.5, palet.mosgrauw.getal, 0.9).strokeEllipse(0, 0, 26, 18);
+    g.fillStyle(palet.mosgrauw.getal, 0.9).fillCircle(11, 0, 5);
+    return scene.add.container(0, 0, [g]);
+  },
+
+  voortgangsRing(scene, straal) {
+    const g = scene.add.graphics();
+    const beeld = scene.add.container(0, 0, [g]);
+    const teken = (deel: number) => {
+      g.clear();
+      g.fillStyle(palet.nachtzwart.getal, 0.6).fillCircle(0, 0, straal + 3);
+      g.lineStyle(3, palet.beton.getal, 1).strokeCircle(0, 0, straal);
+      if (deel > 0) {
+        g.lineStyle(4, palet.gloed.getal, 1).beginPath();
+        g.arc(0, 0, straal, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, deel)).strokePath();
+      }
+    };
+    teken(0);
+    return { beeld, zet: teken };
+  },
+
   sfeer(scene, diepte) {
     // Nacht: een donker vel over de wereld, waar het licht "gaten" in brandt.
     // Het vel wordt op een klein tekenvel getekend (1 punt = DEEL wereldpunten) en vergroot:
@@ -237,6 +278,7 @@ export const vormen: Uiterlijk = {
           const lx = (l.x - x) / DEEL;
           const ly = (l.y - y) / DEEL;
           const r = l.straal / DEEL;
+          if (r <= 0) continue;
           const verloop = ctx.createRadialGradient(lx, ly, 0, lx, ly, r);
           verloop.addColorStop(0, doorzichtig(palet.nachtzwart, 1));
           verloop.addColorStop(0.45, doorzichtig(palet.nachtzwart, 0.85));
@@ -367,8 +409,8 @@ export const vormen: Uiterlijk = {
     const g = scene.add.graphics();
     // Schaduw iets naar rechtsonder: een eerste hint van hoogte.
     g.fillStyle(palet.nachtzwart.getal, 0.45).fillRect(-11, -11, 26, 26);
-    // Loop (voorkant): wijst naar rechts.
-    g.fillStyle(palet.beton.getal, 1).fillRect(10, -3, 12, 6);
+    // Loop (voorkant) apart, zodat hij weg kan als de held zijn mes pakt.
+    const loop = scene.add.rectangle(16, 0, 12, 6, palet.beton.getal);
     // Lijf.
     g.fillStyle(palet.bot.getal, 1).fillRect(-13, -13, 26, 26);
     g.lineStyle(2, palet.nachtzwart.getal, 1).strokeRect(-13, -13, 26, 26);
@@ -385,8 +427,19 @@ export const vormen: Uiterlijk = {
 
     // Neergevallen: een donkere plas eronder, het lijf plat en grauw.
     const plas = scene.add.ellipse(-4, 4, 40, 30, palet.roest.getal, 0.45).setVisible(false);
-    const figuur = scene.add.container(0, 0, [g, oplicht]);
-    const beeld = scene.add.container(x, y, [plas, figuur, flits]);
+    // Het mes: een lemmet van oud papier aan een houten heft. Normaal weggestopt.
+    const mes = scene.add.graphics();
+    mes.fillStyle(palet.hout.getal, 1).fillRect(12, -2, 7, 4);
+    mes.fillStyle(palet.oudPapier.getal, 1).fillTriangle(19, -3, 19, 3, 33, 0);
+    mes.lineStyle(1, palet.nachtzwart.getal, 0.8).strokeTriangle(19, -3, 19, 3, 33, 0);
+    mes.setVisible(false);
+    // Het spoor van een zwaai: een vage boog voor de held.
+    const spoor = scene.add.graphics();
+    spoor.lineStyle(4, palet.oudPapier.getal, 0.55).beginPath().arc(0, 0, 28, -1.1, 1.1).strokePath();
+    spoor.setAlpha(0).setVisible(false);
+
+    const figuur = scene.add.container(0, 0, [loop, g, oplicht]);
+    const beeld = scene.add.container(x, y, [plas, spoor, mes, figuur, flits]);
 
     return {
       beeld,
@@ -396,7 +449,23 @@ export const vormen: Uiterlijk = {
       neer(ligt) {
         plas.setVisible(ligt);
         figuur.setScale(ligt ? 1.1 : 1, ligt ? 0.7 : 1).setAngle(ligt ? 90 : 0).setAlpha(ligt ? 0.55 : 1);
-        if (ligt) flits.setVisible(false);
+        if (ligt) {
+          flits.setVisible(false);
+          mes.setVisible(false);
+          spoor.setVisible(false);
+        }
+      },
+      inHand(soort) {
+        loop.setVisible(soort === 'schiet');
+      },
+      zwaai(seconden) {
+        // Van links naar rechts langs de voorkant, snel en duidelijk.
+        const duur = Math.min(220, seconden * 1000 * 0.7);
+        scene.tweens.killTweensOf([mes, spoor]);
+        mes.setVisible(true).setRotation(-1.2);
+        spoor.setVisible(true).setAlpha(0.9);
+        scene.tweens.add({ targets: mes, rotation: 1.2, duration: duur, ease: 'Quad.easeOut', onComplete: () => mes.setVisible(false) });
+        scene.tweens.add({ targets: spoor, alpha: 0, duration: duur * 1.4, ease: 'Quad.easeIn', onComplete: () => spoor.setVisible(false) });
       },
     };
   },
@@ -421,18 +490,6 @@ export const vormen: Uiterlijk = {
     knop.fillStyle(palet.oudPapier.getal, 0.7).fillCircle(0, 0, 3);
 
     return { basis: scene.add.container(0, 0, [ring]), knop: scene.add.container(0, 0, [knop]) };
-  },
-
-  prijskaartje(scene, tekst) {
-    const breedte = Math.max(84, tekst.width + 18);
-    const g = scene.add.graphics();
-    g.fillStyle(palet.nachtzwart.getal, 0.5).fillRect(-breedte / 2 + 3, -15 + 3, breedte, 30);
-    g.fillStyle(palet.oudPapier.getal, 1).fillRect(-breedte / 2, -15, breedte, 30);
-    // Een gaatje met een touwtje, zoals een echt prijskaartje.
-    g.fillStyle(palet.hout.getal, 1).fillCircle(-breedte / 2 + 8, 0, 3);
-    g.lineStyle(1.5, palet.aarde.getal, 1).strokeRect(-breedte / 2, -15, breedte, 30);
-    tekst.setOrigin(0.5).setPosition(5, 1);
-    return scene.add.container(0, 0, [g, tekst]).setRotation(-0.04);
   },
 
   bord(scene, breedte, hoogte, tekst) {

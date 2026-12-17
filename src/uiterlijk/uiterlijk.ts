@@ -49,6 +49,10 @@ export interface HeldBeeld {
   loopLengte: number;
   /** Neervallen of weer opstaan. */
   neer(ligt: boolean): void;
+  /** Wat hij in zijn hand heeft: een vuurwapen ('schiet') of een mes ('slag'). */
+  inHand(soort: 'schiet' | 'slag'): void;
+  /** Eén duidelijke zwaai met het mes, in zoveel seconden. */
+  zwaai(seconden: number): void;
 }
 
 /** Een zombie. */
@@ -63,6 +67,14 @@ export interface MuntenTeller {
   beeld: Phaser.GameObjects.Container;
   /** Het blikje (hier vliegen munten naartoe; het tikt op bij elke munt). */
   blikje: Phaser.GameObjects.Container;
+  getal: Phaser.GameObjects.Text;
+}
+
+/** Een teller met een plaatje ervoor (bijvoorbeeld de kogels). */
+export interface Teller {
+  beeld: Phaser.GameObjects.Container;
+  /** Het plaatje (tikt op als het getal verandert). */
+  icoon: Phaser.GameObjects.Container;
   getal: Phaser.GameObjects.Text;
 }
 
@@ -103,6 +115,12 @@ export interface Uiterlijk {
   munt(scene: Phaser.Scene): Phaser.GameObjects.Image;
   /** De muntenteller; `getal` is de tekst met het aantal. */
   muntenTeller(scene: Phaser.Scene, getal: Phaser.GameObjects.Text): MuntenTeller;
+  /** De kogelteller; `getal` is de tekst met het aantal. */
+  kogelTeller(scene: Phaser.Scene, getal: Phaser.GameObjects.Text): Teller;
+  /** Een dode zombie die op de grond ligt, in de kleur van zijn soort, met het hoofd naar rechts. */
+  lichaam(scene: Phaser.Scene, kleur: Kleur): Phaser.GameObjects.Container;
+  /** Een rond balkje dat volloopt (bijvoorbeeld bij vinger vasthouden). */
+  voortgangsRing(scene: Phaser.Scene, straal: number): KleineBalk;
   /** De sfeerlaag voor dag en nacht, op deze diepte. */
   sfeer(scene: Phaser.Scene, diepte: number): Sfeer;
   /** Een kogel: een kort, fel streepje, vliegend naar rechts. */
@@ -115,8 +133,6 @@ export interface Uiterlijk {
   levensbalk(scene: Phaser.Scene, breedte: number, label: Phaser.GameObjects.Text): Levensbalk;
   /** Een knop om op te drukken (van boven bekeken: een stuk hout met verf). */
   knop(scene: Phaser.Scene, breedte: number, hoogte: number, tekst: Phaser.GameObjects.Text): Phaser.GameObjects.Container;
-  /** Een prijskaartje (een stukje oud papier met een handgeschreven prijs). */
-  prijskaartje(scene: Phaser.Scene, tekst: Phaser.GameObjects.Text): Phaser.GameObjects.Container;
   /** De zwevende joystick: de ring (basis) en de duimknop. */
   joystick(scene: Phaser.Scene, straal: number): { basis: Phaser.GameObjects.Container; knop: Phaser.GameObjects.Container };
   /** Een houten bord met tekst erop (meldingen en menu's). */

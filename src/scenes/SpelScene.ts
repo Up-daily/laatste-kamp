@@ -1,17 +1,20 @@
-// De speelwereld: kaart, kampvuur, held, zombies, kogels, snippers en munten. De camera volgt de held.
+// De speelwereld: kaart, kampvuur, held, zombies, kogels, snippers, lichamen en munten. De camera volgt de held.
 // Hier lopen ook de nachten en dagen: een nacht eindigt pas als de tijd om is én alle zombies dood zijn.
-// Daarna komt de zon op en wordt het dag: geen zombies, de winkel is open, en de speler start zelf de nacht.
+// Daarna komt de zon op en wordt het dag: geen zombies, en na de dagklok begint vanzelf de nacht
+// (de speler kan de nacht ook eerder starten). Dode zombies blijven liggen tot de dag.
+// Overdag werk je (hakken, looten, bouwen: latere stappen); 's nachts kan dat niet (zie magWerken).
 // Alles wat over het spel heen ligt (titel, joystick, levensbalk, borden) staat in HudScene.
 
 import Phaser from 'phaser';
 import { instellingen, kaartMaat, type Nacht } from '../config/instellingen';
 import { uiterlijk, type Lichtje, type Sfeer } from '../uiterlijk/uiterlijk';
-import { artikelNamen, prijsVan, type ArtikelNaam } from '../config/winkel';
 import { Held } from '../figuren/Held';
 import { Kampvuur } from '../figuren/Kampvuur';
 import { Zombies } from '../systemen/Zombies';
 import { Kogels } from '../systemen/Kogels';
 import { Munten } from '../systemen/Munten';
+import { Lichamen } from '../systemen/Lichamen';
+import type { Zombie } from '../figuren/Zombie';
 import { Snippers, tril } from '../stijl/gevoel';
 import { scherm, SCHERM_VERANDERD } from '../scherm';
 import { isTestmodus } from '../systemen/proefomgeving';
@@ -22,8 +25,6 @@ export const OPNIEUW_BEGONNEN = 'opnieuw-begonnen';
 export const NACHT_BEGONNEN = 'nacht-begonnen';
 export const ZON_OP = 'zon-op';
 export const DAG_BEGONNEN = 'dag-begonnen';
-/** Er is iets gekocht (de HUD werkt de voorraad bij). */
-export const GEKOCHT = 'gekocht';
 /** Een munt is opgepakt op (x, y) in de wereld: de HUD laat hem naar de teller vliegen. */
 export const MUNT_GEPAKT = 'munt-gepakt';
 
@@ -31,17 +32,12 @@ export const MUNT_GEPAKT = 'munt-gepakt';
 export interface NachtVerslag {
   nacht: number;
   verslagen: number;
-  munten: number;
-  bonus: number;
+  /** Kogels die de held nog heeft. */
+  kogelsOver: number;
 }
 
 /** Diepte (wat ligt boven wat). */
-const DIEPTE = { snippers: 5, munten: 7, vuur: 10, zombies: 15, kogels: 18, held: 20, sfeer: 30 } as const;
-
-/** Een lege voorraad: van elk artikel nul. */
-function legeVoorraad(): Record<ArtikelNaam, number> {
-  return Object.fromEntries(artikelNamen.map((n) => [n, 0])) as Record<ArtikelNaam, number>;
-}
+const DIEPTE = { snippers: 5, lichamen: 6, munten: 7, vuur: 10, zombies: 15, kogels: 18, held: 20, sfeer: 30 } as const;
 
 /** De instellingen van nacht `nummer`. Na de laatste nacht in de lijst blijft die terugkomen. */
 export function nachtVan(nummer: number): Nacht {
@@ -56,6 +52,7 @@ export class SpelScene extends Phaser.Scene {
   private kogels!: Kogels;
   private snippers!: Snippers;
   private munten!: Munten;
+  lichamen!: Lichamen;
   /** Hoe snel de tijd gaat (testmenu). */
   tijdSchaal = 1;
   /** Doen zombies schade (testmenu)? */
@@ -66,12 +63,8 @@ export class SpelScene extends Phaser.Scene {
   nacht = 1;
   /** Munten op de teller (de HUD laat ze rustig optellen). */
   muntenTotaal: number = instellingen.start.munten;
-  /** 'nacht': zombies komen; 'ochtend': het bord "De zon komt op" staat er; 'dag': licht, winkel open. */
+  /** 'nacht': zombies komen; 'ochtend': het bord "De zon komt op" staat er; 'dag': licht, geen zombies. */
   fase: 'nacht' | 'ochtend' | 'dag' = 'nacht';
-  /** Wat er gekocht is en nog niet geplaatst (plaatsen komt in stap 9b). */
-  voorraad = legeVoorraad();
-  /** Hoeveel er van elk artikel ooit gekocht is (een toren wordt elke keer duurder). */
-  private gekocht = legeVoorraad();
   /** 0 = dag, 1 = nacht. Schuift rustig tussen de twee. */
   private donker = 1;
   private sfeer!: Sfeer;
@@ -80,8 +73,11 @@ export class SpelScene extends Phaser.Scene {
     { x: 0, y: 0, straal: 0 },
   ];
   private nachtKlok = 0;
+  /** Hoe lang het al dag is (seconden). */
+  private dagKlok = 0;
+  /** Hoe lang het bord "De zon komt op" er al staat (seconden). */
+  private ochtendKlok = 0;
   private verslagen = 0;
-  private verdiend = 0;
   /** Volgt de camera nu de held (of kijkt hij naar het vuur omdat de held neerligt)? */
   private volgtHeld = true;
 
@@ -102,6 +98,7 @@ export class SpelScene extends Phaser.Scene {
     this.kogels = new Kogels(this, DIEPTE.kogels);
     this.snippers = new Snippers(this, (n) => uiterlijk.snipper(this, n), instellingen.raakgevoel.maxSnippers, DIEPTE.snippers);
     this.munten = new Munten(this, DIEPTE.munten);
+    this.lichamen = new Lichamen(this, DIEPTE.lichamen);
     this.sfeer = uiterlijk.sfeer(this, DIEPTE.sfeer);
 
     const camera = this.cameras.main;
@@ -124,26 +121,21 @@ export class SpelScene extends Phaser.Scene {
     const echt = Math.min(delta, 50) / 1000;
     const dt = echt * this.tijdSchaal;
     const wapen = this.held.wapen;
+    const vuurwapen = this.held.vuurwapen;
 
-    // De held richt op de dichtstbijzijnde zombie binnen bereik, en schiet als hij klaar is.
+    // De held richt op de dichtstbijzijnde zombie binnen bereik, en schiet of slaat als hij klaar is.
     const doel = this.held.levend && !this.over ? this.zombies.dichtstbij(this.held.x, this.held.y, wapen.bereik) : null;
-    if (this.held.update(dt, doel)) {
+    const actie = this.held.update(dt, doel);
+    if (actie === 'schiet') {
       const loop = this.held.loopPunt();
       this.kogels.vuur(loop.x, loop.y, this.held.hoek);
+    } else if (actie === 'slag' && doel && doel.raak(wapen.schade, this.held.hoek)) {
+      this.zombieDood(doel, this.held.hoek);
     }
 
-    this.kogels.update(dt, this.zombies.lijst, wapen.bereik, (zombie, hoek) => {
-      if (!zombie.raak(wapen.schade, hoek)) return;
-      // Dood: uiteenvallen in snippers en munten laten vallen.
-      const { snippersPerZombie, snippersBlijvenSeconden, snippersVervaagSeconden } = instellingen.raakgevoel;
-      this.snippers.strooi(zombie.x, zombie.y, hoek, {
-        aantal: snippersPerZombie,
-        blijven: snippersBlijvenSeconden,
-        vervagen: snippersVervaagSeconden,
-      });
-      this.munten.laatVallen(zombie.x, zombie.y, zombie.muntenBijDood(), this.muntGepakt);
-      this.verslagen++;
-      zombie.slaap();
+    // Kogels die al vliegen, doen de schade van het vuurwapen (ook als de held intussen zijn mes heeft).
+    this.kogels.update(dt, this.zombies.lijst, vuurwapen.bereik, (zombie, hoek) => {
+      if (zombie.raak(vuurwapen.schade, hoek)) this.zombieDood(zombie, hoek);
     });
 
     if (this.fase === 'nacht') this.munten.update(dt, this.held, this.muntGepakt);
@@ -168,12 +160,35 @@ export class SpelScene extends Phaser.Scene {
       this.nachtKlok += dt;
       if (this.nachtKlok >= nachtVan(this.nacht).duurSeconden && this.zombies.allesVerslagen) this.zonOp();
     }
+    // Het bord "De zon komt op" blijft even staan; daarna wordt het vanzelf dag.
+    if (this.fase === 'ochtend' && !this.over) {
+      this.ochtendKlok += dt;
+      if (this.ochtendKlok >= instellingen.dagNacht.ochtendSeconden) this.naarDag();
+    }
+    // Overdag loopt de dagklok; is de dag om, dan begint vanzelf de nacht.
+    if (this.fase === 'dag' && !this.over) {
+      this.dagKlok += dt;
+      if (this.dagKlok >= instellingen.dagNacht.dagSeconden) this.startNacht();
+    }
 
     this.stuurCamera(echt);
     this.tekenSfeer();
   }
 
-  /** Donker met licht rond het vuur en de held, of warm daglicht. */
+  /** Een zombie is dood: uiteenvallen in snippers, en zijn lichaam blijft liggen tot de dag. Geen munten meer. */
+  private zombieDood(zombie: Zombie, hoek: number): void {
+    const { snippersPerZombie, snippersBlijvenSeconden, snippersVervaagSeconden } = instellingen.raakgevoel;
+    this.snippers.strooi(zombie.x, zombie.y, hoek, {
+      aantal: snippersPerZombie,
+      blijven: snippersBlijvenSeconden,
+      vervagen: snippersVervaagSeconden,
+    });
+    this.lichamen.leg(zombie.x, zombie.y, hoek, zombie.soort);
+    this.verslagen++;
+    zombie.slaap();
+  }
+
+  /** Donker met licht rond het vuur (en de held, als hij later een lantaarn heeft), of warm daglicht. */
   private tekenSfeer(): void {
     const { vuurLicht, heldLicht } = instellingen.dagNacht;
     const [vuur, held] = this.lichten;
@@ -198,42 +213,44 @@ export class SpelScene extends Phaser.Scene {
     return this.over;
   }
 
+  /** Overdag: hele seconden tot de nacht vanzelf begint. */
+  get dagOver(): number {
+    return Math.max(0, Math.ceil(instellingen.dagNacht.dagSeconden - this.dagKlok));
+  }
+
+  /**
+   * Mag de held werken (hakken, looten, bouwen)? Alleen overdag en als hij leeft.
+   * 's Nachts is het alleen overleven. Latere stappen (K3 en verder) vragen het hier na.
+   */
+  get magWerken(): boolean {
+    return this.fase === 'dag' && this.held.levend && !this.over;
+  }
+
+  /** Is het spel net begonnen (eerste seconden van nacht 1, nog niets verslagen)? Dan raak je niets kwijt bij opnieuw laden. */
+  get netBegonnen(): boolean {
+    return this.nacht === 1 && this.fase === 'nacht' && this.verslagen === 0 && this.nachtKlok < instellingen.versie.startSeconden;
+  }
+
   /** Seconden tot de tijd van deze nacht om is (0 als hij om is). */
   get nachtOver(): number {
     return Math.max(0, nachtVan(this.nacht).duurSeconden - this.nachtKlok);
   }
 
-  /** "Naar de dag" op het bord: het wordt licht. Een neergevallen held staat meteen weer op. */
+  /** "Naar de dag" op het bord (of vanzelf): het wordt licht. Een neergevallen held staat meteen weer op. */
   naarDag(): void {
     if (this.fase !== 'ochtend' || this.over) return;
     this.fase = 'dag';
+    this.dagKlok = 0;
     if (!this.held.levend) this.held.zetTerug();
-    else this.held.zetLeven(this.held.max);
     this.snippers.ruimOp();
     this.schuifSfeer(0);
     this.events.emit(DAG_BEGONNEN, this.nacht);
   }
 
-  /** "Start de nacht": het wordt donker en de volgende golf komt. De held blijft waar hij is. */
+  /** "Start de nacht" (of de dag is om): het wordt donker en de volgende golf komt. De held blijft waar hij is. */
   startNacht(): void {
     if (this.fase !== 'dag' || this.over) return;
     this.beginNacht(this.nacht + 1, false);
-  }
-
-  /** Wat het volgende exemplaar van dit artikel kost. */
-  prijs(naam: ArtikelNaam): number {
-    return prijsVan(naam, this.gekocht[naam]);
-  }
-
-  /** Kopen in de winkel (alleen overdag). Geeft false als het niet kan (te weinig munten of geen dag). */
-  koop(naam: ArtikelNaam): boolean {
-    const prijs = this.prijs(naam);
-    if (this.fase !== 'dag' || this.muntenTotaal < prijs) return false;
-    this.muntenTotaal -= prijs;
-    this.gekocht[naam]++;
-    this.voorraad[naam]++;
-    this.events.emit(GEKOCHT, naam);
-    return true;
   }
 
   /** Testmenu: munten erbij. */
@@ -241,13 +258,18 @@ export class SpelScene extends Phaser.Scene {
     this.muntenTotaal += aantal;
   }
 
-  /** Game over en "Opnieuw": alles terug naar nacht 1 met de startmunten. */
+  /** Testmenu: kogels erbij. */
+  kogelsErbij(aantal: number): void {
+    this.held.kogels += aantal;
+  }
+
+  /** Game over en "Opnieuw": alles terug naar nacht 1 met de startmunten en startkogels. */
   opnieuw(): void {
     this.over = false;
     this.munten.ruimOp();
+    this.lichamen.ruimOp();
     this.muntenTotaal = instellingen.start.munten;
-    this.voorraad = legeVoorraad();
-    this.gekocht = legeVoorraad();
+    this.held.kogels = instellingen.start.kogels;
     this.vuur.herstel();
     this.beginNacht(1, true);
     this.events.emit(OPNIEUW_BEGONNEN);
@@ -290,9 +312,11 @@ export class SpelScene extends Phaser.Scene {
     this.nacht = nummer;
     this.fase = 'nacht';
     this.nachtKlok = 0;
+    this.ochtendKlok = 0;
     this.verslagen = 0;
-    this.verdiend = 0;
     this.zombies.ruimOp();
+    // Voorlopig (tot het looten in K3): lichamen van de vorige nacht verdwijnen als de nieuwe nacht begint.
+    this.lichamen.ruimOp();
     this.kogels.ruimOp();
     this.snippers.ruimOp();
     if (heldTerug || !this.held.levend) {
@@ -305,22 +329,20 @@ export class SpelScene extends Phaser.Scene {
     this.events.emit(NACHT_BEGONNEN, nummer);
   }
 
-  /** De zon komt op: liggende munten naar de teller, bonus erbij, het bord tonen. */
+  /** De zon komt op: het bord met het verslag van de nacht tonen. De lichamen blijven liggen. */
   private zonOp(): void {
     this.fase = 'ochtend';
+    this.ochtendKlok = 0;
     this.kogels.ruimOp();
+    // Munten die nog liggen (van vroeger, of later van buit) gaan naar de teller.
     this.munten.allesNaarTeller(this.muntGepakt);
-    const { bonusBasis, bonusPerNacht } = instellingen.nacht;
-    const bonus = bonusBasis + bonusPerNacht * this.nacht;
-    this.muntenTotaal += bonus;
-    const verslag: NachtVerslag = { nacht: this.nacht, verslagen: this.verslagen, munten: this.verdiend, bonus };
+    const verslag: NachtVerslag = { nacht: this.nacht, verslagen: this.verslagen, kogelsOver: this.held.kogels };
     this.events.emit(ZON_OP, verslag);
   }
 
   /** Een munt is bij de held (of bij zonsopgang bij de teller). */
   private readonly muntGepakt = (x: number, y: number): void => {
     this.muntenTotaal++;
-    this.verdiend++;
     this.events.emit(MUNT_GEPAKT, x, y);
   };
 

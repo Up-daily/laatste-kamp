@@ -5,10 +5,13 @@
 // ============================================================================
 
 export interface Wapen {
-  /** Schade per kogel. */
+  /** 'schiet' = kogels (kost een kogel per schot), 'slag' = van dichtbij slaan. */
+  soort: 'schiet' | 'slag';
+  /** Schade per kogel of per slag. */
   schade: number;
-  schotenPerSeconde: number;
-  /** Hoe ver het wapen schiet (beeldpunten). */
+  /** Schoten of slagen per seconde. */
+  aanvallenPerSeconde: number;
+  /** Hoe ver het wapen reikt (beeldpunten, van het midden van de held tot het midden van de zombie). */
   bereik: number;
   /**
    * Geluid: op deze afstand komen zombies op de schutter af (beeldpunten).
@@ -18,7 +21,10 @@ export interface Wapen {
 }
 
 export const wapens = {
-  pistool: { schade: 10, schotenPerSeconde: 2, bereik: 220, geluid: 170 },
+  pistool: { soort: 'schiet', schade: 10, aanvallenPerSeconde: 2, bereik: 220, geluid: 170 },
+  // Reserve als de kogels op zijn. Een loper in nacht 1 (20 leven) gaat in één slag dood,
+  // en de held slaat sneller dan een zombie (1 klap per seconde).
+  mes: { soort: 'slag', schade: 20, aanvallenPerSeconde: 2.5, bereik: 40, geluid: 60 },
 } as const satisfies Record<string, Wapen>;
 
 export type WapenNaam = keyof typeof wapens;

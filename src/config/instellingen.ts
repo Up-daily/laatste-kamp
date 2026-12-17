@@ -39,6 +39,7 @@ export const instellingen = {
   /** Waar je mee begint. */
   start: {
     munten: 20,
+    kogels: 60, // genoeg voor nacht 1 met wat missers (12 zombies x 2 kogels)
   },
 
   /** Het scherm. */
@@ -84,6 +85,9 @@ export const instellingen = {
     terugkomenNaSeconden: 5, //   wachttijd na doodgaan
     richtHoek: 0.35, //           hij schiet pas als hij zo goed als naar zijn doel kijkt (hoek, 0.35 = 20 graden)
     oplichtSeconden: 0.15, //     zo lang licht de held op (roest) als een zombie hem slaat
+    herstelNaSeconden: 3, //      zo lang niet geslagen, dan vult zijn leven vanzelf langzaam aan
+    herstelPerSeconde: 2, //      zoveel leven per seconde (van bijna dood tot vol: ongeveer 50 seconden)
+    reserve: 'mes' as WapenNaam, // zijn kogels op? dan slaat hij hiermee
   },
 
   /** Kogels van de held. */
@@ -137,7 +141,8 @@ export const instellingen = {
     eersteZombieNaSeconden: 2, // wachttijd voor de eerste zombie
     /** De zombies komen verspreid over dit deel van de nacht (0.85 = de eerste 85%). */
     verspreidOver: 0.85,
-    /** Extra munten na een overleefde nacht: basis + perNacht x nachtnummer. */
+    /** Extra munten na een overleefde nacht: basis + perNacht x nachtnummer.
+     *  Niet meer in gebruik sinds K1: munten vind je nu door te looten (K3). Blijft staan tot de eigenaar het weghalen goedkeurt. */
     bonusBasis: 10,
     bonusPerNacht: 5,
   },
@@ -148,9 +153,10 @@ export const instellingen = {
     maxTegelijk: 80, //         nooit meer zombies tegelijk op de kaart (voor oude telefoons)
     duwKracht: 0.5, //          hoe hard zombies elkaar opzij duwen (0 = niet, 1 = meteen helemaal)
     verschijnSeconden: 0.4, //  zo lang duurt het verschijnen van een nieuwe zombie
+    maxLichamen: 200, //        nooit meer lichamen tegelijk op de grond (de oudste verdwijnt dan)
   },
 
-  /** Munten die dode zombies laten vallen. */
+  /** Munten. Sinds K1 laten zombies 's nachts geen munten meer vallen; munten worden buit bij het looten (K3). */
   munten: {
     pakBereik: 50, //          's nachts vliegen munten binnen deze afstand naar de held (de upgrade Muntmagneet maakt dit later groter)
     vliegSnelheid: 520, //     zo snel vliegt een munt naar de held (beeldpunten per seconde)
@@ -165,7 +171,15 @@ export const instellingen = {
     nachtDonker: 0.8, //       hoe donker de nacht is (0 = niet, 1 = helemaal zwart)
     dagGloed: 0.16, //         hoe warm en licht de dag is (een vleugje gloed over alles)
     vuurLicht: 300, //         straal van het licht rond het kampvuur (bij een vol vuur)
-    heldLicht: 95, //          straal van het kleine lichtje rond de held
+    heldLicht: 0, //           de held geeft zelf geen licht (K2); later geeft een lantaarn licht (K16)
+    dagSeconden: 150, //       zo lang duurt een dag; daarna begint de nacht vanzelf ("Start de nacht" kan eerder)
+    ochtendSeconden: 8, //     zo lang staat het bord "De zon komt op" er, als je niet zelf op "Naar de dag" drukt
+  },
+
+  /** Versiecontrole: staat er een nieuwere versie online, dan laadt het spel opnieuw (alleen overdag of in de pauze). */
+  versie: {
+    kijkElkeMinuten: 5, //     zo vaak kijken of er een nieuwe versie is
+    startSeconden: 10, //      in de eerste seconden van nacht 1 mag het ook (dan raak je niets kwijt)
   },
 
   /** Pijltjes aan de schermrand voor zombies buiten beeld. */
@@ -181,8 +195,10 @@ export const instellingen = {
   testmenu: {
     springNacht: [5, 10] as const, // knoppen "Spring naar nacht ..."
     extraMunten: 100, //            knop "+100 munten"
+    extraKogels: 50, //             knop "+50 kogels"
     gebaarTikken: 5, //             zo vaak snel tikken op het nachtnummer zet de testmodus aan
     gebaarBinnenSeconden: 2, //     binnen deze tijd
+    gebaarVasthoudSeconden: 2, //   of zo lang je vinger op het nachtnummer houden (werkt ook in de iPhone-app)
     heldBijnaDoodProcent: 10,
     tikken: 3, //            zo vaak snel tikken op de levensbalk om het te openen
     binnenSeconden: 1.2, //  binnen deze tijd
