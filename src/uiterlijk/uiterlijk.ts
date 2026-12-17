@@ -61,17 +61,14 @@ export interface HeldBeeld {
 /** Wat de held kan vasthouden (en wat er in een vakje kan staan). */
 export type Voorwerp = WapenNaam;
 
-/** Een vakje onderin met een wiel erin: vegen draait het wiel, tikken kiest het. */
-export interface WielVakje {
+/** Een vakje met een voorwerp: het vakje onderin (wat de held vasthoudt) en de vakjes in de rij erboven. */
+export interface Vakje {
   beeld: Phaser.GameObjects.Container;
-  /** Houdt de held dit wiel vast? Dan een oranje rand. */
+  /** Oranje rand (vastgehouden, of je duim staat erop). */
   zetGekozen(aan: boolean): void;
-  /**
-   * Wat er bovenaan staat (null = leeg, het vakje is dicht), op stand `stand` van `aantal`.
-   * Met `draai` (1 of -1) draait het wiel zichtbaar die kant op.
-   */
-  zetInhoud(voorwerp: Voorwerp | null, stand: number, aantal: number, draai: 1 | -1 | 0): void;
-  /** Even opvallen (bijvoorbeeld als er nieuw gereedschap in komt). */
+  /** Wat erin staat (null = leeg, het vakje is dicht). Met `wissel` klapt het oude plaatje zichtbaar om. */
+  zetInhoud(voorwerp: Voorwerp | null, wissel: boolean): void;
+  /** Even opvallen (bijvoorbeeld als er iets nieuws bij komt). */
   val(): void;
 }
 
@@ -141,8 +138,8 @@ export interface Uiterlijk {
   lichaam(scene: Phaser.Scene, kleur: Kleur): Phaser.GameObjects.Container;
   /** Een klein balkje boven een lichaam dat volloopt tijdens het looten. */
   lootBalk(scene: Phaser.Scene): KleineBalk;
-  /** Een vakje onderin met een wiel; `getal` staat in de hoek als er een pistool bovenaan staat (de kogels). */
-  wielVakje(scene: Phaser.Scene, maat: number, getal: Phaser.GameObjects.Text | null): WielVakje;
+  /** Een vakje met een voorwerp; `getal` staat in de hoek als er een pistool in staat (de kogels). */
+  vakje(scene: Phaser.Scene, maat: number, getal: Phaser.GameObjects.Text | null): Vakje;
   /** Het dunne ervaringsbalkje in de HUD (zo ver ben je naar het volgende verbeterpunt). */
   ervaringsBalk(scene: Phaser.Scene, breedte: number): KleineBalk;
   /** Een rond balkje dat volloopt (bijvoorbeeld bij vinger vasthouden). */

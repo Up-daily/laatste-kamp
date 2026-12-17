@@ -340,7 +340,7 @@ export const vormen: Uiterlijk = {
     };
   },
 
-  wielVakje(scene, maat, getal) {
+  vakje(scene, maat, getal) {
     const half = maat / 2;
     const achter = scene.add.graphics();
     achter.fillStyle(palet.nachtzwart.getal, 0.6).fillRect(-half + 3, -half + 4, maat, maat);
@@ -349,9 +349,7 @@ export const vormen: Uiterlijk = {
     // Het plaatje zit in een eigen laagje dat kan "draaien" (omklappen zoals een rol).
     const plaatje = scene.add.graphics();
     const rol = scene.add.container(0, 0, [plaatje]);
-    // Puntjes rechts: hoeveel standen het wiel heeft, en welke bovenaan staat.
-    const puntjes = scene.add.graphics();
-    const delen: Phaser.GameObjects.GameObject[] = [achter, rand, rol, puntjes];
+    const delen: Phaser.GameObjects.GameObject[] = [achter, rand, rol];
     if (getal) {
       getal.setOrigin(1, 1).setPosition(half - 3, half - 1).setVisible(false);
       delen.push(getal);
@@ -398,16 +396,6 @@ export const vormen: Uiterlijk = {
       }
     };
 
-    const tekenPuntjes = (stand: number, aantal: number) => {
-      puntjes.clear();
-      if (aantal < 2) return;
-      const tussen = 7;
-      const boven = -((aantal - 1) * tussen) / 2;
-      for (let k = 0; k < aantal; k++) {
-        puntjes.fillStyle(k === stand ? palet.gloed.getal : palet.beton.getal, 1).fillCircle(-half + 5, boven + k * tussen, k === stand ? 2.2 : 1.6);
-      }
-    };
-
     tekenPlaatje(null);
     tekenRand();
     return {
@@ -416,27 +404,26 @@ export const vormen: Uiterlijk = {
         gekozen = aan;
         tekenRand();
       },
-      zetInhoud(voorwerp, stand, aantal, draai) {
+      zetInhoud(voorwerp, wissel) {
         leeg = voorwerp === null;
         getal?.setVisible(voorwerp === 'pistool');
-        tekenPuntjes(stand, aantal);
         tekenRand();
         scene.tweens.killTweensOf(rol);
-        if (draai === 0) {
+        if (!wissel) {
           rol.setScale(1).setY(0);
           tekenPlaatje(voorwerp);
           return;
         }
-        // Draaien: het oude plaatje klapt weg (die kant op), het nieuwe klapt erin.
+        // Wisselen: het oude plaatje klapt weg (omhoog), het nieuwe klapt erin.
         scene.tweens.add({
           targets: rol,
           scaleY: 0,
-          y: -draai * 10,
+          y: -10,
           duration: 90,
           ease: 'Quad.easeIn',
           onComplete: () => {
             tekenPlaatje(voorwerp);
-            rol.setY(draai * 10);
+            rol.setY(10);
             scene.tweens.add({ targets: rol, scaleY: 1, y: 0, duration: 130, ease: 'Back.easeOut' });
           },
         });
