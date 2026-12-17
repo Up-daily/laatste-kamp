@@ -20,6 +20,7 @@ import { Snippers, tril } from '../stijl/gevoel';
 import { scherm, SCHERM_VERANDERD } from '../scherm';
 import { isTestmodus } from '../systemen/proefomgeving';
 import { Bos } from '../systemen/Bos';
+import { wapens, type WapenNaam } from '../config/wapens';
 
 /** Seintjes van de speelwereld naar de HUD. */
 export const GAME_OVER = 'game-over';
@@ -42,14 +43,13 @@ export const GEREEDSCHAP = 'gereedschap';
 export interface NachtVerslag {
   nacht: number;
   verslagen: number;
-  /** Kogels die de held nog heeft. */
-  kogelsOver: number;
   /** Zombies die bij zonsopgang nog leefden en zijn weggevlucht. */
   gevlucht: number;
 }
 
 /** Diepte (wat ligt boven wat). */
-const DIEPTE = { snippers: 5, lichamen: 6, munten: 7, bomen: 9, vuur: 10, zombies: 15, kogels: 18, held: 20, lootBalk: 22, sfeer: 30 } as const;
+// De boomkruinen liggen boven de held, zombies en kogels: eronder zie je ze niet. Het balkje van de held ligt erboven.
+const DIEPTE = { snippers: 5, lichamen: 6, munten: 7, vuur: 10, zombies: 15, kogels: 18, held: 20, bomen: 21, lootBalk: 22, heldBalk: 23, sfeer: 30 } as const;
 
 /** De instellingen van nacht `nummer`. Na de laatste nacht in de lijst blijft die terugkomen. */
 export function nachtVan(nummer: number): Nacht {
@@ -116,7 +116,7 @@ export class SpelScene extends Phaser.Scene {
     this.vuur.beeld.setDepth(DIEPTE.vuur);
     this.held = new Held(this, this.vuur);
     // Neergevallen ligt hij op de grond: zombies lopen eroverheen.
-    this.held.zetDiepte(DIEPTE.held, DIEPTE.snippers + 1);
+    this.held.zetDiepte(DIEPTE.held, DIEPTE.snippers + 1, DIEPTE.heldBalk);
     this.held.bos = this.bos;
     this.zombies = new Zombies(this, DIEPTE.zombies);
     this.zombies.bos = this.bos;
@@ -151,12 +151,13 @@ export class SpelScene extends Phaser.Scene {
     const vuurwapen = this.held.vuurwapen;
 
     // De held richt op de dichtstbijzijnde zombie binnen bereik, en schiet of slaat als hij klaar is.
-    const doel = this.held.levend && !this.over ? this.zombies.dichtstbij(this.held.x, this.held.y, wapen.bereik) : null;
-    const actie = this.held.update(dt, doel);
+    const { doel, nood } = this.held.levend && !this.over ? this.kiesDoel() : { doel: null, nood: null };
+    const actie = this.held.update(dt, doel, nood);
+    const slag = nood ? wapens[nood] : wapen;
     if (actie === 'schiet') {
       const loop = this.held.loopPunt();
       this.kogels.vuur(loop.x, loop.y, this.held.hoek);
-    } else if (actie === 'slag' && doel && doel.raak(wapen.schade, this.held.hoek)) {
+    } else if (actie === 'slag' && doel && doel.raak(slag.schade, this.held.hoek)) {
       this.zombieDood(doel, this.held.hoek);
     }
 
@@ -203,6 +204,30 @@ export class SpelScene extends Phaser.Scene {
     this.tekenSfeer();
   }
 
+  /**
+   * Waar richt de held op? Zombies onder een boomkruin zijn verstopt: daar richt hij niet vanzelf op.
+   * Behalve als er een heel dichtbij staat (binnen het bereik van mes of bijl): dan pakt hij vanzelf zijn
+   * slagwapen (`nood`), ook als hij zelf in het bos staat of het pistool vasthoudt.
+   */
+  private kiesDoel(): { doel: Zombie | null; nood: WapenNaam | null } {
+    const { x, y } = this.held;
+    const slagwapen = this.held.slagwapen;
+    const vlakbij = this.zombies.dichtstbij(x, y, wapens[slagwapen].bereik);
+    if (vlakbij && this.bos.onderKruin(vlakbij.x, vlakbij.y)) {
+      return { doel: vlakbij, nood: this.held.wapen.soort === 'slag' ? null : slagwapen };
+    }
+    const zichtbaar = this.zombies.dichtstbij(x, y, this.held.wapen.bereik, (z) => !this.bos.onderKruin(z.x, z.y));
+    return { doel: zichtbaar, nood: null };
+  }
+
+  /** Hoeveel kogels zitten er in het lichaam van deze zombie? Gemiddeld zoveel als je nodig had om hem neer te schieten. */
+  private kogelsInLichaam(volLeven: number): number {
+    const { kogelsPerSchot, kogelSpreiding } = instellingen.looten;
+    const nodig = Math.ceil(volLeven / wapens.pistool.schade);
+    const gemiddeld = nodig * kogelsPerSchot;
+    return Math.max(0, Math.round(gemiddeld * (1 - kogelSpreiding + Math.random() * 2 * kogelSpreiding)));
+  }
+
   /** Een zombie is dood: uiteenvallen in snippers, en zijn lichaam blijft liggen tot de dag. Geen munten meer. */
   private zombieDood(zombie: Zombie, hoek: number): void {
     const { snippersPerZombie, snippersBlijvenSeconden, snippersVervaagSeconden } = instellingen.raakgevoel;
@@ -211,7 +236,7 @@ export class SpelScene extends Phaser.Scene {
       blijven: snippersBlijvenSeconden,
       vervagen: snippersVervaagSeconden,
     });
-    this.lichamen.leg(zombie.x, zombie.y, hoek, zombie.soort);
+    this.lichamen.leg(zombie.x, zombie.y, hoek, zombie.soort, this.kogelsInLichaam(zombie.volLeven));
     this.verslagen++;
     this.geefXp(instellingen.ervaring.perZombie, zombie.x, zombie.y);
     zombie.slaap();
@@ -223,7 +248,8 @@ export class SpelScene extends Phaser.Scene {
    */
   private werkLootenBij(dt: number): void {
     const { bereik, seconden } = instellingen.looten;
-    const lichaam = this.magWerken ? this.lichamen.dichtstbij(this.held.x, this.held.y, bereik) : null;
+    // Een al doorzocht lichaam (met alleen nog kogels) doet pas weer mee als de held kogels kwijt is.
+    const lichaam = this.magWerken ? this.lichamen.dichtstbij(this.held.x, this.held.y, bereik, (l) => !l.doorzocht || !this.held.kogelsVol) : null;
     if (lichaam !== this.lootDoel) {
       this.lootDoel = lichaam;
       this.lootDeel = 0;
@@ -241,20 +267,26 @@ export class SpelScene extends Phaser.Scene {
     this.gelootDoor(lichaam);
   }
 
-  /** Het lichaam is doorzocht: kogels en munten erbij, en het lichaam verdwijnt. */
+  /**
+   * Het lichaam is doorzocht: kogels en munten erbij, en het lichaam verdwijnt.
+   * Kan de held niet alle kogels dragen (instellingen.held.maxKogels), dan blijft de rest in het lichaam zitten
+   * en blijft het liggen; hij kan ze later nog ophalen.
+   */
   private gelootDoor(lichaam: Lichaam): void {
     const l = instellingen.looten;
-    const kogels = Math.random() < l.kogelKans ? Phaser.Math.Between(l.kogels[0], l.kogels[1]) : 0;
-    const munten = Math.random() < l.muntKans ? Phaser.Math.Between(l.munten[0], l.munten[1]) : 0;
+    const eersteKeer = !lichaam.doorzocht;
+    const munten = eersteKeer && Math.random() < l.muntKans ? Phaser.Math.Between(l.munten[0], l.munten[1]) : 0;
     const { x, y } = lichaam;
-    this.held.kogels += kogels;
+    const kogels = this.held.pakKogels(lichaam.kogels);
+    lichaam.kogels -= kogels;
+    lichaam.doorzocht = true;
     for (let i = 0; i < munten; i++) this.muntGepakt(x, y);
-    this.lichamen.weg(lichaam);
+    if (lichaam.kogels <= 0) this.lichamen.weg(lichaam);
     this.lootDoel = null;
     this.lootDeel = 0;
     this.lootBalk.beeld.setVisible(false);
     this.held.buk(false);
-    this.events.emit(BUIT, x, y, kogels, munten);
+    this.events.emit(BUIT, x, y, kogels, munten, lichaam.kogels > 0);
     // De eerste zombie die je loot, heeft gegarandeerd een hakbijl.
     this.geefBijl();
     this.eersteKeer('looten');
@@ -313,6 +345,8 @@ export class SpelScene extends Phaser.Scene {
     held.x = this.held.x;
     held.y = this.held.y;
     held.straal = this.held.levend ? heldLicht : heldLicht * 0.6;
+    // De gloed rond het vuur is er alleen 's nachts (en vervaagt mee met het licht worden).
+    this.vuur.zetGloed(this.donker);
     this.sfeer.teken(this.cameras.main.worldView, this.donker, this.lichten);
   }
 
@@ -377,14 +411,14 @@ export class SpelScene extends Phaser.Scene {
       const afstand = Phaser.Math.Between(70, 220);
       const x = Phaser.Math.Clamp(this.held.x + Math.cos(hoek) * afstand, 40, breedte - 40);
       const y = Phaser.Math.Clamp(this.held.y + Math.sin(hoek) * afstand, 40, hoogte - 40);
-      this.lichamen.leg(x, y, Math.random() * Math.PI * 2, 'loper');
+      this.lichamen.leg(x, y, Math.random() * Math.PI * 2, 'loper', this.kogelsInLichaam(instellingen.nachten[0].golf[0].leven));
     }
     return true;
   }
 
   /** Testmenu: kogels erbij. */
   kogelsErbij(aantal: number): void {
-    this.held.kogels += aantal;
+    this.held.pakKogels(aantal);
   }
 
   /** Game over en "Opnieuw": alles terug naar nacht 1 met de startmunten en startkogels. */
@@ -466,7 +500,7 @@ export class SpelScene extends Phaser.Scene {
     this.kogels.ruimOp();
     // Munten die nog liggen (van vroeger, of later van buit) gaan naar de teller.
     this.munten.allesNaarTeller(this.muntGepakt);
-    const verslag: NachtVerslag = { nacht: this.nacht, verslagen: this.verslagen, kogelsOver: this.held.kogels, gevlucht };
+    const verslag: NachtVerslag = { nacht: this.nacht, verslagen: this.verslagen, gevlucht };
     this.events.emit(ZON_OP, verslag);
   }
 

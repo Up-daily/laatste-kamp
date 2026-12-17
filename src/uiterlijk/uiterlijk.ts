@@ -17,6 +17,8 @@ export interface VuurBeeld {
   grootte(deel: number): void;
   /** Kort oplichten omdat het geraakt wordt. */
   geraakt(seconden: number): void;
+  /** Hoe sterk de gloed (lichtcirkel) rond het vuur is: 1 = 's nachts, 0 = overdag (geen gloed). */
+  gloed(sterkte: number): void;
   /** Uitgaan: alleen nog smeulende kolen. */
   doof(): void;
   /** Weer aansteken. */

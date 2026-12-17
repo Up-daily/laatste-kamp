@@ -212,6 +212,9 @@ export const vormen: Uiterlijk = {
         gloedDeel.setScale(deel);
         vlamDeel.setScale(deel);
       },
+      gloed(sterkte) {
+        gloedDeel.setAlpha(sterkte);
+      },
       geraakt(seconden) {
         scene.tweens.killTweensOf(flits);
         flits.setAlpha(0.85);

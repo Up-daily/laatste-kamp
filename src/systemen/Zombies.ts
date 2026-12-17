@@ -1,4 +1,4 @@
-// Alle zombies samen: de golf van de nacht, een doel kiezen (held of vuur), om bomen heen lopen, elkaar opzij duwen en slaan.
+// Alle zombies samen: de golf van de nacht, een doel kiezen (held of vuur), rechtdoor (ook door het bos), elkaar opzij duwen en slaan.
 // Bij zonsopgang vluchten de overgebleven zombies naar de rand van de kaart en verdwijnen (zonder lichaam of buit).
 // Zombies worden hergebruikt: er komen nooit meer dan instellingen.zombies.maxTegelijk.
 
@@ -30,7 +30,7 @@ export class Zombies {
   private tussen = 1;
   /** De soorten in de golf van deze nacht. */
   private golfDelen: readonly GolfDeel[] = [];
-  /** De bomen (zombies lopen eromheen en kunnen er niet doorheen). */
+  /** De bomen (zombies lopen eronder door; alleen de stam geeft een klein duwtje). */
   bos: Bos | null = null;
 
   constructor(
@@ -82,11 +82,11 @@ export class Zombies {
   }
 
   /** De dichtstbijzijnde zombie binnen `bereik` van (x, y), of null. */
-  dichtstbij(x: number, y: number, bereik: number): Zombie | null {
+  dichtstbij(x: number, y: number, bereik: number, mag?: (z: Zombie) => boolean): Zombie | null {
     let beste: Zombie | null = null;
     let besteAfstand = bereik * bereik;
     for (const z of this.lijst) {
-      if (!z.actief || z.vluchtend) continue;
+      if (!z.actief || z.vluchtend || (mag && !mag(z))) continue;
       const afstand = (z.x - x) ** 2 + (z.y - y) ** 2;
       if (afstand <= besteAfstand) {
         besteAfstand = afstand;
@@ -107,21 +107,9 @@ export class Zombies {
       zombie = new Zombie(this.scene, this.diepte);
       this.lijst.push(zombie);
     }
-    // Niet in een bosje verschijnen (daar zou hij klem zitten).
-    let plek = plekAanDeRand();
-    for (let poging = 0; poging < 12 && this.bos && this.nabijBos(plek); poging++) plek = plekAanDeRand();
-    const { x, y } = plek;
+    const { x, y } = plekAanDeRand();
     zombie.wekOp(x, y, golf);
     return true;
-  }
-
-  /** Ligt er bos op of vlak naast deze plek? */
-  private nabijBos(p: Punt): boolean {
-    const bos = this.bos;
-    if (!bos) return false;
-    const d = instellingen.kaart.vakjeGrootte;
-    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (bos.isBos(p.x + dx * d, p.y + dy * d)) return true;
-    return false;
   }
 
   /** Eén stap. dt in seconden. Met `schadeAan` uit (testmenu) slaan zombies zonder schade te doen. */
@@ -137,7 +125,7 @@ export class Zombies {
     const uitkomst: ZombieUitkomst = { vuurGedoofd: false, heldDood: false };
 
     const bos = this.bos;
-    // 1. Doel kiezen en erheen lopen (om bomen heen). Is het vuur uit, dan staat alles stil.
+    // 1. Doel kiezen en er rechtdoor heen lopen (ook door het bos). Is het vuur uit, dan staat alles stil.
     for (const z of actief) {
       if (!vuur.brandt) {
         z.slaat = false;
@@ -148,8 +136,7 @@ export class Zombies {
         const wx = z.x - vuur.x;
         const wy = z.y - vuur.y;
         const lengte = Math.hypot(wx, wy) || 1;
-        const richting = bos ? bos.stuur(z, wx / lengte, wy / lengte, straal, z.kant) : { x: wx / lengte, y: wy / lengte };
-        z.kijkOfVast(dt);
+        const richting = { x: wx / lengte, y: wy / lengte };
         const stap = z.snelheid * instellingen.zombies.vluchtSnelheid * dt;
         z.x += richting.x * stap;
         z.y += richting.y * stap;
@@ -167,16 +154,10 @@ export class Zombies {
       z.slaat = afstand <= ring + 1.5;
       if (!z.slaat && afstand > 0.01) {
         const stap = Math.min(z.snelheid * dt, afstand - ring);
-        // Een boom in de weg? Dan buigt hij opzij (eenvoudig, geen echt padzoeken).
-        // Een bosje of boom in de weg? Dan loopt hij erlangs (eenvoudig, geen echt padzoeken).
-        const richting = bos ? bos.stuur(z, dx / afstand, dy / afstand, straal, z.kant) : { x: dx / afstand, y: dy / afstand };
-        z.kijkOfVast(dt);
-        z.x += richting.x * stap;
-        z.y += richting.y * stap;
-        z.hoek = Math.atan2(richting.y, richting.x);
-      } else if (afstand > 0.01) {
-        z.hoek = Math.atan2(dy, dx);
+        z.x += (dx / afstand) * stap;
+        z.y += (dy / afstand) * stap;
       }
+      if (afstand > 0.01) z.hoek = Math.atan2(dy, dx);
       z.duw(dt);
     }
 
@@ -222,10 +203,10 @@ export class Zombies {
       }
     }
 
-    // 4. Niet door bomen, niet in het vuur en niet van de kaart. Daarna tekenen en slaan.
+    // 4. Een duwtje bij een stam, niet in het vuur en niet van de kaart. Daarna tekenen en slaan.
     const rand = straal + 2;
     for (const z of actief) {
-      bos?.duwWeg(z, straal * instellingen.bos.zombieDikte);
+      bos?.duwWeg(z);
       const dx = z.x - vuur.x;
       const dy = z.y - vuur.y;
       const afstand = Math.hypot(dx, dy);

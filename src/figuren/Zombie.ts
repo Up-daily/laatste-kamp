@@ -18,6 +18,8 @@ export class Zombie {
   x = 0;
   y = 0;
   leven = 0;
+  /** Zijn leven bij het opstaan (hoeveel kogels hij kostte, bepaalt de kogels in zijn lichaam). */
+  volLeven = 0;
   snelheid = 0;
   /** Schade per klap en klappen per seconde (van zijn soort). */
   schade = 0;
@@ -29,12 +31,6 @@ export class Zombie {
   slaat = false;
   /** Bij zonsopgang: hij vlucht naar de rand van de kaart, valt niet meer aan en laat niets achter. */
   vluchtend = false;
-  /** Welke kant hij opzij stapt als er een bosje of boom voor hem staat (1 of -1). Komt hij niet verder, dan wisselt hij. */
-  kant = 1;
-  /** Om te merken dat hij vastzit: waar hij was, en hoe lang geleden. */
-  private vastX = 0;
-  private vastY = 0;
-  private vastKlok = 0;
   /** Waar hij heen gaat: het vuur, of de held als die dichtbij is. */
   doel: 'vuur' | 'held' = 'vuur';
   /** Tijd tot de volgende klap, in seconden. */
@@ -69,16 +65,13 @@ export class Zombie {
     this.x = x;
     this.y = y;
     this.leven = golf.leven;
+    this.volLeven = golf.leven;
     this.snelheid = golf.snelheid;
     this.munten = golf.munten;
     this.schade = soort.schade;
     this.klappenPerSeconde = soort.klappenPerSeconde;
     this.slaat = false;
     this.vluchtend = false;
-    this.kant = Math.random() < 0.5 ? 1 : -1;
-    this.vastX = x;
-    this.vastY = y;
-    this.vastKlok = 0;
     this.doel = 'vuur';
     this.duwX = 0;
     this.duwY = 0;
@@ -94,20 +87,6 @@ export class Zombie {
       duration: instellingen.zombies.verschijnSeconden * 1000,
       ease: 'Back.easeOut',
     });
-  }
-
-  /**
-   * Vastzitten merken: komt hij in vastSeconden bijna niet van zijn plek (klem in een hoek van een bosje),
-   * dan probeert hij voortaan de andere kant. Langs een bosje lopen is geen vastzitten: dan blijft hij die kant op gaan.
-   */
-  kijkOfVast(dt: number): void {
-    this.vastKlok += dt;
-    if (this.vastKlok < instellingen.bos.vastSeconden) return;
-    const verplaatst = Math.hypot(this.x - this.vastX, this.y - this.vastY);
-    if (verplaatst < this.snelheid * this.vastKlok * 0.25) this.kant = -this.kant;
-    this.vastX = this.x;
-    this.vastY = this.y;
-    this.vastKlok = 0;
   }
 
   /** Weg uit het spel, klaar voor hergebruik. */

@@ -7,7 +7,7 @@
 // Ervaringspunten maken hem sterker: meer leven en sneller lopen (zie Ervaring.ts).
 // Overdag kan hij bukken om een lichaam te doorzoeken (looten).
 // Wordt hij een tijdje niet geslagen, dan vult zijn leven vanzelf langzaam aan.
-// Hij kan niet van de kaart af, niet door het kampvuur en niet door bomen (hij glijdt er langs).
+// Hij kan niet van de kaart af en niet door het kampvuur. Onder boomkruinen loopt hij door (een stam geeft een klein duwtje).
 
 import Phaser from 'phaser';
 import { instellingen, kaartMaat } from '../config/instellingen';
@@ -35,7 +35,7 @@ export class Held {
   readonly spullen: WapenNaam[] = [...instellingen.held.spullen];
   /** Wat hij nu vasthoudt. */
   gekozen: WapenNaam = instellingen.held.wapen;
-  /** De bomen: daar kan hij niet doorheen. */
+  /** De bomen: hij loopt eronder door; alleen een stam duwt hem een klein stukje opzij. */
   bos: Bos | null = null;
   /** Wat hij hiervoor vasthad (een korte tik op het vakje pakt dat weer). */
   private vorige: WapenNaam | null = null;
@@ -79,6 +79,24 @@ export class Held {
   /** Het wapen waar hij nu mee vecht: wat hij vasthoudt. */
   get wapen(): Wapen {
     return wapens[this.gekozen];
+  }
+
+  /** Zijn beste slagwapen (de bijl als hij die heeft, anders het mes): voor een verstopte zombie vlakbij. */
+  get slagwapen(): WapenNaam {
+    const slag = this.spullen.filter((naam) => wapens[naam].soort === 'slag');
+    return slag.reduce((beste, naam) => (wapens[naam].schade > wapens[beste].schade ? naam : beste), slag[0] ?? instellingen.held.reserve);
+  }
+
+  /** Hij draagt maximaal zoveel kogels. Geeft hoeveel hij er echt kon pakken (de rest blijft waar hij was). */
+  pakKogels(aantal: number): number {
+    const erbij = Math.max(0, Math.min(aantal, instellingen.held.maxKogels - this.kogels));
+    this.kogels += erbij;
+    return erbij;
+  }
+
+  /** Kan hij nog kogels dragen? */
+  get kogelsVol(): boolean {
+    return this.kogels >= instellingen.held.maxKogels;
   }
 
   /** Dit vasthouden (uit de rij boven het vakje). Geeft false als hij het niet heeft of al vasthoudt. */
@@ -139,11 +157,14 @@ export class Held {
 
   private diepte = { staand: 0, liggend: 0 };
 
-  /** Diepte van het beeld en het balkje erboven: staand, en neergevallen (lager, op de grond). */
-  zetDiepte(staand: number, liggend: number): void {
+  /**
+   * Diepte van het beeld: staand, en neergevallen (lager, op de grond). Het balkje erboven krijgt `balk`:
+   * dat mag boven de boomkruinen liggen, zodat je ongeveer weet waar hij is als hij onder een boom loopt.
+   */
+  zetDiepte(staand: number, liggend: number, balk: number): void {
     this.diepte = { staand, liggend };
     this.beeld.setDepth(this.levend ? staand : liggend);
-    this.balk.beeld.setDepth(staand + 1);
+    this.balk.beeld.setDepth(balk);
   }
 
   /** Terug naar het begin: naast het kampvuur, vol leven, kijkend naar rechts. */
@@ -192,9 +213,11 @@ export class Held {
 
   /**
    * Eén stap. dt = verstreken tijd in seconden, doel = de zombie waar hij op richt (of niets).
+   * Met `nood` (een slagwapen) vecht hij even met dat wapen in plaats van wat hij vasthoudt:
+   * bij een verstopte zombie vlakbij. Daarna heeft hij weer gewoon wat hij gekozen had.
    * Geeft 'schiet' als hij nu een kogel afvuurt, 'slag' als hij nu slaat, anders null.
    */
-  update(dt: number, doel: Punt | null): 'schiet' | 'slag' | null {
+  update(dt: number, doel: Punt | null, nood: WapenNaam | null = null): 'schiet' | 'slag' | null {
     if (!this.levend) {
       this.terugKlok -= dt;
       if (this.terugKlok <= 0) this.zetTerug();
@@ -209,11 +232,12 @@ export class Held {
     // Kogels op terwijl hij schiet? Dan pakt hij vanzelf zijn reservewapen (het mes).
     if (this.wapen.soort === 'schiet' && this.kogels <= 0) this.kies(instellingen.held.reserve);
 
-    // Het juiste wapen in zijn hand laten zien.
-    const wapen = this.wapen;
-    if (this.gekozen !== this.inHand) {
-      this.inHand = this.gekozen;
-      this.delen.inHand(this.gekozen);
+    // Het juiste wapen in zijn hand laten zien (even het slagwapen als hij daarmee moet vechten).
+    const inHand = nood ?? this.gekozen;
+    const wapen = wapens[inHand];
+    if (inHand !== this.inHand) {
+      this.inHand = inHand;
+      this.delen.inHand(inHand);
     }
 
     const { straal, draaiSnelheid, richtHoek } = instellingen.held;
@@ -227,8 +251,8 @@ export class Held {
     this.x = Phaser.Math.Clamp(this.x, straal, kaartMaat.breedte - straal);
     this.y = Phaser.Math.Clamp(this.y, straal, kaartMaat.hoogte - straal);
 
-    // Niet door bomen: duw hem terug naar de rand ervan (zo glijdt hij er langs).
-    this.bos?.duwWeg(this, straal);
+    // Vlak tegen een stam: een klein duwtje opzij, daarna loopt hij gewoon verder.
+    this.bos?.duwWeg(this);
 
     // Niet door het kampvuur: duw hem terug naar de rand ervan (zo glijdt hij er langs).
     const dx = this.x - this.vuur.x;

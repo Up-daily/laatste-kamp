@@ -99,7 +99,7 @@ Elke stap past in één werksessie en is daarna speelbaar op de telefoon. De vol
 | K3 | **Vakjes onderin (pistool en mes) en looten.** Onderin staan kleine vakjes: pistool en mes. Eén tik wisselt wat de held vasthoudt. Zijn de kogels op, dan springt hij vanzelf naar het mes. Looten: overdag loop je naar een lichaam. Er verschijnt een balkje dat in 2,5 seconde volloopt, en de held bukt. Daarna krijg je buit (kogels en munten) en verdwijnt het lichaam. 's Nachts kan looten niet. | Wissel tussen pistool en mes; start de joystick niet? Loot de lichamen van nacht 1. Krijg je kogels en munten? Stopt het balkje als je wegloopt? | Zwaar |
 | K4 | **Ervaringspunten.** Elke verslagen zombie levert ervaringspunten op (kort "+XP" bij de zombie, een klein balkje in de HUD). Bij genoeg punten krijg je een verbeterpunt. Overdag en in de pauze besteed je die in het bord "Held": meer leven, sneller lopen, meer dragen (dragen werkt pas vanaf K8). Elke verbetering heeft een paar niveaus. Ervaringspunten blijven als de held doodgaat; bij game over gaan ze voorlopig terug naar nul. | Verdien punten en besteed ze. Merk je het verschil? Blijven ze na doodgaan? | Middel |
 | K5 | **De bijl.** De eerste zombie die je loot, levert gegarandeerd de hakbijl op, met de melding "Hakbijl gevonden!" (sinds 0.3.1; eerst was het bij zonsopgang na nacht 1). Hij komt in de rij met spullen boven het vakje. Met de bijl slaat de held vanzelf naar zombies dichtbij: meer schade dan het mes, minder bereik dan het pistool. Hakken komt in K7. | Kies de bijl. Slaat hij harder dan het mes? Zie je de zwaai? | Licht |
-| K6 | **Gras en bos.** De lege kaart met raster wordt één vaste kaart met gras en bosjes bomen rond het kamp. Bomen houden de held en zombies tegen. Klaar in 0.4.0: de kaart staat als tekstraster in `src/config/kaart.ts` (`.` gras, `B` bos), met een open plek rond het vuur. Zombies buigen opzij als er een boom voor ze staat en glijden zo langs een bosje. | Loop door het bos. Blijf je haken aan bomen? Blijft het spel vlot? | Middel |
+| K6 | **Gras en bos.** De lege kaart met raster wordt één vaste kaart met gras en bosjes bomen rond het kamp. Klaar in 0.4.0: de kaart staat als tekstraster in `src/config/kaart.ts` (`.` gras, `B` bos), met een open plek rond het vuur. Aangepast in 0.5.0: de held en zombies lopen onder de boomkruinen door en worden eronder getekend (je ziet ze er niet). Alleen de stam geeft een klein duwtje opzij. Zombies lopen rechtdoor door het bos en kunnen er onverwacht uit komen. Een zombie onder een kruin is verstopt: de held schiet er niet vanzelf op, maar staat hij heel dichtbij, dan pakt de held vanzelf mes of bijl. | Loop door het bos. Blijf je haken aan bomen? Blijft het spel vlot? | Middel |
 | K7 | **Hakken.** Met de bijl in de hand hakt de held overdag vanzelf als hij bij een boom staat: armbeweging, houtsnippers, de boom schudt en valt om. Er blijven stammen liggen. Een zombie dichtbij gaat voor. | Hak een boom om. Zie je elke slag? Hoeveel stammen krijg je? | Middel |
 | K8 | **Dragen.** De held pakt vanzelf stammen op (eerst 2 tegelijk) en je ziet ze op zijn rug. Zolang er geen opslag is, breng je ze rechtstreeks naar een bouwplan. | Pak stammen op. Zie je ze op zijn rug? Kun je er niet meer dan 2 dragen? | Middel |
 | K9 | **Bouwplan tekenen.** Overdag is er de knop "Bouwen". Je tekent een opslag (vierkant hekje), of trekt met je duim een muur van punt A naar punt B. Het plan is een doorschijnende blauwe bouwtekening, met het benodigde hout erbij. Wissen en "Terug" kunnen ook. De dagklok loopt door. | Teken een opslag en een paar muren. Kun je ze weer wissen? Is goed te zien hoeveel hout nodig is? | Zwaar |
@@ -111,7 +111,7 @@ Elke stap past in één werksessie en is daarna speelbaar op de telefoon. De vol
 | K15 | **Verzamelmenu.** Een menu met alle gevonden kaarten. Niet-gevonden kaarten zijn een lege plek. Gevonden kaarten blijven ook na game over. | Open het menu na een paar nachten. | Licht |
 | K16 | **Lantaarns.** Lantaarns zijn buit, van basis tot legendarisch. De held draagt er een aan zijn riem, en die geeft licht. Rond dag 3 vind je zeker een basislantaarn. | Speel tot dag 3: vind je de lantaarn? | Middel |
 | K17 | **Toren van hout.** Bouw een toren via het bouwplan. De held kan erop staan en schiet dan verder. Zombies kunnen hem daar niet raken; ze vallen de toren aan, die eigen leven heeft. Op muren en torens zie je lege posten voor fase 2. | Ga op de toren staan. Schiet je verder? Slaan zombies de toren in plaats van jou? | Middel |
-| K18 | **Rivier en bergen.** Op de kaart komen een rivier en bergen. Niemand kan erdoor, behalve over een brug. Zombies lopen voorlopig eenvoudig langs de rand. | Komen zombies vast te zitten bij de rivier? | Zwaar |
+| K18 | **Landschap: rivier, bergen, heuvels, bruggen en tunnels.** Rivieren en bergen: zombies én de held kunnen er niet over; ze dienen ook als natuurlijke rand van de kaart. Heuvels: wel overheen; vanaf een heuvel schiet de held verder (spelers ontdekken dat zelf, maar het moet merkbaar zijn). Een toren op een heuvel ziet verder: hoe hoger de toren (verbetering plus heuvel), hoe meer bereik. Bruggen (laten) bouwen over rivieren; zombies kunnen er dan ook over. Tunnels door bergen. Zombies lopen voorlopig eenvoudig langs de rand. | Komen zombies vast te zitten bij de rivier? Merk je dat je vanaf een heuvel verder schiet? | Zwaar |
 | K19 | **Zombies zoeken hun weg.** Zombies zoeken een route om muren, rivier en bergen heen. Is er geen route, dan slaan ze zich door de zwakste muur. | Bouw een kamp met één poort. Gaan zombies naar de poort? | Zwaar |
 | K20 | **Steen.** Rotsen bij de bergen leveren steen. Stenen muren zijn sterker. | Bouw een stuk stenen muur. Houdt het langer stand? | Middel |
 | K21 | **Afwerking en balans.** Samen spelen we nachten 1 tot 10 en stellen we de waarden bij. | Speel 10 nachten. Is het spannend maar haalbaar? | Middel |
@@ -237,7 +237,7 @@ Elke stap past in één werksessie en is daarna speelbaar op de telefoon. De vol
 1. **Eerst eenvoudig (stap K9 en K10):**
    - Zombies lopen recht naar het vuur, of naar de held als die dichtbij en hoorbaar is. Dat doen ze nu ook al.
    - Staat er een muur of poort in de weg, dan blijven ze staan en slaan ze erop tot hij kapot is.
-   - Bomen duwen zombies opzij, net zoals ze nu al elkaar opzij duwen. Zo glijden ze langs een boom. Staat er een boom recht voor een zombie, dan buigt hij al wat eerder opzij (sinds K6).
+   - Bomen houden niemand tegen: zombies lopen rechtdoor onder de kruinen door. Alleen de stam geeft een klein duwtje opzij (sinds 0.5.0; in 0.4.0 liepen ze nog om bosjes heen).
 2. **Rivier en bergen (stap K15):** water en bergen zijn "hard": niemand loopt erdoorheen. Een zombie die vastloopt, glijdt langs de rand. Vlakbij een brug kiest hij die. Het is eenvoudig, maar het kan een zombie laten hangen. Daarom komt K16 er direct achteraan.
 3. **Padzoeken (stap K16):**
    - Eén **stromingskaart** voor alle zombies samen. Vanaf het vuur rekenen we voor elk vakje uit welke kant het snelst naar het vuur leidt. Elke zombie kijkt alleen naar zijn eigen vakje en loopt die kant op. Dat is snel, ook met 80 zombies, en hoeft alleen opnieuw als er iets gebouwd of gesloopt wordt.
@@ -251,7 +251,7 @@ Alle getallen komen in `instellingen.ts` en de voorwerpkaarten. Het is een begin
 | Wat | Voorstel |
 |---|---|
 | Kogels bij de start | 60 (genoeg voor nacht 1 met wat missers: 12 zombies × 2 kogels) |
-| Kogels als buit | 65% kans per lichaam op 1 tot 3 kogels (gemiddeld ongeveer 1,3 per lichaam). Je schiet dus meer dan je terugvindt: de bijl en het mes blijven nodig. |
+| Kogels als buit | Sinds 0.5.0: een lichaam heeft gemiddeld ongeveer evenveel kogels als je nodig had om die zombie neer te schieten (keer 1,1 voor missers), met spreiding. Je krijgt dus ongeveer terug wat je verschiet. De held draagt hooguit 100 kogels; de rest blijft in het lichaam (later: naar de opslag, en meer dragen met een kogelriem of verbetering). |
 | Mes (reserve) | 20 schade, 2,5 slagen per seconde, bereik 28. Een loper in nacht 1 heeft 20 leven: één slag. Zombies slaan 1 keer per seconde, dus de held is sneller. |
 | Bijl (basis) | 30 schade, 1,5 slagen per seconde, bereik 34. Hakken: 1 slag per 0,7 seconde. |
 | Pistool (basis) | Zoals nu: 10 schade, 2 schoten per seconde, bereik 220. |
@@ -356,6 +356,7 @@ Hier is alleen gelezen; er is niets gerepareerd. De volledige uitleg staat in he
 - Stap K3 (met de vakjes en de reparaties) is versie **0.2.0**.
 - Versie 0.3.0: K4 (ervaringspunten), K5 (de bijl) en de twee wielen.
 - Versie 0.4.0: K6 (gras en bos), de nacht eindigt op tijd (zombies vluchten), kiezen in de rij op de richting van het vegen.
+- Versie 0.5.0: gloed rond het vuur alleen 's nachts, kogelbuit in balans, hooguit 100 kogels, onder boomkruinen door lopen (zombies verstopt in het bos).
 - Versie 0.3.1: één vakje met een openklappende rij, de bijl bij het eerste lichaam, "−" in het bord Held, "Level up!", een passend testmenu en een meetblok voor de wazige bovenkant.
 - Het versienummer staat in `package.json` (veld `version`). Het spel leest het daar bij het bouwen uit.
 - Op het pauzebord staat de versie met de datum van de bouw, bijvoorbeeld "v0.2.0 · 17 dec".
@@ -591,6 +592,17 @@ Fase 1 is het speelbare begin: één held, één kampvuur, nachten, munten, mure
 ### Tutorial (fase 1, stap K22)
 
 De eerste 2 dagen worden een speelbare uitleg: het spel laat stap voor stap zien wat je moet doen, bijvoorbeeld een boom hakken, de opslag bouwen en een zombie looten. Details volgen later. In de code geeft het spel nu al een seintje als je iets voor het eerst doet, zodat de tutorial daar later op kan aanhaken.
+
+### Landschap en kamp (ideeën)
+
+- **Bomen groeien terug:** na verloop van tijd groeit een gekapte boom terug als er nog bomen omheen staan. Een helemaal gekapt groepje groeit niet meer terug.
+- **Wegen bouwen:** op een weg lopen mensen sneller.
+- **Wachttorens:**
+  - wachters zitten hoog in de toren met ingerolde touwladders; zombies lopen eronder door en de wachters zijn veilig;
+  - overdag slapen ze en halen ze eten;
+  - elke wachter heeft een radio nodig om te melden wat hij ziet (radio's moet je looten);
+  - torens kun je altijd bouwen en bemannen, maar zonder radio meldt de wachter niets.
+- **Pijltjes aan de schermrand heroverwegen:** het idee is alleen pijltjes te tonen als een wachter met radio de zombies ziet. Wachters zien niet in het bos.
 
 ### Wapenkamer en draaglimiet (idee)
 

@@ -25,6 +25,11 @@ export class Kampvuur {
     return this.leven > 0;
   }
 
+  /** De gloed rond het vuur: alleen 's nachts (1 = nacht, 0 = dag; ertussen bij schemer). */
+  zetGloed(sterkte: number): void {
+    this.vuur.gloed(sterkte);
+  }
+
   /** Leven als deel van het geheel (0 tot 1). */
   get deel(): number {
     return this.leven / this.max;
