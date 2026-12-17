@@ -6,6 +6,12 @@ Dit is het plan voor het spel. De gemaakte keuzes staan in hoofdstuk 8 ("Besluit
 
 - **Verborgen logische mechanismen.** Veel logische regels worden niet uitgelegd (niet in de tutorial, niet op kaarten, niet in meldingen). Spelers ontdekken ze zelf. Het effect moet wel merkbaar zijn. Voorbeelden: vanuit open terrein niet in het bos schieten maar vanuit het bos wel; verder schieten vanaf een heuvel; toren op een heuvel ziet verder; bos naast je muur is gevaarlijk. De tutorial leert alleen de basis.
   - Bij dit soort regels voegen we nooit uitlegteksten toe.
+- **Zuinig met batterij en warmte (harde eis, sinds 0.7.1).** De telefoon mag niet warm worden en de batterij niet snel leeglopen.
+  - Hooguit 30 beelden per seconde; in pauze, menu's en borden bijna stil (5 per seconde); op de achtergrond helemaal stil.
+  - Alleen tekenen wat in beeld is (bomen, zombies). Vaste plaatjes in plaats van vormen die elk beeld opnieuw worden opgebouwd.
+  - Verre dingen (zombies en later overlevenden buiten beeld) minder vaak bijwerken.
+  - Bij het padzoeken één gezamenlijke routekaart (stromingskaart) voor alle zombies, niet per zombie een eigen route.
+  - Na elke stap meten (snelheidsmeter en "Zware test" in testmodus) en melden in het verslag (zie de werkafspraken).
 
 ---
 
@@ -106,7 +112,7 @@ Elke stap past in één werksessie en is daarna speelbaar op de telefoon. De vol
 | K5 | **De bijl.** De eerste zombie die je loot, levert gegarandeerd de hakbijl op, met de melding "Hakbijl gevonden!" (sinds 0.3.1; eerst was het bij zonsopgang na nacht 1). Hij komt in de rij met spullen boven het vakje. Met de bijl slaat de held vanzelf naar zombies dichtbij: meer schade dan het mes, minder bereik dan het pistool. Hakken komt in K7. | Kies de bijl. Slaat hij harder dan het mes? Zie je de zwaai? | Licht |
 | K6 | **Gras en bos.** De lege kaart met raster wordt één vaste kaart met gras en bosjes bomen rond het kamp. Klaar in 0.4.0: de kaart staat als tekstraster in `src/config/kaart.ts` (`.` gras, `B` bos), met een open plek rond het vuur. Aangepast in 0.5.0: de held en zombies lopen onder de boomkruinen door en worden eronder getekend (je ziet ze er niet). Alleen de stam geeft een klein duwtje opzij. Zombies lopen rechtdoor door het bos en kunnen er onverwacht uit komen. Een zombie onder een kruin is verstopt: vanaf open terrein schiet de held er niet vanzelf op, maar staat hij heel dichtbij, dan pakt de held vanzelf mes of bijl. Staat de held zelf onder de bomen, dan schiet hij gewoon op alles (sinds 0.6.0; een verborgen regel, zie de ontwerpregels). In 0.6.0 is de kaart groter geworden (64 × 64 vakjes, meer bos) en kun je zoomen door met twee vingers te knijpen. | Loop door het bos. Blijf je haken aan bomen? Blijft het spel vlot? | Middel |
 | K7 | **Hakken.** Met de bijl in de hand hakt de held overdag vanzelf als hij bij een boom staat: armbeweging, houtsnippers, de boom schudt en valt om. Er blijven stammen liggen. Een zombie dichtbij gaat voor. Klaar in 0.7.0: na 4 slagen valt de boom om en blijven er 3 à 4 stammen liggen. Bomen groeien langzaam terug, alleen op plekken waar in de begin-kaart een boom stond en alleen als er nog bomen in de buurt staan; een helemaal gekapt groepje groeit nooit terug. Testmenu: "Bomen sneller laten groeien". | Hak een boom om. Zie je elke slag? Hoeveel stammen krijg je? | Middel |
-| K8 | **Dragen.** De held pakt vanzelf stammen op (eerst 2 tegelijk) en je ziet ze op zijn rug. Zolang er geen opslag is, breng je ze rechtstreeks naar een bouwplan. | Pak stammen op. Zie je ze op zijn rug? Kun je er niet meer dan 2 dragen? | Middel |
+| K8 | **Dragen.** Stammen pak je NIET vanzelf op tijdens het hakken. Om hout op te pakken sta je stil bij de stammen en loopt een balkje vol, net als bij looten, maar iets sneller dan looten. Zo kan de speler eerst meerdere bomen hakken en daarna pas het hout oppakken. De held draagt eerst 2 stammen tegelijk en je ziet ze op zijn rug. Zolang er geen opslag is, breng je ze rechtstreeks naar een bouwplan. | Pak stammen op. Zie je ze op zijn rug? Kun je er niet meer dan 2 dragen? | Middel |
 | K9 | **Bouwplan tekenen.** Overdag is er de knop "Bouwen". Je tekent een opslag (vierkant hekje), of trekt met je duim een muur van punt A naar punt B. Het plan is een doorschijnende blauwe bouwtekening, met het benodigde hout erbij. Wissen en "Terug" kunnen ook. De dagklok loopt door. | Teken een opslag en een paar muren. Kun je ze weer wissen? Is goed te zien hoeveel hout nodig is? | Zwaar |
 | K10 | **Bouwen met hout en de opslag.** Loop met hout naar de bouwtekening: de held legt het vanzelf neer en het bouwwerk wordt stap voor stap echt. Het eerste bouwwerk van dag 1 is de opslag (5 à 6 hout). Daarna kun je hout in de opslag leggen (beperkte inhoud) en er weer uit halen. Zombies blijven staan bij een muur en slaan hem kapot. | Bouw op dag 1 de opslag, leg er hout in en bouw daarna een stuk muur. Lopen zombies op de muur stuk? | Zwaar |
 | K11 | **Herstellen.** Sta met hout bij een beschadigde muur of toren: de held repareert vanzelf. Hout in het kampvuur herstelt het leven van het vuur. Staat het vuur op 0, dan is het game over. | Laat een muur beschadigen en repareer hem. Vul het vuur bij. | Middel |
@@ -278,7 +284,7 @@ Alle getallen komen in `instellingen.ts` en de voorwerpkaarten. Het is een begin
 | Muur van steen (K17) | 10 steen per stuk, 400 leven |
 | Dag | 150 seconden. Met de knop "Start de nacht" kun je eerder beginnen. |
 | Nacht | 75 tot 120 seconden; klaar als de tijd om is. Wie dan nog leeft, vlucht naar de rand (geen lichaam, geen buit) |
-| Looten | 2,5 seconden per lichaam |
+| Looten | 3 seconden per lichaam (sinds 0.7.1; eerst 2,5). Lootsnelheid is later te verbeteren (bijvoorbeeld met een verbetering of voorwerp). |
 | Hakken | ongeveer 3 seconden per boom |
 | Kampvuurlicht | straal 300 (zoals nu) |
 | Lantaarn | basis 90, zeldzaam 130, episch 180, legendarisch 250 (straal van het licht) |
@@ -290,7 +296,7 @@ Alle getallen komen in `instellingen.ts` en de voorwerpkaarten. Het is een begin
 **Een rekensom voor dag 1:**
 - Een rondje bos → stapel kost ongeveer 8 seconden, met 2 stammen per keer.
 - Een stuk muur (10 hout) kost dus 5 rondjes, ongeveer 40 seconden, plus het hakken.
-- Daarnaast loot je de lichamen: 12 × 2,5 seconde = 30 seconden.
+- Daarnaast loot je de lichamen: 12 × 3 seconden = 36 seconden.
 - In een dag van 150 seconden bouw je zo 2 tot 3 stukken muur.
 
 Dat voelt krap, en dat is de bedoeling: je moet kiezen tussen looten en bouwen. Is het te krap, dan draaien we eerst aan de dagduur en het aantal stammen per keer.
@@ -373,6 +379,7 @@ Hier is alleen gelezen; er is niets gerepareerd. De volledige uitleg staat in he
 - Versie 0.5.0: gloed rond het vuur alleen 's nachts, kogelbuit in balans, hooguit 100 kogels, onder boomkruinen door lopen (zombies verstopt in het bos).
 - Versie 0.6.0: grotere kaart met meer bos, zombies verschijnen in een ring rond het kamp, zoomen met twee vingers, vanuit het bos op alles schieten, onregelmatige kampgrond.
 - Versie 0.7.0: losse bomen op de open plek, de zoomstand wordt onthouden, de bouwgrens en zombies die uit het bos komen, K7 (hakken en teruggroeien).
+- Versie 0.7.1: zuinig (hooguit 30 beelden per seconde, rust bij pauze en borden, snelheidsmeter, zware test), rode pijl naar het aangevallen vuur, nieuwe stammen, verschijnplekken tonen, kaart terug na game over, looten 3 seconden.
 - Versie 0.3.1: één vakje met een openklappende rij, de bijl bij het eerste lichaam, "−" in het bord Held, "Level up!", een passend testmenu en een meetblok voor de wazige bovenkant.
 - Het versienummer staat in `package.json` (veld `version`). Het spel leest het daar bij het bouwen uit.
 - Op het pauzebord staat de versie met de datum van de bouw, bijvoorbeeld "v0.2.0 · 17 dec".

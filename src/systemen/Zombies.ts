@@ -102,13 +102,13 @@ export class Zombies {
   }
 
   /** Laat een zombie uit de golf verschijnen (liefst uit het bos, buiten de bouwgrens). Geeft false als het maximum bereikt is. */
-  laatVerschijnen(): boolean {
+  laatVerschijnen(max: number = instellingen.zombies.maxTegelijk): boolean {
     if (this.golfDelen.length === 0) return false;
     const golf = kiesSoort(this.golfDelen);
     // Liefst een slapende zombie van dezelfde soort hergebruiken.
     let zombie = this.lijst.find((z) => !z.actief && z.soort === golf.soort) ?? this.lijst.find((z) => !z.actief);
     if (!zombie) {
-      if (this.lijst.length >= instellingen.zombies.maxTegelijk) return false;
+      if (this.lijst.length >= max) return false;
       zombie = new Zombie(this.scene, this.diepte);
       this.lijst.push(zombie);
     }
@@ -126,7 +126,7 @@ export class Zombies {
    * Waar verschijnt een nieuwe zombie? Bij voorkeur onder een boom, net buiten de grens voor zombies (zo komen ze
    * uit het bos). Is daar geen bos, dan vanaf de rand van de kaart. Nooit op een plek die verboden is.
    */
-  private verschijnPlek(): Punt {
+  verschijnPlek(): Punt {
     const { breedte, hoogte } = kaartMaat;
     const midden = this.kamp ?? { x: breedte / 2, y: hoogte / 2 };
     const vanaf = this.kamp ? this.kamp.verschijnVanaf : 0;

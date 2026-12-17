@@ -2,12 +2,11 @@
 // - De bouwgrens is het gebied rond het vuur waarbinnen de speler later muren mag bouwen. Hoe hoger het niveau
 //   van het kamp, hoe groter (instellingen.kamp.bouwgrens). Nu is het altijd niveau 1.
 // - Zombies verschijnen nooit binnen de bouwgrens plus een vaste extra afstand (instellingen.zombies.verschijnBuitenGrens).
-// - De bouwgrens wordt niet getekend, behalve in testmodus (een dunne cirkel, met erbuiten de grens voor zombies).
+// - De bouwgrens wordt niet getekend (ook niet in testmodus). Hij wordt pas zichtbaar als de speler een bouwtekening
+//   gaat plaatsen (latere stap).
 
 import Phaser from 'phaser';
 import { instellingen } from '../config/instellingen';
-import { palet } from '../stijl/palet';
-import { isTestmodus } from './proefomgeving';
 
 /**
  * Iets waar geen zombie mag verschijnen (de bouwgrens van het kamp, en later gebouwen en muren).
@@ -21,20 +20,11 @@ export interface VerschijnVerbod {
 export class Kamp implements VerschijnVerbod {
   /** Het niveau van het kamp (later hoger met bankjes, een tent, een huis). */
   niveau = 1;
-  /** De lijnen voor testmodus. */
-  private readonly lijnen: Phaser.GameObjects.Graphics;
-  private getekendVoor = 0;
-  /** Grenzen tekenen? Alleen in testmodus ("Testmodus uit" zet dit uit). */
-  toonGrens = isTestmodus();
 
   constructor(
-    scene: Phaser.Scene,
     readonly x: number,
     readonly y: number,
-    diepte: number,
-  ) {
-    this.lijnen = scene.add.graphics().setDepth(diepte).setVisible(false);
-  }
+  ) {}
 
   /** Straal van de bouwgrens (beeldpunten), bij het huidige niveau. */
   get bouwgrens(): number {
@@ -54,18 +44,5 @@ export class Kamp implements VerschijnVerbod {
 
   verbiedt(x: number, y: number): boolean {
     return (x - this.x) ** 2 + (y - this.y) ** 2 < this.verschijnVanaf ** 2;
-  }
-
-  /** Alleen in testmodus: de bouwgrens en de grens voor zombies tekenen. */
-  update(): void {
-    this.lijnen.setVisible(this.toonGrens);
-    if (!this.toonGrens || this.getekendVoor === this.niveau) return;
-    this.getekendVoor = this.niveau;
-    this.lijnen
-      .clear()
-      .lineStyle(3, palet.gloed.getal, 0.45)
-      .strokeCircle(this.x, this.y, this.bouwgrens)
-      .lineStyle(2, palet.roest.getal, 0.4)
-      .strokeCircle(this.x, this.y, this.verschijnVanaf);
   }
 }

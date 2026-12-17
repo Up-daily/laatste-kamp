@@ -9,6 +9,8 @@ export class Kampvuur {
   readonly y: number;
   readonly max: number = instellingen.kampvuur.leven;
   leven: number = instellingen.kampvuur.leven;
+  /** Wanneer het voor het laatst geraakt werd (performance.now, ms): voor de rode pijl naar het vuur. */
+  laatstGeraakt = -Infinity;
   private readonly vuur: VuurBeeld;
 
   constructor(scene: Phaser.Scene, x: number, y: number) {
@@ -38,6 +40,7 @@ export class Kampvuur {
   /** Schade doen. Geeft true als het vuur hierdoor dooft. */
   raak(schade: number): boolean {
     if (!this.brandt) return false;
+    this.laatstGeraakt = performance.now();
     this.zetLeven(this.leven - schade);
     if (this.brandt) {
       this.vuur.geraakt(instellingen.kampvuur.oplichtSeconden);

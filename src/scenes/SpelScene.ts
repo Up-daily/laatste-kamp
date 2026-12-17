@@ -52,7 +52,7 @@ export interface NachtVerslag {
 
 /** Diepte (wat ligt boven wat). */
 // De boomkruinen liggen boven de held, zombies en kogels: eronder zie je ze niet. Het balkje van de held ligt erboven.
-const DIEPTE = { kampGrens: 4, snippers: 5, lichamen: 6, stammen: 6, munten: 7, vuur: 10, zombies: 15, kogels: 18, held: 20, bomen: 21, lootBalk: 22, houtsnippers: 22, heldBalk: 23, sfeer: 30 } as const;
+const DIEPTE = { snippers: 5, lichamen: 6, stammen: 6, munten: 7, vuur: 10, zombies: 15, kogels: 18, held: 20, bomen: 21, lootBalk: 22, houtsnippers: 22, heldBalk: 23, sfeer: 30 } as const;
 
 /** Onder deze naam onthoudt het toestel de zoomstand. */
 const ZOOM_SLEUTEL = 'zoom';
@@ -129,7 +129,7 @@ export class SpelScene extends Phaser.Scene {
     // Het bos (K6): bomen op de vaste kaart. In het donker zwak te zien, net als zombies (het nachtvel ligt erover).
     this.bos = new Bos(this, DIEPTE.bomen);
     this.vuur = new Kampvuur(this, breedte / 2, hoogte / 2);
-    this.kamp = new Kamp(this, this.vuur.x, this.vuur.y, DIEPTE.kampGrens);
+    this.kamp = new Kamp(this.vuur.x, this.vuur.y);
     this.stammen = new Stammen(this, DIEPTE.stammen);
     this.vuur.beeld.setDepth(DIEPTE.vuur);
     this.held = new Held(this, this.vuur);
@@ -186,7 +186,6 @@ export class SpelScene extends Phaser.Scene {
       this.hak(boom);
     }
     this.bos.update(dt);
-    this.kamp.update();
 
     // Kogels die al vliegen, doen de schade van het vuurwapen (ook als de held intussen zijn mes heeft).
     this.kogels.update(dt, this.zombies.lijst, vuurwapen.bereik, (zombie, hoek) => {
@@ -487,6 +486,9 @@ export class SpelScene extends Phaser.Scene {
     // Game over: ervaringspunten en verbeteringen voorlopig terug naar nul (besluit 10: alleen kaarten blijven).
     this.ervaring.nulZetten();
     this.vuur.herstel();
+    // De kaart weer zoals aan het begin: alle bomen terug, geen stammen op de grond.
+    this.bos.herstel();
+    this.stammen.ruimOp();
     this.beginNacht(1, true);
     this.events.emit(OPNIEUW_BEGONNEN);
   }
@@ -506,8 +508,28 @@ export class SpelScene extends Phaser.Scene {
   }
 
   /** Testmenu: er komen er een paar extra bij (uit de golf van deze nacht). */
-  extraZombies(aantal: number): void {
-    for (let i = 0; i < aantal; i++) if (!this.zombies.laatVerschijnen()) break;
+  extraZombies(aantal: number, zwaar = false): void {
+    // De zware test mag boven het gewone maximum uit (om de snelheid te controleren).
+    const max = zwaar ? Math.max(instellingen.zombies.maxTegelijk, instellingen.testmenu.zwareTest) : undefined;
+    for (let i = 0; i < aantal; i++) if (!this.zombies.laatVerschijnen(max)) break;
+  }
+
+  /** Testmenu: een paar seconden laten zien waar zombies (deze nacht) kunnen verschijnen. */
+  toonVerschijnplekken(): void {
+    const { verschijnplekken, verschijnplekkenSeconden, verschijnplekkenZoom } = instellingen.testmenu;
+    // Ver uitzoomen (verder dan normaal mag), zodat je ze ziet; daarna terug naar je eigen zoom (niet onthouden).
+    const eigenZoom = this.zoom;
+    this.zoom = verschijnplekkenZoom;
+    this.schik();
+    for (let i = 0; i < verschijnplekken; i++) {
+      const { x, y } = this.zombies.verschijnPlek();
+      const teken = uiterlijk.verschijnplek(this).setPosition(x, y).setDepth(DIEPTE.heldBalk).setScale(0.5 / verschijnplekkenZoom);
+      this.tweens.add({ targets: teken, alpha: 0, delay: verschijnplekkenSeconden * 1000, duration: 600, onComplete: () => teken.destroy() });
+    }
+    this.time.delayedCall(verschijnplekkenSeconden * 1000 + 600, () => {
+      this.zoom = eigenZoom;
+      this.schik();
+    });
   }
 
   /** Testmenu: het vuur heeft nog maar een klein beetje leven. */

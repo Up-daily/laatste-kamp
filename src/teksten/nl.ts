@@ -68,6 +68,8 @@ export const teksten = {
     loper: 'Loper',
   },
   testLabel: 'TEST',
+  /** Testmodus: de snelheidsmeter. ms = rekentijd per beeld (gemiddeld, hoogste). */
+  meter: (beelden: number, ms: string, hoogste: string) => `${beelden} b/s  ${ms} ms (max ${hoogste})`,
   /** Meetblok op het pauzebord (alleen testmodus), voor het onderzoek naar de wazige bovenkant. */
   meten: {
     kop: 'METINGEN (testmodus)',
@@ -97,6 +99,8 @@ export const teksten = {
     xpErbij: (aantal: number) => `+${aantal} XP`,
     bomenSnelGroeien: 'Bomen sneller laten groeien',
     bomenGewoonGroeien: 'Bomen gewoon laten groeien',
+    zwareTest: (aantal: number) => `Zware test (${aantal})`,
+    verschijnplekken: 'Toon verschijnplekken',
     alleenOverdag: 'Alleen overdag',
     testmodusUit: 'Testmodus uit',
     sluiten: 'Sluiten',

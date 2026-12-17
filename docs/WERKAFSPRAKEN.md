@@ -28,4 +28,8 @@ Een opdracht kan kort zijn: "Volg docs/WERKAFSPRAKEN.md". Dan gelden deze regels
    - is het samengevoegd en welke versie staat online;
    - wat kan ik testen op mijn telefoon en hoe;
    - wat niet lukte of waar je twijfelt.
-8. **Afgekapt?** Controleer altijd of de opdracht eindigt met "EINDE OPDRACHT". Zo niet: stop en meld dat hij is afgekapt.
+8. **Zuinig is verplicht** (harde eis: de telefoon mag niet warm worden en de batterij niet snel leeglopen).
+   - Na elke stap meet je het rekenwerk per beeld (snelheidsmeter in testmodus, en de "Zware test") en meld je het in het verslag.
+   - Het rekenbudget per beeld staat in de instellingen (`zuinig.rekenBudgetMs`, gemeten op de testcomputer). Komt een stap daarboven, dan waarschuw je.
+   - Kies altijd de zuinigste oplossing die goed werkt.
+9. **Afgekapt?** Controleer altijd of de opdracht eindigt met "EINDE OPDRACHT". Zo niet: stop en meld dat hij is afgekapt.

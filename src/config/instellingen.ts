@@ -84,6 +84,24 @@ export const instellingen = {
     dodeZone: 0.12, //       zo'n klein stukje (deel van de straal) telt nog niet als lopen
   },
 
+  /**
+   * Zuinig met batterij en warmte (harde eis). Zie src/systemen/zuinig.ts.
+   * - 30 beelden per seconde: genoeg voor dit rustige spel. De held loopt hooguit 160 beeldpunten per seconde,
+   *   zombies 55 tot 65: per beeld is dat 2 tot 5 beeldpunten, dat oogt vloeiend. Kogels (900 per seconde) worden langs
+   *   hun hele baan gecontroleerd, dus ze schieten ook bij 30 beelden nergens doorheen.
+   *   Telefoons met 90 of 120 Hz zouden anders 3 à 4 keer zoveel werk doen. Met 60 voelt alleen het richten iets vlotter.
+   * - In rust (pauze, borden, game over): 5 beelden per seconde. Na een aanraking even vlot, zodat knoppen meteen reageren.
+   * - Rekenbudget: zoveel ms rekenwerk per beeld, gemeten op de testcomputer. Een telefoon is ongeveer 3 à 4 keer
+   *   trager, dus 6 ms hier is daar ongeveer 20 ms: dat past ruim in een beeld van 33 ms (30 per seconde).
+   *   De snelheidsmeter (testmodus) kleurt rood als het daarboven komt.
+   */
+  zuinig: {
+    beeldenPerSeconde: 30,
+    rustBeelden: 5,
+    wakkerNaAanraken: 1.5, // seconden
+    rekenBudgetMs: 6,
+  },
+
   /** De camera. */
   camera: {
     /** Hoe snel de camera de held bijhoudt: 1 = meteen, kleiner = meer na-ijlen. */
@@ -135,7 +153,7 @@ export const instellingen = {
 
   /** Looten: overdag een lichaam doorzoeken. 's Nachts kan het niet. */
   looten: {
-    seconden: 2.5, //               zo lang duurt doorzoeken (het balkje loopt vol)
+    seconden: 3, //                 zo lang duurt doorzoeken (het balkje loopt vol); later te verbeteren
     bereik: 34, //                  zo dicht moet de held bij het lichaam staan (midden tot midden)
     /**
      * Kogels in een lichaam: gemiddeld evenveel als je nodig had om zo'n zombie neer te schieten
@@ -272,6 +290,7 @@ export const instellingen = {
   pijltjes: {
     marge: 14, //        afstand tot de schermrand
     maxAfstand: 900, //  zombies verder dan dit buiten beeld krijgen een vaag pijltje
+    vuurAanvalSeconden: 1.2, // de rode pijl naar het vuur blijft zo lang na de laatste klap op het vuur
   },
 
   /**
@@ -291,6 +310,10 @@ export const instellingen = {
     tikken: 3, //            zo vaak snel tikken op de levensbalk om het te openen
     binnenSeconden: 1.2, //  binnen deze tijd
     tijdVersnelling: 3,
+    zwareTest: 200, //              knop "Zware test": zoveel zombies tegelijk (boven het gewone maximum)
+    verschijnplekken: 40, //        knop "Toon verschijnplekken": zoveel plekken laten zien
+    verschijnplekkenSeconden: 5, // en zo lang
+    verschijnplekkenZoom: 0.15, //  zo ver uitgezoomd (verder dan normaal), zodat je ze ziet
     groeiKeer: 30, //               knop "Bomen sneller laten groeien": zoveel keer zo snel
     extraZombies: 10,
     vuurBijnaOpProcent: 5,

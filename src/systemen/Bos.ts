@@ -258,6 +258,18 @@ export class Bos {
     return true;
   }
 
+  /** Alle bomen weer zoals in de begin-kaart (na game over). */
+  herstel(): void {
+    for (const boom of this.bomen) {
+      this.scene.tweens.killTweensOf(boom.beeld);
+      boom.staat = 'staat';
+      boom.grootte = 1;
+      boom.slagen = 0;
+      boom.wachten = 0;
+      boom.beeld.setPosition(boom.x, boom.y).setAlpha(1).setScale(boom.schaal).setVisible(this.inBeeld(boom));
+    }
+  }
+
   /**
    * Teruggroeien (elke seconde bekeken). Een lege plek wacht teruggroeiSeconden, maar alleen zolang er in de buurt
    * nog bomen staan (ook jonge). Daarna komt er een jonge boom, die in opgroeiSeconden zichtbaar volgroeit.

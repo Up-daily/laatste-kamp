@@ -22,6 +22,12 @@ export class Stammen {
     return this.lijst.length;
   }
 
+  /** Alle stammen weg (na game over is de kaart weer zoals aan het begin). */
+  ruimOp(): void {
+    for (const stam of this.lijst) stam.beeld.destroy();
+    this.lijst.length = 0;
+  }
+
   /** Een boom is op (x, y) omgevallen in richting `hoek`: leg er zoveel stammen neer, op een rijtje die kant op. */
   leg(x: number, y: number, hoek: number, aantal: number): void {
     for (let i = 0; i < aantal; i++) {
