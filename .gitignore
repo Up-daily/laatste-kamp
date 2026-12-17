@@ -37,3 +37,10 @@ desktop.ini
 # Overig
 *.tmp
 .eslintcache
+
+# Verslagen van Claude (niet in git)
+_verslag/
+
+# Hulpbestanden van Claude en Wrangler (niet in git)
+.claude/
+.wrangler/

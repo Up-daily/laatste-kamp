@@ -1,0 +1,10 @@
+{
+  "name": "Laatste Kamp",
+  "short_name": "Laatste Kamp",
+  "lang": "nl",
+  "start_url": "./",
+  "display": "fullscreen",
+  "orientation": "portrait",
+  "background_color": "#0E0F10",
+  "theme_color": "#0E0F10"
+}
