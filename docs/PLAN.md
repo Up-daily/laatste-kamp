@@ -1,6 +1,6 @@
 # Laatste Kamp: plan
 
-Dit is het plan voor het spel. Er staat nog geen code in. De gemaakte keuzes staan in hoofdstuk 8 ("Besluiten").
+Dit is het plan voor het spel. De gemaakte keuzes staan in hoofdstuk 8 ("Besluiten").
 
 ---
 
