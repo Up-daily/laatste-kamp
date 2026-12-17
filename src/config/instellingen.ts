@@ -41,7 +41,17 @@ export const instellingen = {
     bomenPerVakje: [1, 2] as const, // zoveel bomen per bosvakje (kleinste, grootste)
     kruinStraal: [20, 29] as const, // hoe groot een boomkruin is (kleinste, grootste); held en zombies lopen eronder door
     stamDuw: 9, //                     wie vlakbij de stam komt, wordt tot zo ver van het midden opzij geduwd (een klein duwtje)
-    verstoptDeel: 0.8, //              een zombie is verstopt als hij binnen dit deel van een kruin staat (0.8 = 80% van de straal)
+    verstoptDeel: 0.8,
+    /** Hakken (stap K7): met de bijl in de hand, overdag, vlak bij een boom. Een slag duurt zo lang als een slag van de bijl. */
+    hakBereik: 30, //                  zo dicht moet de held bij de stam staan (midden tot midden)
+    hakSlagen: 4, //                   na zoveel slagen valt de boom om
+    stammen: [3, 4] as const, //       zoveel stammen blijven er liggen (kleinste, grootste)
+    zombieVoorrang: 120, //            staat er een zombie zo dichtbij, dan hakt de held niet (de zombie gaat voor)
+    /** Teruggroeien: alleen op plekken waar in de begin-kaart een boom stond, en alleen als er nog bomen in de buurt staan. */
+    buurAfstand: 150, //               "in de buurt": binnen zoveel beeldpunten (een helemaal gekapt groepje groeit nooit terug)
+    teruggroeiSeconden: 300, //        zo lang duurt het voor er een jonge boom verschijnt (speeltijd, dag en nacht)
+    opgroeiSeconden: 240, //           en zo lang groeit die jonge boom tot hij volgroeid is (pas dan kun je hem hakken)
+    jongeBoom: 0.2, //                 zo groot begint een jonge boom (1 = volgroeid) //              een zombie is verstopt als hij binnen dit deel van een kruin staat (0.8 = 80% van de straal)
   },
 
   /** Waar je mee begint. */
@@ -174,6 +184,14 @@ export const instellingen = {
     schermTrilSterkte: 0.004, //    heel licht
   },
 
+  /**
+   * Het kamp rond het vuur. De bouwgrens is het gebied waarbinnen je later muren mag bouwen (straal in beeldpunten,
+   * per niveau van het kamp: niveau 1, 2, 3, ...). Elk niveau maakt hem groter. Nu is het kamp altijd niveau 1.
+   */
+  kamp: {
+    bouwgrens: [448, 576, 704, 832, 960] as const,
+  },
+
   /** Het kampvuur in het midden. Gaat het uit, dan is het game over. */
   kampvuur: {
     leven: 500,
@@ -215,8 +233,13 @@ export const instellingen = {
     duwKracht: 0.5, //          hoe hard zombies elkaar opzij duwen (0 = niet, 1 = meteen helemaal)
     verschijnSeconden: 0.4, //  zo lang duurt het verschijnen van een nieuwe zombie
     maxLichamen: 200, //        nooit meer lichamen tegelijk op de grond (de oudste verdwijnt dan)
-    /** Zombies verschijnen in een ring rond het kamp, op deze afstand van het vuur (kleinste, grootste), niet aan de rand van de grote kaart. */
-    verschijnAfstand: [1100, 1400] as const,
+    /**
+     * Waar zombies verschijnen: nooit binnen de bouwgrens van het kamp plus verschijnBuitenGrens. Bij voorkeur uit het bos
+     * (onder een boom), en dan niet verder dan verschijnBosDiepte voorbij die grens, zodat ze snel genoeg bij het kamp zijn.
+     * Is daar geen bos, dan komen ze vanaf de rand van de kaart.
+     */
+    verschijnBuitenGrens: 500,
+    verschijnBosDiepte: 600,
     vluchtSnelheid: 1.8, //     bij zonsopgang vluchten ze zoveel keer zo snel als ze lopen naar de rand, en verdwijnen
   },
 
@@ -268,6 +291,7 @@ export const instellingen = {
     tikken: 3, //            zo vaak snel tikken op de levensbalk om het te openen
     binnenSeconden: 1.2, //  binnen deze tijd
     tijdVersnelling: 3,
+    groeiKeer: 30, //               knop "Bomen sneller laten groeien": zoveel keer zo snel
     extraZombies: 10,
     vuurBijnaOpProcent: 5,
   },

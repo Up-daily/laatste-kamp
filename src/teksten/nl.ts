@@ -95,6 +95,8 @@ export const teksten = {
     kogelsErbij: (aantal: number) => `+${aantal} kogels`,
     lichamen: (aantal: number) => `${aantal} lichamen neerleggen`,
     xpErbij: (aantal: number) => `+${aantal} XP`,
+    bomenSnelGroeien: 'Bomen sneller laten groeien',
+    bomenGewoonGroeien: 'Bomen gewoon laten groeien',
     alleenOverdag: 'Alleen overdag',
     testmodusUit: 'Testmodus uit',
     sluiten: 'Sluiten',

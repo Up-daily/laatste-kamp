@@ -16,6 +16,10 @@ const BOOM = 'vormen-boom';
 const BOOM_VORMEN = 3;
 const BOOM_MAAT = 72;
 const KAMPGROND = 'vormen-kampgrond';
+const STAM = 'vormen-stam';
+/** Een stam is zo lang en zo dik (in de wereld). */
+const STAM_LENGTE = 30;
+const STAM_DIKTE = 9;
 /**
  * Plaatjes van de kaart (gras, bomen, kampgrond) tekenen we zoveel keer zo fijn als hun maat in de wereld.
  * Zo blijven ze scherp, ook ingezoomd op een telefoon met een scherp scherm (scherpte 3 x zoom 1,3 = 3,9).
@@ -101,6 +105,49 @@ function zombieTextuur(scene: Phaser.Scene, kleur: Kleur): string {
   rondje(-6, 5, 2.5, doorzichtig(palet.roest, 0.9));
   doek.refresh();
   return sleutel;
+}
+
+/** Eenmalig een plaatje van een stam: schors met een lichte zaagkant aan beide uiteinden. */
+function stamTextuur(scene: Phaser.Scene): string {
+  if (scene.textures.exists(STAM)) return STAM;
+  const marge = 3;
+  const b = STAM_LENGTE + marge * 2;
+  const h = STAM_DIKTE + marge * 2;
+  const doek = scene.textures.createCanvas(STAM, b * FIJN, h * FIJN);
+  if (!doek) return STAM;
+  const ctx = doek.getContext();
+  ctx.scale(FIJN, FIJN);
+  const r = STAM_DIKTE / 2;
+  const my = marge + r;
+  // Schaduw.
+  ctx.fillStyle = doorzichtig(palet.nachtzwart, 0.4);
+  ctx.fillRect(marge + 2, marge + 2, STAM_LENGTE, STAM_DIKTE);
+  // Schors.
+  ctx.fillStyle = palet.hout.hex;
+  ctx.fillRect(marge, marge, STAM_LENGTE, STAM_DIKTE);
+  ctx.strokeStyle = doorzichtig(palet.nachtzwart, 0.6);
+  ctx.lineWidth = 1.2;
+  ctx.strokeRect(marge, marge, STAM_LENGTE, STAM_DIKTE);
+  // Lijntjes in de schors.
+  ctx.strokeStyle = doorzichtig(palet.aarde, 0.9);
+  ctx.lineWidth = 1;
+  for (const [x0, x1, y] of [[6, 16, my - 1.5], [12, 26, my + 1.8], [20, 30, my - 0.5]]) {
+    ctx.beginPath();
+    ctx.moveTo(marge + x0, y);
+    ctx.lineTo(marge + x1, y);
+    ctx.stroke();
+  }
+  // De zaagkanten: licht hout met een jaarring.
+  for (const x of [marge, marge + STAM_LENGTE]) {
+    ctx.beginPath();
+    ctx.ellipse(x, my, 2.2, r, 0, 0, Math.PI * 2);
+    ctx.fillStyle = palet.oudPapier.hex;
+    ctx.fill();
+    ctx.strokeStyle = palet.hout.hex;
+    ctx.stroke();
+  }
+  doek.refresh();
+  return STAM;
 }
 
 /**
@@ -263,6 +310,16 @@ export const vormen: Uiterlijk = {
 
     // Rand van de kaart.
     g.lineStyle(6, palet.roest.getal, 0.6).strokeRect(0, 0, breedte, hoogte);
+  },
+
+  stam(scene) {
+    return scene.add.image(0, 0, stamTextuur(scene)).setScale(1 / FIJN);
+  },
+
+  houtsnipper(scene, nummer) {
+    const kleuren = [palet.oudPapier, palet.hout, palet.aarde];
+    const maat = 2.5 + (nummer % 3) * 1.2;
+    return scene.add.rectangle(0, 0, maat, maat * 0.6, kleuren[nummer % kleuren.length].getal);
   },
 
   boom(scene, x, y, kruin, variant) {

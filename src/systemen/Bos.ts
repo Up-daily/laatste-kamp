@@ -1,12 +1,15 @@
-// Het bos (stap K6, aangepast in 0.5.0): bomen op de vaste kaart (src/config/kaart.ts).
+// Het bos (stap K6; onder de kruinen door sinds 0.5.0; hakken en teruggroeien sinds 0.7.0, stap K7).
+// - De bomen staan op de vaste kaart (src/config/kaart.ts).
 // - De held en zombies lopen onder de boomkruinen door. De kruinen worden boven hen getekend en zijn niet doorzichtig:
 //   onder een kruin zie je ze dus niet, in de open plekken tussen de bomen wel. Dicht bos is 's nachts een risico.
 // - Alleen de stam in het midden duwt je een klein stukje opzij; daarna loop je gewoon rechtdoor verder.
-// - Zombies lopen rechtdoor door het bos (geen omweg meer). Zo kunnen ze onverwacht uit het bos komen.
 // - Een zombie onder een kruin is verstopt: vanaf open terrein schiet de held er niet vanzelf op. Staat de held zelf
 //   onder de bomen, dan wel (zie SpelScene). Dit wordt nergens uitgelegd: spelers ontdekken het zelf.
-// Snel genoeg voor veel bomen en veel zombies: de bomen liggen per vakje in een bakje, en we kijken alleen
-// naar de bakjes rond een figuur. De bomen staan stil; hun beelden worden één keer gemaakt.
+// - Hakken (K7): na een paar slagen valt een boom om. Op die plek groeit langzaam een nieuwe boom, maar alleen als er
+//   in de buurt nog bomen staan. Een helemaal gekapt groepje groeit nooit terug. Nieuwe bomen komen alleen op plekken
+//   waar in de begin-kaart een boom stond.
+// Snel genoeg voor veel bomen en veel zombies: de bomen liggen per vakje in een bakje, we kijken alleen naar de
+// bakjes rond een figuur, en we tekenen alleen de bomen in beeld.
 
 import Phaser from 'phaser';
 import { instellingen } from '../config/instellingen';
@@ -16,10 +19,20 @@ import { uiterlijk } from '../uiterlijk/uiterlijk';
 export interface Boom {
   x: number;
   y: number;
-  /** Straal van de kruin (wat je ziet, van bovenaf). */
+  /** Straal van de kruin als hij volgroeid is (wat je ziet, van bovenaf). */
   kruin: number;
-  /** Het beeld (alleen zichtbaar als de boom in of vlak bij beeld staat). */
+  /** Het beeld (alleen zichtbaar als de boom in of vlak bij beeld staat en er staat). */
   beeld: Phaser.GameObjects.Image;
+  /** De schaal van het beeld als de boom volgroeid is. */
+  schaal: number;
+  /** 'staat' (volgroeid), 'weg' (omgehakt) of 'groeit' (een jonge boom). */
+  staat: 'staat' | 'weg' | 'groeit';
+  /** Hoe groot hij is: 1 = volgroeid. Een jonge boom begint klein. */
+  grootte: number;
+  /** Zoveel keer is er al op gehakt. */
+  slagen: number;
+  /** Omgehakt: zo lang wacht deze plek al op een nieuwe boom (seconden). */
+  wachten: number;
 }
 
 interface Punt {
@@ -46,17 +59,28 @@ export class Bos {
   private readonly hoog = instellingen.kaart.vakjesHoog;
   /** De grootste kruin (om te weten hoe ver we om ons heen moeten kijken). */
   private readonly grootste = instellingen.bos.kruinStraal[1];
+  /** Testmenu: zoveel keer zo snel groeien bomen terug. */
+  groeiKeer = 1;
+  /** Teruggroeien hoeft niet elk beeld: zo vaak kijken we (seconden). */
+  private groeiKlok = 0;
 
-  constructor(scene: Phaser.Scene, diepte: number) {
+  constructor(
+    private readonly scene: Phaser.Scene,
+    diepte: number,
+  ) {
     this.bakjes = Array.from({ length: this.breed * this.hoog }, () => []);
     const { bomenPerVakje, kruinStraal } = instellingen.bos;
     const toeval = vastToeval(bosZaadje);
-    const tussen = (a: number, b: number) => a + toeval() * (b - a);
+    // De losse bomen ('L') krijgen hun eigen toeval, zodat het bos zelf precies hetzelfde blijft.
+    const losToeval = vastToeval(bosZaadje + 1);
     for (let vy = 0; vy < this.hoog; vy++) {
       const regel = kaartRaster[vy] ?? '';
       for (let vx = 0; vx < this.breed; vx++) {
-        if (regel[vx] !== 'B') continue;
-        const aantal = Math.round(tussen(bomenPerVakje[0], bomenPerVakje[1]));
+        const letter = regel[vx];
+        if (letter !== 'B' && letter !== 'L') continue;
+        const t = letter === 'B' ? toeval : losToeval;
+        const tussen = (a: number, b: number) => a + t() * (b - a);
+        const aantal = letter === 'L' ? 1 : Math.round(tussen(bomenPerVakje[0], bomenPerVakje[1]));
         for (let k = 0; k < aantal; k++) {
           const kruin = tussen(kruinStraal[0], kruinStraal[1]);
           // Binnen het vakje, met wat ruimte; bij twee bomen niet precies bovenop elkaar.
@@ -67,8 +91,8 @@ export class Bos {
             y = (vy + tussen(0.2, 0.8)) * this.vakje;
             if (!this.bomen.some((b) => Math.hypot(b.x - x, b.y - y) < (b.kruin + kruin) * 0.65)) break;
           }
-          const beeld = uiterlijk.boom(scene, x, y, kruin, toeval()).setDepth(diepte).setVisible(false);
-          const boom: Boom = { x, y, kruin, beeld };
+          const beeld = uiterlijk.boom(scene, x, y, kruin, t()).setDepth(diepte).setVisible(false);
+          const boom: Boom = { x, y, kruin, beeld, schaal: beeld.scaleX, staat: 'staat', grootte: 1, slagen: 0, wachten: 0 };
           this.bomen.push(boom);
           this.bakje(x, y)?.push(boom);
         }
@@ -92,16 +116,24 @@ export class Bos {
     const [ox0, oy0, ox1, oy1] = this.getoond;
     if (x0 === ox0 && y0 === oy0 && x1 === ox1 && y1 === oy1) return;
     this.zetZichtbaar(ox0, oy0, ox1, oy1, false);
-    this.zetZichtbaar(x0, y0, x1, y1, true);
     this.getoond = [x0, y0, x1, y1];
+    this.zetZichtbaar(x0, y0, x1, y1, true);
   }
 
   private zetZichtbaar(x0: number, y0: number, x1: number, y1: number, zichtbaar: boolean): void {
     for (let vy = y0; vy <= y1; vy++) {
       for (let vx = x0; vx <= x1; vx++) {
-        for (const boom of this.bakjes[vy * this.breed + vx]) boom.beeld.setVisible(zichtbaar);
+        for (const boom of this.bakjes[vy * this.breed + vx]) boom.beeld.setVisible(zichtbaar && boom.staat !== 'weg');
       }
     }
+  }
+
+  /** Staat deze boom in het stuk kaart dat nu getekend wordt? */
+  private inBeeld(boom: Boom): boolean {
+    const vx = Math.floor(boom.x / this.vakje);
+    const vy = Math.floor(boom.y / this.vakje);
+    const [x0, y0, x1, y1] = this.getoond;
+    return vx >= x0 && vx <= x1 && vy >= y0 && vy <= y1;
   }
 
   private bakje(x: number, y: number): Boom[] | undefined {
@@ -127,11 +159,12 @@ export class Bos {
 
   /**
    * De stam: wie er vlak tegenaan loopt, wordt een klein stukje opzij geduwd (tot stamDuw van het midden).
-   * Daarna loopt hij gewoon rechtdoor verder. Past `p` aan.
+   * Daarna loopt hij gewoon rechtdoor verder. Een omgehakte boom duwt niet. Past `p` aan.
    */
   duwWeg(p: Punt): void {
     const stam = instellingen.bos.stamDuw;
     this.rondom(p.x, p.y, stam, (boom) => {
+      if (boom.staat === 'weg') return;
       const dx = p.x - boom.x;
       const dy = p.y - boom.y;
       if (Math.abs(dx) >= stam || Math.abs(dy) >= stam) return;
@@ -144,15 +177,127 @@ export class Bos {
     });
   }
 
-  /** Staat (x, y) onder een boomkruin (dan zie je het niet)? */
+  /** Staat (x, y) onder een boomkruin (dan zie je het niet)? Een jonge boom heeft een kleinere kruin. */
   onderKruin(x: number, y: number): boolean {
     const deel = instellingen.bos.verstoptDeel;
     let onder = false;
     this.rondom(x, y, 0, (boom) => {
-      const r = boom.kruin * deel;
+      if (boom.staat === 'weg') return;
+      const r = boom.kruin * boom.grootte * deel;
       if ((boom.x - x) ** 2 + (boom.y - y) ** 2 < r * r) onder = true;
       return onder;
     });
     return onder;
+  }
+
+  /** De dichtstbijzijnde volgroeide boom binnen `bereik` van (x, y) (gemeten tot de stam), of null. */
+  boomBij(x: number, y: number, bereik: number): Boom | null {
+    let beste: Boom | null = null;
+    let afstand = bereik * bereik;
+    this.rondom(x, y, bereik, (boom) => {
+      if (boom.staat !== 'staat') return;
+      const d = (boom.x - x) ** 2 + (boom.y - y) ** 2;
+      if (d <= afstand) {
+        afstand = d;
+        beste = boom;
+      }
+    });
+    return beste;
+  }
+
+  /** Een willekeurige volgroeide boom tussen `dichtst` en `verst` van (x, y), of null als daar geen bos is. */
+  willekeurigeBoom(x: number, y: number, dichtst: number, verst: number): Boom | null {
+    const kandidaten: Boom[] = [];
+    const min = dichtst * dichtst;
+    const max = verst * verst;
+    for (const boom of this.bomen) {
+      if (boom.staat !== 'staat') continue;
+      const d = (boom.x - x) ** 2 + (boom.y - y) ** 2;
+      if (d >= min && d <= max) kandidaten.push(boom);
+    }
+    return kandidaten.length > 0 ? kandidaten[Math.floor(Math.random() * kandidaten.length)] : null;
+  }
+
+  /**
+   * Eén slag met de bijl op deze boom (vanuit richting `hoek`): de boom schudt.
+   * Geeft true als hij hierdoor omvalt; dan valt hij weg van de held en is de plek leeg.
+   */
+  hak(boom: Boom, hoek: number): boolean {
+    if (boom.staat !== 'staat') return false;
+    boom.slagen++;
+    const beeld = boom.beeld;
+    this.scene.tweens.killTweensOf(beeld);
+    beeld.setPosition(boom.x, boom.y).setAngle(beeld.angle);
+    if (boom.slagen < instellingen.bos.hakSlagen) {
+      // Schudden: even een stukje heen en weer, de kant op van de klap.
+      this.scene.tweens.add({
+        targets: beeld,
+        x: { from: boom.x + Math.cos(hoek) * 3, to: boom.x },
+        y: { from: boom.y + Math.sin(hoek) * 3, to: boom.y },
+        duration: 260,
+        ease: 'Elastic.easeOut',
+      });
+      return false;
+    }
+    // Omvallen: de kruin kantelt weg van de held (van boven gezien schuift hij weg en wordt hij platter) en vervaagt.
+    boom.staat = 'weg';
+    boom.slagen = 0;
+    boom.wachten = 0;
+    boom.grootte = 0;
+    this.scene.tweens.add({
+      targets: beeld,
+      x: boom.x + Math.cos(hoek) * boom.kruin * 1.3,
+      y: boom.y + Math.sin(hoek) * boom.kruin * 1.3,
+      scaleX: boom.schaal * 0.85,
+      scaleY: boom.schaal * 0.85,
+      alpha: 0,
+      duration: 650,
+      ease: 'Quad.easeIn',
+      onComplete: () => beeld.setVisible(false).setAlpha(1).setPosition(boom.x, boom.y).setScale(boom.schaal),
+    });
+    return true;
+  }
+
+  /**
+   * Teruggroeien (elke seconde bekeken). Een lege plek wacht teruggroeiSeconden, maar alleen zolang er in de buurt
+   * nog bomen staan (ook jonge). Daarna komt er een jonge boom, die in opgroeiSeconden zichtbaar volgroeit.
+   */
+  update(dt: number): void {
+    this.groeiKlok += dt * this.groeiKeer;
+    if (this.groeiKlok < 1) return;
+    const stap = this.groeiKlok;
+    this.groeiKlok = 0;
+    const { teruggroeiSeconden, opgroeiSeconden, jongeBoom } = instellingen.bos;
+    for (const boom of this.bomen) {
+      if (boom.staat === 'staat') continue;
+      if (boom.staat === 'weg') {
+        if (!this.heeftBuren(boom)) {
+          boom.wachten = 0;
+          continue;
+        }
+        boom.wachten += stap;
+        if (boom.wachten < teruggroeiSeconden) continue;
+        boom.staat = 'groeit';
+        boom.grootte = jongeBoom;
+        this.scene.tweens.killTweensOf(boom.beeld);
+        boom.beeld.setPosition(boom.x, boom.y).setAlpha(1).setVisible(this.inBeeld(boom));
+      } else {
+        boom.grootte = Math.min(1, boom.grootte + (stap / opgroeiSeconden) * (1 - jongeBoom));
+        if (boom.grootte >= 1) boom.staat = 'staat';
+      }
+      boom.beeld.setScale(boom.schaal * boom.grootte);
+    }
+  }
+
+  /** Staat er in de buurt van deze plek nog een (jonge of volgroeide) boom? */
+  private heeftBuren(plek: Boom): boolean {
+    const afstand = instellingen.bos.buurAfstand;
+    let gevonden = false;
+    this.rondom(plek.x, plek.y, afstand, (boom) => {
+      if (boom === plek || boom.staat === 'weg') return;
+      if ((boom.x - plek.x) ** 2 + (boom.y - plek.y) ** 2 <= afstand * afstand) gevonden = true;
+      return gevonden;
+    });
+    return gevonden;
   }
 }
