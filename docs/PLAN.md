@@ -94,29 +94,35 @@ Elke stap past in één werksessie en is daarna speelbaar op de telefoon. De vol
 
 | # | Wat er komt | Hoe test je het | Zwaarte |
 |---|---|---|---|
-| K1 | **Kogels in plaats van munten.** De held begint met een beperkt aantal kogels. De teller bovenin telt kogels in plaats van munten. Zijn de kogels op, dan pakt de held vanzelf zijn mes: hij slaat naar zombies dichtbij, met een duidelijke zwaai. In nacht 1 gaat een zombie in één messlag dood. Zombies laten geen munten meer vallen. De winkelknop is weg uit beeld; de code blijft staan tot jij zegt dat hij weg mag. | Speel nacht 1 en schiet alles leeg. Pakt de held vanzelf zijn mes? Zie je de zwaai? Kun je nacht 1 nog winnen? | Middel |
-| K2 | **Lichamen en vanzelf dag en nacht.** Dode zombies blijven liggen tot de dag. De dag heeft een klok en gaat vanzelf over in de nacht. "Start de nacht" maakt de dag korter; langer maken kan niet. Het licht rond de held verdwijnt: alleen het kampvuur geeft licht. Zombies buiten het licht zijn nog zwak te zien. | Wacht een hele dag af: begint de nacht vanzelf? Blijven de lichamen liggen? Zie je zombies in het donker nog net? | Licht |
-| K3 | **Looten.** Overdag loop je naar een lichaam. Er verschijnt een balkje dat in 2,5 seconde volloopt, en de held bukt. Daarna krijg je buit (eerst alleen kogels) en verdwijnt het lichaam. 's Nachts kan looten niet. | Loot de lichamen van nacht 1. Krijg je kogels? Stopt het balkje als je wegloopt? | Middel |
-| K4 | **Vakjes onderin en de bijl.** Onderin staan kleine vakjes: pistool en bijl. Eén tik wisselt wat de held vasthoudt. Aan het eind van nacht 1 krijg je vanzelf een hakbijl. Met de bijl slaat de held vanzelf naar zombies dichtbij: meer schade dan het mes, minder bereik dan het pistool. | Wissel tijdens een nacht tussen pistool en bijl. Start de joystick niet per ongeluk als je een vakje aantikt? | Middel |
-| K5 | **Gras en bos.** De lege kaart met raster wordt gras met bosjes bomen rond het kamp. Bomen houden de held en zombies tegen. | Loop door het bos. Blijf je haken aan bomen? Blijft het spel vlot op je telefoon? | Middel |
-| K6 | **Hakken.** Met de bijl in de hand hakt de held overdag vanzelf als hij bij een boom staat. Je ziet een armbeweging en houtsnippers, de boom schudt en valt na een paar slagen om. Er blijven stammen liggen. Komt er een zombie dichtbij, dan gaat die voor. | Hak een boom om. Zie je elke slag? Hoeveel stammen krijg je? | Middel |
-| K7 | **Dragen.** De held pakt vanzelf stammen op (eerst 2 tegelijk) en je ziet ze op zijn rug. Hij brengt ze naar een houtstapel bij het kampvuur; de teller telt hout. | Breng 3 bomen naar het kamp. Klopt het hout op de teller? | Middel |
-| K8 | **Bouwplan tekenen.** Overdag is er de knop "Bouwen". Je trekt met je duim een muur van punt A naar punt B. Die verschijnt als doorschijnende blauwe bouwtekening, met het benodigde hout erbij. Wissen en "Terug" kunnen ook. Er wordt nog niets echt gebouwd. | Teken een paar muren. Kun je ze weer wissen? Is goed te zien hoeveel hout nodig is? | Zwaar |
-| K9 | **Bouwen met hout.** Loop met hout naar de bouwtekening: de held legt het vanzelf neer en het stuk muur wordt stap voor stap echt. Zombies blijven staan bij een muur en slaan hem kapot. Hout op de stapel kun je daar weer ophalen. | Bouw een muur af en laat zombies erop stuklopen. | Zwaar |
-| K10 | **Poort.** In het bouwplan maak je van een stuk muur een poort. De held loopt erdoor, zombies niet. | Loop door de poort heen en terug. Slaan zombies de poort kapot? | Middel |
-| K11 | **Voorwerpkaarten en zeldzaamheid.** Buit kan nu ook een voorwerp zijn: een beter pistool, een bijl of een mes, in vier zeldzaamheden. Vind je iets nieuws, dan verschijnt de kaart in beeld, met een gekleurde rand voor de zeldzaamheid. Dubbel tikken op een vakje toont de kaart. | Loot tot je een voorwerp vindt. Verschijnt de kaart? Is de zeldzaamheid duidelijk? | Middel |
-| K12 | **Verzamelmenu.** Een menu met alle gevonden kaarten. Niet-gevonden kaarten zijn een lege plek. | Open het menu na een paar nachten. Staan alle gevonden kaarten erin? | Licht |
-| K13 | **Lantaarns.** Lantaarns zijn buit, van basis tot legendarisch. De held draagt er een aan zijn riem, en die geeft licht om hem heen. Rond dag 3 vind je zeker een basislantaarn. | Speel tot dag 3: vind je de lantaarn? Is het verschil in licht te zien? | Middel |
-| K14 | **Toren van hout en posten.** In het bouwplan kun je een houten toren tekenen en met hout bouwen. Op muren en torens zie je lege posten: plekken voor poppetjes in fase 2. Wat een toren in fase 1 doet, is een open vraag (zie 3.9). | Bouw een toren. Zie je de posten? | Middel |
-| K15 | **Rivier en bergen.** Op de kaart komen een rivier en bergen. Niemand kan erdoor; alleen over een brug of een doorwaadbare plek kom je de rivier over. Zombies lopen voorlopig eenvoudig langs de rand (zie 3.6). | Komen zombies vast te zitten bij de rivier? | Zwaar |
-| K16 | **Zombies zoeken hun weg.** Zombies zoeken een route om muren, rivier en bergen heen. Is er geen route, dan slaan ze zich door de zwakste muur. | Bouw een kamp met één poort. Gaan zombies naar de poort of om de muur heen? | Zwaar |
-| K17 | **Steen.** Rotsen bij de bergen leveren steen. Stenen muren zijn sterker. Mogelijk komt hiervoor een houweel als vakje. | Bouw een stuk stenen muur. Houdt het langer stand? | Middel |
-| K18 | **Afwerking en balans.** Samen spelen we nachten 1 tot 10 en stellen we de waarden bij. | Speel 10 nachten. Is het spannend maar haalbaar? | Middel |
+| K1 | **Kogels.** De held begint met een beperkt aantal kogels. Naast de muntenteller komt een kogelteller. Zijn de kogels op, dan pakt de held vanzelf zijn mes: hij slaat naar zombies dichtbij, met een duidelijke zwaai. In nacht 1 gaat een zombie in één messlag dood. Zombies laten 's nachts geen munten meer vallen; munten worden buit (K3). | Speel nacht 1 en schiet alles leeg. Pakt de held vanzelf zijn mes? Zie je de zwaai? Kun je nacht 1 nog winnen? | Middel |
+| K2 | **Lichamen en vanzelf dag en nacht.** Dode zombies blijven liggen tot de dag. De dag heeft een klok en gaat vanzelf over in de nacht. "Start de nacht" maakt de dag korter; langer maken kan niet. Alleen het kampvuur geeft licht. Zombies buiten het licht zijn nog zwak te zien. Het leven van de held vult vanzelf langzaam aan. Vastgelegd: 's nachts kan de held niet hakken, looten of bouwen. | Wacht een hele dag af: begint de nacht vanzelf? Blijven de lichamen liggen? Zie je zombies in het donker nog net? Komt het leven van de held langzaam terug? | Middel |
+| K3 | **Looten.** Overdag loop je naar een lichaam. Er verschijnt een balkje dat in 2,5 seconde volloopt, en de held bukt. Daarna krijg je buit (kogels en munten) en verdwijnt het lichaam. 's Nachts kan looten niet. | Loot de lichamen van nacht 1. Krijg je kogels en munten? Stopt het balkje als je wegloopt? | Middel |
+| K4 | **Ervaringspunten.** Elke verslagen zombie levert ervaringspunten op. Daarmee maak je de held beter: meer leven, sneller lopen, meer dragen. Ervaringspunten blijven als de held doodgaat. | Verdien punten en besteed ze. Merk je het verschil? Blijven ze na doodgaan? | Middel |
+| K5 | **Vakjes onderin en de bijl.** Onderin staan kleine vakjes: pistool en bijl. Eén tik wisselt wat de held vasthoudt. Bij zonsopgang na nacht 1 krijg je de hakbijl. Met de bijl slaat de held vanzelf naar zombies dichtbij. | Wissel tussen pistool en bijl. Start de joystick niet per ongeluk als je een vakje aantikt? | Middel |
+| K6 | **Gras en bos.** De lege kaart met raster wordt één vaste kaart met gras en bosjes bomen rond het kamp. Bomen houden de held en zombies tegen. | Loop door het bos. Blijf je haken aan bomen? Blijft het spel vlot? | Middel |
+| K7 | **Hakken.** Met de bijl in de hand hakt de held overdag vanzelf als hij bij een boom staat: armbeweging, houtsnippers, de boom schudt en valt om. Er blijven stammen liggen. Een zombie dichtbij gaat voor. | Hak een boom om. Zie je elke slag? Hoeveel stammen krijg je? | Middel |
+| K8 | **Dragen.** De held pakt vanzelf stammen op (eerst 2 tegelijk) en je ziet ze op zijn rug. Zolang er geen opslag is, breng je ze rechtstreeks naar een bouwplan. | Pak stammen op. Zie je ze op zijn rug? Kun je er niet meer dan 2 dragen? | Middel |
+| K9 | **Bouwplan tekenen.** Overdag is er de knop "Bouwen". Je tekent een opslag (vierkant hekje), of trekt met je duim een muur van punt A naar punt B. Het plan is een doorschijnende blauwe bouwtekening, met het benodigde hout erbij. Wissen en "Terug" kunnen ook. De dagklok loopt door. | Teken een opslag en een paar muren. Kun je ze weer wissen? Is goed te zien hoeveel hout nodig is? | Zwaar |
+| K10 | **Bouwen met hout en de opslag.** Loop met hout naar de bouwtekening: de held legt het vanzelf neer en het bouwwerk wordt stap voor stap echt. Het eerste bouwwerk van dag 1 is de opslag (5 à 6 hout). Daarna kun je hout in de opslag leggen (beperkte inhoud) en er weer uit halen. Zombies blijven staan bij een muur en slaan hem kapot. | Bouw op dag 1 de opslag, leg er hout in en bouw daarna een stuk muur. Lopen zombies op de muur stuk? | Zwaar |
+| K11 | **Herstellen.** Sta met hout bij een beschadigde muur of toren: de held repareert vanzelf. Hout in het kampvuur herstelt het leven van het vuur. Staat het vuur op 0, dan is het game over. | Laat een muur beschadigen en repareer hem. Vul het vuur bij. | Middel |
+| K12 | **Voedsel.** De held eet 1 voedsel per dag uit de opslag. Voedsel vind je door te looten (blikjes) en door bessen te plukken van bessenstruiken. Geen eten (voorlopig): het leven herstelt niet en je loopt langzamer. | Eet een paar dagen, en sla een keer over. Merk je het verschil? | Middel |
+| K13 | **Poort.** In het bouwplan maak je van een stuk muur een poort. De held loopt erdoor, zombies niet. | Loop door de poort heen en terug. Slaan zombies de poort kapot? | Middel |
+| K14 | **Voorwerpkaarten en zeldzaamheid.** Buit kan ook een voorwerp zijn, in vier zeldzaamheden. Een nieuwe vondst toont de kaart, met een gekleurde rand. Dubbel tikken op een vakje toont de kaart. | Loot tot je een voorwerp vindt. Is de zeldzaamheid duidelijk? | Middel |
+| K15 | **Verzamelmenu.** Een menu met alle gevonden kaarten. Niet-gevonden kaarten zijn een lege plek. Gevonden kaarten blijven ook na game over. | Open het menu na een paar nachten. | Licht |
+| K16 | **Lantaarns.** Lantaarns zijn buit, van basis tot legendarisch. De held draagt er een aan zijn riem, en die geeft licht. Rond dag 3 vind je zeker een basislantaarn. | Speel tot dag 3: vind je de lantaarn? | Middel |
+| K17 | **Toren van hout.** Bouw een toren via het bouwplan. De held kan erop staan en schiet dan verder. Zombies kunnen hem daar niet raken; ze vallen de toren aan, die eigen leven heeft. Op muren en torens zie je lege posten voor fase 2. | Ga op de toren staan. Schiet je verder? Slaan zombies de toren in plaats van jou? | Middel |
+| K18 | **Rivier en bergen.** Op de kaart komen een rivier en bergen. Niemand kan erdoor, behalve over een brug. Zombies lopen voorlopig eenvoudig langs de rand. | Komen zombies vast te zitten bij de rivier? | Zwaar |
+| K19 | **Zombies zoeken hun weg.** Zombies zoeken een route om muren, rivier en bergen heen. Is er geen route, dan slaan ze zich door de zwakste muur. | Bouw een kamp met één poort. Gaan zombies naar de poort? | Zwaar |
+| K20 | **Steen.** Rotsen bij de bergen leveren steen. Stenen muren zijn sterker. | Bouw een stuk stenen muur. Houdt het langer stand? | Middel |
+| K21 | **Afwerking en balans.** Samen spelen we nachten 1 tot 10 en stellen we de waarden bij. | Speel 10 nachten. Is het spannend maar haalbaar? | Middel |
 
 **Later (niet in fase 1):**
 - het landschap aanpassen, zoals een kanaal graven: fase 3;
-- poppetjes op posten en een overlevende die laat looten: fase 2;
+- overlevenden die hakken, voedsel verzamelen en looten, en poppetjes op posten: fase 2;
+- de opslag uitbreiden (upgrade);
 - slapen: idee voor later.
+
+**Opgelet:** hieronder (3.3 tot 3.9) staan nog de oude stapnummers uit het eerste voorstel. Waar ze botsen, gelden dit stappenplan en de besluiten in 3.9.
 
 ### 3.2 Wat blijft, wat verandert en wat eruit gaat
 
@@ -134,30 +140,23 @@ Elke stap past in één werksessie en is daarna speelbaar op de telefoon. De vol
 - de kaartjes voor wapens (`wapens.ts`) en zombies (`zombies.ts`).
 
 **Verandert:**
-- De **teller bovenin** wordt een kogelteller, met later hout ernaast. Het tik-effect blijft.
+- De **teller bovenin:** de muntenteller blijft, en er komt een kogelteller naast (later ook hout). Het tik-effect blijft.
 - **Wapens** worden voorwerpkaarten:
   - `wapens.ts` krijgt mes, bijl en lantaarn erbij, en per kaart een zeldzaamheid;
   - het kaartje krijgt extra eigenschappen, zoals aanvalssnelheid, kracht, bereik en lichtsterkte.
 - **Dag en nacht:** de dag krijgt een klok en gaat vanzelf over in de nacht. "Start de nacht" blijft als manier om de dag in te korten.
-- **Licht:** het licht rond de held vervalt. Daarvoor in de plaats komt het licht van de lantaarn (stap K13). De rekenmanier voor het donker blijft.
+- **Licht:** het licht rond de held vervalt. Daarvoor in de plaats komt het licht van de lantaarn (stap K16). De rekenmanier voor het donker blijft.
 - **Zonsopgang-bord:** in plaats van "munten verdiend" komt "verslagen" en eventueel gevonden voorwerpen te staan.
-- **Testmenu:** "+100 munten" wordt "+50 kogels" en "+20 hout".
+- **Testmenu:** "+100 munten" blijft; "+50 kogels" komt erbij (later "+20 hout").
 - **Muur en toren in `instellingen.ts`:** in plaats van een prijs in munten krijgen ze een prijs in hout. De toren wordt niet meer steeds duurder; dat paste bij geld, niet bij materialen.
 - **Bouwen:** in plaats van muren uit een voorraad op een vakje plaatsen, teken je een bouwplan.
 
-**Gaat eruit (alleen genoemd, niets verwijderd zonder jouw toestemming):**
-- Munten:
-  - `src/systemen/Munten.ts`;
-  - het muntplaatje in `vormen.ts`;
-  - de muntenteller-teksten;
-  - `instellingen.munten`, `start.munten` en het nachtbonusgeld (`nacht.bonusBasis` en `bonusPerNacht`);
-  - `munten` bij zombies en golven.
-- De winkel: `src/config/winkel.ts`, het winkelbord in `HudScene.ts`, de prijskaartjes en de winkelteksten.
-- De voorraad (muren en torens kopen): `voorraad`, `koop()`, `prijs()` en het voorraadregeltje.
+**Gaat eruit:**
+- De winkel: `src/config/winkel.ts`, het winkelbord in `HudScene.ts`, de prijskaartjes en de winkelteksten. Verwijderd na K1 en K2 (besluit 12).
+- De voorraad (muren en torens kopen): `voorraad`, `koop()`, `prijs()` en het voorraadregeltje. Verwijderd na K1 en K2 (besluit 12).
+- Munten die zombies 's nachts laten vallen. Munten zelf blijven (als buit bij het looten), met de teller.
 - Het licht rond de held (`dagNacht.heldLicht`).
-- De ochtend-upgradekeuze (oude stap 11). Zie 3.9: voorstel is dat die vervalt.
-
-Voorstel: in stap K1 haal ik munten en winkel uit beeld, maar laat ik de code staan. Pas als jij toestemming geeft, verwijder ik die bestanden in één aparte opruimstap.
+- De ochtend-upgradekeuze (oude stap 11); daarvoor komen ervaringspunten (besluit 1).
 
 ### 3.3 Het landschap: met de hand of per spel anders?
 
@@ -308,21 +307,38 @@ Hier is alleen gelezen; er is niets gerepareerd. De volledige uitleg staat in he
 | Kogels raken op en het spel voelt onfair | Mes en bijl zijn sterk genoeg voor nacht 1 tot 3. Gegarandeerde kogels in het testmenu. Balans in K18. |
 | Eén verlies maakt je te zwak (neerwaartse spiraal) | Zoals besloten: geen spiraal. Voorstel: na een gedoofd vuur houd je je gevonden kaarten in het verzamelmenu, maar begin je met basisspullen. |
 
-**Open vragen voor jou:**
-1. **Upgradekeuze in de ochtend (oude stap 11):** voorstel is die te laten vervallen. Sterker worden gaat via buit en zeldzaamheid. Ervaring bewaren we voor fase 3. Akkoord?
-2. **Wat doet een houten toren in fase 1,** zonder poppetjes?
-   - a) Hij doet niets tot fase 2; je bouwt hem alvast.
-   - b) De held kan erop staan en schiet dan verder.
-   - c) Hij schiet zelf zwak, zoals in het oude plan.
-
-   Voorstel: b.
-3. **Waar breng je het hout heen:** eerst naar een houtstapel bij het vuur (voorstel), of rechtstreeks naar het bouwplan?
-4. **Loopt de dagklok door tijdens het tekenen van een bouwplan?** Voorstel: ja.
-5. **Twee nieuwe paletkleuren:** "blauwdruk" (blauw, voor bouwtekening en zeldzaam) en "paars" (episch). Akkoord?
-6. **Game over (vuur gedoofd):** wat houd je? Voorstel: je gevonden kaarten blijven in het verzamelmenu, je spullen en gebouwen zijn weg, je begint bij nacht 1.
-7. **Kaart:** in fase 1 één vaste, met de hand gemaakte kaart (voorstel), of meteen elk spel anders?
-8. **Opruimen:** mag ik munten, winkel en voorraad echt verwijderen, en zo ja vanaf welke stap? Voorstel: in K1 alleen uit beeld, verwijderen in een aparte stap na jouw akkoord.
-9. **Hakbijl in nacht 1:** krijg je die bij de zonsopgang na nacht 1 (voorstel), of halverwege de nacht?
+**Besluiten (antwoorden van de eigenaar op de open vragen):**
+1. **Geen ochtend-upgradekeuze meer.** In plaats daarvan: **ervaringspunten**.
+   - Elke verslagen zombie levert ervaringspunten op.
+   - Daarmee maak je de held beter: meer leven, sneller lopen, meer kunnen dragen, en later meer.
+   - Je wordt dus sterker via buit (wapens, bepantsering) én via ervaringspunten.
+   - Ervaringspunten blijven als de held doodgaat.
+   - Dit is stap K4.
+2. **Toren:** de held kan erop staan en schiet dan verder. Zombies kunnen de held op de toren niet raken; ze vallen de toren aan, die eigen leven heeft (stap K17).
+3. **Opslagplaats** (stap K9 en K10):
+   - De opslag is het eerste bouwwerk van dag 1. Bij zonsopgang na nacht 1 krijg je de hakbijl, je hakt een boom om en bouwt met 5 à 6 hout een eenvoudige opslag: een vierkant hekje, via een bouwplan.
+   - Pas als de opslag af is, kun je er hout (en later andere grondstoffen) in leggen. Tot die tijd draag je hout rechtstreeks naar het bouwplan.
+   - De opslag heeft een beperkte inhoud en kan later worden uitgebreid.
+4. **Heen en weer lopen** tussen bos en kamp hoort alleen bij het begin. In fase 2 laat je overlevenden hakken en voedsel verzamelen.
+5. **Voedsel** (stap K12):
+   - Elk personage (nu alleen de held, later ook overlevenden) eet 1 voedsel per dag uit de opslag.
+   - Voedsel vind je door te looten (blikjes, bijvoorbeeld tonijn) en door bessen te plukken van bessenstruiken.
+   - Geen eten, voorlopig: het leven herstelt niet en je loopt langzamer. Wat er precies gebeurt, besluiten we later.
+6. **Herstellen** (stap K11):
+   - Beschadigde muren en torens repareer je door er hout in te stoppen: de held staat erbij met hout en repareert vanzelf.
+   - Het kampvuur vul je bij met hout; dat herstelt zijn leven.
+   - Staat het vuur op 0, dan is het game over.
+7. **Het leven van de held** vult vanzelf langzaam weer aan (stap K2).
+8. **De dagklok** loopt door tijdens het tekenen van een bouwplan.
+9. **Palet:** er komen twee nieuwe kleuren bij: blauw (bouwtekening en "zeldzaam") en paars ("episch").
+10. **Game over:** je houdt alleen je gevonden kaarten.
+11. **Kaart:** eerst één vaste kaart.
+12. **Munten en winkel:**
+    - De winkel verdwijnt, en de voorraad van de winkel (muren en torens) ook.
+    - Munten blijven, maar als buit. Zombies laten 's nachts geen munten meer vallen; je vindt munten door overdag te looten. De muntenteller blijft.
+    - Wat je met munten doet, komt later (zie "Ideeën voor later").
+    - De winkelcode en de winkelvoorraad zijn verwijderd na K1 en K2. De munten zelf blijven.
+13. **Hakbijl:** die krijg je bij zonsopgang na nacht 1.
 
 ---
 
@@ -550,6 +566,10 @@ laatste-kamp/
 Fase 1 is het speelbare begin: één held, één kampvuur, nachten, munten, muren en torens. Daarna groeit het spel in fasen. Ook hier geldt: niets uit een latere fase bouwen in een eerdere.
 
 **Al voorbereid in fase 1:** wapens en zombiesoorten zijn "kaartjes met eigenschappen" (`src/config/wapens.ts` en `src/config/zombies.ts`). Een nieuw wapen of een nieuwe zombiesoort is dan alleen een extra regel. Een golf kan al een mix van soorten aangeven.
+
+### Handel met munten (idee, nog niet besloten)
+
+Munten vind je als buit. Wat je ermee doet, besluiten we later. Een idee: af en toe komen er mensen langs (handelaars) bij wie je munten kunt ruilen tegen spullen.
 
 ### Fase 2: het kamp
 
