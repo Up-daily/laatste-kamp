@@ -10,5 +10,6 @@
     "directory": "./dist",
     // Onbekend adres? Dan het spel zelf tonen in plaats van een foutpagina.
     "not_found_handling": "single-page-application"
-  }
+  },
+  "previews": {}
 }
