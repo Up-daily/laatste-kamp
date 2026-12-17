@@ -7,7 +7,7 @@
 // Ervaringspunten maken hem sterker: meer leven en sneller lopen (zie Ervaring.ts).
 // Overdag kan hij bukken om een lichaam te doorzoeken (looten).
 // Wordt hij een tijdje niet geslagen, dan vult zijn leven vanzelf langzaam aan.
-// Hij kan niet van de kaart af en niet door het kampvuur.
+// Hij kan niet van de kaart af, niet door het kampvuur en niet door bomen (hij glijdt er langs).
 
 import Phaser from 'phaser';
 import { instellingen, kaartMaat } from '../config/instellingen';
@@ -15,6 +15,7 @@ import { wapens, type Wapen, type WapenNaam } from '../config/wapens';
 import { uiterlijk, type HeldBeeld, type KleineBalk } from '../uiterlijk/uiterlijk';
 import { besturing } from '../systemen/invoer';
 import { lichtOp } from '../stijl/gevoel';
+import type { Bos } from '../systemen/Bos';
 
 interface Punt {
   x: number;
@@ -34,6 +35,8 @@ export class Held {
   readonly spullen: WapenNaam[] = [...instellingen.held.spullen];
   /** Wat hij nu vasthoudt. */
   gekozen: WapenNaam = instellingen.held.wapen;
+  /** De bomen: daar kan hij niet doorheen. */
+  bos: Bos | null = null;
   /** Wat hij hiervoor vasthad (een korte tik op het vakje pakt dat weer). */
   private vorige: WapenNaam | null = null;
   /** Extra leven en snelheid door ervaringspunten. */
@@ -223,6 +226,9 @@ export class Held {
     // Niet van de kaart af.
     this.x = Phaser.Math.Clamp(this.x, straal, kaartMaat.breedte - straal);
     this.y = Phaser.Math.Clamp(this.y, straal, kaartMaat.hoogte - straal);
+
+    // Niet door bomen: duw hem terug naar de rand ervan (zo glijdt hij er langs).
+    this.bos?.duwWeg(this, straal);
 
     // Niet door het kampvuur: duw hem terug naar de rand ervan (zo glijdt hij er langs).
     const dx = this.x - this.vuur.x;

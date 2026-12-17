@@ -27,6 +27,14 @@ export class Zombie {
   hoek = 0;
   /** Staat tegen zijn doel aan en slaat erop. */
   slaat = false;
+  /** Bij zonsopgang: hij vlucht naar de rand van de kaart, valt niet meer aan en laat niets achter. */
+  vluchtend = false;
+  /** Welke kant hij opzij stapt als er een bosje of boom voor hem staat (1 of -1). Komt hij niet verder, dan wisselt hij. */
+  kant = 1;
+  /** Om te merken dat hij vastzit: waar hij was, en hoe lang geleden. */
+  private vastX = 0;
+  private vastY = 0;
+  private vastKlok = 0;
   /** Waar hij heen gaat: het vuur, of de held als die dichtbij is. */
   doel: 'vuur' | 'held' = 'vuur';
   /** Tijd tot de volgende klap, in seconden. */
@@ -66,6 +74,11 @@ export class Zombie {
     this.schade = soort.schade;
     this.klappenPerSeconde = soort.klappenPerSeconde;
     this.slaat = false;
+    this.vluchtend = false;
+    this.kant = Math.random() < 0.5 ? 1 : -1;
+    this.vastX = x;
+    this.vastY = y;
+    this.vastKlok = 0;
     this.doel = 'vuur';
     this.duwX = 0;
     this.duwY = 0;
@@ -83,6 +96,20 @@ export class Zombie {
     });
   }
 
+  /**
+   * Vastzitten merken: komt hij in vastSeconden bijna niet van zijn plek (klem in een hoek van een bosje),
+   * dan probeert hij voortaan de andere kant. Langs een bosje lopen is geen vastzitten: dan blijft hij die kant op gaan.
+   */
+  kijkOfVast(dt: number): void {
+    this.vastKlok += dt;
+    if (this.vastKlok < instellingen.bos.vastSeconden) return;
+    const verplaatst = Math.hypot(this.x - this.vastX, this.y - this.vastY);
+    if (verplaatst < this.snelheid * this.vastKlok * 0.25) this.kant = -this.kant;
+    this.vastX = this.x;
+    this.vastY = this.y;
+    this.vastKlok = 0;
+  }
+
   /** Weg uit het spel, klaar voor hergebruik. */
   slaap(): void {
     this.actief = false;
@@ -90,6 +117,15 @@ export class Zombie {
     this.scene.tweens.killTweensOf(this.beeld);
     this.scene.tweens.killTweensOf(this.oplicht);
     this.beeld.setVisible(false).setActive(false);
+  }
+
+  /** Gevlucht (of de dag begint terwijl hij nog vlucht): rustig vervagen, dan slapen. Telt meteen niet meer mee. */
+  verdwijn(): void {
+    if (!this.actief) return;
+    this.actief = false;
+    this.slaat = false;
+    this.scene.tweens.killTweensOf(this.beeld);
+    this.scene.tweens.add({ targets: this.beeld, alpha: 0, duration: 300, onComplete: () => this.slaap() });
   }
 
   /** Geraakt door een kogel die in richting `hoek` vloog. Geeft true als hij hierdoor dood is. */

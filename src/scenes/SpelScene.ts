@@ -19,6 +19,7 @@ import type { Zombie } from '../figuren/Zombie';
 import { Snippers, tril } from '../stijl/gevoel';
 import { scherm, SCHERM_VERANDERD } from '../scherm';
 import { isTestmodus } from '../systemen/proefomgeving';
+import { Bos } from '../systemen/Bos';
 
 /** Seintjes van de speelwereld naar de HUD. */
 export const GAME_OVER = 'game-over';
@@ -43,10 +44,12 @@ export interface NachtVerslag {
   verslagen: number;
   /** Kogels die de held nog heeft. */
   kogelsOver: number;
+  /** Zombies die bij zonsopgang nog leefden en zijn weggevlucht. */
+  gevlucht: number;
 }
 
 /** Diepte (wat ligt boven wat). */
-const DIEPTE = { snippers: 5, lichamen: 6, munten: 7, vuur: 10, zombies: 15, kogels: 18, held: 20, lootBalk: 22, sfeer: 30 } as const;
+const DIEPTE = { snippers: 5, lichamen: 6, munten: 7, bomen: 9, vuur: 10, zombies: 15, kogels: 18, held: 20, lootBalk: 22, sfeer: 30 } as const;
 
 /** De instellingen van nacht `nummer`. Na de laatste nacht in de lijst blijft die terugkomen. */
 export function nachtVan(nummer: number): Nacht {
@@ -62,6 +65,7 @@ export class SpelScene extends Phaser.Scene {
   private snippers!: Snippers;
   private munten!: Munten;
   lichamen!: Lichamen;
+  bos!: Bos;
   /** Hoe snel de tijd gaat (testmenu). */
   tijdSchaal = 1;
   /** Doen zombies schade (testmenu)? */
@@ -106,12 +110,16 @@ export class SpelScene extends Phaser.Scene {
     const { breedte, hoogte } = kaartMaat;
 
     uiterlijk.grond(this, breedte, hoogte, instellingen.kaart.vakjeGrootte);
+    // Het bos (K6): bomen op de vaste kaart. In het donker zwak te zien, net als zombies (het nachtvel ligt erover).
+    this.bos = new Bos(this, DIEPTE.bomen);
     this.vuur = new Kampvuur(this, breedte / 2, hoogte / 2);
     this.vuur.beeld.setDepth(DIEPTE.vuur);
     this.held = new Held(this, this.vuur);
     // Neergevallen ligt hij op de grond: zombies lopen eroverheen.
     this.held.zetDiepte(DIEPTE.held, DIEPTE.snippers + 1);
+    this.held.bos = this.bos;
     this.zombies = new Zombies(this, DIEPTE.zombies);
+    this.zombies.bos = this.bos;
     this.kogels = new Kogels(this, DIEPTE.kogels);
     this.snippers = new Snippers(this, (n) => uiterlijk.snipper(this, n), instellingen.raakgevoel.maxSnippers, DIEPTE.snippers);
     this.munten = new Munten(this, DIEPTE.munten);
@@ -161,7 +169,7 @@ export class SpelScene extends Phaser.Scene {
     this.werkLootenBij(dt);
 
     const levenVoor = this.held.leven;
-    const uitkomst = this.zombies.update(dt, this.held, this.vuur, this.zombieSchade);
+    const uitkomst = this.zombies.update(dt, this.held, this.vuur, this.zombieSchade, this.cameras.main.worldView);
     if (this.held.leven < levenVoor) {
       // De held is geslagen: het scherm trilt heel licht (bij doodgaan iets harder).
       const { schermTrilSeconden, schermTrilSterkte } = instellingen.raakgevoel;
@@ -175,10 +183,10 @@ export class SpelScene extends Phaser.Scene {
       this.events.emit(GAME_OVER);
     }
 
-    // De nacht is pas klaar als de tijd om is én alle zombies dood zijn.
+    // De nacht eindigt als de tijd om is, ook als er nog zombies leven (die vluchten dan weg).
     if (this.fase === 'nacht' && !this.over) {
       this.nachtKlok += dt;
-      if (this.nachtKlok >= nachtVan(this.nacht).duurSeconden && this.zombies.allesVerslagen) this.zonOp();
+      if (this.nachtKlok >= nachtVan(this.nacht).duurSeconden) this.zonOp();
     }
     // Het bord "De zon komt op" blijft even staan; daarna wordt het vanzelf dag.
     if (this.fase === 'ochtend' && !this.over) {
@@ -342,6 +350,8 @@ export class SpelScene extends Phaser.Scene {
     this.fase = 'dag';
     this.dagKlok = 0;
     if (!this.held.levend) this.held.zetTerug();
+    // Wie nog aan het vluchten is, vervaagt.
+    this.zombies.laatVluchtersGaan();
     this.snippers.ruimOp();
     this.schuifSfeer(0);
     this.events.emit(DAG_BEGONNEN, this.nacht);
@@ -392,10 +402,9 @@ export class SpelScene extends Phaser.Scene {
     this.events.emit(OPNIEUW_BEGONNEN);
   }
 
-  /** Testmenu: alle zombies weg en de tijd om, dus meteen zonsopgang. */
+  /** Testmenu: de tijd is om, dus meteen zonsopgang (de zombies die er nog zijn, vluchten). */
   nachtKlaar(): void {
     if (this.fase !== 'nacht' || this.over) return;
-    this.zombies.ruimOp();
     this.nachtKlok = nachtVan(this.nacht).duurSeconden;
   }
 
@@ -446,14 +455,18 @@ export class SpelScene extends Phaser.Scene {
     this.events.emit(NACHT_BEGONNEN, nummer);
   }
 
-  /** De zon komt op: het bord met het verslag van de nacht tonen. De lichamen blijven liggen. */
+  /**
+   * De zon komt op: wie nog leeft, vlucht naar de rand (zonder lichaam of buit), en het bord met het verslag
+   * van de nacht verschijnt. De lichamen van verslagen zombies blijven liggen.
+   */
   private zonOp(): void {
     this.fase = 'ochtend';
+    const gevlucht = this.zombies.vlucht();
     this.ochtendKlok = 0;
     this.kogels.ruimOp();
     // Munten die nog liggen (van vroeger, of later van buit) gaan naar de teller.
     this.munten.allesNaarTeller(this.muntGepakt);
-    const verslag: NachtVerslag = { nacht: this.nacht, verslagen: this.verslagen, kogelsOver: this.held.kogels };
+    const verslag: NachtVerslag = { nacht: this.nacht, verslagen: this.verslagen, kogelsOver: this.held.kogels, gevlucht };
     this.events.emit(ZON_OP, verslag);
   }
 

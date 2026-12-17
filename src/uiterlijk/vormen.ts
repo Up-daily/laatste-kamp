@@ -10,6 +10,83 @@ const GLOED = 'vormen-gloed';
 const VONK = 'vormen-vonk';
 const MUNT = 'vormen-munt';
 const DONKER = 'vormen-donker';
+const GRAS = 'vormen-gras';
+const BOOM = 'vormen-boom';
+/** Hoeveel boomvormen er zijn, en hoe groot het plaatje van een boom is (de kruin vult het bijna). */
+const BOOM_VORMEN = 3;
+const BOOM_MAAT = 72;
+
+/** Eenmalig een stukje gras (128 × 128) dat over de hele kaart herhaald wordt: één vlak, dus snel. */
+function grasTextuur(scene: Phaser.Scene): string {
+  if (scene.textures.exists(GRAS)) return GRAS;
+  const maat = 128;
+  const doek = scene.textures.createCanvas(GRAS, maat, maat);
+  if (!doek) return GRAS;
+  const ctx = doek.getContext();
+  ctx.fillStyle = palet.mosgrauw.hex;
+  ctx.fillRect(0, 0, maat, maat);
+  // Vaste plukjes gras: lichte en donkere streepjes (altijd hetzelfde, zodat de naden niet opvallen).
+  let s = 11;
+  const toeval = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+  for (let i = 0; i < 70; i++) {
+    const x = toeval() * maat;
+    const y = toeval() * maat;
+    const licht = toeval() < 0.6;
+    ctx.strokeStyle = licht ? doorzichtig(palet.zombiegroen, 0.16) : doorzichtig(palet.nachtzwart, 0.22);
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + (toeval() - 0.5) * 4, y - 3 - toeval() * 4);
+    ctx.stroke();
+  }
+  for (let i = 0; i < 6; i++) {
+    ctx.fillStyle = doorzichtig(palet.nachtzwart, 0.06);
+    ctx.beginPath();
+    ctx.arc(toeval() * maat, toeval() * maat, 8 + toeval() * 14, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  doek.refresh();
+  return GRAS;
+}
+
+/**
+ * Eenmalig de boomvormen, naast elkaar op één plaatje (frames 0, 1, 2). Van bovenaf: schaduw, een donkere kruin
+ * met lichtere bollen erop. Eén plaatje voor alle bomen: honderden bomen tekenen gaat zo in één keer.
+ */
+function boomTextuur(scene: Phaser.Scene): string {
+  if (scene.textures.exists(BOOM)) return BOOM;
+  const doek = scene.textures.createCanvas(BOOM, BOOM_MAAT * BOOM_VORMEN, BOOM_MAAT);
+  if (!doek) return BOOM;
+  const ctx = doek.getContext();
+  const r = BOOM_MAAT / 2 - 5;
+  const rondje = (x: number, y: number, straal: number, kleur: string) => {
+    ctx.fillStyle = kleur;
+    ctx.beginPath();
+    ctx.arc(x, y, straal, 0, Math.PI * 2);
+    ctx.fill();
+  };
+  for (let v = 0; v < BOOM_VORMEN; v++) {
+    const mx = v * BOOM_MAAT + BOOM_MAAT / 2;
+    const my = BOOM_MAAT / 2;
+    rondje(mx + 3, my + 4, r, doorzichtig(palet.nachtzwart, 0.4));
+    rondje(mx, my, r, palet.mosgrauw.hex);
+    ctx.strokeStyle = doorzichtig(palet.nachtzwart, 0.55);
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    // Bollen bladeren, per vorm anders.
+    const bollen = 4 + v;
+    for (let k = 0; k < bollen; k++) {
+      const hoek = (k / bollen) * Math.PI * 2 + v;
+      const afstand = r * (0.38 + 0.12 * ((k + v) % 2));
+      rondje(mx + Math.cos(hoek) * afstand, my + Math.sin(hoek) * afstand, r * 0.45, doorzichtig(palet.zombiegroen, 0.2));
+    }
+    rondje(mx - r * 0.25, my - r * 0.25, r * 0.4, doorzichtig(palet.zombiegroen, 0.18));
+    rondje(mx, my, r * 0.16, doorzichtig(palet.nachtzwart, 0.18));
+    doek.add(v, 0, v * BOOM_MAAT, 0, BOOM_MAAT, BOOM_MAAT);
+  }
+  doek.refresh();
+  return BOOM;
+}
 
 /** Eenmalig een plaatje van een munt maken (veel munten tegelijk tekenen gaat zo sneller). */
 function muntTextuur(scene: Phaser.Scene): string {
@@ -53,25 +130,24 @@ function maakTexturen(scene: Phaser.Scene): void {
 
 export const vormen: Uiterlijk = {
   grond(scene, breedte, hoogte, vakje) {
+    // Gras over de hele kaart: één herhaald plaatje (snel, ook op oude telefoons).
+    scene.add.tileSprite(0, 0, breedte, hoogte, grasTextuur(scene)).setOrigin(0);
     const g = scene.add.graphics();
-    g.fillStyle(palet.asfalt.getal, 1).fillRect(0, 0, breedte, hoogte);
 
-    // Kampgrond rond het midden: een vlek aarde.
+    // Kampgrond rond het midden: een vlek aarde (de open plek om te bouwen).
     g.fillStyle(palet.aarde.getal, 0.55).fillCircle(breedte / 2, hoogte / 2, vakje * 3.2);
     g.fillStyle(palet.aarde.getal, 0.35).fillCircle(breedte / 2, hoogte / 2, vakje * 4.5);
 
-    // Raster: dunne lijnen, elke vierde lijn iets duidelijker.
-    for (let i = 0, x = 0; x <= breedte; i++, x += vakje) {
-      g.lineStyle(i % 4 === 0 ? 2 : 1, palet.beton.getal, i % 4 === 0 ? 0.35 : 0.18);
-      g.lineBetween(x, 0, x, hoogte);
-    }
-    for (let i = 0, y = 0; y <= hoogte; i++, y += vakje) {
-      g.lineStyle(i % 4 === 0 ? 2 : 1, palet.beton.getal, i % 4 === 0 ? 0.35 : 0.18);
-      g.lineBetween(0, y, breedte, y);
-    }
-
     // Rand van de kaart.
     g.lineStyle(6, palet.roest.getal, 0.6).strokeRect(0, 0, breedte, hoogte);
+  },
+
+  boom(scene, x, y, kruin, variant) {
+    const vorm = Math.min(BOOM_VORMEN - 1, Math.floor(variant * BOOM_VORMEN));
+    return scene.add
+      .image(x, y, boomTextuur(scene), vorm)
+      .setScale((kruin * 2) / (BOOM_MAAT - 10))
+      .setRotation(variant * Math.PI * 6);
   },
 
   kampvuur(scene, x, y) {

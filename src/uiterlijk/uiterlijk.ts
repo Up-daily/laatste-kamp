@@ -118,8 +118,10 @@ export interface KleineBalk {
 }
 
 export interface Uiterlijk {
-  /** De ondergrond van de kaart, met het raster. */
+  /** De ondergrond van de kaart: gras, met kampgrond rond het midden. */
   grond(scene: Phaser.Scene, breedte: number, hoogte: number, vakje: number): void;
+  /** Eén boom, van bovenaf: een kruin met straal `kruin`. `variant` (0 tot 1) kiest een van de vormen en de draaiing. */
+  boom(scene: Phaser.Scene, x: number, y: number, kruin: number, variant: number): Phaser.GameObjects.Image;
   /** Het kampvuur, met gloed en vonken. */
   kampvuur(scene: Phaser.Scene, x: number, y: number): VuurBeeld;
   /** De held, kijkend naar rechts (draaien doet het spel). */

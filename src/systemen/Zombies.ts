@@ -1,4 +1,5 @@
-// Alle zombies samen: de golf van de nacht, een doel kiezen (held of vuur), elkaar opzij duwen en slaan.
+// Alle zombies samen: de golf van de nacht, een doel kiezen (held of vuur), om bomen heen lopen, elkaar opzij duwen en slaan.
+// Bij zonsopgang vluchten de overgebleven zombies naar de rand van de kaart en verdwijnen (zonder lichaam of buit).
 // Zombies worden hergebruikt: er komen nooit meer dan instellingen.zombies.maxTegelijk.
 
 import Phaser from 'phaser';
@@ -6,6 +7,7 @@ import { instellingen, kaartMaat, type GolfDeel, type Nacht } from '../config/in
 import { Zombie } from '../figuren/Zombie';
 import type { Kampvuur } from '../figuren/Kampvuur';
 import type { Held } from '../figuren/Held';
+import type { Bos } from './Bos';
 
 interface Punt {
   x: number;
@@ -28,6 +30,8 @@ export class Zombies {
   private tussen = 1;
   /** De soorten in de golf van deze nacht. */
   private golfDelen: readonly GolfDeel[] = [];
+  /** De bomen (zombies lopen eromheen en kunnen er niet doorheen). */
+  bos: Bos | null = null;
 
   constructor(
     private readonly scene: Phaser.Scene,
@@ -44,9 +48,25 @@ export class Zombies {
     this.tussen = nacht.aantal > 1 ? ruimte / (nacht.aantal - 1) : 0;
   }
 
-  /** Zijn alle zombies van deze nacht gekomen én dood? */
-  get allesVerslagen(): boolean {
-    return this.nogTeGaan <= 0 && this.aantalActief === 0;
+  /**
+   * Zonsopgang: er komen geen zombies meer bij, en wie er nog is, vlucht naar de rand.
+   * Geeft hoeveel zombies er vluchten.
+   */
+  vlucht(): number {
+    this.nogTeGaan = 0;
+    let aantal = 0;
+    for (const z of this.lijst) {
+      if (!z.actief) continue;
+      z.vluchtend = true;
+      z.slaat = false;
+      aantal++;
+    }
+    return aantal;
+  }
+
+  /** De dag begint: wie nog aan het vluchten is, vervaagt. */
+  laatVluchtersGaan(): void {
+    for (const z of this.lijst) if (z.actief && z.vluchtend) z.verdwijn();
   }
 
   /** Alle zombies weg (ook de zombies die nog zouden komen). */
@@ -66,7 +86,7 @@ export class Zombies {
     let beste: Zombie | null = null;
     let besteAfstand = bereik * bereik;
     for (const z of this.lijst) {
-      if (!z.actief) continue;
+      if (!z.actief || z.vluchtend) continue;
       const afstand = (z.x - x) ** 2 + (z.y - y) ** 2;
       if (afstand <= besteAfstand) {
         besteAfstand = afstand;
@@ -87,13 +107,25 @@ export class Zombies {
       zombie = new Zombie(this.scene, this.diepte);
       this.lijst.push(zombie);
     }
-    const { x, y } = plekAanDeRand();
+    // Niet in een bosje verschijnen (daar zou hij klem zitten).
+    let plek = plekAanDeRand();
+    for (let poging = 0; poging < 12 && this.bos && this.nabijBos(plek); poging++) plek = plekAanDeRand();
+    const { x, y } = plek;
     zombie.wekOp(x, y, golf);
     return true;
   }
 
+  /** Ligt er bos op of vlak naast deze plek? */
+  private nabijBos(p: Punt): boolean {
+    const bos = this.bos;
+    if (!bos) return false;
+    const d = instellingen.kaart.vakjeGrootte;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (bos.isBos(p.x + dx * d, p.y + dy * d)) return true;
+    return false;
+  }
+
   /** Eén stap. dt in seconden. Met `schadeAan` uit (testmenu) slaan zombies zonder schade te doen. */
-  update(dt: number, held: Held, vuur: Kampvuur, schadeAan: boolean): ZombieUitkomst {
+  update(dt: number, held: Held, vuur: Kampvuur, schadeAan: boolean, zicht: Phaser.Geom.Rectangle): ZombieUitkomst {
     this.golf(dt);
 
     const { straal, duwKracht } = instellingen.zombies;
@@ -104,9 +136,24 @@ export class Zombies {
     const actief = this.lijst.filter((z) => z.actief);
     const uitkomst: ZombieUitkomst = { vuurGedoofd: false, heldDood: false };
 
-    // 1. Doel kiezen en erheen lopen. Is het vuur uit, dan staat alles stil.
+    const bos = this.bos;
+    // 1. Doel kiezen en erheen lopen (om bomen heen). Is het vuur uit, dan staat alles stil.
     for (const z of actief) {
       if (!vuur.brandt) {
+        z.slaat = false;
+        continue;
+      }
+      if (z.vluchtend) {
+        // Weg van het kamp, recht naar de rand.
+        const wx = z.x - vuur.x;
+        const wy = z.y - vuur.y;
+        const lengte = Math.hypot(wx, wy) || 1;
+        const richting = bos ? bos.stuur(z, wx / lengte, wy / lengte, straal, z.kant) : { x: wx / lengte, y: wy / lengte };
+        z.kijkOfVast(dt);
+        const stap = z.snelheid * instellingen.zombies.vluchtSnelheid * dt;
+        z.x += richting.x * stap;
+        z.y += richting.y * stap;
+        z.hoek = Math.atan2(richting.y, richting.x);
         z.slaat = false;
         continue;
       }
@@ -118,12 +165,18 @@ export class Zombies {
       const dy = doel.y - z.y;
       const afstand = Math.hypot(dx, dy);
       z.slaat = afstand <= ring + 1.5;
-      if (!z.slaat) {
+      if (!z.slaat && afstand > 0.01) {
         const stap = Math.min(z.snelheid * dt, afstand - ring);
-        z.x += (dx / afstand) * stap;
-        z.y += (dy / afstand) * stap;
+        // Een boom in de weg? Dan buigt hij opzij (eenvoudig, geen echt padzoeken).
+        // Een bosje of boom in de weg? Dan loopt hij erlangs (eenvoudig, geen echt padzoeken).
+        const richting = bos ? bos.stuur(z, dx / afstand, dy / afstand, straal, z.kant) : { x: dx / afstand, y: dy / afstand };
+        z.kijkOfVast(dt);
+        z.x += richting.x * stap;
+        z.y += richting.y * stap;
+        z.hoek = Math.atan2(richting.y, richting.x);
+      } else if (afstand > 0.01) {
+        z.hoek = Math.atan2(dy, dx);
       }
-      if (afstand > 0.01) z.hoek = Math.atan2(dy, dx);
       z.duw(dt);
     }
 
@@ -169,8 +222,10 @@ export class Zombies {
       }
     }
 
-    // 4. Niet in het vuur en niet van de kaart. Daarna tekenen en slaan.
+    // 4. Niet door bomen, niet in het vuur en niet van de kaart. Daarna tekenen en slaan.
+    const rand = straal + 2;
     for (const z of actief) {
+      bos?.duwWeg(z, straal * instellingen.bos.zombieDikte);
       const dx = z.x - vuur.x;
       const dy = z.y - vuur.y;
       const afstand = Math.hypot(dx, dy);
@@ -184,6 +239,13 @@ export class Zombies {
       z.y = Phaser.Math.Clamp(z.y, straal, kaartMaat.hoogte - straal);
 
       z.teken(dt, vuur.brandt && !z.slaat);
+      if (z.vluchtend) {
+        // Aan de rand, of uit beeld: weg (geen lichaam, geen buit). Wat je niet ziet, hoeft niet helemaal tot de rand te lopen.
+        const aanRand = z.x <= rand || z.y <= rand || z.x >= kaartMaat.breedte - rand || z.y >= kaartMaat.hoogte - rand;
+        const uitBeeld = !Phaser.Geom.Rectangle.Overlaps(zicht, new Phaser.Geom.Rectangle(z.x - 30, z.y - 30, 60, 60));
+        if (aanRand || uitBeeld) z.verdwijn();
+        continue;
+      }
 
       if (!z.slaat) continue;
       z.klapKlok -= dt;
