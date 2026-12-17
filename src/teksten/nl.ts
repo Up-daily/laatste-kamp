@@ -37,6 +37,7 @@ export const teksten = {
   zonOp: {
     kop: 'De zon komt op',
     verslagen: (aantal: number) => `Zombies verslagen: ${aantal}`,
+    gevlucht: (aantal: number) => `Zombies gevlucht: ${aantal}`,
     kogelsOver: (aantal: number) => `Kogels over: ${aantal}`,
     naarDag: 'Naar de dag',
   },

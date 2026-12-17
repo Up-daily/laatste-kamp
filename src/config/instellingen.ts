@@ -36,6 +36,19 @@ export const instellingen = {
     vakjesHoog: 40, //    aantal vakjes in de hoogte
   },
 
+  /** Het bos op de kaart (stap K6). Waar het bos staat, staat in src/config/kaart.ts. */
+  bos: {
+    bomenPerVakje: [1, 2] as const, // zoveel bomen per bosvakje (kleinste, grootste)
+    boomStraal: [13, 19] as const, //  hoe groot een boom is bij botsen (kleinste, grootste)
+    kruin: 1.55, //                    de kruin (wat je ziet) is zoveel keer zo groot als de botsing
+    vooruitKijken: 44, //              zo ver vooruit kijkt een zombie naar een boom in de weg
+    uitwijken: 1.6, //                 hoe hard hij dan opzij buigt
+    /** Is het vakje vóór een zombie bos, dan loopt hij langs de rand: hij probeert deze hoeken opzij (graden). */
+    randHoeken: [35, 70, 105, 140] as const,
+    zombieDikte: 0.5, //               tegen bomen telt een zombie zoveel keer zo breed (smaller = hij wringt zich tussen bomen door)
+    vastSeconden: 1.2, //              komt een zombie zo lang bijna niet van zijn plek, dan probeert hij de andere kant
+  },
+
   /** Waar je mee begint. */
   start: {
     munten: 20,
@@ -125,9 +138,15 @@ export const instellingen = {
     tussen: 8, //         ruimte tussen de vakjes in de rij
     vanRechts: 60, //     zo ver staat het vakje van de rechterrand (dichter bij je duim)
     openNa: 220, //       zo lang vasthouden (milliseconden) en de rij klapt open; eerder loslaten = een korte tik
-    openBijSchuiven: 14, // of eerder: zodra je duim zo ver schuift (beeldpunten)
+    openBijSchuiven: 12, // of eerder: zodra je duim zo ver schuift (beeldpunten)
     boven: 14, //         ruimte tussen het vakje en de rij erboven
-    vangRand: 6, //       een vakje in de rij telt al als je duim er zo dichtbij is (beeldpunten)
+    /**
+     * Kiezen gaat op de RICHTING van het vegen, niet op de plek van je duim: naar links = één voorwerp naar links.
+     * Zo ver opzij vegen = één plek opschuiven; elke veegPerPlek verder = nog een plek (nooit voorbij het eerste of laatste).
+     */
+    veegDrempel: 12,
+    veegPerPlek: 40,
+    kleinsteMaat: 32, //  passen de spullen niet in één rij, dan worden de vakjes in de rij kleiner, maar niet kleiner dan dit
   },
 
   /** Kogels van de held. */
@@ -190,6 +209,7 @@ export const instellingen = {
     duwKracht: 0.5, //          hoe hard zombies elkaar opzij duwen (0 = niet, 1 = meteen helemaal)
     verschijnSeconden: 0.4, //  zo lang duurt het verschijnen van een nieuwe zombie
     maxLichamen: 200, //        nooit meer lichamen tegelijk op de grond (de oudste verdwijnt dan)
+    vluchtSnelheid: 1.8, //     bij zonsopgang vluchten ze zoveel keer zo snel als ze lopen naar de rand, en verdwijnen
   },
 
   /** Munten. Sinds K1 laten zombies 's nachts geen munten meer vallen; munten vind je door te looten (K3). */

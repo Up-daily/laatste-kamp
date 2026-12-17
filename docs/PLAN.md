@@ -99,7 +99,7 @@ Elke stap past in één werksessie en is daarna speelbaar op de telefoon. De vol
 | K3 | **Vakjes onderin (pistool en mes) en looten.** Onderin staan kleine vakjes: pistool en mes. Eén tik wisselt wat de held vasthoudt. Zijn de kogels op, dan springt hij vanzelf naar het mes. Looten: overdag loop je naar een lichaam. Er verschijnt een balkje dat in 2,5 seconde volloopt, en de held bukt. Daarna krijg je buit (kogels en munten) en verdwijnt het lichaam. 's Nachts kan looten niet. | Wissel tussen pistool en mes; start de joystick niet? Loot de lichamen van nacht 1. Krijg je kogels en munten? Stopt het balkje als je wegloopt? | Zwaar |
 | K4 | **Ervaringspunten.** Elke verslagen zombie levert ervaringspunten op (kort "+XP" bij de zombie, een klein balkje in de HUD). Bij genoeg punten krijg je een verbeterpunt. Overdag en in de pauze besteed je die in het bord "Held": meer leven, sneller lopen, meer dragen (dragen werkt pas vanaf K8). Elke verbetering heeft een paar niveaus. Ervaringspunten blijven als de held doodgaat; bij game over gaan ze voorlopig terug naar nul. | Verdien punten en besteed ze. Merk je het verschil? Blijven ze na doodgaan? | Middel |
 | K5 | **De bijl.** De eerste zombie die je loot, levert gegarandeerd de hakbijl op, met de melding "Hakbijl gevonden!" (sinds 0.3.1; eerst was het bij zonsopgang na nacht 1). Hij komt in de rij met spullen boven het vakje. Met de bijl slaat de held vanzelf naar zombies dichtbij: meer schade dan het mes, minder bereik dan het pistool. Hakken komt in K7. | Kies de bijl. Slaat hij harder dan het mes? Zie je de zwaai? | Licht |
-| K6 | **Gras en bos.** De lege kaart met raster wordt één vaste kaart met gras en bosjes bomen rond het kamp. Bomen houden de held en zombies tegen. | Loop door het bos. Blijf je haken aan bomen? Blijft het spel vlot? | Middel |
+| K6 | **Gras en bos.** De lege kaart met raster wordt één vaste kaart met gras en bosjes bomen rond het kamp. Bomen houden de held en zombies tegen. Klaar in 0.4.0: de kaart staat als tekstraster in `src/config/kaart.ts` (`.` gras, `B` bos), met een open plek rond het vuur. Zombies buigen opzij als er een boom voor ze staat en glijden zo langs een bosje. | Loop door het bos. Blijf je haken aan bomen? Blijft het spel vlot? | Middel |
 | K7 | **Hakken.** Met de bijl in de hand hakt de held overdag vanzelf als hij bij een boom staat: armbeweging, houtsnippers, de boom schudt en valt om. Er blijven stammen liggen. Een zombie dichtbij gaat voor. | Hak een boom om. Zie je elke slag? Hoeveel stammen krijg je? | Middel |
 | K8 | **Dragen.** De held pakt vanzelf stammen op (eerst 2 tegelijk) en je ziet ze op zijn rug. Zolang er geen opslag is, breng je ze rechtstreeks naar een bouwplan. | Pak stammen op. Zie je ze op zijn rug? Kun je er niet meer dan 2 dragen? | Middel |
 | K9 | **Bouwplan tekenen.** Overdag is er de knop "Bouwen". Je tekent een opslag (vierkant hekje), of trekt met je duim een muur van punt A naar punt B. Het plan is een doorschijnende blauwe bouwtekening, met het benodigde hout erbij. Wissen en "Terug" kunnen ook. De dagklok loopt door. | Teken een opslag en een paar muren. Kun je ze weer wissen? Is goed te zien hoeveel hout nodig is? | Zwaar |
@@ -132,7 +132,7 @@ Elke stap past in één werksessie en is daarna speelbaar op de telefoon. De vol
 - zombies en golven per nacht;
 - schieten, raakgevoel en snippers;
 - held die doodgaat en terugkomt;
-- de nachtlogica: de nacht eindigt als de tijd om is én alle zombies dood zijn;
+- de nachtlogica: de nacht eindigt als de tijd om is (sinds 0.4.0; overgebleven zombies vluchten bij zonsopgang);
 - dag en nacht met donker en kampvuurlicht, de pauze en het testmenu;
 - houten borden en knoppen;
 - het instellingenbestand, de teksten en het palet;
@@ -237,7 +237,7 @@ Elke stap past in één werksessie en is daarna speelbaar op de telefoon. De vol
 1. **Eerst eenvoudig (stap K9 en K10):**
    - Zombies lopen recht naar het vuur, of naar de held als die dichtbij en hoorbaar is. Dat doen ze nu ook al.
    - Staat er een muur of poort in de weg, dan blijven ze staan en slaan ze erop tot hij kapot is.
-   - Bomen duwen zombies opzij, net zoals ze nu al elkaar opzij duwen. Zo glijden ze langs een boom.
+   - Bomen duwen zombies opzij, net zoals ze nu al elkaar opzij duwen. Zo glijden ze langs een boom. Staat er een boom recht voor een zombie, dan buigt hij al wat eerder opzij (sinds K6).
 2. **Rivier en bergen (stap K15):** water en bergen zijn "hard": niemand loopt erdoorheen. Een zombie die vastloopt, glijdt langs de rand. Vlakbij een brug kiest hij die. Het is eenvoudig, maar het kan een zombie laten hangen. Daarom komt K16 er direct achteraan.
 3. **Padzoeken (stap K16):**
    - Eén **stromingskaart** voor alle zombies samen. Vanaf het vuur rekenen we voor elk vakje uit welke kant het snelst naar het vuur leidt. Elke zombie kijkt alleen naar zijn eigen vakje en loopt die kant op. Dat is snel, ook met 80 zombies, en hoeft alleen opnieuw als er iets gebouwd of gesloopt wordt.
@@ -263,7 +263,7 @@ Alle getallen komen in `instellingen.ts` en de voorwerpkaarten. Het is een begin
 | Posten op muren | 1 post per 4 stukken muur (ongeveer 8 vakjes) |
 | Muur van steen (K17) | 10 steen per stuk, 400 leven |
 | Dag | 150 seconden. Met de knop "Start de nacht" kun je eerder beginnen. |
-| Nacht | Zoals nu: 75 tot 120 seconden, en pas klaar als alle zombies dood zijn |
+| Nacht | 75 tot 120 seconden; klaar als de tijd om is. Wie dan nog leeft, vlucht naar de rand (geen lichaam, geen buit) |
 | Looten | 2,5 seconden per lichaam |
 | Hakken | ongeveer 3 seconden per boom |
 | Kampvuurlicht | straal 300 (zoals nu) |
@@ -342,7 +342,7 @@ Hier is alleen gelezen; er is niets gerepareerd. De volledige uitleg staat in he
 13. **Hakbijl:** die krijg je bij zonsopgang na nacht 1.
 14. **Vakjes eerder:** de vakjes onderin komen al in K3, met pistool en mes.
     - Versie 0.3.0 had twee wielen (wapens en gereedschap, vegen om te draaien).
-    - **Sinds versie 0.3.1: één vakje.** Het vakje toont wat de held vasthoudt (bij het pistool met de kogels). Vasthouden op het vakje: erboven klapt een rij open met al zijn spullen; duim naar een voorwerp schuiven en loslaten = dat vasthouden, loslaten buiten de rij = niets veranderen. Een korte tik pakt weer wat hij hiervoor vasthad. Zijn de kogels op, dan pakt hij vanzelf het mes. Bij veel spullen komen er rijen boven elkaar.
+    - **Sinds versie 0.3.1: één vakje.** Het vakje toont wat de held vasthoudt (bij het pistool met de kogels). Duim op het vakje en vegen: erboven klapt een rij open met al zijn spullen. Sinds 0.4.0 kiest de RICHTING, niet de plek van je duim: naar links = het voorwerp links, naar rechts = het voorwerp rechts; verder vegen = meer plekken, nooit voorbij het eerste of laatste. Snel vegen en meteen loslaten werkt ook. Een korte tik pakt weer wat hij hiervoor vasthad. Zijn de kogels op, dan pakt hij vanzelf het mes. Bij veel spullen blijft het één rij: de vakjes worden kleiner en de rij schuift mee.
     - Meer wapens of gereedschap is later één regel extra in een wiel. Dubbel tikken kan later de voorwerpkaart tonen.
 15. **Tutorial:** de eerste 2 dagen worden later een speelbare uitleg (K22, de laatste stap van fase 1).
     - Bij het bouwen houden we er rekening mee dat de tutorial makkelijk kan aanhaken: het spel geeft een seintje als de speler iets voor het eerst doet (bijvoorbeeld `eersteKeer('looten')`).
@@ -355,6 +355,7 @@ Hier is alleen gelezen; er is niets gerepareerd. De volledige uitleg staat in he
   - Bij de echte uitgave wordt het 1.0.0.
 - Stap K3 (met de vakjes en de reparaties) is versie **0.2.0**.
 - Versie 0.3.0: K4 (ervaringspunten), K5 (de bijl) en de twee wielen.
+- Versie 0.4.0: K6 (gras en bos), de nacht eindigt op tijd (zombies vluchten), kiezen in de rij op de richting van het vegen.
 - Versie 0.3.1: één vakje met een openklappende rij, de bijl bij het eerste lichaam, "−" in het bord Held, "Level up!", een passend testmenu en een meetblok voor de wazige bovenkant.
 - Het versienummer staat in `package.json` (veld `version`). Het spel leest het daar bij het bouwen uit.
 - Op het pauzebord staat de versie met de datum van de bouw, bijvoorbeeld "v0.2.0 · 17 dec".
@@ -563,7 +564,7 @@ laatste-kamp/
 ### Aanvullingen op het stappenplan
 
 8. **Pauze** (stap 8): een pauzeknop. Het spel pauzeert ook vanzelf als de speler naar een andere app gaat.
-9. **Einde van de nacht** (stap 7): een nacht eindigt pas als de tijd om is én alle zombies dood zijn.
+9. **Einde van de nacht** (stap 7, aangepast in 0.4.0): een nacht duurt een vaste tijd en eindigt als die om is, ook als er nog zombies leven. Bij zonsopgang vluchten die naar de rand van de kaart en verdwijnen; ze vallen dan niet meer aan en laten geen lichaam of buit achter. Het bord "De zon komt op" toont hoeveel er gevlucht zijn. (Vervalt: "pas als de tijd om is én alle zombies dood zijn".)
 10. **Stap 9 gesplitst:** 9a (winkel openen en munten uitgeven) en 9b (muren plaatsen en zombies die muren kapotslaan).
 
 ### Later besloten

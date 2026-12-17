@@ -1,5 +1,5 @@
 // Alles wat over de speelwereld heen ligt: levensbalk van het vuur, nachtnummer, kogel- en muntenteller,
-// het vakje onderin (wat de held vasthoudt, met de rij spullen die erboven openklapt), wat je vond bij het looten,
+// het vakje onderin (wat de held vasthoudt; vegen kiest uit de rij spullen die erboven openklapt), wat je vond bij het looten,
 // ervaringspunten ("+XP", het balkje en het bord "Held" om verbeterpunten te besteden),
 // overdag de dagklok, het geheime gebaar voor de testmodus (tikken of vasthouden),
 // het bordje "Nieuwe versie beschikbaar" (overdag of in de pauze),
@@ -111,7 +111,7 @@ export class HudScene extends Phaser.Scene {
   /** Een duim op het vakje: om een korte tik en vasthouden uit elkaar te houden. */
   private greep: { vinger: number; x: number; y: number; klok: Phaser.Time.TimerEvent } | null = null;
   /** De rij met spullen boven het vakje (alleen als die open is). */
-  private rij: { beeld: Phaser.GameObjects.Container; vakjes: { naam: WapenNaam; vakje: Vakje; x: number; y: number }[]; onder: WapenNaam | null } | null = null;
+  private rij: { beeld: Phaser.GameObjects.Container; strook: Phaser.GameObjects.Container; vakjes: { naam: WapenNaam; vakje: Vakje; x: number }[]; start: number; keuze: number; stap: number } | null = null;
   private xpBalk!: KleineBalk;
   private xpGetoond = -1;
   private heldKnopTekst!: Phaser.GameObjects.Text;
@@ -298,11 +298,14 @@ export class HudScene extends Phaser.Scene {
 
   /**
    * Eén vakje onderin: wat de held vasthoudt (bij het pistool met de kogels).
-   * - Vasthouden: boven het vakje klapt een rij open met al zijn spullen. Schuif je duim naar een voorwerp
-   *   en laat los: dat houdt hij vast. Loslaten buiten de rij verandert niets.
+   * - Duim op het vakje en vegen: boven het vakje klapt de rij met al zijn spullen open. De RICHTING kiest,
+   *   niet de plek van je duim: naar links = het voorwerp links, naar rechts = het voorwerp rechts. Hoe verder je veegt,
+   *   hoe meer plekken je opschuift, maar nooit voorbij het eerste of laatste voorwerp. Loslaten = dat vasthouden.
+   *   Snel vegen en meteen loslaten werkt ook. Terugvegen naar het begin = niets veranderen.
+   * - Vasthouden zonder vegen: de rij klapt ook open (om te kijken); loslaten verandert dan niets.
    * - Korte tik: weer pakken wat hij hiervoor vasthad.
-   * Het vakje is een knop: tikken of vasthouden erop start geen joystick (de joystick begint alleen bij het neerzetten
-   * van een duim, en nooit op een knop). De rij past zich aan het aantal spullen aan, ook bij 6 of meer.
+   * Het vakje is een knop: tikken, vasthouden of vegen erop start geen joystick (de joystick begint alleen bij het
+   * neerzetten van een duim, en nooit op een knop).
    * (Later: dubbel tikken toont de voorwerpkaart.)
    */
   private maakVakjes(): void {
@@ -325,6 +328,14 @@ export class HudScene extends Phaser.Scene {
     this.greep = { vinger: p.id, x, y, klok };
   }
 
+  /** Hoeveel plekken je opschuift bij zoveel opzij vegen (negatief = naar links). */
+  private plekkenBijVegen(dx: number): number {
+    const { veegDrempel, veegPerPlek } = instellingen.vakjes;
+    const ver = Math.abs(dx);
+    if (ver < veegDrempel) return 0;
+    return Math.sign(dx) * (1 + Math.floor((ver - veegDrempel) / veegPerPlek));
+  }
+
   private schuifOpVakje(p: Phaser.Input.Pointer): void {
     const greep = this.greep;
     if (!greep || p.id !== greep.vinger) return;
@@ -332,11 +343,9 @@ export class HudScene extends Phaser.Scene {
     if (!this.rij && Math.hypot(x - greep.x, y - greep.y) >= instellingen.vakjes.openBijSchuiven) this.openRij();
     const rij = this.rij;
     if (!rij) return;
-    // Welk voorwerp ligt onder de duim? Dat krijgt de oranje rand en wordt iets groter.
-    const vang = instellingen.vakjes.maat / 2 + instellingen.vakjes.vangRand;
-    const onder = rij.vakjes.find((v) => Math.abs(x - v.x) <= vang && Math.abs(y - v.y) <= vang)?.naam ?? null;
-    if (onder !== rij.onder) {
-      rij.onder = onder;
+    const keuze = Phaser.Math.Clamp(rij.start + this.plekkenBijVegen(x - greep.x), 0, rij.vakjes.length - 1);
+    if (keuze !== rij.keuze) {
+      rij.keuze = keuze;
       this.tekenRijKeuze();
     }
   }
@@ -344,16 +353,21 @@ export class HudScene extends Phaser.Scene {
   private loslatenVakje(p: Phaser.Input.Pointer): void {
     const greep = this.greep;
     if (!greep || p.id !== greep.vinger) return;
+    // Ook bij snel vegen en meteen loslaten: de richting van de hele veeg telt (ook als er geen beweging tussendoor kwam).
+    const { x, y } = this.hudPunt(p);
+    const geveegd = Math.hypot(x - greep.x, y - greep.y) >= instellingen.vakjes.openBijSchuiven;
     const rij = this.rij;
-    const onder = rij?.onder ?? null;
+    const spullen = this.spel.held.spullen;
+    const start = Math.max(0, spullen.indexOf(this.spel.held.gekozen));
+    const keuze = Phaser.Math.Clamp(start + this.plekkenBijVegen(x - greep.x), 0, spullen.length - 1);
     this.laatVakjeLos();
     if (this.spel.isOver) return;
-    if (!rij) {
+    if (!rij && !geveegd) {
       // Korte tik: terug naar wat hij hiervoor vasthad.
       if (this.spel.held.wisselTerug()) this.spel.eersteKeer('terugwisselen');
       return;
     }
-    if (onder && this.spel.held.kies(onder)) this.spel.eersteKeer('kiezen');
+    if (keuze !== start && this.spel.held.kies(spullen[keuze])) this.spel.eersteKeer('kiezen');
   }
 
   /** De duim is weg (of het spel pauzeert): de klok stoppen en de rij dichtklappen. */
@@ -371,52 +385,66 @@ export class HudScene extends Phaser.Scene {
   }
 
   /**
-   * De rij met spullen boven het vakje. Passen ze niet naast elkaar, dan komen er meer rijen boven elkaar
-   * (de onderste rij het dichtst bij je duim).
+   * De rij met spullen boven het vakje: altijd één rij, zodat links en rechts kloppen met de veegrichting.
+   * Passen ze niet, dan worden de vakjes kleiner (tot kleinsteMaat); zijn het er nog meer, dan schuift de rij mee
+   * zodat de keuze altijd in beeld is.
    */
   private openRij(): void {
     if (this.rij || !this.greep || this.spel.isOver) return;
     this.greep.klok.remove(false);
-    const { maat, tussen, boven } = instellingen.vakjes;
+    const { maat: groot, tussen, boven, kleinsteMaat } = instellingen.vakjes;
     const { breedte } = scherm;
     const spullen = this.spel.held.spullen;
+    const n = spullen.length;
+    const maat = Phaser.Math.Clamp(Math.floor((breedte - 16 + tussen) / n - tussen), kleinsteMaat, groot);
     const stap = maat + tussen;
-    const perRij = Math.max(1, Math.min(spullen.length, Math.floor((breedte - 16 + tussen) / stap)));
-    const rijen = Math.ceil(spullen.length / perRij);
-    const rijBreedte = perRij * stap - tussen;
-    // Midden boven het vakje, maar binnen het scherm.
-    const midden = Phaser.Math.Clamp(this.vakje.beeld.x, 8 + rijBreedte / 2, breedte - 8 - rijBreedte / 2);
-    const onderY = this.vakje.beeld.y - maat - boven;
-    const plank = this.add.rectangle(midden, onderY - ((rijen - 1) * stap) / 2, rijBreedte + 12, rijen * stap - tussen + 12, palet.nachtzwart.getal, 0.7);
+    const rijBreedte = n * stap - tussen;
+    const y = this.vakje.beeld.y - groot / 2 - boven - maat / 2;
+    const plank = this.add.rectangle(0, 0, rijBreedte + 12, maat + 12, palet.nachtzwart.getal, 0.7).setOrigin(0, 0.5).setPosition(-maat / 2 - 6, 0);
     const delen: Phaser.GameObjects.GameObject[] = [plank];
     const vakjes = spullen.map((naam, k) => {
-      const r = Math.floor(k / perRij);
-      const inRij = Math.min(perRij, spullen.length - r * perRij);
-      const x = midden - ((inRij - 1) * stap) / 2 + (k % perRij) * stap;
-      const y = onderY - r * stap;
+      const x = k * stap;
       const getal = naam === 'pistool' ? this.tekst(String(this.spel.held.kogels), letters.stencil, 12, this.spel.held.kogels > 0 ? palet.oudPapier.hex : palet.roest.hex).setShadow(1, 1, palet.nachtzwart.hex, 0, false, true) : null;
       const vakje = uiterlijk.vakje(this, maat, getal);
       vakje.zetInhoud(naam, false);
-      vakje.beeld.setPosition(x, y);
+      vakje.beeld.setPosition(x, 0);
       delen.push(vakje.beeld);
-      return { naam, vakje, x, y };
+      return { naam, vakje, x };
     });
-    const beeld = this.add.container(0, 0, delen).setDepth(60).setAlpha(0);
+    const strook = this.add.container(0, 0, delen);
+    const beeld = this.add.container(0, y, [strook]).setDepth(60).setAlpha(0);
     this.tweens.add({ targets: beeld, alpha: 1, duration: 120 });
-    this.rij = { beeld, vakjes, onder: null };
-    this.tekenRijKeuze();
+    const start = Math.max(0, spullen.indexOf(this.spel.held.gekozen));
+    this.rij = { beeld, strook, vakjes, start, keuze: start, stap };
+    // Past de rij, dan midden boven het vakje (binnen het scherm). Anders volgt hij de keuze (zie tekenRijKeuze).
+    if (rijBreedte <= breedte - 16) {
+      const midden = Phaser.Math.Clamp(this.vakje.beeld.x, 8 + rijBreedte / 2, breedte - 8 - rijBreedte / 2);
+      strook.x = midden - rijBreedte / 2 + maat / 2;
+    }
+    this.tekenRijKeuze(true);
   }
 
-  /** Oranje rand: het voorwerp onder je duim, of (als je duim nergens op staat) wat hij nu vasthoudt. */
-  private tekenRijKeuze(): void {
+  /** Oranje rand en iets groter: wat je met deze veeg kiest. Een lange rij schuift mee, zodat de keuze in beeld blijft. */
+  private tekenRijKeuze(meteen = false): void {
     const rij = this.rij;
     if (!rij) return;
-    const gekozen = rij.onder ?? this.spel.held.gekozen;
-    for (const { naam, vakje } of rij.vakjes) {
-      vakje.zetGekozen(naam === gekozen);
+    rij.vakjes.forEach(({ vakje }, k) => {
+      const gekozen = k === rij.keuze;
+      vakje.zetGekozen(gekozen);
       this.tweens.killTweensOf(vakje.beeld);
-      this.tweens.add({ targets: vakje.beeld, scale: naam === rij.onder ? 1.18 : 1, duration: 90 });
-    }
+      this.tweens.add({ targets: vakje.beeld, scale: gekozen && k !== rij.start ? 1.18 : 1, duration: 90 });
+    });
+    const rijBreedte = rij.vakjes.length * rij.stap;
+    const { breedte } = scherm;
+    if (rijBreedte - instellingen.vakjes.tussen <= breedte - 16) return;
+    // Te lang: schuif zo dat de keuze in beeld staat, liefst boven het vakje.
+    const eerste = rij.vakjes[0].x;
+    const laatste = rij.vakjes[rij.vakjes.length - 1].x;
+    const halfVak = rij.stap / 2;
+    const doel = Phaser.Math.Clamp(this.vakje.beeld.x - rij.vakjes[rij.keuze].x, breedte - 8 - halfVak - laatste, 8 + halfVak - eerste);
+    this.tweens.killTweensOf(rij.strook);
+    if (meteen) rij.strook.x = doel;
+    else this.tweens.add({ targets: rij.strook, x: doel, duration: 120, ease: 'Quad.easeOut' });
   }
 
   /** Het vakje volgt de held (ook als hij vanzelf zijn mes pakt): het plaatje klapt om. */
@@ -617,8 +645,8 @@ export class HudScene extends Phaser.Scene {
     this.joystick.loslaten();
     const t = teksten.zonOp;
     this.zonRegels[0].setText(t.verslagen(verslag.verslagen));
-    this.zonRegels[1].setText(t.kogelsOver(verslag.kogelsOver));
-    this.zonRegels[2].setText('');
+    this.zonRegels[1].setText(t.gevlucht(verslag.gevlucht));
+    this.zonRegels[2].setText(t.kogelsOver(verslag.kogelsOver));
 
     this.zonLaag.setVisible(true).setAlpha(0);
     this.tweens.add({ targets: this.zonLaag, alpha: 1, duration: 600 });
