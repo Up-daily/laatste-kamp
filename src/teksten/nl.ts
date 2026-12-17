@@ -15,6 +15,10 @@ export const teksten = {
   verder: 'Verder',
   pauzeKnop: 'II',
   testmodusAan: 'Testmodus aan',
+  nieuweVersie: 'Nieuwe versie…',
+  versie: (versie: string) => `versie ${versie}`,
+  /** Overdag onder het dagnummer: hoe lang het nog licht is. */
+  nachtValt: (seconden: number) => `De nacht valt over ${Math.floor(seconden / 60)}:${String(seconden % 60).padStart(2, '0')}`,
   winkel: {
     knop: 'Winkel',
     kop: 'Winkel',
@@ -35,10 +39,12 @@ export const teksten = {
     verslagen: (aantal: number) => `Zombies verslagen: ${aantal}`,
     munten: (aantal: number) => `Munten verdiend: ${aantal}`,
     bonus: (aantal: number) => `Bonus voor de nacht: ${aantal}`,
+    kogelsOver: (aantal: number) => `Kogels over: ${aantal}`,
     naarDag: 'Naar de dag',
   },
   wapens: {
     pistool: 'Pistool',
+    mes: 'Mes',
   },
   zombies: {
     loper: 'Loper',
@@ -56,6 +62,7 @@ export const teksten = {
     nachtKlaar: 'Nacht klaar',
     springNaarNacht: (nummer: number) => `Spring naar nacht ${nummer}`,
     muntenErbij: (aantal: number) => `+${aantal} munten`,
+    kogelsErbij: (aantal: number) => `+${aantal} kogels`,
     testmodusUit: 'Testmodus uit',
     sluiten: 'Sluiten',
   },
