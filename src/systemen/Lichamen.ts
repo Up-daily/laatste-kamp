@@ -1,4 +1,5 @@
-// Dode zombies blijven liggen tot de dag. Overdag kun je ze later doorzoeken (looten, stap K3).
+// Dode zombies blijven liggen tot de dag. Overdag kun je ze doorzoeken (looten); daarna verdwijnen ze.
+// Wat bij het begin van de nacht nog ligt, verdwijnt ook.
 // Lichamen worden hergebruikt: er liggen er nooit meer dan instellingen.zombies.maxLichamen (de oudste verdwijnt dan).
 
 import Phaser from 'phaser';
@@ -29,6 +30,20 @@ export class Lichamen {
     return this.lijst.length;
   }
 
+  /** Het lichaam dat het dichtst bij (x, y) ligt, binnen `bereik`; anders null. */
+  dichtstbij(x: number, y: number, bereik: number): Lichaam | null {
+    let beste: Lichaam | null = null;
+    let afstand = bereik * bereik;
+    for (const l of this.lijst) {
+      const d = (l.x - x) ** 2 + (l.y - y) ** 2;
+      if (d <= afstand) {
+        afstand = d;
+        beste = l;
+      }
+    }
+    return beste;
+  }
+
   /** Een zombie valt dood neer op (x, y); hij viel in richting `hoek`. */
   leg(x: number, y: number, hoek: number, soort: ZombieNaam): void {
     if (this.lijst.length >= instellingen.zombies.maxLichamen) this.weg(this.lijst[0]);
@@ -53,7 +68,7 @@ export class Lichamen {
     this.lijst.push(lichaam);
   }
 
-  /** Eén lichaam weghalen (later: na het looten). */
+  /** Eén lichaam weghalen (na het looten). */
   weg(lichaam: Lichaam): void {
     const plek = this.lijst.indexOf(lichaam);
     if (plek < 0) return;

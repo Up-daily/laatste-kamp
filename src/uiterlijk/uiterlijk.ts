@@ -53,7 +53,19 @@ export interface HeldBeeld {
   inHand(soort: 'schiet' | 'slag'): void;
   /** Eén duidelijke zwaai met het mes, in zoveel seconden. */
   zwaai(seconden: number): void;
+  /** Bukken en rommelen (looten), of weer rechtop staan. */
+  buk(aan: boolean): void;
 }
+
+/** Eén vakje onderin (wat de held vasthoudt). */
+export interface Vakje {
+  beeld: Phaser.GameObjects.Container;
+  /** Is dit wat de held nu vasthoudt? Dan een oranje rand. */
+  zetGekozen(aan: boolean): void;
+}
+
+/** Plaatjes die in een vakje kunnen staan. */
+export type VakjeIcoon = 'pistool' | 'mes';
 
 /** Een zombie. */
 export interface ZombieBeeld {
@@ -119,6 +131,10 @@ export interface Uiterlijk {
   kogelTeller(scene: Phaser.Scene, getal: Phaser.GameObjects.Text): Teller;
   /** Een dode zombie die op de grond ligt, in de kleur van zijn soort, met het hoofd naar rechts. */
   lichaam(scene: Phaser.Scene, kleur: Kleur): Phaser.GameObjects.Container;
+  /** Een klein balkje boven een lichaam dat volloopt tijdens het looten. */
+  lootBalk(scene: Phaser.Scene): KleineBalk;
+  /** Een vakje onderin, met een plaatje en eventueel een getal in de hoek (bijvoorbeeld de kogels). */
+  vakje(scene: Phaser.Scene, maat: number, icoon: VakjeIcoon, getal: Phaser.GameObjects.Text | null): Vakje;
   /** Een rond balkje dat volloopt (bijvoorbeeld bij vinger vasthouden). */
   voortgangsRing(scene: Phaser.Scene, straal: number): KleineBalk;
   /** De sfeerlaag voor dag en nacht, op deze diepte. */

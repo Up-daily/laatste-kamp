@@ -30,6 +30,16 @@ function houder(): HTMLElement {
   return el;
 }
 
+/**
+ * Hoeveel echte pixels per beeldpunt. Browsers geven soms 2,0000000298 in plaats van 2: dan ronden we af,
+ * zodat de HUD op hele pixels kan tekenen (anders worden teksten wazig).
+ */
+function scherpteVanScherm(): number {
+  const ruw = window.devicePixelRatio || 1;
+  const heel = Math.round(ruw);
+  return Math.abs(ruw - heel) < 0.01 ? heel : ruw;
+}
+
 /** Meet het scherm, zonder iets aan te passen. */
 function lees(): Maat {
   const vak = houder().getBoundingClientRect();
@@ -38,7 +48,7 @@ function lees(): Maat {
   return {
     breedte: Math.max(1, Math.round(vak.width)),
     hoogte: Math.max(1, Math.round(vak.height)),
-    scherpte: Math.min(window.devicePixelRatio || 1, instellingen.scherm.maxScherpte),
+    scherpte: Math.min(scherpteVanScherm(), instellingen.scherm.maxScherpte),
     veiligBoven: stijl ? Math.round(parseFloat(stijl.paddingTop) || 0) : 0,
     veiligOnder: stijl ? Math.round(parseFloat(stijl.paddingBottom) || 0) : 0,
   };
