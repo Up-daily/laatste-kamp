@@ -152,11 +152,20 @@ export const instellingen = {
 
   /** Munten die dode zombies laten vallen. */
   munten: {
-    pakBereik: 90, //          's nachts vliegen munten binnen deze afstand naar de held
+    pakBereik: 50, //          's nachts vliegen munten binnen deze afstand naar de held (de upgrade Muntmagneet maakt dit later groter)
     vliegSnelheid: 520, //     zo snel vliegt een munt naar de held (beeldpunten per seconde)
     wegspringen: [10, 30] as const, // zo ver springt een munt weg bij het vallen (kleinste, grootste)
     naarTellerSeconden: 0.45, // zo lang vliegt een munt van de held naar de teller
     maxTegelijk: 200, //       nooit meer munten tegelijk op de grond
+  },
+
+  /** Dag en nacht. */
+  dagNacht: {
+    overgangSeconden: 1.6, //  zo lang duurt het donker of licht worden
+    nachtDonker: 0.8, //       hoe donker de nacht is (0 = niet, 1 = helemaal zwart)
+    dagGloed: 0.16, //         hoe warm en licht de dag is (een vleugje gloed over alles)
+    vuurLicht: 300, //         straal van het licht rond het kampvuur (bij een vol vuur)
+    heldLicht: 95, //          straal van het kleine lichtje rond de held
   },
 
   /** Pijltjes aan de schermrand voor zombies buiten beeld. */
@@ -171,6 +180,9 @@ export const instellingen = {
    */
   testmenu: {
     springNacht: [5, 10] as const, // knoppen "Spring naar nacht ..."
+    extraMunten: 100, //            knop "+100 munten"
+    gebaarTikken: 5, //             zo vaak snel tikken op het nachtnummer zet de testmodus aan
+    gebaarBinnenSeconden: 2, //     binnen deze tijd
     heldBijnaDoodProcent: 10,
     tikken: 3, //            zo vaak snel tikken op de levensbalk om het te openen
     binnenSeconden: 1.2, //  binnen deze tijd
