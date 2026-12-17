@@ -30,15 +30,54 @@ export interface Levensbalk {
   bijwerken(dt: number): void;
 }
 
+/** Iets dat kan oplichten of vervagen (de effecten in stijl/gevoel.ts werken hiermee). */
+export type Laagje = Phaser.GameObjects.GameObject &
+  Phaser.GameObjects.Components.Transform &
+  Phaser.GameObjects.Components.AlphaSingle &
+  Phaser.GameObjects.Components.Visible &
+  Phaser.GameObjects.Components.Depth;
+
+/** De held. Het beeld draait mee; de onderdelen kunnen oplichten. */
+export interface HeldBeeld {
+  beeld: Phaser.GameObjects.Container;
+  /** Laagje over de held dat oplicht als hij geslagen wordt (begint onzichtbaar). */
+  oplicht: Laagje;
+  /** Vuurflits aan de loop (begint onzichtbaar). */
+  vuurflits: Laagje;
+  /** Waar de loop eindigt, vanaf het midden, kijkend naar rechts. */
+  loopLengte: number;
+  /** Neervallen of weer opstaan. */
+  neer(ligt: boolean): void;
+}
+
+/** Een zombie. */
+export interface ZombieBeeld {
+  beeld: Phaser.GameObjects.Container;
+  /** Laagje dat kort licht opflitst bij een treffer (begint onzichtbaar). */
+  oplicht: Laagje;
+}
+
+/** Een klein balkje (bijvoorbeeld het leven van de held, boven zijn hoofd). */
+export interface KleineBalk {
+  beeld: Phaser.GameObjects.Container;
+  zet(deel: number): void;
+}
+
 export interface Uiterlijk {
   /** De ondergrond van de kaart, met het raster. */
   grond(scene: Phaser.Scene, breedte: number, hoogte: number, vakje: number): void;
   /** Het kampvuur, met gloed en vonken. */
   kampvuur(scene: Phaser.Scene, x: number, y: number): VuurBeeld;
   /** De held, kijkend naar rechts (draaien doet het spel). */
-  held(scene: Phaser.Scene, x: number, y: number): Phaser.GameObjects.Container;
+  held(scene: Phaser.Scene, x: number, y: number): HeldBeeld;
+  /** Het levensbalkje boven de held. */
+  heldBalk(scene: Phaser.Scene): KleineBalk;
   /** Een zombie, kijkend naar rechts. */
-  zombie(scene: Phaser.Scene): Phaser.GameObjects.Container;
+  zombie(scene: Phaser.Scene): ZombieBeeld;
+  /** Een kogel: een kort, fel streepje, vliegend naar rechts. */
+  kogel(scene: Phaser.Scene): Laagje;
+  /** Eén snipper van een uiteengevallen zombie (kleur kiest het uiterlijk zelf, nummer = welke soort). */
+  snipper(scene: Phaser.Scene, nummer: number): Laagje;
   /** Pijltje aan de schermrand naar een zombie buiten beeld, wijzend naar rechts. */
   pijltje(scene: Phaser.Scene): Phaser.GameObjects.Container;
   /** Levensbalk van het kampvuur, met het woordje ervoor. */

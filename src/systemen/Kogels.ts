@@ -1,0 +1,91 @@
+// De kogels van de held: korte, snelle streepjes. Ze worden hergebruikt.
+// Een kogel raakt de eerste zombie die hij tegenkomt, of verdwijnt na het bereik van de held.
+
+import Phaser from 'phaser';
+import { instellingen } from '../config/instellingen';
+import { uiterlijk, type Laagje } from '../uiterlijk/uiterlijk';
+import type { Zombie } from '../figuren/Zombie';
+
+interface Kogel {
+  beeld: Laagje;
+  actief: boolean;
+  x: number;
+  y: number;
+  hoek: number;
+  afgelegd: number;
+}
+
+export class Kogels {
+  private readonly lijst: Kogel[] = [];
+
+  constructor(
+    private readonly scene: Phaser.Scene,
+    private readonly diepte: number,
+  ) {}
+
+  /** Vuur een kogel af vanaf (x, y) in richting hoek. */
+  vuur(x: number, y: number, hoek: number): void {
+    let kogel = this.lijst.find((k) => !k.actief);
+    if (!kogel) {
+      if (this.lijst.length >= instellingen.kogels.maxTegelijk) return;
+      kogel = { beeld: uiterlijk.kogel(this.scene).setDepth(this.diepte), actief: false, x: 0, y: 0, hoek: 0, afgelegd: 0 };
+      this.lijst.push(kogel);
+    }
+    Object.assign(kogel, { actief: true, x, y, hoek, afgelegd: 0 });
+    kogel.beeld.setPosition(x, y).setRotation(hoek).setVisible(true).setActive(true);
+  }
+
+  /** Alle kogels weg. */
+  ruimOp(): void {
+    for (const k of this.lijst) this.weg(k);
+  }
+
+  /**
+   * Eén stap. Roept `geraakt` aan voor elke zombie die een kogel raakt.
+   */
+  update(dt: number, zombies: readonly Zombie[], geraakt: (zombie: Zombie, hoek: number) => void): void {
+    const { snelheid } = instellingen.kogels;
+    const bereik = instellingen.held.bereik * 1.15;
+    const raakAfstand = instellingen.zombies.straal + 3;
+
+    for (const k of this.lijst) {
+      if (!k.actief) continue;
+      const stap = snelheid * dt;
+      const dx = Math.cos(k.hoek);
+      const dy = Math.sin(k.hoek);
+
+      // Kijk langs het hele stukje van deze stap, zodat een snelle kogel nergens doorheen schiet.
+      let getroffen: Zombie | null = null;
+      let dichtst = Infinity;
+      for (const z of zombies) {
+        if (!z.actief) continue;
+        const rx = z.x - k.x;
+        const ry = z.y - k.y;
+        const langs = Phaser.Math.Clamp(rx * dx + ry * dy, 0, stap);
+        const ax = rx - dx * langs;
+        const ay = ry - dy * langs;
+        if (ax * ax + ay * ay <= raakAfstand * raakAfstand && langs < dichtst) {
+          dichtst = langs;
+          getroffen = z;
+        }
+      }
+
+      if (getroffen) {
+        geraakt(getroffen, k.hoek);
+        this.weg(k);
+        continue;
+      }
+
+      k.x += dx * stap;
+      k.y += dy * stap;
+      k.afgelegd += stap;
+      if (k.afgelegd > bereik) this.weg(k);
+      else k.beeld.setPosition(k.x, k.y);
+    }
+  }
+
+  private weg(k: Kogel): void {
+    k.actief = false;
+    k.beeld.setVisible(false).setActive(false);
+  }
+}

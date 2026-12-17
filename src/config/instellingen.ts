@@ -62,6 +62,27 @@ export const instellingen = {
     bereik: 220, //               hoe ver de held kan schieten
     terugkomenNaSeconden: 5, //   wachttijd na doodgaan
     muntBereik: 90, //            munten binnen deze afstand vliegen naar de held
+    richtHoek: 0.35, //           hij schiet pas als hij zo goed als naar zijn doel kijkt (hoek, 0.35 = 20 graden)
+    oplichtSeconden: 0.15, //     zo lang licht de held op (roest) als een zombie hem slaat
+  },
+
+  /** Kogels van de held. */
+  kogels: {
+    snelheid: 900, //   beeldpunten per seconde
+    maxTegelijk: 40, // nooit meer kogels tegelijk (ze worden hergebruikt)
+  },
+
+  /** Raakgevoel: hoe een treffer aanvoelt. */
+  raakgevoel: {
+    oplichtSeconden: 0.08, //       zo lang licht een geraakte zombie op
+    terugduw: 14, //                zo ver wordt een geraakte zombie teruggeduwd (beeldpunten)
+    vuurflitsSeconden: 0.05, //     zo lang is de vuurflits bij de held te zien
+    snippersPerZombie: 7, //        zoveel snippers bij een dode zombie
+    snippersBlijvenSeconden: 2.5, // zo lang blijven ze liggen
+    snippersVervaagSeconden: 0.8, // en zo lang duurt het vervagen
+    maxSnippers: 160, //            nooit meer snippers tegelijk (ze worden hergebruikt)
+    schermTrilSeconden: 0.12, //    het scherm trilt even als de held geslagen wordt
+    schermTrilSterkte: 0.004, //    heel licht
   },
 
   /** Het kampvuur in het midden. Gaat het uit, dan is het game over. */
@@ -105,6 +126,7 @@ export const instellingen = {
     maxTegelijk: 80, //         nooit meer zombies tegelijk op de kaart (voor oude telefoons)
     duwKracht: 0.5, //          hoe hard zombies elkaar opzij duwen (0 = niet, 1 = meteen helemaal)
     verschijnSeconden: 0.4, //  zo lang duurt het verschijnen van een nieuwe zombie
+    jaagAfstand: 170, //        is de held dichterbij dan dit, dan gaat een zombie achter hem aan
   },
 
   /** Pijltjes aan de schermrand voor zombies buiten beeld. */
@@ -113,8 +135,12 @@ export const instellingen = {
     maxAfstand: 900, //  zombies verder dan dit buiten beeld krijgen een vaag pijltje
   },
 
-  /** Verborgen testmenu (alleen op proeflinks en op je eigen computer). */
+  /**
+   * Verborgen testmenu: altijd op proeflinks en op je eigen computer,
+   * op het vaste adres alleen met ?test erachter.
+   */
   testmenu: {
+    heldBijnaDoodProcent: 10,
     tikken: 3, //            zo vaak snel tikken op de levensbalk om het te openen
     binnenSeconden: 1.2, //  binnen deze tijd
     tijdVersnelling: 3,

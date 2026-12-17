@@ -1,14 +1,21 @@
-// Alle zombies samen: de proefgolf, lopen naar het vuur, elkaar opzij duwen en op het vuur slaan.
+// Alle zombies samen: de proefgolf, een doel kiezen (held of vuur), elkaar opzij duwen en slaan.
 // Zombies worden hergebruikt: er komen nooit meer dan instellingen.zombies.maxTegelijk.
 
 import Phaser from 'phaser';
 import { instellingen, kaartMaat } from '../config/instellingen';
 import { Zombie } from '../figuren/Zombie';
 import type { Kampvuur } from '../figuren/Kampvuur';
+import type { Held } from '../figuren/Held';
 
 interface Punt {
   x: number;
   y: number;
+}
+
+/** Wat er in één stap gebeurd is. */
+export interface ZombieUitkomst {
+  vuurGedoofd: boolean;
+  heldDood: boolean;
 }
 
 export class Zombies {
@@ -38,6 +45,21 @@ export class Zombies {
     return n;
   }
 
+  /** De dichtstbijzijnde zombie binnen `bereik` van (x, y), of null. */
+  dichtstbij(x: number, y: number, bereik: number): Zombie | null {
+    let beste: Zombie | null = null;
+    let besteAfstand = bereik * bereik;
+    for (const z of this.lijst) {
+      if (!z.actief) continue;
+      const afstand = (z.x - x) ** 2 + (z.y - y) ** 2;
+      if (afstand <= besteAfstand) {
+        besteAfstand = afstand;
+        beste = z;
+      }
+    }
+    return beste;
+  }
+
   /** Laat een zombie verschijnen op een willekeurige plek aan de rand. Geeft false als het maximum bereikt is. */
   laatVerschijnen(): boolean {
     let zombie = this.lijst.find((z) => !z.actief);
@@ -53,29 +75,37 @@ export class Zombies {
     return true;
   }
 
-  /**
-   * Eén stap. dt in seconden. Geeft true als het vuur in deze stap is gedoofd.
-   */
-  update(dt: number, held: Punt & { straal: number }, vuur: Kampvuur): boolean {
+  /** Eén stap. dt in seconden. Met `schadeAan` uit (testmenu) slaan zombies zonder schade te doen. */
+  update(dt: number, held: Held, vuur: Kampvuur, schadeAan: boolean): ZombieUitkomst {
     this.golf(dt);
 
-    const { straal, duwKracht, schade, klappenPerSeconde } = instellingen.zombies;
-    const ring = instellingen.kampvuur.botsStraal + straal;
+    const { straal, duwKracht, schade, klappenPerSeconde, jaagAfstand } = instellingen.zombies;
+    const vuurRing = instellingen.kampvuur.botsStraal + straal;
+    const heldRing = held.straal + straal;
     const actief = this.lijst.filter((z) => z.actief);
-    let gedoofd = false;
+    const uitkomst: ZombieUitkomst = { vuurGedoofd: false, heldDood: false };
 
-    // 1. Lopen: recht op het vuur af, tot ze er tegenaan staan.
+    // 1. Doel kiezen en erheen lopen. Is het vuur uit, dan staat alles stil.
     for (const z of actief) {
-      const dx = vuur.x - z.x;
-      const dy = vuur.y - z.y;
+      if (!vuur.brandt) {
+        z.slaat = false;
+        continue;
+      }
+      const naarHeld = held.levend && (held.x - z.x) ** 2 + (held.y - z.y) ** 2 < jaagAfstand * jaagAfstand;
+      z.doel = naarHeld ? 'held' : 'vuur';
+      const doel: Punt = naarHeld ? held : vuur;
+      const ring = naarHeld ? heldRing : vuurRing;
+      const dx = doel.x - z.x;
+      const dy = doel.y - z.y;
       const afstand = Math.hypot(dx, dy);
-      z.slaat = vuur.brandt && afstand <= ring + 1.5;
-      if (vuur.brandt && !z.slaat) {
+      z.slaat = afstand <= ring + 1.5;
+      if (!z.slaat) {
         const stap = Math.min(z.snelheid * dt, afstand - ring);
         z.x += (dx / afstand) * stap;
         z.y += (dy / afstand) * stap;
       }
       if (afstand > 0.01) z.hoek = Math.atan2(dy, dx);
+      z.duw(dt);
     }
 
     // 2. Elkaar licht opzij duwen, zodat ze niet door elkaar heen lopen.
@@ -99,19 +129,25 @@ export class Zombies {
       }
     }
 
-    // 3. De held staat in de weg: de zombie stapt opzij en loopt erlangs.
-    const heldAfstand = held.straal + straal;
-    for (const z of actief) {
-      const dx = z.x - held.x;
-      const dy = z.y - held.y;
-      const afstand = Math.hypot(dx, dy);
-      if (afstand >= heldAfstand) continue;
-      const nx = afstand > 0.001 ? dx / afstand : 1;
-      const ny = afstand > 0.001 ? dy / afstand : 0;
-      // Een klein zijstapje (dwars op de looprichting), zodat ze niet vast blijven staan.
-      const kant = Math.sign(Math.cos(z.hoek) * ny - Math.sin(z.hoek) * nx) || 1;
-      z.x = held.x + nx * heldAfstand - Math.sin(z.hoek) * kant * 1.5;
-      z.y = held.y + ny * heldAfstand + Math.cos(z.hoek) * kant * 1.5;
+    // 3. Niet door de held heen (een neergevallen held ligt op de grond: daar lopen ze overheen).
+    if (held.levend) {
+      for (const z of actief) {
+        const dx = z.x - held.x;
+        const dy = z.y - held.y;
+        const afstand = Math.hypot(dx, dy);
+        if (afstand >= heldRing) continue;
+        const nx = afstand > 0.001 ? dx / afstand : 1;
+        const ny = afstand > 0.001 ? dy / afstand : 0;
+        if (z.doel === 'held') {
+          z.x = held.x + nx * heldRing;
+          z.y = held.y + ny * heldRing;
+        } else {
+          // Op weg naar het vuur: een klein zijstapje, zodat hij erlangs loopt.
+          const kant = Math.sign(Math.cos(z.hoek) * ny - Math.sin(z.hoek) * nx) || 1;
+          z.x = held.x + nx * heldRing - Math.sin(z.hoek) * kant * 1.5;
+          z.y = held.y + ny * heldRing + Math.cos(z.hoek) * kant * 1.5;
+        }
+      }
     }
 
     // 4. Niet in het vuur en niet van de kaart. Daarna tekenen en slaan.
@@ -119,28 +155,31 @@ export class Zombies {
       const dx = z.x - vuur.x;
       const dy = z.y - vuur.y;
       const afstand = Math.hypot(dx, dy);
-      if (afstand < ring) {
+      if (afstand < vuurRing) {
         const nx = afstand > 0.001 ? dx / afstand : 1;
         const ny = afstand > 0.001 ? dy / afstand : 0;
-        z.x = vuur.x + nx * ring;
-        z.y = vuur.y + ny * ring;
+        z.x = vuur.x + nx * vuurRing;
+        z.y = vuur.y + ny * vuurRing;
       }
       z.x = Phaser.Math.Clamp(z.x, straal, kaartMaat.breedte - straal);
       z.y = Phaser.Math.Clamp(z.y, straal, kaartMaat.hoogte - straal);
 
       z.teken(dt, vuur.brandt && !z.slaat);
 
-      if (z.slaat && vuur.brandt) {
-        z.klapKlok -= dt;
-        if (z.klapKlok <= 0) {
-          z.klapKlok += 1 / klappenPerSeconde;
-          z.klap();
-          if (vuur.raak(schade)) gedoofd = true;
-        }
+      if (!z.slaat) continue;
+      z.klapKlok -= dt;
+      if (z.klapKlok > 0) continue;
+      z.klapKlok += 1 / klappenPerSeconde;
+      z.klap();
+      if (!schadeAan) continue;
+      if (z.doel === 'held') {
+        if (held.raak(schade)) uitkomst.heldDood = true;
+      } else if (vuur.raak(schade)) {
+        uitkomst.vuurGedoofd = true;
       }
     }
 
-    return gedoofd;
+    return uitkomst;
   }
 
   /** De proefgolf: één voor één een nieuwe zombie. */

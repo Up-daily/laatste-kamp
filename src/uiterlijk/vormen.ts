@@ -155,7 +155,37 @@ export const vormen: Uiterlijk = {
     // Hoofd (van boven gezien) en een wond.
     g.fillStyle(palet.mosgrauw.getal, 1).fillCircle(2, 0, 5.5);
     g.fillStyle(palet.roest.getal, 0.9).fillCircle(-6, 5, 2.5);
-    return scene.add.container(0, 0, [g]);
+    // Licht kort op bij een treffer: de lichtste kleur uit het palet.
+    const oplicht = scene.add.circle(0, 0, 13, palet.oudPapier.getal).setAlpha(0).setVisible(false);
+    return { beeld: scene.add.container(0, 0, [g, oplicht]), oplicht };
+  },
+
+  kogel(scene) {
+    return scene.add.rectangle(0, 0, 12, 2.5, palet.gloed.getal).setBlendMode(Phaser.BlendModes.ADD);
+  },
+
+  snipper(scene, nummer) {
+    const kleuren = [palet.zombiegroen, palet.mosgrauw, palet.roest];
+    const maat = 3 + (nummer % 3) * 1.5;
+    return scene.add.rectangle(0, 0, maat, maat * 0.7, kleuren[nummer % kleuren.length].getal);
+  },
+
+  heldBalk(scene) {
+    const breedte = 30;
+    const hoogte = 5;
+    const rand = scene.add.graphics();
+    rand.fillStyle(palet.nachtzwart.getal, 0.75).fillRect(-breedte / 2 - 2, -hoogte / 2 - 2, breedte + 4, hoogte + 4);
+    rand.lineStyle(1, palet.aarde.getal, 1).strokeRect(-breedte / 2 - 2, -hoogte / 2 - 2, breedte + 4, hoogte + 4);
+    const vulling = scene.add.graphics();
+    const beeld = scene.add.container(0, 0, [rand, vulling]);
+    return {
+      beeld,
+      zet(deel) {
+        const d = Phaser.Math.Clamp(deel, 0, 1);
+        vulling.clear();
+        vulling.fillStyle((d < 0.3 ? palet.roest : palet.bot).getal, 1).fillRect(-breedte / 2, -hoogte / 2, breedte * d, hoogte);
+      },
+    };
   },
 
   pijltje(scene) {
@@ -253,7 +283,31 @@ export const vormen: Uiterlijk = {
     g.lineStyle(2, palet.nachtzwart.getal, 1).strokeRect(-13, -13, 26, 26);
     // Driehoekje aan de voorkant: zo zie je waar hij heen kijkt.
     g.fillStyle(palet.nachtzwart.getal, 1).fillTriangle(10, 0, 1, -6, 1, 6);
-    return scene.add.container(x, y, [g]);
+
+    // Licht op in roest als een zombie hem slaat.
+    const oplicht = scene.add.rectangle(0, 0, 28, 28, palet.roest.getal).setAlpha(0).setVisible(false);
+    // Vuurflits aan het eind van de loop.
+    const flits = scene.add.graphics();
+    flits.fillStyle(palet.gloed.getal, 1).fillTriangle(0, -6, 0, 6, 14, 0);
+    flits.fillStyle(palet.kampvuur.getal, 1).fillCircle(2, 0, 4);
+    flits.setPosition(22, 0).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0).setVisible(false);
+
+    // Neergevallen: een donkere plas eronder, het lijf plat en grauw.
+    const plas = scene.add.ellipse(-4, 4, 40, 30, palet.roest.getal, 0.45).setVisible(false);
+    const figuur = scene.add.container(0, 0, [g, oplicht]);
+    const beeld = scene.add.container(x, y, [plas, figuur, flits]);
+
+    return {
+      beeld,
+      oplicht,
+      vuurflits: flits,
+      loopLengte: 22,
+      neer(ligt) {
+        plas.setVisible(ligt);
+        figuur.setScale(ligt ? 1.1 : 1, ligt ? 0.7 : 1).setAngle(ligt ? 90 : 0).setAlpha(ligt ? 0.55 : 1);
+        if (ligt) flits.setVisible(false);
+      },
+    };
   },
 
   joystick(scene, straal) {
