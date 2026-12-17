@@ -8,7 +8,6 @@
 import Phaser from 'phaser';
 import { instellingen, kaartMaat, type Nacht } from '../config/instellingen';
 import { uiterlijk, type Lichtje, type Sfeer } from '../uiterlijk/uiterlijk';
-import { artikelNamen, prijsVan, type ArtikelNaam } from '../config/winkel';
 import { Held } from '../figuren/Held';
 import { Kampvuur } from '../figuren/Kampvuur';
 import { Zombies } from '../systemen/Zombies';
@@ -26,8 +25,6 @@ export const OPNIEUW_BEGONNEN = 'opnieuw-begonnen';
 export const NACHT_BEGONNEN = 'nacht-begonnen';
 export const ZON_OP = 'zon-op';
 export const DAG_BEGONNEN = 'dag-begonnen';
-/** Er is iets gekocht (de HUD werkt de voorraad bij). */
-export const GEKOCHT = 'gekocht';
 /** Een munt is opgepakt op (x, y) in de wereld: de HUD laat hem naar de teller vliegen. */
 export const MUNT_GEPAKT = 'munt-gepakt';
 
@@ -41,11 +38,6 @@ export interface NachtVerslag {
 
 /** Diepte (wat ligt boven wat). */
 const DIEPTE = { snippers: 5, lichamen: 6, munten: 7, vuur: 10, zombies: 15, kogels: 18, held: 20, sfeer: 30 } as const;
-
-/** Een lege voorraad: van elk artikel nul. */
-function legeVoorraad(): Record<ArtikelNaam, number> {
-  return Object.fromEntries(artikelNamen.map((n) => [n, 0])) as Record<ArtikelNaam, number>;
-}
 
 /** De instellingen van nacht `nummer`. Na de laatste nacht in de lijst blijft die terugkomen. */
 export function nachtVan(nummer: number): Nacht {
@@ -71,12 +63,8 @@ export class SpelScene extends Phaser.Scene {
   nacht = 1;
   /** Munten op de teller (de HUD laat ze rustig optellen). */
   muntenTotaal: number = instellingen.start.munten;
-  /** 'nacht': zombies komen; 'ochtend': het bord "De zon komt op" staat er; 'dag': licht, winkel open. */
+  /** 'nacht': zombies komen; 'ochtend': het bord "De zon komt op" staat er; 'dag': licht, geen zombies. */
   fase: 'nacht' | 'ochtend' | 'dag' = 'nacht';
-  /** Wat er gekocht is en nog niet geplaatst (plaatsen komt in stap 9b). */
-  voorraad = legeVoorraad();
-  /** Hoeveel er van elk artikel ooit gekocht is (een toren wordt elke keer duurder). */
-  private gekocht = legeVoorraad();
   /** 0 = dag, 1 = nacht. Schuift rustig tussen de twee. */
   private donker = 1;
   private sfeer!: Sfeer;
@@ -265,22 +253,6 @@ export class SpelScene extends Phaser.Scene {
     this.beginNacht(this.nacht + 1, false);
   }
 
-  /** Wat het volgende exemplaar van dit artikel kost. */
-  prijs(naam: ArtikelNaam): number {
-    return prijsVan(naam, this.gekocht[naam]);
-  }
-
-  /** Kopen in de winkel (alleen overdag). Geeft false als het niet kan (te weinig munten of geen dag). */
-  koop(naam: ArtikelNaam): boolean {
-    const prijs = this.prijs(naam);
-    if (this.fase !== 'dag' || this.muntenTotaal < prijs) return false;
-    this.muntenTotaal -= prijs;
-    this.gekocht[naam]++;
-    this.voorraad[naam]++;
-    this.events.emit(GEKOCHT, naam);
-    return true;
-  }
-
   /** Testmenu: munten erbij. */
   muntenErbij(aantal: number): void {
     this.muntenTotaal += aantal;
@@ -298,8 +270,6 @@ export class SpelScene extends Phaser.Scene {
     this.lichamen.ruimOp();
     this.muntenTotaal = instellingen.start.munten;
     this.held.kogels = instellingen.start.kogels;
-    this.voorraad = legeVoorraad();
-    this.gekocht = legeVoorraad();
     this.vuur.herstel();
     this.beginNacht(1, true);
     this.events.emit(OPNIEUW_BEGONNEN);

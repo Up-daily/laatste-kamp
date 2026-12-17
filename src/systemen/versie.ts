@@ -13,6 +13,10 @@ export const versie: string = __VERSIE__;
 
 let nieuwer = false;
 let bezig = false;
+/** Het versienummer dat online staat (als het anders is dan het onze). */
+let online = '';
+/** Hier onthouden we (zolang de app open is) voor welke versie we al opnieuw geladen hebben. */
+const AL_GELADEN = 'laatste-kamp.herladenVoor';
 
 /** Staat er online een nieuwere versie? Bij twijfel (geen internet, geen versie.json): nee. */
 export async function isErEenNieuweVersie(): Promise<boolean> {
@@ -22,8 +26,11 @@ export async function isErEenNieuweVersie(): Promise<boolean> {
     const antwoord = await fetch(`./versie.json?t=${Date.now()}`, { cache: 'no-store' });
     if (antwoord.ok) {
       const inhoud: unknown = await antwoord.json();
-      const online = typeof inhoud === 'object' && inhoud !== null ? (inhoud as { versie?: unknown }).versie : undefined;
-      nieuwer = typeof online === 'string' && online !== versie;
+      const gevonden = typeof inhoud === 'object' && inhoud !== null ? (inhoud as { versie?: unknown }).versie : undefined;
+      if (typeof gevonden === 'string' && gevonden !== versie && !alGeladenVoor(gevonden)) {
+        online = gevonden;
+        nieuwer = true;
+      }
     }
   } catch {
     // Geen verbinding: gewoon doorspelen.
@@ -33,7 +40,24 @@ export async function isErEenNieuweVersie(): Promise<boolean> {
   return nieuwer;
 }
 
+/**
+ * Hebben we voor deze online versie al eens opnieuw geladen? Dan niet nog eens: zo kan het spel
+ * nooit blijven herladen, ook niet als een oude kopie van de pagina ergens blijft hangen.
+ */
+function alGeladenVoor(gevonden: string): boolean {
+  try {
+    return sessionStorage.getItem(AL_GELADEN) === gevonden;
+  } catch {
+    return false;
+  }
+}
+
 /** De nieuwe versie laden. */
 export function laadNieuweVersie(): void {
+  try {
+    sessionStorage.setItem(AL_GELADEN, online);
+  } catch {
+    // Geen opslag: dan toch laden (hooguit één keer extra).
+  }
   location.reload();
 }

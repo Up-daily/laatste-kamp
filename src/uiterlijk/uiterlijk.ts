@@ -133,8 +133,6 @@ export interface Uiterlijk {
   levensbalk(scene: Phaser.Scene, breedte: number, label: Phaser.GameObjects.Text): Levensbalk;
   /** Een knop om op te drukken (van boven bekeken: een stuk hout met verf). */
   knop(scene: Phaser.Scene, breedte: number, hoogte: number, tekst: Phaser.GameObjects.Text): Phaser.GameObjects.Container;
-  /** Een prijskaartje (een stukje oud papier met een handgeschreven prijs). */
-  prijskaartje(scene: Phaser.Scene, tekst: Phaser.GameObjects.Text): Phaser.GameObjects.Container;
   /** De zwevende joystick: de ring (basis) en de duimknop. */
   joystick(scene: Phaser.Scene, straal: number): { basis: Phaser.GameObjects.Container; knop: Phaser.GameObjects.Container };
   /** Een houten bord met tekst erop (meldingen en menu's). */

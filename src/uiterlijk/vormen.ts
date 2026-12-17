@@ -492,18 +492,6 @@ export const vormen: Uiterlijk = {
     return { basis: scene.add.container(0, 0, [ring]), knop: scene.add.container(0, 0, [knop]) };
   },
 
-  prijskaartje(scene, tekst) {
-    const breedte = Math.max(84, tekst.width + 18);
-    const g = scene.add.graphics();
-    g.fillStyle(palet.nachtzwart.getal, 0.5).fillRect(-breedte / 2 + 3, -15 + 3, breedte, 30);
-    g.fillStyle(palet.oudPapier.getal, 1).fillRect(-breedte / 2, -15, breedte, 30);
-    // Een gaatje met een touwtje, zoals een echt prijskaartje.
-    g.fillStyle(palet.hout.getal, 1).fillCircle(-breedte / 2 + 8, 0, 3);
-    g.lineStyle(1.5, palet.aarde.getal, 1).strokeRect(-breedte / 2, -15, breedte, 30);
-    tekst.setOrigin(0.5).setPosition(5, 1);
-    return scene.add.container(0, 0, [g, tekst]).setRotation(-0.04);
-  },
-
   bord(scene, breedte, hoogte, tekst) {
     const g = scene.add.graphics();
     const links = -breedte / 2;

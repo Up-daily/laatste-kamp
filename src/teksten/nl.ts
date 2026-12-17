@@ -19,18 +19,6 @@ export const teksten = {
   versie: (versie: string) => `versie ${versie}`,
   /** Overdag onder het dagnummer: hoe lang het nog licht is. */
   nachtValt: (seconden: number) => `De nacht valt over ${Math.floor(seconden / 60)}:${String(seconden % 60).padStart(2, '0')}`,
-  winkel: {
-    knop: 'Winkel',
-    kop: 'Winkel',
-    koop: 'Koop',
-    sluiten: 'Sluiten',
-    prijs: (munten: number) => `${munten} munten`,
-    artikelen: {
-      muur: 'Muur',
-      toren: 'Toren',
-    },
-    voorraad: (muren: number, torens: number) => `Muren: ${muren}   Torens: ${torens}`,
-  },
   gedoofd: 'Het vuur is gedoofd.',
   opnieuw: 'Opnieuw',
   terugOver: (seconden: number) => `Terug over ${seconden}`,
