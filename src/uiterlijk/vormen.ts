@@ -82,4 +82,61 @@ export const vormen: Uiterlijk = {
 
     return scene.add.container(x, y, [gloed, hout1, hout2, vlam, kern, vonken]);
   },
+
+  held(scene, x, y) {
+    const g = scene.add.graphics();
+    // Schaduw iets naar rechtsonder: een eerste hint van hoogte.
+    g.fillStyle(palet.nachtzwart.getal, 0.45).fillRect(-11, -11, 26, 26);
+    // Loop (voorkant): wijst naar rechts.
+    g.fillStyle(palet.beton.getal, 1).fillRect(10, -3, 12, 6);
+    // Lijf.
+    g.fillStyle(palet.bot.getal, 1).fillRect(-13, -13, 26, 26);
+    g.lineStyle(2, palet.nachtzwart.getal, 1).strokeRect(-13, -13, 26, 26);
+    // Driehoekje aan de voorkant: zo zie je waar hij heen kijkt.
+    g.fillStyle(palet.nachtzwart.getal, 1).fillTriangle(10, 0, 1, -6, 1, 6);
+    return scene.add.container(x, y, [g]);
+  },
+
+  joystick(scene, straal) {
+    const ring = scene.add.graphics();
+    ring.fillStyle(palet.nachtzwart.getal, 0.45).fillCircle(0, 0, straal);
+    ring.lineStyle(3, palet.beton.getal, 0.9).strokeCircle(0, 0, straal);
+    ring.lineStyle(1, palet.beton.getal, 0.5).strokeCircle(0, 0, straal * 0.55);
+    // Vier streepjes, zoals op een oud kompas.
+    ring.lineStyle(3, palet.oudPapier.getal, 0.55);
+    for (let i = 0; i < 4; i++) {
+      const hoek = (i * Math.PI) / 2;
+      const binnen = straal - 9;
+      ring.lineBetween(Math.cos(hoek) * binnen, Math.sin(hoek) * binnen, Math.cos(hoek) * straal, Math.sin(hoek) * straal);
+    }
+
+    const knopStraal = straal * 0.42;
+    const knop = scene.add.graphics();
+    knop.fillStyle(palet.hout.getal, 0.95).fillCircle(0, 0, knopStraal);
+    knop.lineStyle(3, palet.aarde.getal, 1).strokeCircle(0, 0, knopStraal);
+    knop.fillStyle(palet.oudPapier.getal, 0.7).fillCircle(0, 0, 3);
+
+    return { basis: scene.add.container(0, 0, [ring]), knop: scene.add.container(0, 0, [knop]) };
+  },
+
+  bord(scene, breedte, hoogte, tekst) {
+    const g = scene.add.graphics();
+    const links = -breedte / 2;
+    const boven = -hoogte / 2;
+    // Schaduw, plank, rand en nerven.
+    g.fillStyle(palet.nachtzwart.getal, 0.6).fillRect(links + 6, boven + 6, breedte, hoogte);
+    g.fillStyle(palet.hout.getal, 1).fillRect(links, boven, breedte, hoogte);
+    g.lineStyle(4, palet.aarde.getal, 1).strokeRect(links, boven, breedte, hoogte);
+    g.lineStyle(2, palet.aarde.getal, 0.55);
+    for (let y = boven + hoogte / 3; y < boven + hoogte - 4; y += hoogte / 3) {
+      g.lineBetween(links + 4, y, links + breedte - 4, y);
+    }
+    // Spijkers in de hoeken.
+    g.fillStyle(palet.beton.getal, 1);
+    for (const [sx, sy] of [[links + 12, boven + 12], [-links - 12, boven + 12], [links + 12, -boven - 12], [-links - 12, -boven - 12]]) {
+      g.fillCircle(sx, sy, 3.5);
+    }
+    tekst.setOrigin(0.5).setPosition(0, 0);
+    return scene.add.container(0, 0, [g, tekst]);
+  },
 };

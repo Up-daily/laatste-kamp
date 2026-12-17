@@ -20,10 +20,37 @@ export const instellingen = {
     munten: 20,
   },
 
+  /** Het scherm. */
+  scherm: {
+    /** Hoe scherp het beeld maximaal is (x schermpixels). Lager = sneller op oude telefoons. */
+    maxScherpte: 3,
+  },
+
+  /** De titel bij het starten. */
+  titel: {
+    zichtbaarSeconden: 3, // zo lang staat de titel er helemaal
+    vervaagSeconden: 1.5, // zo lang duurt het vervagen
+  },
+
+  /** De zwevende joystick. Maten in beeldpunten op het scherm. */
+  joystick: {
+    straal: 56, //           hoe ver je duim mag bewegen voor volle snelheid
+    dodeZone: 0.12, //       zo'n klein stukje (deel van de straal) telt nog niet als lopen
+  },
+
+  /** De camera. */
+  camera: {
+    /** Hoe snel de camera de held bijhoudt: 1 = meteen, kleiner = meer na-ijlen. */
+    naIjlen: 0.12,
+  },
+
   /** De held. */
   held: {
     leven: 100,
-    snelheid: 160, //             beeldpunten per seconde
+    snelheid: 160, //             maximale loopsnelheid, beeldpunten per seconde
+    straal: 14, //                hoe groot de held is bij botsen
+    draaiSnelheid: 12, //         hoe snel hij omdraait naar zijn looprichting (hoger = sneller)
+    startAfstand: 80, //          hoe ver naast het kampvuur hij begint
     schade: 10, //                per kogel
     schotenPerSeconde: 2,
     bereik: 220, //               hoe ver de held kan schieten
@@ -34,6 +61,7 @@ export const instellingen = {
   /** Het kampvuur in het midden. Gaat het uit, dan is het game over. */
   kampvuur: {
     leven: 500,
+    botsStraal: 26, // hoe dicht de held bij het vuur kan komen
   },
 
   /** De nachten. */
