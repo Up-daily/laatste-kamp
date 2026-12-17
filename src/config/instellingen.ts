@@ -88,8 +88,28 @@ export const instellingen = {
     herstelNaSeconden: 3, //      zo lang niet geslagen, dan vult zijn leven vanzelf langzaam aan
     herstelPerSeconde: 2, //      zoveel leven per seconde (van bijna dood tot vol: ongeveer 50 seconden)
     reserve: 'mes' as WapenNaam, // zijn kogels op? dan pakt hij vanzelf dit wapen
-    /** Wat er in de vakjes onderin staat, van links naar rechts (later komt de bijl erbij, stap K5). */
-    vakjes: ['pistool', 'mes'] as readonly WapenNaam[],
+    /**
+     * De twee wielen onderin. Rechts het wapenwiel (vegen draait het wiel), links het gereedschapswiel.
+     * Meer wapens of gereedschap: één naam erbij. Gereedschap krijg je pas als je het vindt (de bijl: zonsopgang na nacht 1).
+     */
+    wapenwiel: ['pistool', 'mes'] as readonly WapenNaam[],
+    gereedschapswiel: ['bijl'] as readonly WapenNaam[],
+    /** Na welke nacht je de hakbijl krijgt (bij zonsopgang). */
+    bijlNaNacht: 1,
+  },
+
+  /**
+   * Ervaringspunten (XP, stap K4). Elke verslagen zombie geeft punten; bij genoeg punten krijg je een verbeterpunt.
+   * Punten en verbeteringen blijven als de held doodgaat; bij game over gaan ze (voorlopig) terug naar nul.
+   */
+  ervaring: {
+    perZombie: 10, //              XP per verslagen zombie
+    eersteVerbeterpunt: 50, //     zoveel XP voor het eerste verbeterpunt
+    erbijPerVerbeterpunt: 25, //   elk volgend verbeterpunt kost zoveel XP meer (50, 75, 100, ...)
+    /** Wat je met een verbeterpunt kunt verbeteren. Elk niveau kost 1 verbeterpunt. */
+    leven: { niveaus: 5, perNiveau: 20 }, //      +20 leven per niveau
+    snelheid: { niveaus: 5, perNiveau: 0.08 }, // +8% loopsnelheid per niveau
+    dragen: { basis: 2, niveaus: 3, perNiveau: 1 }, // 2 stammen, +1 per niveau (werkt pas vanaf stap K8 Dragen)
   },
 
   /** Looten: overdag een lichaam doorzoeken. 's Nachts kan het niet. */
@@ -104,8 +124,10 @@ export const instellingen = {
 
   /** De vakjes onderin (wat de held vasthoudt). */
   vakjes: {
-    maat: 48, //     een vakje is zo groot (beeldpunten)
-    tussen: 8, //    ruimte tussen de vakjes
+    maat: 48, //         een vakje is zo groot (beeldpunten)
+    tussen: 8, //        ruimte tussen de vakjes
+    vanRechts: 60, //    zo ver staat het rechtervakje van de rechterrand (dichter bij je duim)
+    veegAfstand: 16, //  zo ver omhoog of omlaag vegen draait het wiel (korter = een tik)
   },
 
   /** Kogels van de held. */
@@ -210,6 +232,7 @@ export const instellingen = {
     extraMunten: 100, //            knop "+100 munten"
     extraKogels: 50, //             knop "+50 kogels"
     lichamen: 10, //                knop "10 lichamen neerleggen" (alleen overdag)
+    extraXp: 100, //                knop "+100 XP"
     gebaarTikken: 5, //             zo vaak snel tikken op het nachtnummer zet de testmodus aan
     gebaarBinnenSeconden: 2, //     binnen deze tijd
     gebaarVasthoudSeconden: 2, //   of zo lang je vinger op het nachtnummer houden (werkt ook in de iPhone-app)

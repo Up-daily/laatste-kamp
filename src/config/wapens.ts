@@ -25,6 +25,8 @@ export const wapens = {
   // Reserve als de kogels op zijn. Een loper in nacht 1 (20 leven) gaat in één slag dood,
   // en de held slaat sneller dan een zombie (1 klap per seconde).
   mes: { soort: 'slag', schade: 20, aanvallenPerSeconde: 2.5, bereik: 40, geluid: 60 },
+  // De hakbijl (gereedschap, stap K5): harder dan het mes, trager, iets verder door de steel. Hakken komt in K7.
+  bijl: { soort: 'slag', schade: 30, aanvallenPerSeconde: 1.5, bereik: 46, geluid: 70 },
 } as const satisfies Record<string, Wapen>;
 
 export type WapenNaam = keyof typeof wapens;

@@ -6,6 +6,7 @@
 //         De spelregels veranderen daarbij niet.
 
 import Phaser from 'phaser';
+import type { WapenNaam } from '../config/wapens';
 import type { Kleur } from '../stijl/palet';
 import { vormen } from './vormen';
 
@@ -49,23 +50,30 @@ export interface HeldBeeld {
   loopLengte: number;
   /** Neervallen of weer opstaan. */
   neer(ligt: boolean): void;
-  /** Wat hij in zijn hand heeft: een vuurwapen ('schiet') of een mes ('slag'). */
-  inHand(soort: 'schiet' | 'slag'): void;
-  /** Eén duidelijke zwaai met het mes, in zoveel seconden. */
+  /** Wat hij in zijn hand heeft: pistool, mes of bijl. */
+  inHand(voorwerp: Voorwerp): void;
+  /** Eén duidelijke zwaai met wat hij vasthoudt (mes of bijl), in zoveel seconden. */
   zwaai(seconden: number): void;
   /** Bukken en rommelen (looten), of weer rechtop staan. */
   buk(aan: boolean): void;
 }
 
-/** Eén vakje onderin (wat de held vasthoudt). */
-export interface Vakje {
-  beeld: Phaser.GameObjects.Container;
-  /** Is dit wat de held nu vasthoudt? Dan een oranje rand. */
-  zetGekozen(aan: boolean): void;
-}
+/** Wat de held kan vasthouden (en wat er in een vakje kan staan). */
+export type Voorwerp = WapenNaam;
 
-/** Plaatjes die in een vakje kunnen staan. */
-export type VakjeIcoon = 'pistool' | 'mes';
+/** Een vakje onderin met een wiel erin: vegen draait het wiel, tikken kiest het. */
+export interface WielVakje {
+  beeld: Phaser.GameObjects.Container;
+  /** Houdt de held dit wiel vast? Dan een oranje rand. */
+  zetGekozen(aan: boolean): void;
+  /**
+   * Wat er bovenaan staat (null = leeg, het vakje is dicht), op stand `stand` van `aantal`.
+   * Met `draai` (1 of -1) draait het wiel zichtbaar die kant op.
+   */
+  zetInhoud(voorwerp: Voorwerp | null, stand: number, aantal: number, draai: 1 | -1 | 0): void;
+  /** Even opvallen (bijvoorbeeld als er nieuw gereedschap in komt). */
+  val(): void;
+}
 
 /** Een zombie. */
 export interface ZombieBeeld {
@@ -133,8 +141,10 @@ export interface Uiterlijk {
   lichaam(scene: Phaser.Scene, kleur: Kleur): Phaser.GameObjects.Container;
   /** Een klein balkje boven een lichaam dat volloopt tijdens het looten. */
   lootBalk(scene: Phaser.Scene): KleineBalk;
-  /** Een vakje onderin, met een plaatje en eventueel een getal in de hoek (bijvoorbeeld de kogels). */
-  vakje(scene: Phaser.Scene, maat: number, icoon: VakjeIcoon, getal: Phaser.GameObjects.Text | null): Vakje;
+  /** Een vakje onderin met een wiel; `getal` staat in de hoek als er een pistool bovenaan staat (de kogels). */
+  wielVakje(scene: Phaser.Scene, maat: number, getal: Phaser.GameObjects.Text | null): WielVakje;
+  /** Het dunne ervaringsbalkje in de HUD (zo ver ben je naar het volgende verbeterpunt). */
+  ervaringsBalk(scene: Phaser.Scene, breedte: number): KleineBalk;
   /** Een rond balkje dat volloopt (bijvoorbeeld bij vinger vasthouden). */
   voortgangsRing(scene: Phaser.Scene, straal: number): KleineBalk;
   /** De sfeerlaag voor dag en nacht, op deze diepte. */
