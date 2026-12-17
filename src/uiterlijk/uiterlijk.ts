@@ -6,6 +6,7 @@
 //         De spelregels veranderen daarbij niet.
 
 import Phaser from 'phaser';
+import type { Kleur } from '../stijl/palet';
 import { vormen } from './vormen';
 
 /** Het kampvuur, met knoppen voor hoe het erbij staat. */
@@ -57,6 +58,14 @@ export interface ZombieBeeld {
   oplicht: Laagje;
 }
 
+/** De muntenteller bovenin: een blikje met munten en het getal ernaast. */
+export interface MuntenTeller {
+  beeld: Phaser.GameObjects.Container;
+  /** Het blikje (hier vliegen munten naartoe; het tikt op bij elke munt). */
+  blikje: Phaser.GameObjects.Container;
+  getal: Phaser.GameObjects.Text;
+}
+
 /** Een klein balkje (bijvoorbeeld het leven van de held, boven zijn hoofd). */
 export interface KleineBalk {
   beeld: Phaser.GameObjects.Container;
@@ -72,8 +81,12 @@ export interface Uiterlijk {
   held(scene: Phaser.Scene, x: number, y: number): HeldBeeld;
   /** Het levensbalkje boven de held. */
   heldBalk(scene: Phaser.Scene): KleineBalk;
-  /** Een zombie, kijkend naar rechts. */
-  zombie(scene: Phaser.Scene): ZombieBeeld;
+  /** Een zombie in de kleur van zijn soort, kijkend naar rechts. */
+  zombie(scene: Phaser.Scene, kleur: Kleur): ZombieBeeld;
+  /** Eén munt (op de grond, of vliegend naar de teller). */
+  munt(scene: Phaser.Scene): Phaser.GameObjects.Image;
+  /** De muntenteller; `getal` is de tekst met het aantal. */
+  muntenTeller(scene: Phaser.Scene, getal: Phaser.GameObjects.Text): MuntenTeller;
   /** Een kogel: een kort, fel streepje, vliegend naar rechts. */
   kogel(scene: Phaser.Scene): Laagje;
   /** Eén snipper van een uiteengevallen zombie (kleur kiest het uiterlijk zelf, nummer = welke soort). */

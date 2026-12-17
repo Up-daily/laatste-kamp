@@ -1,8 +1,9 @@
-// De held: loopt met de joystick, schiet vanzelf, kan geslagen worden en komt na doodgaan terug.
+// De held: loopt met de joystick, schiet vanzelf met zijn wapen, kan geslagen worden en komt na doodgaan terug.
 // Hij kan niet van de kaart af en niet door het kampvuur.
 
 import Phaser from 'phaser';
 import { instellingen, kaartMaat } from '../config/instellingen';
+import { wapens, type Wapen } from '../config/wapens';
 import { uiterlijk, type HeldBeeld, type KleineBalk } from '../uiterlijk/uiterlijk';
 import { besturing } from '../systemen/invoer';
 import { lichtOp } from '../stijl/gevoel';
@@ -19,6 +20,8 @@ export class Held {
   x: number;
   y: number;
   readonly straal = instellingen.held.straal;
+  /** Zijn wapen (schade, vuursnelheid, bereik, geluid). */
+  wapen: Wapen = wapens[instellingen.held.wapen];
   readonly max: number = instellingen.held.leven;
   leven: number = instellingen.held.leven;
   /** Kijkrichting (en schietrichting). */
@@ -108,7 +111,7 @@ export class Held {
       return false;
     }
 
-    const { snelheid, straal, draaiSnelheid, schotenPerSeconde, richtHoek } = instellingen.held;
+    const { snelheid, straal, draaiSnelheid, richtHoek } = instellingen.held;
     const vx = besturing.x * snelheid;
     const vy = besturing.y * snelheid;
     this.x += vx * dt;
@@ -140,7 +143,7 @@ export class Held {
     this.schietKlok = Math.max(0, this.schietKlok - dt);
     let schiet = false;
     if (doel && gewenst !== null && this.schietKlok === 0 && Math.abs(Phaser.Math.Angle.Wrap(gewenst - this.hoek)) < richtHoek) {
-      this.schietKlok = 1 / schotenPerSeconde;
+      this.schietKlok = 1 / this.wapen.schotenPerSeconde;
       lichtOp(this.scene, this.delen.vuurflits, instellingen.raakgevoel.vuurflitsSeconden);
       schiet = true;
     }

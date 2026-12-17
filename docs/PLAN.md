@@ -1,6 +1,6 @@
 # Laatste Kamp: plan
 
-Dit is het plan voor het spel. De gemaakte keuzes staan in hoofdstuk 8 ("Besluiten").
+Dit is het plan voor het spel. De gemaakte keuzes staan in hoofdstuk 8 ("Besluiten"). Ideeën voor na fase 1 staan in hoofdstuk 9.
 
 ---
 
@@ -238,7 +238,9 @@ laatste-kamp/
 ├─ src/
 │  ├─ main.ts                  start het spel
 │  ├─ config/
-│  │  └─ instellingen.ts       ALLE spelwaarden (hoofdstuk 4)
+│  │  ├─ instellingen.ts       ALLE spelwaarden (hoofdstuk 4)
+│  │  ├─ wapens.ts             wapens als kaartjes met eigenschappen
+│  │  └─ zombies.ts            zombiesoorten en golven per nacht
 │  ├─ teksten/
 │  │  └─ nl.ts                 ALLE teksten die de speler ziet (Nederlands)
 │  ├─ stijl/
@@ -272,7 +274,7 @@ laatste-kamp/
 | Op iPhone werkt schermvullend alleen via "Zet op beginscherm" | Uitleggen bij het testen. In de app-versie (fase 4) speelt dit niet meer. |
 | Een iPhone-app bouwen vraagt een Mac of een betaalde bouwdienst | Pas nodig in fase 4. Tot die tijd speel je in de browser. |
 | Zombies die om muren heen lopen is lastig | In fase 1 slaan ze muren kapot. Padzoeken pas later, als het nodig is. |
-| Het spel groeit sneller dan gepland | We houden ons strikt aan de fasen en bouwen niets uit fase 2 tot en met 4 in fase 1. |
+| Het spel groeit sneller dan gepland | We houden ons strikt aan de fasen en bouwen niets uit fase 2 tot en met 5 in fase 1. |
 | Een passend pakket plaatjes met vrije licentie is moeilijk te vinden | Op tijd zoeken (al tijdens fase 2 tot 3) en eerst de licentie controleren. |
 
 ### Besluiten
@@ -290,3 +292,58 @@ laatste-kamp/
 8. **Pauze** (stap 8): een pauzeknop. Het spel pauzeert ook vanzelf als de speler naar een andere app gaat.
 9. **Einde van de nacht** (stap 7): een nacht eindigt pas als de tijd om is én alle zombies dood zijn.
 10. **Stap 9 gesplitst:** 9a (winkel openen en munten uitgeven) en 9b (muren plaatsen en zombies die muren kapotslaan).
+
+### Later besloten
+
+11. **Waarschuwing via de radio** (fase 3): overdag hoor je via de radio uit welke richting de horde die nacht komt.
+12. **Doodgaan.**
+    - **Held dood:** hij komt terug bij het kampvuur. Zijn ervaring blijft. Later, als er kleding is, blijft zijn kleding liggen op de plek waar hij stierf.
+    - **Kampvuur gedoofd:** dan is het af. De precieze gevolgen zijn nog open.
+    - **Eis:** er moeten gevolgen zijn, maar je raakt niet alles kwijt. En er mag geen neerwaartse spiraal ontstaan: na een verlies ben je niet zo zwak dat je de volgende nacht toch niet overleeft.
+    - **Mogelijke oplossingen:**
+      - je gaat terug naar een mijlpaal (bijvoorbeeld nacht 5);
+      - er volgt een genadeperiode met rustigere nachten;
+      - de golven passen zich aan de sterkte van het kamp aan.
+    - **Voorlopig:** vuur gedoofd = opnieuw vanaf nacht 1, met de startmunten.
+
+---
+
+## 9. Ideeën voor later (fase 2 tot en met 5)
+
+Fase 1 is het speelbare begin: één held, één kampvuur, nachten, munten, muren en torens. Daarna groeit het spel in fasen. Ook hier geldt: niets uit een latere fase bouwen in een eerdere.
+
+**Al voorbereid in fase 1:** wapens en zombiesoorten zijn "kaartjes met eigenschappen" (`src/config/wapens.ts` en `src/config/zombies.ts`). Een nieuw wapen of een nieuwe zombiesoort is dan alleen een extra regel. Een golf kan al een mix van soorten aangeven.
+
+### Fase 2: het kamp
+
+- **Overlevenden op posten:** je zet overlevenden zelf op een post: houthakken, looten (spullen zoeken) of de muur bewaken.
+- **Muurwachten per kant:** wachten staan aan een kant van het kamp (links, rechts, boven of onder). De speler verplaatst ze.
+
+### Fase 3: verdieping
+
+- **Wisselende aanvallen:** zombies komen elke nacht van andere kanten en met een andere aanpak.
+- **Radio (besloten):** overdag hoor je via de radio uit welke richting de horde komt (zie besluit 11).
+- **Obstakels:** er staan obstakels in het terrein, en je kunt zelf obstakels bouwen om de routes van zombies te sturen.
+- **Padzoeken:** zombies lopen om obstakels heen.
+- **Zombiesoorten met eigen krachten:** bijvoorbeeld snel en zwak, of langzaam met veel leven.
+- **Wapens:**
+  - elk wapen heeft een eigen vuursnelheid en schade;
+  - je vindt ze bij het looten of koopt ze bij een handelaar, alleen met spelgeld;
+  - je kunt wapens uitdelen aan overlevenden;
+  - er zijn opzetstukken, zoals een geluiddemper.
+- **Geluid:** een normaal wapen lokt zombies in de buurt naar je toe. Met een demper komen ze pas op je af als ze heel dichtbij zijn. (Het pistool heeft nu al een "geluid"-afstand.)
+- **Kleding en snelheid-upgrades.**
+- **Ervaring:** na elke nacht krijg je ervaring om te besteden.
+- **Spelkaarten:** een kaart per zombie en per personage, met sterke en zwakke punten. Kaarten speel je vrij.
+
+### Fase 4: echte plaatjes, geluid en de app
+
+Zoals al gepland in hoofdstuk 1 en 6: plaatjes in GTA 2-stijl (via `plaatjes.ts`), geluid, en een echte app voor iPhone en Android met Capacitor.
+
+### Fase 5: commanders
+
+- **Promoveren:** overlevenden kunnen promoveren tot commander. Elke commander heeft een specialiteit:
+  - **leiding:** wachters zijn sneller op hun plek;
+  - **trainen:** wachters doen meer schade;
+  - **zuinig:** het kamp gebruikt minder eten.
+- **Belangrijkste taak:** de commander zet de wachters vanzelf aan de kant waar de zombies vandaan komen.
