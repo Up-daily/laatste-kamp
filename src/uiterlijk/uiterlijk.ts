@@ -159,7 +159,11 @@ export interface Uiterlijk {
   /** Eén snipper van een uiteengevallen zombie (kleur kiest het uiterlijk zelf, nummer = welke soort). */
   snipper(scene: Phaser.Scene, nummer: number): Laagje;
   /** Pijltje aan de schermrand naar een zombie buiten beeld, wijzend naar rechts. */
-  pijltje(scene: Phaser.Scene): Phaser.GameObjects.Container;
+  pijltje(scene: Phaser.Scene): Phaser.GameObjects.Image;
+  /** Grote rode pijl aan de schermrand naar het kampvuur (als het buiten beeld wordt aangevallen), wijzend naar rechts. */
+  vuurPijl(scene: Phaser.Scene): Phaser.GameObjects.Image;
+  /** Testmenu: een merkteken op een plek waar een zombie kan verschijnen. */
+  verschijnplek(scene: Phaser.Scene): Phaser.GameObjects.Image;
   /** Levensbalk van het kampvuur, met het woordje ervoor. */
   levensbalk(scene: Phaser.Scene, breedte: number, label: Phaser.GameObjects.Text): Levensbalk;
   /** Een knop om op te drukken (van boven bekeken: een stuk hout met verf). */

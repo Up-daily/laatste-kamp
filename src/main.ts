@@ -5,6 +5,7 @@ import { palet } from './stijl/palet';
 import { beginMaat, volgScherm } from './scherm';
 import { SpelScene } from './scenes/SpelScene';
 import { HudScene } from './scenes/HudScene';
+import { begin as beginZuinig, klokInstelling } from './systemen/zuinig';
 
 blokkeerBrowserGebaren();
 
@@ -15,9 +16,12 @@ function startSpel(): void {
     backgroundColor: palet.nachtzwart.hex,
     scale: beginMaat(),
     input: { activePointers: 3 },
+    // Zuinig: hooguit zoveel beelden per seconde (zie src/systemen/zuinig.ts en instellingen.zuinig).
+    fps: klokInstelling(),
     scene: [SpelScene, HudScene],
   });
   volgScherm(spel);
+  beginZuinig(spel);
 }
 
 // Eerst de lettertypes, dan het spel. Lukt laden niet, dan start het spel toch.

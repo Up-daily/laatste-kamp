@@ -21,6 +21,7 @@ import { verbeteringen, type Verbetering } from '../systemen/Ervaring';
 import { meetgegevens } from '../systemen/meten';
 import { Joystick } from '../menu/Joystick';
 import { Knijpen } from '../menu/Knijpen';
+import { meting, zetRust } from '../systemen/zuinig';
 import { scherm, isDwars, SCHERM_VERANDERD } from '../scherm';
 import { isTestmodus, kiesManifest, zetTestmodusAan, zetTestmodusUit } from '../systemen/proefomgeving';
 import {
@@ -63,7 +64,12 @@ export class HudScene extends Phaser.Scene {
   private volgendeVertrek = 0;
   private readonly vliegMunten: Phaser.GameObjects.Image[] = [];
   private rijOnder = 0;
-  private readonly pijltjes: Phaser.GameObjects.Container[] = [];
+  private readonly pijltjes: Phaser.GameObjects.Image[] = [];
+  /** Grote rode pijl naar het vuur, als het buiten beeld wordt aangevallen. */
+  private vuurPijl!: Phaser.GameObjects.Image;
+  /** Testmodus: de snelheidsmeter (beelden per seconde en rekentijd per beeld). */
+  private meter: Phaser.GameObjects.Text | null = null;
+  private meterKlok = 0;
   private overLaag!: Phaser.GameObjects.Rectangle;
   private overBord!: Phaser.GameObjects.Container;
   private zonLaag!: Phaser.GameObjects.Rectangle;
@@ -133,6 +139,7 @@ export class HudScene extends Phaser.Scene {
     this.vliegMunten.length = 0;
     this.maakTitel();
     this.joystick = new Joystick(this);
+    this.vuurPijl = uiterlijk.vuurPijl(this).setDepth(31).setVisible(false);
     this.knijpen = new Knijpen(this, this.joystick, () => this.spel.zoom, (zoom) => this.spel.zetZoom(zoom));
 
     // Levensbalk van het kampvuur, altijd bovenin. Daaronder het nachtnummer en de muntenteller.
@@ -222,6 +229,10 @@ export class HudScene extends Phaser.Scene {
     this.werkKlokBij();
     this.werkVasthoudenBij();
     this.tekenPijltjes();
+    this.tekenVuurPijl();
+    this.werkMeterBij();
+    // Zuinig: staat het spel stil (pauze, een bord, game over), dan rustig aan (weinig beelden per seconde).
+    zetRust(this.gepauzeerd || this.heldBord !== null || this.spel.isOver);
     this.werkAftellingBij();
 
     // De joystick werkt niet als de telefoon dwars is, bij game over, bij pauze,
@@ -1068,6 +1079,61 @@ export class HudScene extends Phaser.Scene {
   /** De TEST-knop linksonder opent het testmenu met één tik. Snel een paar keer op de levensbalk tikken kan ook. */
   private maakTestmenuIngang(): void {
     this.testKnop = this.knop(teksten.testLabel, 76, 46, 17, () => this.wisselTestmenu()).setDepth(45);
+    // Klein boven de TEST-knop: de snelheidsmeter.
+    this.meter?.destroy();
+    this.meter = this.tekst('', letters.typemachine, 12, palet.oudPapier.hex).setOrigin(0, 1).setDepth(45);
+    this.meter.setShadow(1, 1, palet.nachtzwart.hex, 0, false, true);
+    this.zetMeterNeer();
+  }
+
+  /** De snelheidsmeter staat klein onderaan, rechts naast de TEST-knop (daar zit nooit een knop). */
+  private zetMeterNeer(): void {
+    this.meter?.setPosition(10 + 76 + 8, scherm.hoogte - scherm.veiligOnder - 10);
+  }
+
+  /** Testmodus: de snelheidsmeter twee keer per seconde bijwerken (tekst vernieuwen kost ook werk). */
+  private werkMeterBij(): void {
+    if (!this.meter) return;
+    const nu = this.time.now;
+    if (nu - this.meterKlok < 500) return;
+    this.meterKlok = nu;
+    const budget = instellingen.zuinig.rekenBudgetMs;
+    this.meter
+      .setText(teksten.meter(Math.round(meting.beeldenPerSeconde), meting.rekenMs.toFixed(1), meting.hoogsteMs.toFixed(1)))
+      .setColor(meting.rekenMs > budget ? palet.kampvuur.hex : palet.oudPapier.hex);
+  }
+
+  /**
+   * Wordt het vuur aangevallen terwijl het niet in beeld is, dan staat er aan de schermrand een grote rode pijl naar
+   * het vuur, die pulseert. Weg als het vuur weer in beeld is of niet meer wordt aangevallen.
+   */
+  private tekenVuurPijl(): void {
+    const vuur = this.spel.vuur;
+    const aangevallen = vuur.brandt && !this.spel.isOver && performance.now() - vuur.laatstGeraakt < instellingen.pijltjes.vuurAanvalSeconden * 1000;
+    const { breedte, hoogte } = scherm;
+    const plek = this.opScherm(vuur.x, vuur.y);
+    const inBeeld = plek.x > 0 && plek.x < breedte && plek.y > this.rijOnder && plek.y < hoogte;
+    if (!aangevallen || inBeeld) {
+      if (this.vuurPijl.visible) {
+        this.tweens.killTweensOf(this.vuurPijl);
+        this.vuurPijl.setVisible(false);
+      }
+      return;
+    }
+    const marge = 42;
+    const mx = breedte / 2;
+    const my = hoogte / 2;
+    const dx = plek.x - mx;
+    const dy = plek.y - my;
+    const tx = dx > 0 ? (breedte - marge - mx) / dx : dx < 0 ? (marge - mx) / dx : Infinity;
+    const ty = dy > 0 ? (hoogte - marge - my) / dy : dy < 0 ? (this.rijOnder + marge - my) / dy : Infinity;
+    const t = Math.min(tx, ty);
+    this.vuurPijl.setPosition(mx + dx * t, my + dy * t).setRotation(Math.atan2(dy, dx));
+    if (!this.vuurPijl.visible) {
+      // Pulseren: groot, klein, groot, klein.
+      this.vuurPijl.setVisible(true).setScale(1);
+      this.tweens.add({ targets: this.vuurPijl, scale: 0.7, duration: 320, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    }
   }
 
   /** Snel tikken op de levensbalk opent ook het testmenu (alleen als de testmodus aan staat). */
@@ -1124,6 +1190,8 @@ export class HudScene extends Phaser.Scene {
         () => (this.spel.tijdSchaal = this.spel.tijdSchaal === 1 ? tijdVersnelling : 1),
       ),
       k(t.zombiesErbij(extraZombies), () => this.spel.extraZombies(extraZombies)),
+      enDicht(t.zwareTest(instellingen.testmenu.zwareTest), () => this.spel.extraZombies(instellingen.testmenu.zwareTest, true)),
+      enDicht(t.verschijnplekken, () => this.spel.toonVerschijnplekken()),
       k(t.vuurBijnaOp, () => this.spel.vuurBijnaOp(vuurBijnaOpProcent)),
       k(t.heldBijnaDood, () => this.spel.heldBijnaDood(heldBijnaDoodProcent)),
       wissel(
@@ -1175,9 +1243,10 @@ export class HudScene extends Phaser.Scene {
     this.sluitTestmenu();
     this.testKnop?.destroy();
     this.testKnop = null;
+    this.meter?.destroy();
+    this.meter = null;
     this.spel.tijdSchaal = 1;
     this.spel.zombieSchade = true;
-    this.spel.kamp.toonGrens = false;
     this.spel.bos.groeiKeer = 1;
   }
 
@@ -1281,6 +1350,7 @@ export class HudScene extends Phaser.Scene {
     }
     // TEST-knop linksonder, groot genoeg voor een duim.
     this.testKnop?.setPosition(10 + 38, hoogte - veiligOnder - 10 - 23);
+    this.zetMeterNeer();
     this.pauzeKnop.setPosition(breedte - 12 - 21, this.balk.beeld.y);
     // Het ervaringsbalkje net onder de rij met het nachtnummer; de dagklok daaronder.
     this.xpBalk.beeld.setPosition(breedte / 2, this.rijOnder + 2).setScale(balkSchaal, 1);

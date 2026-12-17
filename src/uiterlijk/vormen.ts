@@ -17,6 +17,9 @@ const BOOM_VORMEN = 3;
 const BOOM_MAAT = 72;
 const KAMPGROND = 'vormen-kampgrond';
 const STAM = 'vormen-stam';
+const PIJLTJE = 'vormen-pijltje';
+const VUURPIJL = 'vormen-vuurpijl';
+const VERSCHIJNPLEK = 'vormen-verschijnplek';
 /** Een stam is zo lang en zo dik (in de wereld). */
 const STAM_LENGTE = 30;
 const STAM_DIKTE = 9;
@@ -137,14 +140,29 @@ function stamTextuur(scene: Phaser.Scene): string {
     ctx.lineTo(marge + x1, y);
     ctx.stroke();
   }
-  // De zaagkanten: licht hout met een jaarring.
+  // De zaagkanten: licht bruin hout (hout met een waas oud papier erover) met een paar jaarringen.
   for (const x of [marge, marge + STAM_LENGTE]) {
-    ctx.beginPath();
-    ctx.ellipse(x, my, 2.2, r, 0, 0, Math.PI * 2);
-    ctx.fillStyle = palet.oudPapier.hex;
+    const ovaal = (rx: number, ry: number) => {
+      ctx.beginPath();
+      ctx.ellipse(x, my, rx, ry, 0, 0, Math.PI * 2);
+    };
+    ovaal(2.4, r);
+    ctx.fillStyle = palet.hout.hex;
     ctx.fill();
-    ctx.strokeStyle = palet.hout.hex;
+    ctx.fillStyle = doorzichtig(palet.oudPapier, 0.32);
+    ctx.fill();
+    ctx.strokeStyle = doorzichtig(palet.nachtzwart, 0.55);
+    ctx.lineWidth = 0.8;
     ctx.stroke();
+    ctx.strokeStyle = doorzichtig(palet.hout, 0.9);
+    ctx.lineWidth = 0.45;
+    for (const deel of [0.68, 0.4]) {
+      ovaal(2.4 * deel, r * deel);
+      ctx.stroke();
+    }
+    ctx.fillStyle = doorzichtig(palet.aarde, 0.9);
+    ovaal(0.45, 0.9);
+    ctx.fill();
   }
   doek.refresh();
   return STAM;
@@ -705,11 +723,40 @@ export const vormen: Uiterlijk = {
   },
 
   pijltje(scene) {
-    const g = scene.add.graphics();
-    g.fillStyle(palet.nachtzwart.getal, 0.6).fillTriangle(9, 0, -5, -8, -5, 8);
-    g.fillStyle(palet.zombiegroen.getal, 1).fillTriangle(7, 0, -4, -6, -4, 6);
-    g.fillStyle(palet.zombiegroen.getal, 0.8).fillRect(-11, -1.5, 5, 3);
-    return scene.add.container(0, 0, [g]);
+    // Eén vast plaatje (zuinig: tientallen pijltjes tegelijk kosten dan bijna niets).
+    if (!scene.textures.exists(PIJLTJE)) {
+      const g = scene.make.graphics({}, false);
+      g.fillStyle(palet.nachtzwart.getal, 0.6).fillTriangle(22, 10, 8, 2, 8, 18);
+      g.fillStyle(palet.zombiegroen.getal, 1).fillTriangle(20, 10, 9, 4, 9, 16);
+      g.fillStyle(palet.zombiegroen.getal, 0.8).fillRect(2, 8.5, 5, 3);
+      g.generateTexture(PIJLTJE, 24, 20);
+      g.destroy();
+    }
+    return scene.add.image(0, 0, PIJLTJE).setOrigin(13 / 24, 0.5);
+  },
+
+  vuurPijl(scene) {
+    if (!scene.textures.exists(VUURPIJL)) {
+      const g = scene.make.graphics({}, false);
+      // Een dikke pijl: schacht en punt, rood (roest) met een donkere rand.
+      g.fillStyle(palet.nachtzwart.getal, 0.7).fillTriangle(60, 26, 30, 2, 30, 50).fillRect(4, 16, 30, 20);
+      g.fillStyle(palet.roest.getal, 1).fillTriangle(56, 26, 32, 6, 32, 46).fillRect(7, 19, 27, 14);
+      g.lineStyle(2, palet.oudPapier.getal, 0.5).strokeTriangle(56, 26, 32, 6, 32, 46);
+      g.generateTexture(VUURPIJL, 62, 52);
+      g.destroy();
+    }
+    return scene.add.image(0, 0, VUURPIJL).setOrigin(34 / 62, 0.5);
+  },
+
+  verschijnplek(scene) {
+    if (!scene.textures.exists(VERSCHIJNPLEK)) {
+      const g = scene.make.graphics({}, false);
+      g.lineStyle(5, palet.nachtzwart.getal, 0.7).strokeCircle(20, 20, 15);
+      g.lineStyle(3, palet.roest.getal, 1).strokeCircle(20, 20, 15).lineBetween(10, 10, 30, 30).lineBetween(30, 10, 10, 30);
+      g.generateTexture(VERSCHIJNPLEK, 40, 40);
+      g.destroy();
+    }
+    return scene.add.image(0, 0, VERSCHIJNPLEK);
   },
 
   levensbalk(scene, breedte, label) {
