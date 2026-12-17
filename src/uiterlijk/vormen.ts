@@ -1,12 +1,28 @@
 // Fase 1: alles als simpele vormen, in de kleuren van het palet.
 
 import Phaser from 'phaser';
-import { palet, doorzichtig } from '../stijl/palet';
+import { palet, doorzichtig, type Kleur } from '../stijl/palet';
 import { flakker } from '../stijl/gevoel';
 import type { Uiterlijk } from './uiterlijk';
 
 const GLOED = 'vormen-gloed';
 const VONK = 'vormen-vonk';
+const MUNT = 'vormen-munt';
+
+/** Eenmalig een plaatje van een munt maken (veel munten tegelijk tekenen gaat zo sneller). */
+function muntTextuur(scene: Phaser.Scene): string {
+  if (!scene.textures.exists(MUNT)) {
+    const g = scene.make.graphics({}, false);
+    g.fillStyle(palet.nachtzwart.getal, 0.5).fillCircle(7, 8, 5.5);
+    g.fillStyle(palet.gloed.getal, 1).fillCircle(6, 6, 5.5);
+    g.lineStyle(1.5, palet.kampvuur.getal, 1).strokeCircle(6, 6, 5.5);
+    g.lineStyle(1, palet.kampvuur.getal, 0.8).strokeCircle(6, 6, 2.5);
+    g.fillStyle(palet.oudPapier.getal, 0.9).fillRect(3.5, 3, 2, 1.5);
+    g.generateTexture(MUNT, 14, 14);
+    g.destroy();
+  }
+  return MUNT;
+}
 
 /** Maakt eenmalig de zachte gloed (een rond kleurverloop) en een vonkje. */
 function maakTexturen(scene: Phaser.Scene): void {
@@ -142,15 +158,15 @@ export const vormen: Uiterlijk = {
     };
   },
 
-  zombie(scene) {
+  zombie(scene, kleur: Kleur) {
     const g = scene.add.graphics();
     // Schaduw.
     g.fillStyle(palet.nachtzwart.getal, 0.45).fillCircle(3, 3, 12);
     // Armen naar voren gestoken.
-    g.fillStyle(palet.zombiegroen.getal, 1).fillRect(4, -10, 13, 5).fillRect(4, 5, 13, 5);
+    g.fillStyle(kleur.getal, 1).fillRect(4, -10, 13, 5).fillRect(4, 5, 13, 5);
     g.lineStyle(1.5, palet.mosgrauw.getal, 1).strokeRect(4, -10, 13, 5).strokeRect(4, 5, 13, 5);
     // Lijf.
-    g.fillStyle(palet.zombiegroen.getal, 1).fillCircle(0, 0, 12);
+    g.fillStyle(kleur.getal, 1).fillCircle(0, 0, 12);
     g.lineStyle(2, palet.mosgrauw.getal, 1).strokeCircle(0, 0, 12);
     // Hoofd (van boven gezien) en een wond.
     g.fillStyle(palet.mosgrauw.getal, 1).fillCircle(2, 0, 5.5);
@@ -158,6 +174,25 @@ export const vormen: Uiterlijk = {
     // Licht kort op bij een treffer: de lichtste kleur uit het palet.
     const oplicht = scene.add.circle(0, 0, 13, palet.oudPapier.getal).setAlpha(0).setVisible(false);
     return { beeld: scene.add.container(0, 0, [g, oplicht]), oplicht };
+  },
+
+  munt(scene) {
+    return scene.add.image(0, 0, muntTextuur(scene));
+  },
+
+  muntenTeller(scene, getal) {
+    // Een open blikje van boven/opzij gezien, met munten die erbovenuit steken.
+    const g = scene.add.graphics();
+    g.fillStyle(palet.nachtzwart.getal, 0.55).fillRect(-9, -8, 22, 24);
+    g.fillStyle(palet.gloed.getal, 1).fillCircle(-4, -10, 4.5).fillCircle(4, -11, 4.5);
+    g.lineStyle(1, palet.kampvuur.getal, 1).strokeCircle(-4, -10, 4.5).strokeCircle(4, -11, 4.5);
+    g.fillStyle(palet.beton.getal, 1).fillRect(-11, -10, 22, 24);
+    g.lineStyle(1.5, palet.asfalt.getal, 0.8).lineBetween(-11, -3, 11, -3).lineBetween(-11, 6, 11, 6);
+    g.lineStyle(2, palet.oudPapier.getal, 0.8).lineBetween(-11, -10, 11, -10);
+    g.fillStyle(palet.roest.getal, 0.8).fillRect(5, 9, 4, 3);
+    const blikje = scene.add.container(0, 0, [g]);
+    getal.setOrigin(0, 0.5).setPosition(18, 1);
+    return { beeld: scene.add.container(0, 0, [blikje, getal]), blikje, getal };
   },
 
   kogel(scene) {

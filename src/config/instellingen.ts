@@ -1,11 +1,32 @@
 // ============================================================================
 //  ALLE SPELWAARDEN VAN LAATSTE KAMP
 //  Pas hier gerust getallen aan. Verander alleen de getallen, niet de namen.
-//  Lijsten met 10 getallen gaan over nacht 1 tot en met 10 (van links naar rechts).
+//  De nachten staan in een lijst: de eerste regel is nacht 1.
+//  Wapens staan in src/config/wapens.ts, zombiesoorten in src/config/zombies.ts.
 //
-//  Nog niet alles wordt al gebruikt (schieten, munten en nachten komen later).
+//  Nog niet alles wordt al gebruikt (muren, torens en upgrades komen later).
 //  Die waarden staan er al, zodat alles vanaf het begin op één plek staat.
 // ============================================================================
+
+import type { WapenNaam } from './wapens';
+import type { ZombieNaam } from './zombies';
+
+/** Eén soort in de golf van een nacht. */
+export interface GolfDeel {
+  soort: ZombieNaam;
+  /** Verhouding tussen de soorten in deze golf (bijvoorbeeld 3 lopers op 1 renner: 3 en 1). */
+  deel: number;
+  leven: number;
+  snelheid: number;
+  munten: number;
+}
+
+/** Eén nacht. */
+export interface Nacht {
+  duurSeconden: number;
+  aantal: number;
+  golf: readonly GolfDeel[];
+}
 
 export const instellingen = {
   /** De speelkaart. Afstanden zijn in beeldpunten. */
@@ -48,20 +69,19 @@ export const instellingen = {
   camera: {
     /** Hoe snel de camera de held bijhoudt: 1 = meteen, kleiner = meer na-ijlen. */
     naIjlen: 0.12,
+    /** Is de held dood, dan schuift de camera in zoveel seconden rustig naar het kampvuur. */
+    naarVuurSeconden: 1.2,
   },
 
-  /** De held. */
+  /** De held. Zijn wapen staat in src/config/wapens.ts. */
   held: {
+    wapen: 'pistool' as WapenNaam, // waar hij mee begint
     leven: 100,
     snelheid: 160, //             maximale loopsnelheid, beeldpunten per seconde
     straal: 14, //                hoe groot de held is bij botsen
     draaiSnelheid: 12, //         hoe snel hij omdraait naar zijn looprichting (hoger = sneller)
     startAfstand: 80, //          hoe ver naast het kampvuur hij begint
-    schade: 10, //                per kogel
-    schotenPerSeconde: 2,
-    bereik: 220, //               hoe ver de held kan schieten
     terugkomenNaSeconden: 5, //   wachttijd na doodgaan
-    muntBereik: 90, //            munten binnen deze afstand vliegen naar de held
     richtHoek: 0.35, //           hij schiet pas als hij zo goed als naar zijn doel kijkt (hoek, 0.35 = 20 graden)
     oplichtSeconden: 0.15, //     zo lang licht de held op (roest) als een zombie hem slaat
   },
@@ -94,39 +114,49 @@ export const instellingen = {
   },
 
   /**
-   * Proefgolf: alleen tot stap 7, daarna komen de echte nachten.
-   * Begonnen met de waarden van nacht 1.
+   * De nachten 1 tot en met 10 (hoofdstuk 5 van het plan). Na nacht 10 blijft nacht 10 terugkomen.
+   * Per nacht: de duur, het aantal zombies, en de golf: welke soorten (src/config/zombies.ts),
+   * in welke verhouding ("deel"), en hoe sterk ze die nacht zijn.
+   * munten 1.25 betekent: meestal 1, één op de vier keer 2.
    */
-  proefgolf: {
-    aantal: 12, //            zoveel zombies komen er
-    tussenSeconden: 2.5, //   tijd tussen twee zombies
-    eersteNaSeconden: 2, //   wachttijd voor de eerste zombie
-    leven: 20,
-    snelheid: 55, //          beeldpunten per seconde
-  },
+  nachten: [
+    { duurSeconden: 75, aantal: 12, golf: [{ soort: 'loper', deel: 1, leven: 20, snelheid: 55, munten: 1 }] },
+    { duurSeconden: 80, aantal: 16, golf: [{ soort: 'loper', deel: 1, leven: 22, snelheid: 56, munten: 1 }] },
+    { duurSeconden: 85, aantal: 20, golf: [{ soort: 'loper', deel: 1, leven: 25, snelheid: 58, munten: 1 }] },
+    { duurSeconden: 90, aantal: 26, golf: [{ soort: 'loper', deel: 1, leven: 28, snelheid: 60, munten: 1 }] },
+    { duurSeconden: 95, aantal: 32, golf: [{ soort: 'loper', deel: 1, leven: 32, snelheid: 62, munten: 1.25 }] },
+    { duurSeconden: 100, aantal: 38, golf: [{ soort: 'loper', deel: 1, leven: 36, snelheid: 64, munten: 2 }] },
+    { duurSeconden: 105, aantal: 45, golf: [{ soort: 'loper', deel: 1, leven: 40, snelheid: 66, munten: 2 }] },
+    { duurSeconden: 110, aantal: 52, golf: [{ soort: 'loper', deel: 1, leven: 45, snelheid: 68, munten: 2 }] },
+    { duurSeconden: 115, aantal: 60, golf: [{ soort: 'loper', deel: 1, leven: 50, snelheid: 70, munten: 2 }] },
+    { duurSeconden: 120, aantal: 70, golf: [{ soort: 'loper', deel: 1, leven: 56, snelheid: 72, munten: 2 }] },
+  ] as readonly Nacht[],
 
-  /** De nachten. */
+  /** Regels die voor elke nacht gelden. */
   nacht: {
-    duurSeconden: [75, 80, 85, 90, 95, 100, 105, 110, 115, 120],
+    eersteZombieNaSeconden: 2, // wachttijd voor de eerste zombie
+    /** De zombies komen verspreid over dit deel van de nacht (0.85 = de eerste 85%). */
+    verspreidOver: 0.85,
     /** Extra munten na een overleefde nacht: basis + perNacht x nachtnummer. */
     bonusBasis: 10,
     bonusPerNacht: 5,
   },
 
-  /** Gewone zombies, per nacht. */
+  /** Wat voor alle zombies geldt. Per soort staan de eigenschappen in src/config/zombies.ts. */
   zombies: {
-    aantal: [12, 16, 20, 26, 32, 38, 45, 52, 60, 70],
-    leven: [20, 22, 25, 28, 32, 36, 40, 45, 50, 56],
-    snelheid: [55, 56, 58, 60, 62, 64, 66, 68, 70, 72], // beeldpunten per seconde
-    /** Munten per dode zombie, gemiddeld. 1.25 betekent: meestal 1, één op de vier keer 2. */
-    munten: [1, 1, 1, 1, 1.25, 2, 2, 2, 2, 2],
-    schade: 10, //          per klap
-    klappenPerSeconde: 1,
     straal: 12, //              hoe groot een zombie is bij botsen
     maxTegelijk: 80, //         nooit meer zombies tegelijk op de kaart (voor oude telefoons)
     duwKracht: 0.5, //          hoe hard zombies elkaar opzij duwen (0 = niet, 1 = meteen helemaal)
     verschijnSeconden: 0.4, //  zo lang duurt het verschijnen van een nieuwe zombie
-    jaagAfstand: 170, //        is de held dichterbij dan dit, dan gaat een zombie achter hem aan
+  },
+
+  /** Munten die dode zombies laten vallen. */
+  munten: {
+    pakBereik: 90, //          's nachts vliegen munten binnen deze afstand naar de held
+    vliegSnelheid: 520, //     zo snel vliegt een munt naar de held (beeldpunten per seconde)
+    wegspringen: [10, 30] as const, // zo ver springt een munt weg bij het vallen (kleinste, grootste)
+    naarTellerSeconden: 0.45, // zo lang vliegt een munt van de held naar de teller
+    maxTegelijk: 200, //       nooit meer munten tegelijk op de grond
   },
 
   /** Pijltjes aan de schermrand voor zombies buiten beeld. */
@@ -136,10 +166,11 @@ export const instellingen = {
   },
 
   /**
-   * Verborgen testmenu: altijd op proeflinks en op je eigen computer,
-   * op het vaste adres alleen met ?test erachter.
+   * Verborgen testmenu: altijd op proeflinks en op je eigen computer.
+   * Op het vaste adres na één keer openen met ?test (dat onthoudt het toestel, tot "Testmodus uit").
    */
   testmenu: {
+    springNacht: [5, 10] as const, // knoppen "Spring naar nacht ..."
     heldBijnaDoodProcent: 10,
     tikken: 3, //            zo vaak snel tikken op de levensbalk om het te openen
     binnenSeconden: 1.2, //  binnen deze tijd

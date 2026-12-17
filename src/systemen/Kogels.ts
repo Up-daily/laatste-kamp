@@ -1,5 +1,5 @@
 // De kogels van de held: korte, snelle streepjes. Ze worden hergebruikt.
-// Een kogel raakt de eerste zombie die hij tegenkomt, of verdwijnt na het bereik van de held.
+// Een kogel raakt de eerste zombie die hij tegenkomt, of verdwijnt na het bereik van het wapen.
 
 import Phaser from 'phaser';
 import { instellingen } from '../config/instellingen';
@@ -41,11 +41,11 @@ export class Kogels {
   }
 
   /**
-   * Eén stap. Roept `geraakt` aan voor elke zombie die een kogel raakt.
+   * Eén stap. Roept `geraakt` aan voor elke zombie die een kogel raakt. `wapenBereik` = hoe ver het wapen schiet.
    */
-  update(dt: number, zombies: readonly Zombie[], geraakt: (zombie: Zombie, hoek: number) => void): void {
+  update(dt: number, zombies: readonly Zombie[], wapenBereik: number, geraakt: (zombie: Zombie, hoek: number) => void): void {
     const { snelheid } = instellingen.kogels;
-    const bereik = instellingen.held.bereik * 1.15;
+    const bereik = wapenBereik * 1.15;
     const raakAfstand = instellingen.zombies.straal + 3;
 
     for (const k of this.lijst) {

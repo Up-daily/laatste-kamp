@@ -1,19 +1,29 @@
 // Eén zombie. Wordt hergebruikt: na afloop gaat hij "slapen" en kan hij later weer opstaan.
+// Zijn eigenschappen komen van zijn soort (src/config/zombies.ts) en de golf van de nacht.
 // Het lopen en duwen regelt systemen/Zombies.ts, omdat zombies elkaar daarvoor moeten kennen.
 
 import Phaser from 'phaser';
 import { instellingen } from '../config/instellingen';
 import { uiterlijk, type Laagje } from '../uiterlijk/uiterlijk';
 import { lichtOp } from '../stijl/gevoel';
+import { zombieSoorten, type ZombieNaam } from '../config/zombies';
+import type { GolfDeel } from '../config/instellingen';
 
 export class Zombie {
-  readonly beeld: Phaser.GameObjects.Container;
-  private readonly oplicht: Laagje;
+  beeld: Phaser.GameObjects.Container;
+  private oplicht: Laagje;
+  /** Welke soort (bepaalt de kleur en de klappen). */
+  soort: ZombieNaam = 'loper';
   actief = false;
   x = 0;
   y = 0;
   leven = 0;
   snelheid = 0;
+  /** Schade per klap en klappen per seconde (van zijn soort). */
+  schade = 0;
+  klappenPerSeconde = 1;
+  /** Munten bij dood (gemiddeld, 1.25 = meestal 1, soms 2). */
+  munten = 0;
   hoek = 0;
   /** Staat tegen zijn doel aan en slaat erop. */
   slaat = false;
@@ -27,24 +37,39 @@ export class Zombie {
   private duwX = 0;
   private duwY = 0;
 
-  constructor(private readonly scene: Phaser.Scene) {
-    const delen = uiterlijk.zombie(scene);
-    this.beeld = delen.beeld.setVisible(false).setActive(false);
+  constructor(
+    private readonly scene: Phaser.Scene,
+    private readonly diepte: number,
+  ) {
+    const delen = uiterlijk.zombie(scene, zombieSoorten[this.soort].kleur);
+    this.beeld = delen.beeld.setVisible(false).setActive(false).setDepth(diepte);
     this.oplicht = delen.oplicht;
   }
 
-  /** Opstaan op (x, y) met dit leven en deze snelheid. */
-  wekOp(x: number, y: number, leven: number, snelheid: number): void {
+  /** Opstaan op (x, y) als deze soort, zo sterk als de golf zegt. */
+  wekOp(x: number, y: number, golf: GolfDeel): void {
+    const soort = zombieSoorten[golf.soort];
+    if (golf.soort !== this.soort) {
+      // Andere soort: nieuw uiterlijk in de kleur van die soort.
+      this.beeld.destroy();
+      const delen = uiterlijk.zombie(this.scene, soort.kleur);
+      this.beeld = delen.beeld.setDepth(this.diepte);
+      this.oplicht = delen.oplicht;
+      this.soort = golf.soort;
+    }
     this.actief = true;
     this.x = x;
     this.y = y;
-    this.leven = leven;
-    this.snelheid = snelheid;
+    this.leven = golf.leven;
+    this.snelheid = golf.snelheid;
+    this.munten = golf.munten;
+    this.schade = soort.schade;
+    this.klappenPerSeconde = soort.klappenPerSeconde;
     this.slaat = false;
     this.doel = 'vuur';
     this.duwX = 0;
     this.duwY = 0;
-    this.klapKlok = Math.random() / instellingen.zombies.klappenPerSeconde;
+    this.klapKlok = Math.random() / this.klappenPerSeconde;
     this.waggel = Math.random() * Math.PI * 2;
     this.scene.tweens.killTweensOf(this.beeld);
     this.oplicht.setVisible(false).setAlpha(0);
@@ -75,6 +100,12 @@ export class Zombie {
     this.duwX += Math.cos(hoek) * terugduw;
     this.duwY += Math.sin(hoek) * terugduw;
     return this.leven <= 0;
+  }
+
+  /** Hoeveel munten hij laat vallen: 1.25 is meestal 1, één op de vier keer 2. */
+  muntenBijDood(): number {
+    const heel = Math.floor(this.munten);
+    return heel + (Math.random() < this.munten - heel ? 1 : 0);
   }
 
   /** Een stukje van de terugduw uitvoeren (snel, maar niet in één keer). */

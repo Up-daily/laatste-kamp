@@ -1,8 +1,8 @@
-// Alle zombies samen: de proefgolf, een doel kiezen (held of vuur), elkaar opzij duwen en slaan.
+// Alle zombies samen: de golf van de nacht, een doel kiezen (held of vuur), elkaar opzij duwen en slaan.
 // Zombies worden hergebruikt: er komen nooit meer dan instellingen.zombies.maxTegelijk.
 
 import Phaser from 'phaser';
-import { instellingen, kaartMaat } from '../config/instellingen';
+import { instellingen, kaartMaat, type GolfDeel, type Nacht } from '../config/instellingen';
 import { Zombie } from '../figuren/Zombie';
 import type { Kampvuur } from '../figuren/Kampvuur';
 import type { Held } from '../figuren/Held';
@@ -21,19 +21,35 @@ export interface ZombieUitkomst {
 export class Zombies {
   /** Alle zombies, ook de slapende (voor hergebruik). */
   readonly lijst: Zombie[] = [];
-  /** Hoeveel zombies van de proefgolf nog moeten komen. */
+  /** Hoeveel zombies van de golf nog moeten komen. */
   private nogTeGaan = 0;
   private golfKlok = 0;
+  /** Tijd tussen twee nieuwe zombies in deze nacht. */
+  private tussen = 1;
+  /** De soorten in de golf van deze nacht. */
+  private golfDelen: readonly GolfDeel[] = [];
 
-  constructor(private readonly scene: Phaser.Scene) {}
+  constructor(
+    private readonly scene: Phaser.Scene,
+    private readonly diepte: number,
+  ) {}
 
-  /** Begin (opnieuw) met de proefgolf. */
-  startGolf(): void {
-    this.nogTeGaan = instellingen.proefgolf.aantal;
-    this.golfKlok = instellingen.proefgolf.eersteNaSeconden;
+  /** Begin met de golf van deze nacht: de zombies komen verspreid over het eerste deel van de nacht. */
+  startNacht(nacht: Nacht): void {
+    const { eersteZombieNaSeconden, verspreidOver } = instellingen.nacht;
+    this.golfDelen = nacht.golf;
+    this.nogTeGaan = nacht.aantal;
+    this.golfKlok = eersteZombieNaSeconden;
+    const ruimte = Math.max(0, nacht.duurSeconden * verspreidOver - eersteZombieNaSeconden);
+    this.tussen = nacht.aantal > 1 ? ruimte / (nacht.aantal - 1) : 0;
   }
 
-  /** Alle zombies weg. */
+  /** Zijn alle zombies van deze nacht gekomen én dood? */
+  get allesVerslagen(): boolean {
+    return this.nogTeGaan <= 0 && this.aantalActief === 0;
+  }
+
+  /** Alle zombies weg (ook de zombies die nog zouden komen). */
   ruimOp(): void {
     for (const z of this.lijst) if (z.actief) z.slaap();
     this.nogTeGaan = 0;
@@ -60,18 +76,19 @@ export class Zombies {
     return beste;
   }
 
-  /** Laat een zombie verschijnen op een willekeurige plek aan de rand. Geeft false als het maximum bereikt is. */
+  /** Laat een zombie uit de golf verschijnen op een willekeurige plek aan de rand. Geeft false als het maximum bereikt is. */
   laatVerschijnen(): boolean {
-    let zombie = this.lijst.find((z) => !z.actief);
+    if (this.golfDelen.length === 0) return false;
+    const golf = kiesSoort(this.golfDelen);
+    // Liefst een slapende zombie van dezelfde soort hergebruiken.
+    let zombie = this.lijst.find((z) => !z.actief && z.soort === golf.soort) ?? this.lijst.find((z) => !z.actief);
     if (!zombie) {
       if (this.lijst.length >= instellingen.zombies.maxTegelijk) return false;
-      zombie = new Zombie(this.scene);
-      zombie.beeld.setDepth(15);
+      zombie = new Zombie(this.scene, this.diepte);
       this.lijst.push(zombie);
     }
     const { x, y } = plekAanDeRand();
-    const { leven, snelheid } = instellingen.proefgolf;
-    zombie.wekOp(x, y, leven, snelheid);
+    zombie.wekOp(x, y, golf);
     return true;
   }
 
@@ -79,7 +96,9 @@ export class Zombies {
   update(dt: number, held: Held, vuur: Kampvuur, schadeAan: boolean): ZombieUitkomst {
     this.golf(dt);
 
-    const { straal, duwKracht, schade, klappenPerSeconde, jaagAfstand } = instellingen.zombies;
+    const { straal, duwKracht } = instellingen.zombies;
+    // Zombies horen het wapen van de held: binnen die afstand komen ze op hem af.
+    const jaagAfstand = held.wapen.geluid;
     const vuurRing = instellingen.kampvuur.botsStraal + straal;
     const heldRing = held.straal + straal;
     const actief = this.lijst.filter((z) => z.actief);
@@ -169,12 +188,12 @@ export class Zombies {
       if (!z.slaat) continue;
       z.klapKlok -= dt;
       if (z.klapKlok > 0) continue;
-      z.klapKlok += 1 / klappenPerSeconde;
+      z.klapKlok += 1 / z.klappenPerSeconde;
       z.klap();
       if (!schadeAan) continue;
       if (z.doel === 'held') {
-        if (held.raak(schade)) uitkomst.heldDood = true;
-      } else if (vuur.raak(schade)) {
+        if (held.raak(z.schade)) uitkomst.heldDood = true;
+      } else if (vuur.raak(z.schade)) {
         uitkomst.vuurGedoofd = true;
       }
     }
@@ -182,18 +201,29 @@ export class Zombies {
     return uitkomst;
   }
 
-  /** De proefgolf: één voor één een nieuwe zombie. */
+  /** De golf: één voor één een nieuwe zombie. */
   private golf(dt: number): void {
     if (this.nogTeGaan <= 0) return;
     this.golfKlok -= dt;
     if (this.golfKlok > 0) return;
     if (this.laatVerschijnen()) {
       this.nogTeGaan--;
-      this.golfKlok += instellingen.proefgolf.tussenSeconden;
+      this.golfKlok += this.tussen;
     } else {
       this.golfKlok = 0.25; // maximum bereikt: straks nog eens proberen
     }
   }
+}
+
+/** Kies een soort uit de golf, naar verhouding van hun "deel". */
+function kiesSoort(delen: readonly GolfDeel[]): GolfDeel {
+  const totaal = delen.reduce((som, d) => som + d.deel, 0);
+  let lot = Math.random() * totaal;
+  for (const d of delen) {
+    lot -= d.deel;
+    if (lot < 0) return d;
+  }
+  return delen[delen.length - 1];
 }
 
 /** Een willekeurige plek vlak binnen de rand van de kaart. */
