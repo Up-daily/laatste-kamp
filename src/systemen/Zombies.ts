@@ -8,6 +8,7 @@ import { Zombie } from '../figuren/Zombie';
 import type { Kampvuur } from '../figuren/Kampvuur';
 import type { Held } from '../figuren/Held';
 import type { Bos } from './Bos';
+import type { Kamp, VerschijnVerbod } from './Kamp';
 
 interface Punt {
   x: number;
@@ -32,6 +33,10 @@ export class Zombies {
   private golfDelen: readonly GolfDeel[] = [];
   /** De bomen (zombies lopen eronder door; alleen de stam geeft een klein duwtje). */
   bos: Bos | null = null;
+  /** Het kamp: zombies verschijnen buiten zijn bouwgrens (plus een extra afstand). */
+  kamp: Kamp | null = null;
+  /** Waar geen zombie mag verschijnen: de bouwgrens van het kamp, en later gebouwen en muren. */
+  readonly verboden: VerschijnVerbod[] = [];
 
   constructor(
     private readonly scene: Phaser.Scene,
@@ -96,7 +101,7 @@ export class Zombies {
     return beste;
   }
 
-  /** Laat een zombie uit de golf verschijnen op een willekeurige plek rond het kamp. Geeft false als het maximum bereikt is. */
+  /** Laat een zombie uit de golf verschijnen (liefst uit het bos, buiten de bouwgrens). Geeft false als het maximum bereikt is. */
   laatVerschijnen(): boolean {
     if (this.golfDelen.length === 0) return false;
     const golf = kiesSoort(this.golfDelen);
@@ -107,9 +112,36 @@ export class Zombies {
       zombie = new Zombie(this.scene, this.diepte);
       this.lijst.push(zombie);
     }
-    const { x, y } = plekRondHetKamp();
+    const { x, y } = this.verschijnPlek();
     zombie.wekOp(x, y, golf);
     return true;
+  }
+
+  /** Mag hier een zombie verschijnen? Niet binnen de bouwgrens (plus extra), en later niet vlak naast een gebouw. */
+  private magVerschijnen(x: number, y: number): boolean {
+    return !this.verboden.some((v) => v.verbiedt(x, y));
+  }
+
+  /**
+   * Waar verschijnt een nieuwe zombie? Bij voorkeur onder een boom, net buiten de grens voor zombies (zo komen ze
+   * uit het bos). Is daar geen bos, dan vanaf de rand van de kaart. Nooit op een plek die verboden is.
+   */
+  private verschijnPlek(): Punt {
+    const { breedte, hoogte } = kaartMaat;
+    const midden = this.kamp ?? { x: breedte / 2, y: hoogte / 2 };
+    const vanaf = this.kamp ? this.kamp.verschijnVanaf : 0;
+    for (let poging = 0; poging < 8 && this.bos; poging++) {
+      const boom = this.bos.willekeurigeBoom(midden.x, midden.y, vanaf, vanaf + instellingen.zombies.verschijnBosDiepte);
+      if (!boom) break;
+      // Ergens onder de kruin, niet precies op de stam.
+      const hoek = Math.random() * Math.PI * 2;
+      const afstand = boom.kruin * Phaser.Math.FloatBetween(0.2, 0.6);
+      const plek = { x: boom.x + Math.cos(hoek) * afstand, y: boom.y + Math.sin(hoek) * afstand };
+      if (this.magVerschijnen(plek.x, plek.y)) return plek;
+    }
+    let plek = plekAanDeRand();
+    for (let poging = 0; poging < 20 && !this.magVerschijnen(plek.x, plek.y); poging++) plek = plekAanDeRand();
+    return plek;
   }
 
   /** Eén stap. dt in seconden. Met `schadeAan` uit (testmenu) slaan zombies zonder schade te doen. */
@@ -271,18 +303,19 @@ function kiesSoort(delen: readonly GolfDeel[]): GolfDeel {
   return delen[delen.length - 1];
 }
 
-/**
- * Een willekeurige plek in een ring rond het kamp (het vuur staat in het midden van de kaart),
- * op instellingen.zombies.verschijnAfstand. Zo duurt het niet lang voor ze er zijn, ook op de grote kaart.
- */
-function plekRondHetKamp(): Punt {
+/** Een willekeurige plek vlak binnen de rand van de kaart (als er geen bos is om uit te komen). */
+function plekAanDeRand(): Punt {
   const binnen = instellingen.zombies.straal + 8;
   const { breedte, hoogte } = kaartMaat;
-  const [dichtst, verst] = instellingen.zombies.verschijnAfstand;
-  const hoek = Math.random() * Math.PI * 2;
-  const afstand = Phaser.Math.FloatBetween(dichtst, verst);
-  return {
-    x: Phaser.Math.Clamp(breedte / 2 + Math.cos(hoek) * afstand, binnen, breedte - binnen),
-    y: Phaser.Math.Clamp(hoogte / 2 + Math.sin(hoek) * afstand, binnen, hoogte - binnen),
-  };
+  const langs = Math.random();
+  switch (Phaser.Math.Between(0, 3)) {
+    case 0:
+      return { x: binnen + langs * (breedte - 2 * binnen), y: binnen };
+    case 1:
+      return { x: breedte - binnen, y: binnen + langs * (hoogte - 2 * binnen) };
+    case 2:
+      return { x: binnen + langs * (breedte - 2 * binnen), y: hoogte - binnen };
+    default:
+      return { x: binnen, y: binnen + langs * (hoogte - 2 * binnen) };
+  }
 }

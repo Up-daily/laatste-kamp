@@ -124,6 +124,10 @@ export interface Uiterlijk {
   grond(scene: Phaser.Scene, breedte: number, hoogte: number, vakje: number): void;
   /** Eén boom, van bovenaf: een kruin met straal `kruin`. `variant` (0 tot 1) kiest een van de vormen en de draaiing. */
   boom(scene: Phaser.Scene, x: number, y: number, kruin: number, variant: number): Phaser.GameObjects.Image;
+  /** Een stam op de grond (van een omgehakte boom), liggend van links naar rechts. */
+  stam(scene: Phaser.Scene): Phaser.GameObjects.Image;
+  /** Een houtsnipper bij het hakken (nummer = welke soort). */
+  houtsnipper(scene: Phaser.Scene, nummer: number): Laagje;
   /** Het kampvuur, met gloed en vonken. */
   kampvuur(scene: Phaser.Scene, x: number, y: number): VuurBeeld;
   /** De held, kijkend naar rechts (draaien doet het spel). */

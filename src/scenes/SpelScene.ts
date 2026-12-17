@@ -19,7 +19,10 @@ import type { Zombie } from '../figuren/Zombie';
 import { Snippers, tril } from '../stijl/gevoel';
 import { scherm, SCHERM_VERANDERD } from '../scherm';
 import { isTestmodus } from '../systemen/proefomgeving';
-import { Bos } from '../systemen/Bos';
+import { Bos, type Boom } from '../systemen/Bos';
+import { Kamp } from '../systemen/Kamp';
+import { Stammen } from '../systemen/Stammen';
+import { bewaar, lees } from '../systemen/opslag';
 import { wapens, type WapenNaam } from '../config/wapens';
 
 /** Seintjes van de speelwereld naar de HUD. */
@@ -49,7 +52,17 @@ export interface NachtVerslag {
 
 /** Diepte (wat ligt boven wat). */
 // De boomkruinen liggen boven de held, zombies en kogels: eronder zie je ze niet. Het balkje van de held ligt erboven.
-const DIEPTE = { snippers: 5, lichamen: 6, munten: 7, vuur: 10, zombies: 15, kogels: 18, held: 20, bomen: 21, lootBalk: 22, heldBalk: 23, sfeer: 30 } as const;
+const DIEPTE = { kampGrens: 4, snippers: 5, lichamen: 6, stammen: 6, munten: 7, vuur: 10, zombies: 15, kogels: 18, held: 20, bomen: 21, lootBalk: 22, houtsnippers: 22, heldBalk: 23, sfeer: 30 } as const;
+
+/** Onder deze naam onthoudt het toestel de zoomstand. */
+const ZOOM_SLEUTEL = 'zoom';
+
+/** De onthouden zoomstand, of de beginstand als er niets (geldigs) onthouden is. */
+function onthoudenZoom(): number {
+  const { start, kleinste, grootste } = instellingen.camera.zoom;
+  const getal = Number.parseFloat(lees(ZOOM_SLEUTEL) ?? '');
+  return Number.isFinite(getal) ? Phaser.Math.Clamp(getal, kleinste, grootste) : start;
+}
 
 /** De instellingen van nacht `nummer`. Na de laatste nacht in de lijst blijft die terugkomen. */
 export function nachtVan(nummer: number): Nacht {
@@ -66,6 +79,9 @@ export class SpelScene extends Phaser.Scene {
   private munten!: Munten;
   lichamen!: Lichamen;
   bos!: Bos;
+  kamp!: Kamp;
+  stammen!: Stammen;
+  private houtsnippers!: Snippers;
   /** Hoe snel de tijd gaat (testmenu). */
   tijdSchaal = 1;
   /** Doen zombies schade (testmenu)? */
@@ -113,6 +129,8 @@ export class SpelScene extends Phaser.Scene {
     // Het bos (K6): bomen op de vaste kaart. In het donker zwak te zien, net als zombies (het nachtvel ligt erover).
     this.bos = new Bos(this, DIEPTE.bomen);
     this.vuur = new Kampvuur(this, breedte / 2, hoogte / 2);
+    this.kamp = new Kamp(this, this.vuur.x, this.vuur.y, DIEPTE.kampGrens);
+    this.stammen = new Stammen(this, DIEPTE.stammen);
     this.vuur.beeld.setDepth(DIEPTE.vuur);
     this.held = new Held(this, this.vuur);
     // Neergevallen ligt hij op de grond: zombies lopen eroverheen.
@@ -120,8 +138,11 @@ export class SpelScene extends Phaser.Scene {
     this.held.bos = this.bos;
     this.zombies = new Zombies(this, DIEPTE.zombies);
     this.zombies.bos = this.bos;
+    this.zombies.kamp = this.kamp;
+    this.zombies.verboden.push(this.kamp);
     this.kogels = new Kogels(this, DIEPTE.kogels);
     this.snippers = new Snippers(this, (n) => uiterlijk.snipper(this, n), instellingen.raakgevoel.maxSnippers, DIEPTE.snippers);
+    this.houtsnippers = new Snippers(this, (n) => uiterlijk.houtsnipper(this, n), instellingen.raakgevoel.maxSnippers / 4, DIEPTE.houtsnippers);
     this.munten = new Munten(this, DIEPTE.munten);
     this.lichamen = new Lichamen(this, DIEPTE.lichamen);
     this.lootBalk = uiterlijk.lootBalk(this);
@@ -152,14 +173,20 @@ export class SpelScene extends Phaser.Scene {
 
     // De held richt op de dichtstbijzijnde zombie binnen bereik, en schiet of slaat als hij klaar is.
     const { doel, nood } = this.held.levend && !this.over ? this.kiesDoel() : { doel: null, nood: null };
-    const actie = this.held.update(dt, doel, nood);
+    // Geen zombie om op te slaan? Dan hakt hij misschien een boom om (K7).
+    const boom = doel ? null : this.kiesBoom();
+    const actie = this.held.update(dt, doel ?? boom, nood);
     const slag = nood ? wapens[nood] : wapen;
     if (actie === 'schiet') {
       const loop = this.held.loopPunt();
       this.kogels.vuur(loop.x, loop.y, this.held.hoek);
     } else if (actie === 'slag' && doel && doel.raak(slag.schade, this.held.hoek)) {
       this.zombieDood(doel, this.held.hoek);
+    } else if (actie === 'slag' && boom) {
+      this.hak(boom);
     }
+    this.bos.update(dt);
+    this.kamp.update();
 
     // Kogels die al vliegen, doen de schade van het vuurwapen (ook als de held intussen zijn mes heeft).
     this.kogels.update(dt, this.zombies.lijst, vuurwapen.bereik, (zombie, hoek) => {
@@ -221,6 +248,31 @@ export class SpelScene extends Phaser.Scene {
     }
     const zichtbaar = this.zombies.dichtstbij(x, y, this.held.wapen.bereik, (z) => !this.bos.onderKruin(z.x, z.y));
     return { doel: zichtbaar, nood: null };
+  }
+
+  /**
+   * Hakken (K7): met de bijl in de hand, overdag, vlak bij een volgroeide boom. Niet als hij aan het looten is,
+   * en niet als er een zombie dichtbij is (de zombie gaat voor). Geeft de boom, of null.
+   */
+  private kiesBoom(): Boom | null {
+    const h = this.held;
+    if (!this.magWerken || h.gekozen !== 'bijl' || this.lootDoel) return null;
+    if (this.zombies.dichtstbij(h.x, h.y, instellingen.bos.zombieVoorrang)) return null;
+    return this.bos.boomBij(h.x, h.y, instellingen.bos.hakBereik);
+  }
+
+  /** Eén slag met de bijl op een boom: houtsnippers, de boom schudt, en na een paar slagen valt hij om (stammen erbij). */
+  private hak(boom: Boom): void {
+    const hoek = Math.atan2(boom.y - this.held.y, boom.x - this.held.x);
+    const { snippersBlijvenSeconden, snippersVervaagSeconden } = instellingen.raakgevoel;
+    this.houtsnippers.strooi(boom.x - Math.cos(hoek) * 6, boom.y - Math.sin(hoek) * 6, hoek + Math.PI, {
+      aantal: 4,
+      blijven: snippersBlijvenSeconden,
+      vervagen: snippersVervaagSeconden,
+    });
+    if (!this.bos.hak(boom, hoek)) return;
+    const [minst, meest] = instellingen.bos.stammen;
+    this.stammen.leg(boom.x, boom.y, hoek, Phaser.Math.Between(minst, meest));
   }
 
   /** Hoeveel kogels zitten er in het lichaam van deze zombie? Gemiddeld zoveel als je nodig had om hem neer te schieten. */
@@ -546,12 +598,16 @@ export class SpelScene extends Phaser.Scene {
   }
 
   /** Hoe ver ingezoomd (1 = gewone maat, kleiner = verder weg). Knijpen met twee vingers verandert dit. */
-  zoom: number = instellingen.camera.zoom.start;
+  zoom: number = onthoudenZoom();
 
-  /** Zoomen (knijpen): binnen de kleinste en grootste stand uit de instellingen. */
+  /**
+   * Zoomen (knijpen): binnen de kleinste en grootste stand uit de instellingen. De stand wordt onthouden op dit toestel
+   * (ook in de app op het beginscherm). Lukt onthouden niet (privé-venster, opslag vol), dan gaat het spel gewoon door.
+   */
   zetZoom(zoom: number): void {
     const { kleinste, grootste } = instellingen.camera.zoom;
     this.zoom = Phaser.Math.Clamp(zoom, kleinste, grootste);
     this.schik();
+    bewaar(ZOOM_SLEUTEL, this.zoom.toFixed(3));
   }
 }

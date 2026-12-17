@@ -1136,6 +1136,10 @@ export class HudScene extends Phaser.Scene {
       enDicht(t.lichamen(lichamen), () => {
         if (!this.spel.lichamenNeerleggen(lichamen)) this.toonMelding(t.alleenOverdag);
       }),
+      wissel(
+        () => (this.spel.bos.groeiKeer === 1 ? t.bomenSnelGroeien : t.bomenGewoonGroeien),
+        () => (this.spel.bos.groeiKeer = this.spel.bos.groeiKeer === 1 ? instellingen.testmenu.groeiKeer : 1),
+      ),
       enDicht(t.nachtKlaar, () => this.spel.nachtKlaar()),
       ...springNacht.map((nummer) => enDicht(t.springNaarNacht(nummer), () => this.spel.springNaarNacht(nummer))),
       k(t.testmodusUit, () => this.testmodusUit()),
@@ -1173,6 +1177,8 @@ export class HudScene extends Phaser.Scene {
     this.testKnop = null;
     this.spel.tijdSchaal = 1;
     this.spel.zombieSchade = true;
+    this.spel.kamp.toonGrens = false;
+    this.spel.bos.groeiKeer = 1;
   }
 
   // ---------------------------------------------------------------- pijltjes

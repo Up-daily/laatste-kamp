@@ -105,7 +105,7 @@ Elke stap past in één werksessie en is daarna speelbaar op de telefoon. De vol
 | K4 | **Ervaringspunten.** Elke verslagen zombie levert ervaringspunten op (kort "+XP" bij de zombie, een klein balkje in de HUD). Bij genoeg punten krijg je een verbeterpunt. Overdag en in de pauze besteed je die in het bord "Held": meer leven, sneller lopen, meer dragen (dragen werkt pas vanaf K8). Elke verbetering heeft een paar niveaus. Ervaringspunten blijven als de held doodgaat; bij game over gaan ze voorlopig terug naar nul. | Verdien punten en besteed ze. Merk je het verschil? Blijven ze na doodgaan? | Middel |
 | K5 | **De bijl.** De eerste zombie die je loot, levert gegarandeerd de hakbijl op, met de melding "Hakbijl gevonden!" (sinds 0.3.1; eerst was het bij zonsopgang na nacht 1). Hij komt in de rij met spullen boven het vakje. Met de bijl slaat de held vanzelf naar zombies dichtbij: meer schade dan het mes, minder bereik dan het pistool. Hakken komt in K7. | Kies de bijl. Slaat hij harder dan het mes? Zie je de zwaai? | Licht |
 | K6 | **Gras en bos.** De lege kaart met raster wordt één vaste kaart met gras en bosjes bomen rond het kamp. Klaar in 0.4.0: de kaart staat als tekstraster in `src/config/kaart.ts` (`.` gras, `B` bos), met een open plek rond het vuur. Aangepast in 0.5.0: de held en zombies lopen onder de boomkruinen door en worden eronder getekend (je ziet ze er niet). Alleen de stam geeft een klein duwtje opzij. Zombies lopen rechtdoor door het bos en kunnen er onverwacht uit komen. Een zombie onder een kruin is verstopt: vanaf open terrein schiet de held er niet vanzelf op, maar staat hij heel dichtbij, dan pakt de held vanzelf mes of bijl. Staat de held zelf onder de bomen, dan schiet hij gewoon op alles (sinds 0.6.0; een verborgen regel, zie de ontwerpregels). In 0.6.0 is de kaart groter geworden (64 × 64 vakjes, meer bos) en kun je zoomen door met twee vingers te knijpen. | Loop door het bos. Blijf je haken aan bomen? Blijft het spel vlot? | Middel |
-| K7 | **Hakken.** Met de bijl in de hand hakt de held overdag vanzelf als hij bij een boom staat: armbeweging, houtsnippers, de boom schudt en valt om. Er blijven stammen liggen. Een zombie dichtbij gaat voor. | Hak een boom om. Zie je elke slag? Hoeveel stammen krijg je? | Middel |
+| K7 | **Hakken.** Met de bijl in de hand hakt de held overdag vanzelf als hij bij een boom staat: armbeweging, houtsnippers, de boom schudt en valt om. Er blijven stammen liggen. Een zombie dichtbij gaat voor. Klaar in 0.7.0: na 4 slagen valt de boom om en blijven er 3 à 4 stammen liggen. Bomen groeien langzaam terug, alleen op plekken waar in de begin-kaart een boom stond en alleen als er nog bomen in de buurt staan; een helemaal gekapt groepje groeit nooit terug. Testmenu: "Bomen sneller laten groeien". | Hak een boom om. Zie je elke slag? Hoeveel stammen krijg je? | Middel |
 | K8 | **Dragen.** De held pakt vanzelf stammen op (eerst 2 tegelijk) en je ziet ze op zijn rug. Zolang er geen opslag is, breng je ze rechtstreeks naar een bouwplan. | Pak stammen op. Zie je ze op zijn rug? Kun je er niet meer dan 2 dragen? | Middel |
 | K9 | **Bouwplan tekenen.** Overdag is er de knop "Bouwen". Je tekent een opslag (vierkant hekje), of trekt met je duim een muur van punt A naar punt B. Het plan is een doorschijnende blauwe bouwtekening, met het benodigde hout erbij. Wissen en "Terug" kunnen ook. De dagklok loopt door. | Teken een opslag en een paar muren. Kun je ze weer wissen? Is goed te zien hoeveel hout nodig is? | Zwaar |
 | K10 | **Bouwen met hout en de opslag.** Loop met hout naar de bouwtekening: de held legt het vanzelf neer en het bouwwerk wordt stap voor stap echt. Het eerste bouwwerk van dag 1 is de opslag (5 à 6 hout). Daarna kun je hout in de opslag leggen (beperkte inhoud) en er weer uit halen. Zombies blijven staan bij een muur en slaan hem kapot. | Bouw op dag 1 de opslag, leg er hout in en bouw daarna een stuk muur. Lopen zombies op de muur stuk? | Zwaar |
@@ -239,6 +239,15 @@ Elke stap past in één werksessie en is daarna speelbaar op de telefoon. De vol
 
 ### 3.6 Zombies en muren, poort en landschap
 
+**Waar zombies verschijnen (sinds 0.7.0):**
+- Rond het kampvuur ligt de **bouwgrens**: het gebied waarbinnen de speler muren mag bouwen. De grootte hangt af van het niveau van het kamp (zie "Kamp-niveaus" hieronder; waarden in `instellingen.kamp.bouwgrens`). De bouwgrens wordt niet getekend, alleen in testmodus.
+- Zombies verschijnen buiten de bouwgrens plus een vaste extra afstand. Bij voorkeur komen ze uit het bos: ze verschijnen onder boomkruinen, niet verder dan een vaste diepte voorbij die grens (zo zijn ze binnen redelijke tijd bij het kamp). Is daar geen bos, dan komen ze vanaf de rand van de kaart.
+- Nooit binnen de bouwgrens, en later nooit vlak naast een gebouw. In de code is dat één regel ("verschijnverbod"): gebouwen en muren die later komen, melden zich daar ook aan en tellen dan vanzelf mee.
+
+**Waarom zombies naar het vuur gaan:** ze worden vooral aangetrokken door licht en rook; dichtbij gaan ze op de held af. Verborgen (zie de ontwerpregels): een lantaarn op zijn felst trekt zombies sneller en van verder aan.
+
+**Kamp-niveaus:** het kampvuur blijft altijd een vuur, in de "tuin" van de speler. Wat eromheen groeit is de eigen woning: bankjes, een tent, en uiteindelijk een groot huis (de tussenstappen werken we nog uit). Elk niveau maakt de bouwgrens groter.
+
 1. **Eerst eenvoudig (stap K9 en K10):**
    - Zombies lopen recht naar het vuur, of naar de held als die dichtbij en hoorbaar is. Dat doen ze nu ook al.
    - Staat er een muur of poort in de weg, dan blijven ze staan en slaan ze erop tot hij kapot is.
@@ -363,6 +372,7 @@ Hier is alleen gelezen; er is niets gerepareerd. De volledige uitleg staat in he
 - Versie 0.4.0: K6 (gras en bos), de nacht eindigt op tijd (zombies vluchten), kiezen in de rij op de richting van het vegen.
 - Versie 0.5.0: gloed rond het vuur alleen 's nachts, kogelbuit in balans, hooguit 100 kogels, onder boomkruinen door lopen (zombies verstopt in het bos).
 - Versie 0.6.0: grotere kaart met meer bos, zombies verschijnen in een ring rond het kamp, zoomen met twee vingers, vanuit het bos op alles schieten, onregelmatige kampgrond.
+- Versie 0.7.0: losse bomen op de open plek, de zoomstand wordt onthouden, de bouwgrens en zombies die uit het bos komen, K7 (hakken en teruggroeien).
 - Versie 0.3.1: één vakje met een openklappende rij, de bijl bij het eerste lichaam, "−" in het bord Held, "Level up!", een passend testmenu en een meetblok voor de wazige bovenkant.
 - Het versienummer staat in `package.json` (veld `version`). Het spel leest het daar bij het bouwen uit.
 - Op het pauzebord staat de versie met de datum van de bouw, bijvoorbeeld "v0.2.0 · 17 dec".
@@ -602,7 +612,8 @@ De eerste 2 dagen worden een speelbare uitleg: het spel laat stap voor stap zien
 
 ### Landschap en kamp (ideeën)
 
-- **Bomen groeien terug:** na verloop van tijd groeit een gekapte boom terug als er nog bomen omheen staan. Een helemaal gekapt groepje groeit niet meer terug.
+- **Introfilmpje met de lore:** zombies hebben een vorm van intelligentie en hebben geleerd dat waar rook en licht is, vaak overlevenden zijn. Het filmpje geeft hints, geen regels (zie de ontwerpregels).
+- **Bomen groeien terug:** gebouwd in 0.7.0 (zie K7).
 - **Wegen bouwen:** op een weg lopen mensen sneller.
 - **Wachttorens:**
   - wachters zitten hoog in de toren met ingerolde touwladders; zombies lopen eronder door en de wachters zijn veilig;
