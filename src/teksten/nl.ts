@@ -43,6 +43,23 @@ export const teksten = {
   wapens: {
     pistool: 'Pistool',
     mes: 'Mes',
+    bijl: 'Hakbijl',
+  },
+  /** Bij zonsopgang na nacht 1. */
+  bijlGevonden: 'Hakbijl gevonden!',
+  xp: (aantal: number) => `+${aantal} XP`,
+  verbeterpunt: 'Verbeterpunt!',
+  /** Het bord "Held": verbeterpunten besteden. */
+  held: {
+    knop: (punten: number) => (punten > 0 ? `Held (${punten})` : 'Held'),
+    kop: 'Held',
+    punten: (aantal: number) => `Verbeterpunten: ${aantal}`,
+    leven: (leven: number) => `Leven ${leven}`,
+    snelheid: (procent: number) => `Snelheid +${procent}%`,
+    dragen: (stammen: number) => `Dragen ${stammen} (later)`,
+    niveau: (niveau: number, max: number) => `${niveau}/${max}`,
+    erbij: '+',
+    klaar: 'Klaar',
   },
   zombies: {
     loper: 'Loper',
@@ -62,6 +79,7 @@ export const teksten = {
     muntenErbij: (aantal: number) => `+${aantal} munten`,
     kogelsErbij: (aantal: number) => `+${aantal} kogels`,
     lichamen: (aantal: number) => `${aantal} lichamen neerleggen`,
+    xpErbij: (aantal: number) => `+${aantal} XP`,
     alleenOverdag: 'Alleen overdag',
     testmodusUit: 'Testmodus uit',
     sluiten: 'Sluiten',

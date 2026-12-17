@@ -4,7 +4,7 @@ import Phaser from 'phaser';
 import { palet, doorzichtig, type Kleur } from '../stijl/palet';
 import { flakker } from '../stijl/gevoel';
 import { instellingen } from '../config/instellingen';
-import type { Uiterlijk } from './uiterlijk';
+import type { Uiterlijk, Voorwerp } from './uiterlijk';
 
 const GLOED = 'vormen-gloed';
 const VONK = 'vormen-vonk';
@@ -340,47 +340,129 @@ export const vormen: Uiterlijk = {
     };
   },
 
-  vakje(scene, maat, icoon, getal) {
+  wielVakje(scene, maat, getal) {
     const half = maat / 2;
     const achter = scene.add.graphics();
     achter.fillStyle(palet.nachtzwart.getal, 0.6).fillRect(-half + 3, -half + 4, maat, maat);
     achter.fillStyle(palet.asfalt.getal, 0.85).fillRect(-half, -half, maat, maat);
     const rand = scene.add.graphics();
+    // Het plaatje zit in een eigen laagje dat kan "draaien" (omklappen zoals een rol).
     const plaatje = scene.add.graphics();
-    if (icoon === 'pistool') {
-      // Een pistool van opzij: loop, kast en greep.
-      plaatje.fillStyle(palet.beton.getal, 1).fillRect(-13, -9, 24, 7);
-      plaatje.fillStyle(palet.beton.getal, 1).fillRect(-13, -2, 9, 3);
-      plaatje.fillStyle(palet.hout.getal, 1).fillRect(-13, 0, 8, 12);
-      plaatje.lineStyle(1.5, palet.nachtzwart.getal, 1).strokeRect(-13, -9, 24, 7).strokeRect(-13, 0, 8, 12);
-      plaatje.lineStyle(1.5, palet.beton.getal, 1).strokeRect(-4, -1, 5, 5);
-    } else {
-      // Een mes, schuin: houten heft en een lemmet van oud papier.
-      plaatje.fillStyle(palet.hout.getal, 1).fillRect(-14, -2, 11, 5);
-      plaatje.fillStyle(palet.oudPapier.getal, 1).fillTriangle(-3, -4, -3, 4, 15, 0);
-      plaatje.lineStyle(1, palet.nachtzwart.getal, 0.9).strokeTriangle(-3, -4, -3, 4, 15, 0);
-      plaatje.setAngle(-35);
-    }
-    const delen: Phaser.GameObjects.GameObject[] = [achter, rand, plaatje];
+    const rol = scene.add.container(0, 0, [plaatje]);
+    // Puntjes rechts: hoeveel standen het wiel heeft, en welke bovenaan staat.
+    const puntjes = scene.add.graphics();
+    const delen: Phaser.GameObjects.GameObject[] = [achter, rand, rol, puntjes];
     if (getal) {
-      getal.setOrigin(1, 1).setPosition(half - 3, half - 1);
+      getal.setOrigin(1, 1).setPosition(half - 3, half - 1).setVisible(false);
       delen.push(getal);
     }
     const beeld = scene.add.container(0, 0, delen);
     beeld.setSize(maat, maat);
-    const zetGekozen = (aan: boolean) => {
+    let gekozen = false;
+    let leeg = true;
+
+    const tekenRand = () => {
       rand.clear();
-      if (aan) {
+      if (gekozen) {
         rand.lineStyle(3, palet.kampvuur.getal, 1).strokeRect(-half, -half, maat, maat);
         rand.fillStyle(palet.gloed.getal, 0.35).fillRect(-half, -half, maat, 3);
       } else {
         rand.lineStyle(2, palet.beton.getal, 0.8).strokeRect(-half, -half, maat, maat);
       }
-      // Niet gekozen: half doorzichtig, zodat de vakjes weinig in de weg zitten.
-      beeld.setAlpha(aan ? 1 : 0.6);
+      // Niet gekozen: half doorzichtig; leeg (dicht): nog vager.
+      beeld.setAlpha(gekozen ? 1 : leeg ? 0.4 : 0.65);
     };
-    zetGekozen(false);
-    return { beeld, zetGekozen };
+
+    const tekenPlaatje = (voorwerp: Voorwerp | null) => {
+      plaatje.clear().setAngle(0);
+      if (voorwerp === 'pistool') {
+        plaatje.fillStyle(palet.beton.getal, 1).fillRect(-13, -9, 24, 7).fillRect(-13, -2, 9, 3);
+        plaatje.fillStyle(palet.hout.getal, 1).fillRect(-13, 0, 8, 12);
+        plaatje.lineStyle(1.5, palet.nachtzwart.getal, 1).strokeRect(-13, -9, 24, 7).strokeRect(-13, 0, 8, 12);
+        plaatje.lineStyle(1.5, palet.beton.getal, 1).strokeRect(-4, -1, 5, 5);
+      } else if (voorwerp === 'mes') {
+        plaatje.fillStyle(palet.hout.getal, 1).fillRect(-14, -2, 11, 5);
+        plaatje.fillStyle(palet.oudPapier.getal, 1).fillTriangle(-3, -4, -3, 4, 15, 0);
+        plaatje.lineStyle(1, palet.nachtzwart.getal, 0.9).strokeTriangle(-3, -4, -3, 4, 15, 0);
+        plaatje.setAngle(-35);
+      } else if (voorwerp === 'bijl') {
+        // Een hakbijl: lange houten steel, een grijze kop met een lichte snede.
+        plaatje.fillStyle(palet.hout.getal, 1).fillRect(-3, -14, 5, 28);
+        plaatje.fillStyle(palet.beton.getal, 1).fillRect(2, -14, 9, 10);
+        plaatje.fillStyle(palet.oudPapier.getal, 1).fillRect(10, -14, 3, 10);
+        plaatje.lineStyle(1.5, palet.nachtzwart.getal, 1).strokeRect(2, -14, 11, 10).strokeRect(-3, -14, 5, 28);
+        plaatje.setAngle(20);
+      } else {
+        // Leeg: twee dichtgetimmerde planken.
+        plaatje.lineStyle(4, palet.hout.getal, 0.7).lineBetween(-14, -10, 14, 10).lineBetween(-14, 10, 14, -10);
+      }
+    };
+
+    const tekenPuntjes = (stand: number, aantal: number) => {
+      puntjes.clear();
+      if (aantal < 2) return;
+      const tussen = 7;
+      const boven = -((aantal - 1) * tussen) / 2;
+      for (let k = 0; k < aantal; k++) {
+        puntjes.fillStyle(k === stand ? palet.gloed.getal : palet.beton.getal, 1).fillCircle(-half + 5, boven + k * tussen, k === stand ? 2.2 : 1.6);
+      }
+    };
+
+    tekenPlaatje(null);
+    tekenRand();
+    return {
+      beeld,
+      zetGekozen(aan) {
+        gekozen = aan;
+        tekenRand();
+      },
+      zetInhoud(voorwerp, stand, aantal, draai) {
+        leeg = voorwerp === null;
+        getal?.setVisible(voorwerp === 'pistool');
+        tekenPuntjes(stand, aantal);
+        tekenRand();
+        scene.tweens.killTweensOf(rol);
+        if (draai === 0) {
+          rol.setScale(1).setY(0);
+          tekenPlaatje(voorwerp);
+          return;
+        }
+        // Draaien: het oude plaatje klapt weg (die kant op), het nieuwe klapt erin.
+        scene.tweens.add({
+          targets: rol,
+          scaleY: 0,
+          y: -draai * 10,
+          duration: 90,
+          ease: 'Quad.easeIn',
+          onComplete: () => {
+            tekenPlaatje(voorwerp);
+            rol.setY(draai * 10);
+            scene.tweens.add({ targets: rol, scaleY: 1, y: 0, duration: 130, ease: 'Back.easeOut' });
+          },
+        });
+      },
+      val() {
+        scene.tweens.killTweensOf(beeld);
+        beeld.setScale(1.35);
+        scene.tweens.add({ targets: beeld, scale: 1, duration: 500, ease: 'Bounce.easeOut' });
+      },
+    };
+  },
+
+  ervaringsBalk(scene, breedte) {
+    const hoogte = 4;
+    const rand = scene.add.graphics();
+    rand.fillStyle(palet.nachtzwart.getal, 0.7).fillRect(-breedte / 2 - 1, -hoogte / 2 - 1, breedte + 2, hoogte + 2);
+    const vulling = scene.add.graphics();
+    const beeld = scene.add.container(0, 0, [rand, vulling]);
+    return {
+      beeld,
+      zet(deel) {
+        const d = Phaser.Math.Clamp(deel, 0, 1);
+        vulling.clear();
+        vulling.fillStyle(palet.gloed.getal, 0.9).fillRect(-breedte / 2, -hoogte / 2, breedte * d, hoogte);
+      },
+    };
   },
 
   pijltje(scene) {
@@ -495,14 +577,25 @@ export const vormen: Uiterlijk = {
     mes.fillStyle(palet.oudPapier.getal, 1).fillTriangle(19, -3, 19, 3, 33, 0);
     mes.lineStyle(1, palet.nachtzwart.getal, 0.8).strokeTriangle(19, -3, 19, 3, 33, 0);
     mes.setVisible(false);
-    // Het spoor van een zwaai: een vage boog voor de held.
+    // De hakbijl: een langere houten steel met een grijze kop. Normaal weggestopt.
+    const bijl = scene.add.graphics();
+    bijl.fillStyle(palet.hout.getal, 1).fillRect(10, -2, 26, 4);
+    bijl.fillStyle(palet.beton.getal, 1).fillRect(30, -10, 8, 9);
+    bijl.fillStyle(palet.oudPapier.getal, 1).fillRect(30, -12, 8, 3);
+    bijl.lineStyle(1, palet.nachtzwart.getal, 0.9).strokeRect(30, -12, 8, 11);
+    bijl.setVisible(false);
+    // Het spoor van een zwaai: een vage boog voor de held (bij de bijl groter en voller).
     const spoor = scene.add.graphics();
-    spoor.lineStyle(4, palet.oudPapier.getal, 0.55).beginPath().arc(0, 0, 28, -1.1, 1.1).strokePath();
+    let inHandNu: Voorwerp = 'pistool';
+    const tekenSpoor = (straal: number, dikte: number) => {
+      spoor.clear().lineStyle(dikte, palet.oudPapier.getal, 0.55).beginPath().arc(0, 0, straal, -1.1, 1.1).strokePath();
+    };
+    tekenSpoor(28, 4);
     spoor.setAlpha(0).setVisible(false);
 
     const figuur = scene.add.container(0, 0, [loop, g, oplicht]);
     let gebukt = false;
-    const beeld = scene.add.container(x, y, [plas, spoor, mes, figuur, flits]);
+    const beeld = scene.add.container(x, y, [plas, spoor, mes, bijl, figuur, flits]);
 
     return {
       beeld,
@@ -515,19 +608,27 @@ export const vormen: Uiterlijk = {
         if (ligt) {
           flits.setVisible(false);
           mes.setVisible(false);
+          bijl.setVisible(false);
           spoor.setVisible(false);
         }
       },
-      inHand(soort) {
-        loop.setVisible(soort === 'schiet');
+      inHand(voorwerp) {
+        inHandNu = voorwerp;
+        loop.setVisible(voorwerp === 'pistool');
+        if (voorwerp === 'bijl') tekenSpoor(40, 7);
+        else tekenSpoor(28, 4);
       },
       zwaai(seconden) {
         // Van links naar rechts langs de voorkant, snel en duidelijk.
-        const duur = Math.min(220, seconden * 1000 * 0.7);
-        scene.tweens.killTweensOf([mes, spoor]);
-        mes.setVisible(true).setRotation(-1.2);
+        // De bijl zwaait trager en zwaarder dan het mes.
+        const ding = inHandNu === 'bijl' ? bijl : mes;
+        const duur = Math.min(inHandNu === 'bijl' ? 300 : 220, seconden * 1000 * 0.7);
+        scene.tweens.killTweensOf([mes, bijl, spoor]);
+        mes.setVisible(false);
+        bijl.setVisible(false);
+        ding.setVisible(true).setRotation(-1.3);
         spoor.setVisible(true).setAlpha(0.9);
-        scene.tweens.add({ targets: mes, rotation: 1.2, duration: duur, ease: 'Quad.easeOut', onComplete: () => mes.setVisible(false) });
+        scene.tweens.add({ targets: ding, rotation: 1.2, duration: duur, ease: inHandNu === 'bijl' ? 'Cubic.easeIn' : 'Quad.easeOut', onComplete: () => ding.setVisible(false) });
         scene.tweens.add({ targets: spoor, alpha: 0, duration: duur * 1.4, ease: 'Quad.easeIn', onComplete: () => spoor.setVisible(false) });
       },
       buk(aan) {

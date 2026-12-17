@@ -14,6 +14,7 @@ import { Zombies } from '../systemen/Zombies';
 import { Kogels } from '../systemen/Kogels';
 import { Munten } from '../systemen/Munten';
 import { Lichamen, type Lichaam } from '../systemen/Lichamen';
+import { Ervaring, type Verbetering } from '../systemen/Ervaring';
 import type { Zombie } from '../figuren/Zombie';
 import { Snippers, tril } from '../stijl/gevoel';
 import { scherm, SCHERM_VERANDERD } from '../scherm';
@@ -31,6 +32,10 @@ export const MUNT_GEPAKT = 'munt-gepakt';
 export const BUIT = 'buit';
 /** De speler doet iets voor het eerst (bijvoorbeeld 'looten'). Hier kan later de tutorial op aanhaken (stap K22). */
 export const EERSTE_KEER = 'eerste-keer';
+/** Ervaringspunten verdiend op (x, y): aantal, en hoeveel nieuwe verbeterpunten dat opleverde. */
+export const XP = 'xp';
+/** Nieuw gereedschap gevonden (bijvoorbeeld 'bijl'). */
+export const GEREEDSCHAP = 'gereedschap';
 
 /** Wat het bord "De zon komt op" laat zien. */
 export interface NachtVerslag {
@@ -86,6 +91,8 @@ export class SpelScene extends Phaser.Scene {
   private lootDoel: Lichaam | null = null;
   private lootDeel = 0;
   private lootBalk!: KleineBalk;
+  /** Ervaringspunten en verbeteringen van de held (stap K4). */
+  readonly ervaring = new Ervaring();
   /** Wat de speler al eens gedaan heeft (voor het seintje EERSTE_KEER). */
   private readonly gedaan = new Set<string>();
   /** Volgt de camera nu de held (of kijkt hij naar het vuur omdat de held neerligt)? */
@@ -198,6 +205,7 @@ export class SpelScene extends Phaser.Scene {
     });
     this.lichamen.leg(zombie.x, zombie.y, hoek, zombie.soort);
     this.verslagen++;
+    this.geefXp(instellingen.ervaring.perZombie, zombie.x, zombie.y);
     zombie.slaap();
   }
 
@@ -240,6 +248,33 @@ export class SpelScene extends Phaser.Scene {
     this.held.buk(false);
     this.events.emit(BUIT, x, y, kogels, munten);
     this.eersteKeer('looten');
+  }
+
+  /** Ervaringspunten erbij (de HUD toont "+XP" op die plek, en een melding bij een nieuw verbeterpunt). */
+  private geefXp(aantal: number, x: number, y: number): void {
+    const nieuw = this.ervaring.erbij(aantal);
+    this.events.emit(XP, x, y, aantal, nieuw);
+  }
+
+  /** Eén verbeterpunt besteden (bord "Held"). Geeft false als het niet kan. */
+  verbeter(soort: Verbetering): boolean {
+    if (!this.ervaring.besteed(soort)) return false;
+    this.pasVerbeteringenToe();
+    return true;
+  }
+
+  private pasVerbeteringenToe(): void {
+    this.held.zetVerbeteringen(this.ervaring.extraLeven, this.ervaring.snelheidKeer);
+  }
+
+  /** Testmenu: ervaringspunten erbij. */
+  xpErbij(aantal: number): void {
+    this.geefXp(aantal, this.held.x, this.held.y);
+  }
+
+  /** De hakbijl krijgen (zonsopgang na nacht 1), als hij hem nog niet heeft. */
+  private geefBijl(): void {
+    if (this.held.krijg('bijl')) this.events.emit(GEREEDSCHAP, 'bijl');
   }
 
   /** Seintje EERSTE_KEER, één keer per soort actie (bijvoorbeeld 'looten' of 'wisselen'). */
@@ -340,7 +375,9 @@ export class SpelScene extends Phaser.Scene {
     this.lichamen.ruimOp();
     this.muntenTotaal = instellingen.start.munten;
     this.held.kogels = instellingen.start.kogels;
-    this.held.kies(instellingen.held.wapen);
+    this.held.beginOpnieuw();
+    // Game over: ervaringspunten en verbeteringen voorlopig terug naar nul (besluit 10: alleen kaarten blijven).
+    this.ervaring.nulZetten();
     this.vuur.herstel();
     this.beginNacht(1, true);
     this.events.emit(OPNIEUW_BEGONNEN);
@@ -358,6 +395,8 @@ export class SpelScene extends Phaser.Scene {
     if (this.over) return;
     this.munten.allesNaarTeller(this.muntGepakt);
     this.vuur.herstel();
+    // Verder dan nacht 1 gesprongen? Dan heeft de held de bijl al.
+    if (nummer > instellingen.held.bijlNaNacht) this.geefBijl();
     this.beginNacht(nummer, true);
   }
 
@@ -409,6 +448,8 @@ export class SpelScene extends Phaser.Scene {
     this.munten.allesNaarTeller(this.muntGepakt);
     const verslag: NachtVerslag = { nacht: this.nacht, verslagen: this.verslagen, kogelsOver: this.held.kogels };
     this.events.emit(ZON_OP, verslag);
+    // Na nacht 1: de hakbijl (in het gereedschapswiel).
+    if (this.nacht >= instellingen.held.bijlNaNacht) this.geefBijl();
   }
 
   /** Een munt is bij de held (of bij zonsopgang bij de teller). */

@@ -97,8 +97,8 @@ Elke stap past in één werksessie en is daarna speelbaar op de telefoon. De vol
 | K1 | **Kogels.** De held begint met een beperkt aantal kogels. Naast de muntenteller komt een kogelteller. Zijn de kogels op, dan pakt de held vanzelf zijn mes: hij slaat naar zombies dichtbij, met een duidelijke zwaai. In nacht 1 gaat een zombie in één messlag dood. Zombies laten 's nachts geen munten meer vallen; munten worden buit (K3). | Speel nacht 1 en schiet alles leeg. Pakt de held vanzelf zijn mes? Zie je de zwaai? Kun je nacht 1 nog winnen? | Middel |
 | K2 | **Lichamen en vanzelf dag en nacht.** Dode zombies blijven liggen tot de dag. De dag heeft een klok en gaat vanzelf over in de nacht. "Start de nacht" maakt de dag korter; langer maken kan niet. Alleen het kampvuur geeft licht. Zombies buiten het licht zijn nog zwak te zien. Het leven van de held vult vanzelf langzaam aan. Vastgelegd: 's nachts kan de held niet hakken, looten of bouwen. | Wacht een hele dag af: begint de nacht vanzelf? Blijven de lichamen liggen? Zie je zombies in het donker nog net? Komt het leven van de held langzaam terug? | Middel |
 | K3 | **Vakjes onderin (pistool en mes) en looten.** Onderin staan kleine vakjes: pistool en mes. Eén tik wisselt wat de held vasthoudt. Zijn de kogels op, dan springt hij vanzelf naar het mes. Looten: overdag loop je naar een lichaam. Er verschijnt een balkje dat in 2,5 seconde volloopt, en de held bukt. Daarna krijg je buit (kogels en munten) en verdwijnt het lichaam. 's Nachts kan looten niet. | Wissel tussen pistool en mes; start de joystick niet? Loot de lichamen van nacht 1. Krijg je kogels en munten? Stopt het balkje als je wegloopt? | Zwaar |
-| K4 | **Ervaringspunten.** Elke verslagen zombie levert ervaringspunten op. Daarmee maak je de held beter: meer leven, sneller lopen, meer dragen. Ervaringspunten blijven als de held doodgaat. | Verdien punten en besteed ze. Merk je het verschil? Blijven ze na doodgaan? | Middel |
-| K5 | **De bijl.** Bij zonsopgang na nacht 1 krijg je de hakbijl. Die komt als derde vakje naast pistool en mes (de vakjes zelf zijn er sinds K3). Met de bijl slaat de held vanzelf naar zombies dichtbij. | Wissel tussen pistool, mes en bijl. Slaat de bijl harder dan het mes? | Licht |
+| K4 | **Ervaringspunten.** Elke verslagen zombie levert ervaringspunten op (kort "+XP" bij de zombie, een klein balkje in de HUD). Bij genoeg punten krijg je een verbeterpunt. Overdag en in de pauze besteed je die in het bord "Held": meer leven, sneller lopen, meer dragen (dragen werkt pas vanaf K8). Elke verbetering heeft een paar niveaus. Ervaringspunten blijven als de held doodgaat; bij game over gaan ze voorlopig terug naar nul. | Verdien punten en besteed ze. Merk je het verschil? Blijven ze na doodgaan? | Middel |
+| K5 | **De bijl.** Bij zonsopgang na nacht 1 krijg je de hakbijl, met een korte melding. Hij komt in het linkervakje (het gereedschapswiel). Met de bijl slaat de held vanzelf naar zombies dichtbij: meer schade dan het mes, minder bereik dan het pistool. Hakken komt in K7. | Kies de bijl. Slaat hij harder dan het mes? Zie je de zwaai? | Licht |
 | K6 | **Gras en bos.** De lege kaart met raster wordt één vaste kaart met gras en bosjes bomen rond het kamp. Bomen houden de held en zombies tegen. | Loop door het bos. Blijf je haken aan bomen? Blijft het spel vlot? | Middel |
 | K7 | **Hakken.** Met de bijl in de hand hakt de held overdag vanzelf als hij bij een boom staat: armbeweging, houtsnippers, de boom schudt en valt om. Er blijven stammen liggen. Een zombie dichtbij gaat voor. | Hak een boom om. Zie je elke slag? Hoeveel stammen krijg je? | Middel |
 | K8 | **Dragen.** De held pakt vanzelf stammen op (eerst 2 tegelijk) en je ziet ze op zijn rug. Zolang er geen opslag is, breng je ze rechtstreeks naar een bouwplan. | Pak stammen op. Zie je ze op zijn rug? Kun je er niet meer dan 2 dragen? | Middel |
@@ -340,7 +340,9 @@ Hier is alleen gelezen; er is niets gerepareerd. De volledige uitleg staat in he
     - Wat je met munten doet, komt later (zie "Ideeën voor later").
     - De winkelcode en de winkelvoorraad zijn verwijderd na K1 en K2. De munten zelf blijven.
 13. **Hakbijl:** die krijg je bij zonsopgang na nacht 1.
-14. **Vakjes eerder:** de vakjes onderin komen al in K3, met pistool en mes. De bijl komt er in K5 bij als derde vakje.
+14. **Vakjes eerder:** de vakjes onderin komen al in K3, met pistool en mes.
+    - **Sinds versie 0.3.0: twee wielen.** Rechts het wapenwiel (pistool en mes samen in één vakje), links het gereedschapswiel (nu alleen de hakbijl, later meer). Omhoog of omlaag vegen draait het wiel; tikken = de held houdt dat vast. Zijn de kogels op, dan draait het wapenwiel vanzelf naar het mes.
+    - Meer wapens of gereedschap is later één regel extra in een wiel. Dubbel tikken kan later de voorwerpkaart tonen.
 15. **Tutorial:** de eerste 2 dagen worden later een speelbare uitleg (K22, de laatste stap van fase 1).
     - Bij het bouwen houden we er rekening mee dat de tutorial makkelijk kan aanhaken: het spel geeft een seintje als de speler iets voor het eerst doet (bijvoorbeeld `eersteKeer('looten')`).
 
@@ -351,6 +353,7 @@ Hier is alleen gelezen; er is niets gerepareerd. De volledige uitleg staat in he
   - Een kleine reparatie verhoogt het laatste getal: 0.2.1.
   - Bij de echte uitgave wordt het 1.0.0.
 - Stap K3 (met de vakjes en de reparaties) is versie **0.2.0**.
+- Versie 0.3.0: K4 (ervaringspunten), K5 (de bijl) en de twee wielen.
 - Het versienummer staat in `package.json` (veld `version`). Het spel leest het daar bij het bouwen uit.
 - Op het pauzebord staat de versie met de datum van de bouw, bijvoorbeeld "v0.2.0 · 17 dec".
 - **Nieuwe versie online:** het spel laadt die niet vanzelf, want dat zet je terug naar nacht 1. Overdag of in de pauze verschijnt een klein houten bordje "Nieuwe versie beschikbaar" met "Nu laden" en "Later". Nooit tijdens de nacht. Na "Later" komt het bordje pas de volgende dag terug.
@@ -585,6 +588,11 @@ Fase 1 is het speelbare begin: één held, één kampvuur, nachten, munten, mure
 ### Tutorial (fase 1, stap K22)
 
 De eerste 2 dagen worden een speelbare uitleg: het spel laat stap voor stap zien wat je moet doen, bijvoorbeeld een boom hakken, de opslag bouwen en een zombie looten. Details volgen later. In de code geeft het spel nu al een seintje als je iets voor het eerst doet, zodat de tutorial daar later op kan aanhaken.
+
+### Wapenkamer en draaglimiet (idee)
+
+- **Wapenkamer:** een gebouw om wapens in op te slaan en uit te delen aan overlevenden (fase 2).
+- **Draaglimiet:** de held draagt niet alles tegelijk, bijvoorbeeld 2 wapens + mes + hakbijl. De rest ligt in de wapenkamer.
 
 ### Handel met munten (idee, nog niet besloten)
 
