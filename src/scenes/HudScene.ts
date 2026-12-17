@@ -1,5 +1,5 @@
 // Alles wat over de speelwereld heen ligt: levensbalk van het vuur, nachtnummer, kogel- en muntenteller,
-// de twee wielen onderin (wapens rechts, gereedschap links), wat je vond bij het looten,
+// het vakje onderin (wat de held vasthoudt, met de rij spullen die erboven openklapt), wat je vond bij het looten,
 // ervaringspunten ("+XP", het balkje en het bord "Held" om verbeterpunten te besteden),
 // overdag de dagklok, het geheime gebaar voor de testmodus (tikken of vasthouden),
 // het bordje "Nieuwe versie beschikbaar" (overdag of in de pauze),
@@ -14,11 +14,11 @@ import { instellingen } from '../config/instellingen';
 import { palet } from '../stijl/palet';
 import { letters } from '../stijl/letters';
 import { teksten } from '../teksten/nl';
-import { uiterlijk, type KleineBalk, type Levensbalk, type MuntenTeller, type Teller, type WielVakje } from '../uiterlijk/uiterlijk';
+import { uiterlijk, type KleineBalk, type Levensbalk, type MuntenTeller, type Teller, type Vakje } from '../uiterlijk/uiterlijk';
 import { isErEenNieuweVersie, laadNieuweVersie, versie, versieDatum } from '../systemen/versie';
 import type { WapenNaam } from '../config/wapens';
-import type { Wiel } from '../figuren/Held';
 import { verbeteringen, type Verbetering } from '../systemen/Ervaring';
+import { meetgegevens } from '../systemen/meten';
 import { Joystick } from '../menu/Joystick';
 import { scherm, isDwars, SCHERM_VERANDERD } from '../scherm';
 import { isTestmodus, kiesManifest, zetTestmodusAan, zetTestmodusUit } from '../systemen/proefomgeving';
@@ -41,8 +41,6 @@ const BALK_BREEDTE = 250;
 const RIJ_HOOGTE = 30;
 /** Nooit meer munten tegelijk in de lucht naar de teller; de rest telt meteen. */
 const MAX_VLIEGENDE_MUNTEN = 60;
-/** De wielen onderin, van links naar rechts. */
-const WIELEN: readonly Wiel[] = ['gereedschap', 'wapen'];
 
 export class HudScene extends Phaser.Scene {
   private spel!: SpelScene;
@@ -71,6 +69,11 @@ export class HudScene extends Phaser.Scene {
   private testAan = false;
   private testmenu: Phaser.GameObjects.Container | null = null;
   private testmenuHoogte = 0;
+  private testmenuBreedte = 0;
+  /** Meetblok boven het pauzebord (alleen testmodus). */
+  private meetBlok: Phaser.GameObjects.Container | null = null;
+  /** Punten die in het bord "Held" deze keer gezet zijn (die mag je terugzetten tot "Klaar"). */
+  private readonly dezeKeer: Record<Verbetering, number> = { leven: 0, snelheid: 0, dragen: 0 };
   private tikken: number[] = [];
   private testKnop: Phaser.GameObjects.Container | null = null;
   private aftelBord!: Phaser.GameObjects.Container;
@@ -100,16 +103,15 @@ export class HudScene extends Phaser.Scene {
   private versieBordje!: Phaser.GameObjects.Container;
   /** "Later" gedrukt: het bordje komt pas de volgende dag terug. */
   private versieUitgesteld = false;
-  /** De wielvakjes onderin. */
-  private readonly vakjes = new Map<Wiel, WielVakje>();
+  /** Het vakje onderin: wat de held vasthoudt. */
+  private vakje!: Vakje;
   private vakjeKogels: Phaser.GameObjects.Text | null = null;
-  /** Wat de vakjes nu laten zien (om alleen bij een verandering bij te werken). */
-  private vakjesGetoond = '';
-  private readonly bovenaanGetoond: Record<Wiel, WapenNaam | null | undefined> = { wapen: undefined, gereedschap: undefined };
-  /** Welke kant een wiel voor het laatst gedraaid is (voor de animatie). */
-  private readonly laatsteDraai: Record<Wiel, 1 | -1> = { wapen: 1, gereedschap: 1 };
-  /** Een vinger op een vakje: om tikken en vegen uit elkaar te houden. */
-  private veeg: { vinger: number; wiel: Wiel; y: number; gedraaid: boolean } | null = null;
+  /** Wat het vakje nu laat zien (om alleen bij een verandering bij te werken). */
+  private vakjeGetoond: WapenNaam | null = null;
+  /** Een duim op het vakje: om een korte tik en vasthouden uit elkaar te houden. */
+  private greep: { vinger: number; x: number; y: number; klok: Phaser.Time.TimerEvent } | null = null;
+  /** De rij met spullen boven het vakje (alleen als die open is). */
+  private rij: { beeld: Phaser.GameObjects.Container; vakjes: { naam: WapenNaam; vakje: Vakje; x: number; y: number }[]; onder: WapenNaam | null } | null = null;
   private xpBalk!: KleineBalk;
   private xpGetoond = -1;
   private heldKnopTekst!: Phaser.GameObjects.Text;
@@ -179,7 +181,7 @@ export class HudScene extends Phaser.Scene {
       [DAG_BEGONNEN, this.dagBegonnen],
       [BUIT, this.toonBuit],
       [XP, this.toonXp],
-      [GEREEDSCHAP, this.gereedschapGevonden],
+      [GEREEDSCHAP, this.ietsGevonden],
     ];
     for (const [naam, actie] of seintjes) this.spel.events.on(naam, actie, this);
     this.schik();
@@ -292,82 +294,144 @@ export class HudScene extends Phaser.Scene {
     this.tweens.add({ targets: this.kogelTeller.icoon, scale: 1, duration: 120, ease: 'Quad.easeOut' });
   }
 
-  // ---------------------------------------------------------------- wielen onderin
+  // ---------------------------------------------------------------- het vakje onderin
 
   /**
-   * Twee vakjes onderin, elk met een wiel: rechts de wapens (pistool, mes), links het gereedschap (de hakbijl).
-   * - Tikken op een vakje: de held houdt dat vast (oranje rand).
-   * - Omhoog of omlaag vegen op een vakje: het wiel draait naar het volgende (of vorige).
-   * Een vakje is een knop: tikken of vegen erop start geen joystick.
-   * (Later: dubbel tikken toont de voorwerpkaart; de eerste tik kiest dan gewoon.)
+   * Eén vakje onderin: wat de held vasthoudt (bij het pistool met de kogels).
+   * - Vasthouden: boven het vakje klapt een rij open met al zijn spullen. Schuif je duim naar een voorwerp
+   *   en laat los: dat houdt hij vast. Loslaten buiten de rij verandert niets.
+   * - Korte tik: weer pakken wat hij hiervoor vasthad.
+   * Het vakje is een knop: tikken of vasthouden erop start geen joystick (de joystick begint alleen bij het neerzetten
+   * van een duim, en nooit op een knop). De rij past zich aan het aantal spullen aan, ook bij 6 of meer.
+   * (Later: dubbel tikken toont de voorwerpkaart.)
    */
   private maakVakjes(): void {
-    const { maat } = instellingen.vakjes;
-    for (const wiel of WIELEN) {
-      // In het wapenwiel staan de kogels klein in de hoek (als het pistool bovenaan staat).
-      const getal = wiel === 'wapen' ? this.tekst('', letters.stencil, 12, palet.oudPapier.hex).setShadow(1, 1, palet.nachtzwart.hex, 0, false, true) : null;
-      if (getal) this.vakjeKogels = getal;
-      const vakje = uiterlijk.wielVakje(this, maat, getal);
-      vakje.beeld.setDepth(45).setInteractive({ useHandCursor: true });
-      vakje.beeld.on(Phaser.Input.Events.GAMEOBJECT_POINTER_DOWN, (p: Phaser.Input.Pointer) => {
-        this.veeg = { vinger: p.id, wiel, y: p.y, gedraaid: false };
-      });
-      this.vakjes.set(wiel, vakje);
+    const getal = this.tekst('', letters.stencil, 12, palet.oudPapier.hex).setShadow(1, 1, palet.nachtzwart.hex, 0, false, true);
+    this.vakjeKogels = getal;
+    this.vakje = uiterlijk.vakje(this, instellingen.vakjes.maat, getal);
+    this.vakje.zetGekozen(true);
+    this.vakje.beeld.setDepth(45).setInteractive({ useHandCursor: true });
+    this.vakje.beeld.on(Phaser.Input.Events.GAMEOBJECT_POINTER_DOWN, (p: Phaser.Input.Pointer) => this.pakVakje(p));
+    this.input.on(Phaser.Input.Events.POINTER_MOVE, this.schuifOpVakje, this);
+    this.input.on(Phaser.Input.Events.POINTER_UP, this.loslatenVakje, this);
+    this.input.on(Phaser.Input.Events.POINTER_UP_OUTSIDE, this.loslatenVakje, this);
+  }
+
+  /** Een duim komt op het vakje. Blijft hij liggen, dan klapt de rij open. */
+  private pakVakje(p: Phaser.Input.Pointer): void {
+    if (this.spel.isOver || this.greep) return;
+    const { x, y } = this.hudPunt(p);
+    const klok = this.time.delayedCall(instellingen.vakjes.openNa, () => this.openRij());
+    this.greep = { vinger: p.id, x, y, klok };
+  }
+
+  private schuifOpVakje(p: Phaser.Input.Pointer): void {
+    const greep = this.greep;
+    if (!greep || p.id !== greep.vinger) return;
+    const { x, y } = this.hudPunt(p);
+    if (!this.rij && Math.hypot(x - greep.x, y - greep.y) >= instellingen.vakjes.openBijSchuiven) this.openRij();
+    const rij = this.rij;
+    if (!rij) return;
+    // Welk voorwerp ligt onder de duim? Dat krijgt de oranje rand en wordt iets groter.
+    const vang = instellingen.vakjes.maat / 2 + instellingen.vakjes.vangRand;
+    const onder = rij.vakjes.find((v) => Math.abs(x - v.x) <= vang && Math.abs(y - v.y) <= vang)?.naam ?? null;
+    if (onder !== rij.onder) {
+      rij.onder = onder;
+      this.tekenRijKeuze();
     }
-    this.input.on(Phaser.Input.Events.POINTER_MOVE, this.veegBeweegt, this);
-    this.input.on(Phaser.Input.Events.POINTER_UP, this.veegLos, this);
-    this.input.on(Phaser.Input.Events.POINTER_UP_OUTSIDE, this.veegLos, this);
   }
 
-  /** Vegen: elke veegAfstand omhoog draait het wiel één stand verder, omlaag één terug. */
-  private veegBeweegt(p: Phaser.Input.Pointer): void {
-    const veeg = this.veeg;
-    if (!veeg || p.id !== veeg.vinger || this.spel.isOver) return;
-    const dy = (p.y - veeg.y) / scherm.scherpte;
-    if (Math.abs(dy) < instellingen.vakjes.veegAfstand) return;
-    const richting: 1 | -1 = dy < 0 ? 1 : -1;
-    veeg.y = p.y;
-    veeg.gedraaid = true;
-    if (this.spel.held.draai(veeg.wiel, richting)) {
-      this.laatsteDraai[veeg.wiel] = richting;
-      this.spel.eersteKeer('wiel draaien');
+  private loslatenVakje(p: Phaser.Input.Pointer): void {
+    const greep = this.greep;
+    if (!greep || p.id !== greep.vinger) return;
+    const rij = this.rij;
+    const onder = rij?.onder ?? null;
+    this.laatVakjeLos();
+    if (this.spel.isOver) return;
+    if (!rij) {
+      // Korte tik: terug naar wat hij hiervoor vasthad.
+      if (this.spel.held.wisselTerug()) this.spel.eersteKeer('terugwisselen');
+      return;
+    }
+    if (onder && this.spel.held.kies(onder)) this.spel.eersteKeer('kiezen');
+  }
+
+  /** De duim is weg (of het spel pauzeert): de klok stoppen en de rij dichtklappen. */
+  private laatVakjeLos(): void {
+    this.greep?.klok.remove(false);
+    this.greep = null;
+    this.rij?.beeld.destroy();
+    this.rij = null;
+  }
+
+  /** Een punt van de aanraking in HUD-beeldpunten (de HUD-camera kan ingezoomd zijn voor scherpte). */
+  private hudPunt(p: Phaser.Input.Pointer): { x: number; y: number } {
+    const punt = this.cameras.main.getWorldPoint(p.x, p.y);
+    return { x: punt.x, y: punt.y };
+  }
+
+  /**
+   * De rij met spullen boven het vakje. Passen ze niet naast elkaar, dan komen er meer rijen boven elkaar
+   * (de onderste rij het dichtst bij je duim).
+   */
+  private openRij(): void {
+    if (this.rij || !this.greep || this.spel.isOver) return;
+    this.greep.klok.remove(false);
+    const { maat, tussen, boven } = instellingen.vakjes;
+    const { breedte } = scherm;
+    const spullen = this.spel.held.spullen;
+    const stap = maat + tussen;
+    const perRij = Math.max(1, Math.min(spullen.length, Math.floor((breedte - 16 + tussen) / stap)));
+    const rijen = Math.ceil(spullen.length / perRij);
+    const rijBreedte = perRij * stap - tussen;
+    // Midden boven het vakje, maar binnen het scherm.
+    const midden = Phaser.Math.Clamp(this.vakje.beeld.x, 8 + rijBreedte / 2, breedte - 8 - rijBreedte / 2);
+    const onderY = this.vakje.beeld.y - maat - boven;
+    const plank = this.add.rectangle(midden, onderY - ((rijen - 1) * stap) / 2, rijBreedte + 12, rijen * stap - tussen + 12, palet.nachtzwart.getal, 0.7);
+    const delen: Phaser.GameObjects.GameObject[] = [plank];
+    const vakjes = spullen.map((naam, k) => {
+      const r = Math.floor(k / perRij);
+      const inRij = Math.min(perRij, spullen.length - r * perRij);
+      const x = midden - ((inRij - 1) * stap) / 2 + (k % perRij) * stap;
+      const y = onderY - r * stap;
+      const getal = naam === 'pistool' ? this.tekst(String(this.spel.held.kogels), letters.stencil, 12, this.spel.held.kogels > 0 ? palet.oudPapier.hex : palet.roest.hex).setShadow(1, 1, palet.nachtzwart.hex, 0, false, true) : null;
+      const vakje = uiterlijk.vakje(this, maat, getal);
+      vakje.zetInhoud(naam, false);
+      vakje.beeld.setPosition(x, y);
+      delen.push(vakje.beeld);
+      return { naam, vakje, x, y };
+    });
+    const beeld = this.add.container(0, 0, delen).setDepth(60).setAlpha(0);
+    this.tweens.add({ targets: beeld, alpha: 1, duration: 120 });
+    this.rij = { beeld, vakjes, onder: null };
+    this.tekenRijKeuze();
+  }
+
+  /** Oranje rand: het voorwerp onder je duim, of (als je duim nergens op staat) wat hij nu vasthoudt. */
+  private tekenRijKeuze(): void {
+    const rij = this.rij;
+    if (!rij) return;
+    const gekozen = rij.onder ?? this.spel.held.gekozen;
+    for (const { naam, vakje } of rij.vakjes) {
+      vakje.zetGekozen(naam === gekozen);
+      this.tweens.killTweensOf(vakje.beeld);
+      this.tweens.add({ targets: vakje.beeld, scale: naam === rij.onder ? 1.18 : 1, duration: 90 });
     }
   }
 
-  /** Loslaten zonder vegen = een tik: dat wiel vasthouden. */
-  private veegLos(p: Phaser.Input.Pointer): void {
-    const veeg = this.veeg;
-    if (!veeg || p.id !== veeg.vinger) return;
-    this.veeg = null;
-    if (veeg.gedraaid || this.spel.isOver) return;
-    if (this.spel.held.kiesWiel(veeg.wiel)) this.spel.eersteKeer('wisselen');
-  }
-
-  /** De vakjes volgen de held: wat bovenaan staat, welk wiel hij vasthoudt (ook als hij vanzelf zijn mes pakt). */
+  /** Het vakje volgt de held (ook als hij vanzelf zijn mes pakt): het plaatje klapt om. */
   private werkVakjesBij(): void {
-    const held = this.spel.held;
-    const sleutel = `${held.hand}|${held.bovenaan('wapen')}|${held.bovenaan('gereedschap')}|${held.wielen.wapen.length}|${held.wielen.gereedschap.length}`;
-    if (sleutel === this.vakjesGetoond) return;
-    const eerste = this.vakjesGetoond === '';
-    this.vakjesGetoond = sleutel;
-    for (const wiel of WIELEN) {
-      const vakje = this.vakjes.get(wiel);
-      if (!vakje) continue;
-      const boven = held.bovenaan(wiel);
-      const lijst = held.wielen[wiel];
-      const anders = boven !== this.bovenaanGetoond[wiel];
-      // Draaien alleen als er al iets stond (nieuw gereedschap "valt" in plaats daarvan in het vakje).
-      const draai = !eerste && anders && this.bovenaanGetoond[wiel] ? this.laatsteDraai[wiel] : 0;
-      this.bovenaanGetoond[wiel] = boven;
-      vakje.zetInhoud(boven, boven ? lijst.indexOf(boven) : 0, lijst.length, draai);
-      vakje.zetGekozen(held.hand === wiel && boven !== null);
-    }
+    const gekozen = this.spel.held.gekozen;
+    if (gekozen === this.vakjeGetoond) return;
+    const eerste = this.vakjeGetoond === null;
+    this.vakjeGetoond = gekozen;
+    this.vakje.zetInhoud(gekozen, !eerste);
   }
 
-  /** Nieuw gereedschap (de hakbijl): een melding, en het linkervakje valt even op. */
-  private gereedschapGevonden(naam: WapenNaam): void {
+  /** Iets nieuws gevonden (de hakbijl): een melding, en het vakje valt even op. */
+  private ietsGevonden(naam: WapenNaam): void {
     if (naam === 'bijl') this.toonMelding(teksten.bijlGevonden);
-    this.vakjes.get('gereedschap')?.val();
+    this.vakje.val();
   }
 
   // ---------------------------------------------------------------- ervaring
@@ -383,8 +447,8 @@ export class HudScene extends Phaser.Scene {
     if (ervaring.punten !== this.heldPuntenGetoond) {
       this.heldPuntenGetoond = ervaring.punten;
       const tekst = teksten.held.knop(ervaring.punten);
-      this.heldKnopTekst.setText(tekst);
-      this.pauzeHeldTekst.setText(tekst);
+      this.pasIn(this.heldKnopTekst.setText(tekst));
+      this.pasIn(this.pauzeHeldTekst.setText(tekst));
     }
   }
 
@@ -401,10 +465,16 @@ export class HudScene extends Phaser.Scene {
   /**
    * Het bord "Held": verbeterpunten besteden aan meer leven, sneller lopen en (later) meer dragen.
    * Alleen overdag of in de pauze. Elke verbetering heeft een paar niveaus.
+   * Met "−" zet je een punt terug, maar alleen een punt dat je deze keer gezet hebt (tot je op "Klaar" drukt).
    */
   private openHeldBord(): void {
     if (this.spel.isOver || !(this.gepauzeerd || this.spel.fase === 'dag')) return;
-    this.sluitHeldBord();
+    for (const soort of verbeteringen) this.dezeKeer[soort] = 0;
+    this.tekenHeldBord();
+  }
+
+  private tekenHeldBord(): void {
+    this.heldBord?.destroy();
     this.joystick.loslaten();
     if (!this.heldLaag) {
       this.heldLaag = this.add.rectangle(0, 0, 10, 10, palet.nachtzwart.getal, 0.5).setOrigin(0).setDepth(98.5);
@@ -425,14 +495,25 @@ export class HudScene extends Phaser.Scene {
     };
     verbeteringen.forEach((soort, i) => {
       const y = -44 + i * 52;
-      const naam = this.tekst(waarde[soort], letters.typemachine, 16, palet.oudPapier.hex).setOrigin(0, 0.5).setPosition(-128, y).setShadow(1, 1, palet.nachtzwart.hex, 0, false, true);
-      const niveau = this.tekst(t.niveau(ervaring.niveau[soort], ervaring.maxNiveau(soort)), letters.stencil, 15, palet.gloed.hex).setOrigin(0.5).setPosition(62, y);
+      const naam = this.pasIn(this.tekst(waarde[soort], letters.typemachine, 15, palet.oudPapier.hex).setOrigin(0, 0.5).setPosition(-132, y).setShadow(1, 1, palet.nachtzwart.hex, 0, false, true), 146);
+      const niveau = this.tekst(t.niveau(ervaring.niveau[soort], ervaring.maxNiveau(soort)), letters.stencil, 15, palet.gloed.hex).setOrigin(0.5).setPosition(36, y);
+      const kanEraf = this.dezeKeer[soort] > 0;
+      const eraf = this.knop(t.eraf, 40, 40, 22, () => {
+        if (this.dezeKeer[soort] > 0 && this.spel.zetTerug(soort)) {
+          this.dezeKeer[soort]--;
+          this.tekenHeldBord();
+        }
+      }).setPosition(80, y).setAlpha(kanEraf ? 1 : 0.35);
+      if (!kanEraf) eraf.disableInteractive();
       const kan = ervaring.kanBesteden(soort);
-      const erbij = this.knop(t.erbij, 44, 40, 22, () => {
-        if (this.spel.verbeter(soort)) this.openHeldBord();
-      }).setPosition(112, y).setAlpha(kan ? 1 : 0.35);
+      const erbij = this.knop(t.erbij, 40, 40, 22, () => {
+        if (this.spel.verbeter(soort)) {
+          this.dezeKeer[soort]++;
+          this.tekenHeldBord();
+        }
+      }).setPosition(124, y).setAlpha(kan ? 1 : 0.35);
       if (!kan) erbij.disableInteractive();
-      delen.push(naam, niveau, erbij);
+      delen.push(naam, niveau, eraf, erbij);
     });
     const klaar = this.knop(t.klaar, 140, 46, 19, () => this.sluitHeldBord()).setY(118);
     delen.push(klaar);
@@ -729,14 +810,40 @@ export class HudScene extends Phaser.Scene {
   private pauzeer(): void {
     if (this.gepauzeerd || this.spel.isOver) return;
     this.gepauzeerd = true;
+    this.laatVakjeLos();
     this.joystick.loslaten();
     this.sluitTestmenu();
     this.scene.pause('spel');
     this.pauzeLaag.setVisible(true);
     this.pauzeBord.setVisible(true).setScale(0.85).setAlpha(0);
     this.tweens.add({ targets: this.pauzeBord, alpha: 1, scale: 1, duration: 250, ease: 'Back.easeOut' });
+    this.toonMeetBlok();
     // Terug uit een andere app? Dan staat hier de pauze: een goed moment om naar een nieuwe versie te kijken.
     this.kijkNaarVersie();
+  }
+
+  /**
+   * Testmodus: boven het pauzebord een blok met meetgegevens van het scherm (scherpte, maten, app of Safari,
+   * veilige randen, hoe de HUD tekent). Zo kunnen we een schermafbeelding uit Safari en uit de app vergelijken.
+   */
+  private toonMeetBlok(): void {
+    this.meetBlok?.destroy();
+    this.meetBlok = null;
+    if (!this.testAan || !this.gepauzeerd) return;
+    const regels = meetgegevens(this.game, this);
+    const tekst = this.tekst(regels.join('\n'), letters.typemachine, 11, palet.oudPapier.hex).setOrigin(0.5, 1);
+    tekst.setAlign('left').setLineSpacing(2);
+    const { breedte } = scherm;
+    this.pasIn(tekst, breedte - 24);
+    const plank = this.add.rectangle(0, 4, tekst.width + 16, tekst.height + 12, palet.nachtzwart.getal, 0.85).setOrigin(0.5, 1);
+    plank.setStrokeStyle(1, palet.beton.getal, 0.8);
+    this.meetBlok = this.add.container(0, 0, [plank, tekst]).setDepth(97);
+    this.plaatsMeetBlok();
+  }
+
+  /** Net boven het pauzebord, in het midden. */
+  private plaatsMeetBlok(): void {
+    this.meetBlok?.setPosition(scherm.breedte / 2, this.pauzeBord.y - 110 - 12);
   }
 
   private hervat(): void {
@@ -747,6 +854,8 @@ export class HudScene extends Phaser.Scene {
     // Het bord "Held" mag alleen open blijven als het dag is.
     if (this.spel.fase !== 'dag') this.sluitHeldBord();
     this.pauzeBord.setVisible(false);
+    this.meetBlok?.destroy();
+    this.meetBlok = null;
     // Het bordje van de nieuwe versie mag alleen blijven staan als het dag is (dan bovenin).
     if (this.versieBordje.visible) {
       if (this.spel.fase === 'dag') this.plaatsVersieBordje();
@@ -790,6 +899,20 @@ export class HudScene extends Phaser.Scene {
 
   // ---------------------------------------------------------------- onderdelen maken
 
+  /**
+   * Tekst die binnen `ruimte` beeldpunten moet passen (in een knop of op een bord): te breed, dan wordt de letter
+   * kleiner (niet geschaald, zodat hij scherp blijft). Zonder `ruimte`: dezelfde ruimte als de vorige keer.
+   */
+  private pasIn(tekst: Phaser.GameObjects.Text, ruimte?: number): Phaser.GameObjects.Text {
+    if (ruimte !== undefined) tekst.setData('ruimte', ruimte).setData('grootte', parseFloat(String(tekst.style.fontSize)));
+    const max = tekst.getData('ruimte') as number | undefined;
+    let grootte = tekst.getData('grootte') as number | undefined;
+    if (!max || !grootte) return tekst;
+    tekst.setFontSize(grootte);
+    while (tekst.width > max && grootte > 9) tekst.setFontSize(--grootte);
+    return tekst;
+  }
+
   private tekst(inhoud: string, familie: string, grootte: number, kleur: string): Phaser.GameObjects.Text {
     return this.add.text(0, 0, inhoud, {
       fontFamily: familie,
@@ -819,7 +942,7 @@ export class HudScene extends Phaser.Scene {
 
   /** Een knop die even inveert als je hem indrukt, en pas bij loslaten iets doet. */
   private knop(inhoud: string, breedte: number, hoogte: number, grootte: number, actie: () => void): Phaser.GameObjects.Container {
-    const tekst = this.tekst(inhoud, letters.stencil, grootte, palet.nachtzwart.hex);
+    const tekst = this.pasIn(this.tekst(inhoud, letters.stencil, grootte, palet.nachtzwart.hex), breedte - 14);
     const knop = uiterlijk.knop(this, breedte, hoogte, tekst);
     knop.setInteractive({ useHandCursor: true });
     let ingedrukt = false;
@@ -854,6 +977,7 @@ export class HudScene extends Phaser.Scene {
   }
 
   private toonGameOver(): void {
+    this.laatVakjeLos();
     this.sluitTestmenu();
     this.sluitHeldBord();
     this.joystick.loslaten();
@@ -928,16 +1052,19 @@ export class HudScene extends Phaser.Scene {
     if (this.spel.isOver || !this.testAan) return;
     const { tijdVersnelling, extraZombies, vuurBijnaOpProcent, heldBijnaDoodProcent, springNacht, extraMunten, extraKogels, lichamen, extraXp } = instellingen.testmenu;
     const t = teksten.testmenu;
-    const breedte = 220;
+    // Twee kolommen, zodat het menu tussen de VUUR-balk en het vakje onderin past.
+    const knopBreedte = 168;
+    const kolomTussen = 10;
+    const breedte = 2 * knopBreedte + 3 * kolomTussen;
     const knopHoogte = 38;
     const tussen = 46;
-    const k = (tekst: string, actie: () => void) => this.knop(tekst, breedte - 40, knopHoogte, 15, actie);
+    const k = (tekst: string, actie: () => void) => this.knop(tekst, knopBreedte, knopHoogte, 15, actie);
 
     // Knoppen die iets aan- of uitzetten tonen steeds wat ze bij de volgende druk doen.
     const wissel = (tekst: () => string, actie: () => void): Phaser.GameObjects.Container => {
       const knop = k(tekst(), () => {
         actie();
-        (knop.list[1] as Phaser.GameObjects.Text).setText(tekst());
+        this.pasIn((knop.list[1] as Phaser.GameObjects.Text).setText(tekst()));
       });
       return knop;
     };
@@ -971,14 +1098,20 @@ export class HudScene extends Phaser.Scene {
       k(t.testmodusUit, () => this.testmodusUit()),
       k(t.sluiten, () => this.sluitTestmenu()),
     ];
-    const hoogte = 52 + tussen * knoppen.length;
+    const rijen = Math.ceil(knoppen.length / 2);
+    const hoogte = 52 + tussen * rijen;
     const kop = this.tekst(t.kop, letters.stencil, 15, palet.oudPapier.hex);
     const plank = uiterlijk.bord(this, breedte, hoogte, kop);
     const boven = -hoogte / 2;
     kop.setY(boven + 22);
-    knoppen.forEach((knop, i) => knop.setY(boven + 64 + i * tussen));
+    // Van boven naar beneden: eerst de linkerkolom vol, dan de rechter.
+    knoppen.forEach((knop, i) => {
+      const kolom = Math.floor(i / rijen);
+      knop.setPosition((kolom === 0 ? -1 : 1) * (knopBreedte + kolomTussen) / 2, boven + 64 + (i % rijen) * tussen);
+    });
 
     this.testmenuHoogte = hoogte;
+    this.testmenuBreedte = breedte;
     this.testmenu = this.add.container(0, 0, [plank, ...knoppen]).setDepth(90);
     this.schik();
   }
@@ -1090,9 +1223,12 @@ export class HudScene extends Phaser.Scene {
     if (this.zonBord.visible) this.zonBord.setScale(this.bordSchaal());
 
     if (this.testmenu) {
-      const ruimte = hoogte - veiligBoven - veiligOnder - 24;
-      const schaal = Math.min(1, (breedte - 24) / (220 + 10), ruimte / (this.testmenuHoogte + 10));
-      this.testmenu.setScale(schaal).setPosition(breedte / 2, veiligBoven + 12 + ruimte / 2);
+      // Tussen de rij onder de VUUR-balk (met het xp-balkje en de dagklok) en het vakje onderin.
+      const boven = this.rijOnder + 34;
+      const onder = hoogte - veiligOnder - 10 - instellingen.vakjes.maat - 8;
+      const ruimte = Math.max(100, onder - boven);
+      const schaal = Math.min(1, (breedte - 12) / this.testmenuBreedte, ruimte / this.testmenuHoogte);
+      this.testmenu.setScale(schaal).setPosition(breedte / 2, boven + ruimte / 2);
     }
     // TEST-knop linksonder, groot genoeg voor een duim.
     this.testKnop?.setPosition(10 + 38, hoogte - veiligOnder - 10 - 23);
@@ -1102,12 +1238,10 @@ export class HudScene extends Phaser.Scene {
     this.klokTekst.setPosition(breedte / 2 - half, this.rijOnder + 16);
     // Overdag: de knoppen boven de rij van de TEST-knop.
     this.dagKnoppen.setPosition(breedte / 2, hoogte - veiligOnder - 92).setScale(Math.min(1, (breedte - 20) / 330));
-    // De wielen rechtsonder (iets van de rand af, dicht bij je duim), op de rij van de TEST-knop (die staat links).
-    const { maat, tussen, vanRechts } = instellingen.vakjes;
-    WIELEN.forEach((wiel, i) => {
-      const plek = WIELEN.length - 1 - i;
-      this.vakjes.get(wiel)?.beeld.setPosition(breedte - vanRechts - maat / 2 - plek * (maat + tussen), hoogte - veiligOnder - 10 - maat / 2);
-    });
+    // Het vakje rechtsonder (iets van de rand af, dicht bij je duim), op de rij van de TEST-knop (die staat links).
+    const { maat, vanRechts } = instellingen.vakjes;
+    this.laatVakjeLos();
+    this.vakje.beeld.setPosition(breedte - vanRechts - maat / 2, hoogte - veiligOnder - 10 - maat / 2);
     this.heldLaag?.setSize(breedte, hoogte);
     this.heldLaag?.input?.hitArea.setTo(0, 0, breedte, hoogte);
     this.heldBord?.setPosition(breedte / 2, hoogte / 2).setScale(this.bordSchaal());
@@ -1119,6 +1253,8 @@ export class HudScene extends Phaser.Scene {
     this.pauzeLaag.setSize(breedte, hoogte);
     this.pauzeLaag.input?.hitArea.setTo(0, 0, breedte, hoogte);
     this.pauzeBord.setPosition(breedte / 2, hoogte / 2);
+    // Na een maatverandering opnieuw meten.
+    if (this.meetBlok) this.toonMeetBlok();
     // Net boven het midden, zodat je het vuur (midden in beeld) nog ziet.
     this.aftelBord.setPosition(breedte / 2, hoogte / 2 - 95);
 

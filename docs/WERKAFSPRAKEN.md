@@ -1,0 +1,31 @@
+# Laatste Kamp: vaste werkafspraken
+
+Een opdracht kan kort zijn: "Volg docs/WERKAFSPRAKEN.md". Dan gelden deze regels.
+
+1. **Begin.** Lees eerst `docs/PLAN.md`. Werk op een eigen branch vanaf de nieuwste main.
+2. **Grenzen.**
+   - Niets verwijderen zonder toestemming (behalve wat in de opdracht staat).
+   - Geen geheimen, sleutels of wachtwoorden.
+   - Zuinig met verbruik.
+   - Bouw niets uit latere stappen.
+3. **Waar dingen staan.**
+   - Alle spelwaarden in het instellingenbestand (`src/config/instellingen.ts`).
+   - Alle teksten in `src/teksten/nl.ts`.
+   - Alle kleuren uit het palet.
+   - Tekst moet altijd binnen knoppen en borden passen.
+4. **Versienummer** 0.STAP.REPARATIE in `package.json`: een nieuwe stap = middelste getal +1, een reparatie = laatste getal +1.
+5. **Testen.**
+   - Bouwen (`npm run build`) en de stijlcontrole (`npm run stijl`) moeten slagen.
+   - Test in de browser op telefoonformaat, met aanraken.
+   - Schermafbeeldingen in `_verslag/`.
+6. **Samenvoegen.**
+   - Slaagt alles, dan zelf samenvoegen in main en pushen.
+   - Alleen git in deze map, de GitHub-inlog niet veranderen, nooit force push.
+   - Lukt dat niet zonder problemen: stop en meld het.
+   - Uitzondering: bij "alleen plannen" niet zelf samenvoegen.
+7. **Verslag** in de chat én in `_verslag/LAATSTE.md` (overschrijven), kort en in eenvoudig Nederlands:
+   - wat is klaar;
+   - is het samengevoegd en welke versie staat online;
+   - wat kan ik testen op mijn telefoon en hoe;
+   - wat niet lukte of waar je twijfelt.
+8. **Afgekapt?** Controleer altijd of de opdracht eindigt met "EINDE OPDRACHT". Zo niet: stop en meld dat hij is afgekapt.

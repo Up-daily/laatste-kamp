@@ -1,6 +1,6 @@
 # Laatste Kamp: plan
 
-Dit is het plan voor het spel. De gemaakte keuzes staan in hoofdstuk 8 ("Besluiten"). Ideeën voor na fase 1 staan in hoofdstuk 9.
+Dit is het plan voor het spel. De gemaakte keuzes staan in hoofdstuk 8 ("Besluiten"). Ideeën voor na fase 1 staan in hoofdstuk 9. De vaste werkafspraken staan in `docs/WERKAFSPRAKEN.md`.
 
 ---
 
@@ -98,7 +98,7 @@ Elke stap past in één werksessie en is daarna speelbaar op de telefoon. De vol
 | K2 | **Lichamen en vanzelf dag en nacht.** Dode zombies blijven liggen tot de dag. De dag heeft een klok en gaat vanzelf over in de nacht. "Start de nacht" maakt de dag korter; langer maken kan niet. Alleen het kampvuur geeft licht. Zombies buiten het licht zijn nog zwak te zien. Het leven van de held vult vanzelf langzaam aan. Vastgelegd: 's nachts kan de held niet hakken, looten of bouwen. | Wacht een hele dag af: begint de nacht vanzelf? Blijven de lichamen liggen? Zie je zombies in het donker nog net? Komt het leven van de held langzaam terug? | Middel |
 | K3 | **Vakjes onderin (pistool en mes) en looten.** Onderin staan kleine vakjes: pistool en mes. Eén tik wisselt wat de held vasthoudt. Zijn de kogels op, dan springt hij vanzelf naar het mes. Looten: overdag loop je naar een lichaam. Er verschijnt een balkje dat in 2,5 seconde volloopt, en de held bukt. Daarna krijg je buit (kogels en munten) en verdwijnt het lichaam. 's Nachts kan looten niet. | Wissel tussen pistool en mes; start de joystick niet? Loot de lichamen van nacht 1. Krijg je kogels en munten? Stopt het balkje als je wegloopt? | Zwaar |
 | K4 | **Ervaringspunten.** Elke verslagen zombie levert ervaringspunten op (kort "+XP" bij de zombie, een klein balkje in de HUD). Bij genoeg punten krijg je een verbeterpunt. Overdag en in de pauze besteed je die in het bord "Held": meer leven, sneller lopen, meer dragen (dragen werkt pas vanaf K8). Elke verbetering heeft een paar niveaus. Ervaringspunten blijven als de held doodgaat; bij game over gaan ze voorlopig terug naar nul. | Verdien punten en besteed ze. Merk je het verschil? Blijven ze na doodgaan? | Middel |
-| K5 | **De bijl.** Bij zonsopgang na nacht 1 krijg je de hakbijl, met een korte melding. Hij komt in het linkervakje (het gereedschapswiel). Met de bijl slaat de held vanzelf naar zombies dichtbij: meer schade dan het mes, minder bereik dan het pistool. Hakken komt in K7. | Kies de bijl. Slaat hij harder dan het mes? Zie je de zwaai? | Licht |
+| K5 | **De bijl.** De eerste zombie die je loot, levert gegarandeerd de hakbijl op, met de melding "Hakbijl gevonden!" (sinds 0.3.1; eerst was het bij zonsopgang na nacht 1). Hij komt in de rij met spullen boven het vakje. Met de bijl slaat de held vanzelf naar zombies dichtbij: meer schade dan het mes, minder bereik dan het pistool. Hakken komt in K7. | Kies de bijl. Slaat hij harder dan het mes? Zie je de zwaai? | Licht |
 | K6 | **Gras en bos.** De lege kaart met raster wordt één vaste kaart met gras en bosjes bomen rond het kamp. Bomen houden de held en zombies tegen. | Loop door het bos. Blijf je haken aan bomen? Blijft het spel vlot? | Middel |
 | K7 | **Hakken.** Met de bijl in de hand hakt de held overdag vanzelf als hij bij een boom staat: armbeweging, houtsnippers, de boom schudt en valt om. Er blijven stammen liggen. Een zombie dichtbij gaat voor. | Hak een boom om. Zie je elke slag? Hoeveel stammen krijg je? | Middel |
 | K8 | **Dragen.** De held pakt vanzelf stammen op (eerst 2 tegelijk) en je ziet ze op zijn rug. Zolang er geen opslag is, breng je ze rechtstreeks naar een bouwplan. | Pak stammen op. Zie je ze op zijn rug? Kun je er niet meer dan 2 dragen? | Middel |
@@ -341,7 +341,8 @@ Hier is alleen gelezen; er is niets gerepareerd. De volledige uitleg staat in he
     - De winkelcode en de winkelvoorraad zijn verwijderd na K1 en K2. De munten zelf blijven.
 13. **Hakbijl:** die krijg je bij zonsopgang na nacht 1.
 14. **Vakjes eerder:** de vakjes onderin komen al in K3, met pistool en mes.
-    - **Sinds versie 0.3.0: twee wielen.** Rechts het wapenwiel (pistool en mes samen in één vakje), links het gereedschapswiel (nu alleen de hakbijl, later meer). Omhoog of omlaag vegen draait het wiel; tikken = de held houdt dat vast. Zijn de kogels op, dan draait het wapenwiel vanzelf naar het mes.
+    - Versie 0.3.0 had twee wielen (wapens en gereedschap, vegen om te draaien).
+    - **Sinds versie 0.3.1: één vakje.** Het vakje toont wat de held vasthoudt (bij het pistool met de kogels). Vasthouden op het vakje: erboven klapt een rij open met al zijn spullen; duim naar een voorwerp schuiven en loslaten = dat vasthouden, loslaten buiten de rij = niets veranderen. Een korte tik pakt weer wat hij hiervoor vasthad. Zijn de kogels op, dan pakt hij vanzelf het mes. Bij veel spullen komen er rijen boven elkaar.
     - Meer wapens of gereedschap is later één regel extra in een wiel. Dubbel tikken kan later de voorwerpkaart tonen.
 15. **Tutorial:** de eerste 2 dagen worden later een speelbare uitleg (K22, de laatste stap van fase 1).
     - Bij het bouwen houden we er rekening mee dat de tutorial makkelijk kan aanhaken: het spel geeft een seintje als de speler iets voor het eerst doet (bijvoorbeeld `eersteKeer('looten')`).
@@ -354,6 +355,7 @@ Hier is alleen gelezen; er is niets gerepareerd. De volledige uitleg staat in he
   - Bij de echte uitgave wordt het 1.0.0.
 - Stap K3 (met de vakjes en de reparaties) is versie **0.2.0**.
 - Versie 0.3.0: K4 (ervaringspunten), K5 (de bijl) en de twee wielen.
+- Versie 0.3.1: één vakje met een openklappende rij, de bijl bij het eerste lichaam, "−" in het bord Held, "Level up!", een passend testmenu en een meetblok voor de wazige bovenkant.
 - Het versienummer staat in `package.json` (veld `version`). Het spel leest het daar bij het bouwen uit.
 - Op het pauzebord staat de versie met de datum van de bouw, bijvoorbeeld "v0.2.0 · 17 dec".
 - **Nieuwe versie online:** het spel laadt die niet vanzelf, want dat zet je terug naar nacht 1. Overdag of in de pauze verschijnt een klein houten bordje "Nieuwe versie beschikbaar" met "Nu laden" en "Later". Nooit tijdens de nacht. Na "Later" komt het bordje pas de volgende dag terug.

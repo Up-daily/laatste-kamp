@@ -52,6 +52,14 @@ export class Ervaring {
     return this.punten > 0 && this.niveau[soort] < this.maxNiveau(soort);
   }
 
+  /** Eén verbeterpunt terugzetten (het bord "Held" laat dat alleen toe voor punten van deze keer). */
+  zetTerug(soort: Verbetering): boolean {
+    if (this.niveau[soort] <= 0) return false;
+    this.niveau[soort]--;
+    this.punten++;
+    return true;
+  }
+
   /** Eén verbeterpunt besteden. Geeft false als het niet kan. */
   besteed(soort: Verbetering): boolean {
     if (!this.kanBesteden(soort)) return false;

@@ -89,13 +89,10 @@ export const instellingen = {
     herstelPerSeconde: 2, //      zoveel leven per seconde (van bijna dood tot vol: ongeveer 50 seconden)
     reserve: 'mes' as WapenNaam, // zijn kogels op? dan pakt hij vanzelf dit wapen
     /**
-     * De twee wielen onderin. Rechts het wapenwiel (vegen draait het wiel), links het gereedschapswiel.
-     * Meer wapens of gereedschap: één naam erbij. Gereedschap krijg je pas als je het vindt (de bijl: zonsopgang na nacht 1).
+     * Zijn spullen aan het begin (de rij boven het vakje onderin). Wat hij vindt, komt erachter:
+     * de hakbijl zit gegarandeerd bij de eerste zombie die je loot.
      */
-    wapenwiel: ['pistool', 'mes'] as readonly WapenNaam[],
-    gereedschapswiel: ['bijl'] as readonly WapenNaam[],
-    /** Na welke nacht je de hakbijl krijgt (bij zonsopgang). */
-    bijlNaNacht: 1,
+    spullen: ['pistool', 'mes'] as readonly WapenNaam[],
   },
 
   /**
@@ -122,12 +119,15 @@ export const instellingen = {
     munten: [1, 2] as const, //     zoveel munten (kleinste, grootste)
   },
 
-  /** De vakjes onderin (wat de held vasthoudt). */
+  /** Het vakje onderin (wat de held vasthoudt) en de rij met spullen die erboven openklapt. */
   vakjes: {
-    maat: 48, //         een vakje is zo groot (beeldpunten)
-    tussen: 8, //        ruimte tussen de vakjes
-    vanRechts: 60, //    zo ver staat het rechtervakje van de rechterrand (dichter bij je duim)
-    veegAfstand: 16, //  zo ver omhoog of omlaag vegen draait het wiel (korter = een tik)
+    maat: 48, //          het vakje (en elk vakje in de rij) is zo groot (beeldpunten)
+    tussen: 8, //         ruimte tussen de vakjes in de rij
+    vanRechts: 60, //     zo ver staat het vakje van de rechterrand (dichter bij je duim)
+    openNa: 220, //       zo lang vasthouden (milliseconden) en de rij klapt open; eerder loslaten = een korte tik
+    openBijSchuiven: 14, // of eerder: zodra je duim zo ver schuift (beeldpunten)
+    boven: 14, //         ruimte tussen het vakje en de rij erboven
+    vangRand: 6, //       een vakje in de rij telt al als je duim er zo dichtbij is (beeldpunten)
   },
 
   /** Kogels van de held. */

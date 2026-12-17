@@ -48,7 +48,7 @@ export const teksten = {
   /** Bij zonsopgang na nacht 1. */
   bijlGevonden: 'Hakbijl gevonden!',
   xp: (aantal: number) => `+${aantal} XP`,
-  verbeterpunt: 'Verbeterpunt!',
+  verbeterpunt: 'Level up!',
   /** Het bord "Held": verbeterpunten besteden. */
   held: {
     knop: (punten: number) => (punten > 0 ? `Held (${punten})` : 'Held'),
@@ -59,12 +59,25 @@ export const teksten = {
     dragen: (stammen: number) => `Dragen ${stammen} (later)`,
     niveau: (niveau: number, max: number) => `${niveau}/${max}`,
     erbij: '+',
+    eraf: '−',
     klaar: 'Klaar',
   },
   zombies: {
     loper: 'Loper',
   },
   testLabel: 'TEST',
+  /** Meetblok op het pauzebord (alleen testmodus), voor het onderzoek naar de wazige bovenkant. */
+  meten: {
+    kop: 'METINGEN (testmodus)',
+    scherpte: (ruw: string, spel: string) => `devicePixelRatio ${ruw} · spel gebruikt ${spel}`,
+    venster: (venster: string, scherm: string) => `venster ${venster} · scherm ${scherm}`,
+    zichtbaar: (maat: string, zoom: string, boven: string) => `zichtbaar ${maat} · zoom ${zoom} · boven ${boven}`,
+    vak: (maat: string, boven: string) => `vak #spel ${maat} · boven ${boven}`,
+    canvas: (echt: string, getoond: string, boven: string) => `canvas ${echt} px · getoond ${getoond} · boven ${boven}`,
+    app: (iphone: boolean, modus: string) => `als app: ${iphone ? 'ja' : 'nee'} · weergave ${modus}`,
+    veilig: (boven: string, onder: string, b: number, o: number) => `veilig boven ${boven} · onder ${onder} (spel ${b}/${o})`,
+    hud: (zoom: string, rond: boolean, tekst: string, renderer: string) => `HUD zoom ${zoom} · hele pixels ${rond ? 'ja' : 'nee'} · tekst ${tekst}x · ${renderer}`,
+  },
   testmenu: {
     kop: 'TESTMENU',
     tijdSnel: (keer: number) => `Tijd x${keer}`,
