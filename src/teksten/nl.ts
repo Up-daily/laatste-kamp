@@ -7,4 +7,15 @@ export const teksten = {
   ondertitel: 'Het vuur brandt nog.',
   laden: 'Het vuur wordt aangestoken…',
   draaiTelefoon: 'Houd je telefoon rechtop.',
+  vuur: 'VUUR',
+  gedoofd: 'Het vuur is gedoofd.',
+  opnieuw: 'Opnieuw',
+  testmenu: {
+    kop: 'TESTMENU',
+    tijdSnel: (keer: number) => `Tijd x${keer}`,
+    tijdGewoon: 'Tijd x1',
+    zombiesErbij: (aantal: number) => `${aantal} zombies erbij`,
+    vuurBijnaOp: 'Vuur bijna op',
+    sluiten: 'Sluiten',
+  },
 } as const;

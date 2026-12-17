@@ -7,8 +7,9 @@ import { besturing } from '../systemen/invoer';
 
 export class Held {
   readonly beeld: Phaser.GameObjects.Container;
-  private x: number;
-  private y: number;
+  x: number;
+  y: number;
+  readonly straal = instellingen.held.straal;
   private hoek = 0;
 
   constructor(
@@ -20,6 +21,14 @@ export class Held {
     this.x = x;
     this.y = y;
     this.beeld = uiterlijk.held(scene, x, y);
+  }
+
+  /** Terug naar het begin: naast het kampvuur, kijkend naar rechts. */
+  zetTerug(): void {
+    this.x = this.vuur.x + instellingen.held.startAfstand;
+    this.y = this.vuur.y;
+    this.hoek = 0;
+    this.beeld.setPosition(this.x, this.y).setRotation(0);
   }
 
   /** dt = verstreken tijd in seconden. */
