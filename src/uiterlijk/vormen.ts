@@ -321,6 +321,68 @@ export const vormen: Uiterlijk = {
     };
   },
 
+  lootBalk(scene) {
+    // Een klein balkje in gloed, met een donkere rand: zo lang duurt het doorzoeken nog.
+    const breedte = 34;
+    const hoogte = 6;
+    const rand = scene.add.graphics();
+    rand.fillStyle(palet.nachtzwart.getal, 0.8).fillRect(-breedte / 2 - 2, -hoogte / 2 - 2, breedte + 4, hoogte + 4);
+    rand.lineStyle(1, palet.hout.getal, 1).strokeRect(-breedte / 2 - 2, -hoogte / 2 - 2, breedte + 4, hoogte + 4);
+    const vulling = scene.add.graphics();
+    const beeld = scene.add.container(0, 0, [rand, vulling]);
+    return {
+      beeld,
+      zet(deel) {
+        const d = Phaser.Math.Clamp(deel, 0, 1);
+        vulling.clear();
+        vulling.fillStyle(palet.gloed.getal, 1).fillRect(-breedte / 2, -hoogte / 2, breedte * d, hoogte);
+      },
+    };
+  },
+
+  vakje(scene, maat, icoon, getal) {
+    const half = maat / 2;
+    const achter = scene.add.graphics();
+    achter.fillStyle(palet.nachtzwart.getal, 0.6).fillRect(-half + 3, -half + 4, maat, maat);
+    achter.fillStyle(palet.asfalt.getal, 0.85).fillRect(-half, -half, maat, maat);
+    const rand = scene.add.graphics();
+    const plaatje = scene.add.graphics();
+    if (icoon === 'pistool') {
+      // Een pistool van opzij: loop, kast en greep.
+      plaatje.fillStyle(palet.beton.getal, 1).fillRect(-13, -9, 24, 7);
+      plaatje.fillStyle(palet.beton.getal, 1).fillRect(-13, -2, 9, 3);
+      plaatje.fillStyle(palet.hout.getal, 1).fillRect(-13, 0, 8, 12);
+      plaatje.lineStyle(1.5, palet.nachtzwart.getal, 1).strokeRect(-13, -9, 24, 7).strokeRect(-13, 0, 8, 12);
+      plaatje.lineStyle(1.5, palet.beton.getal, 1).strokeRect(-4, -1, 5, 5);
+    } else {
+      // Een mes, schuin: houten heft en een lemmet van oud papier.
+      plaatje.fillStyle(palet.hout.getal, 1).fillRect(-14, -2, 11, 5);
+      plaatje.fillStyle(palet.oudPapier.getal, 1).fillTriangle(-3, -4, -3, 4, 15, 0);
+      plaatje.lineStyle(1, palet.nachtzwart.getal, 0.9).strokeTriangle(-3, -4, -3, 4, 15, 0);
+      plaatje.setAngle(-35);
+    }
+    const delen: Phaser.GameObjects.GameObject[] = [achter, rand, plaatje];
+    if (getal) {
+      getal.setOrigin(1, 1).setPosition(half - 3, half - 1);
+      delen.push(getal);
+    }
+    const beeld = scene.add.container(0, 0, delen);
+    beeld.setSize(maat, maat);
+    const zetGekozen = (aan: boolean) => {
+      rand.clear();
+      if (aan) {
+        rand.lineStyle(3, palet.kampvuur.getal, 1).strokeRect(-half, -half, maat, maat);
+        rand.fillStyle(palet.gloed.getal, 0.35).fillRect(-half, -half, maat, 3);
+      } else {
+        rand.lineStyle(2, palet.beton.getal, 0.8).strokeRect(-half, -half, maat, maat);
+      }
+      // Niet gekozen: half doorzichtig, zodat de vakjes weinig in de weg zitten.
+      beeld.setAlpha(aan ? 1 : 0.6);
+    };
+    zetGekozen(false);
+    return { beeld, zetGekozen };
+  },
+
   pijltje(scene) {
     const g = scene.add.graphics();
     g.fillStyle(palet.nachtzwart.getal, 0.6).fillTriangle(9, 0, -5, -8, -5, 8);
@@ -439,6 +501,7 @@ export const vormen: Uiterlijk = {
     spoor.setAlpha(0).setVisible(false);
 
     const figuur = scene.add.container(0, 0, [loop, g, oplicht]);
+    let gebukt = false;
     const beeld = scene.add.container(x, y, [plas, spoor, mes, figuur, flits]);
 
     return {
@@ -466,6 +529,19 @@ export const vormen: Uiterlijk = {
         spoor.setVisible(true).setAlpha(0.9);
         scene.tweens.add({ targets: mes, rotation: 1.2, duration: duur, ease: 'Quad.easeOut', onComplete: () => mes.setVisible(false) });
         scene.tweens.add({ targets: spoor, alpha: 0, duration: duur * 1.4, ease: 'Quad.easeIn', onComplete: () => spoor.setVisible(false) });
+      },
+      buk(aan) {
+        if (aan === gebukt) return;
+        gebukt = aan;
+        scene.tweens.killTweensOf(figuur);
+        if (!aan) {
+          figuur.setScale(1).setPosition(0, 0).setAngle(0);
+          return;
+        }
+        // Gebukt: kleiner (van boven gezien), iets naar voren, en heen en weer rommelen.
+        figuur.setAngle(-10);
+        scene.tweens.add({ targets: figuur, scaleX: 0.8, scaleY: 0.8, x: 4, duration: 160, ease: 'Quad.easeOut' });
+        scene.tweens.add({ targets: figuur, angle: 10, duration: 220, ease: 'Sine.easeInOut', yoyo: true, repeat: -1 });
       },
     };
   },

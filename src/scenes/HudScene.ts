@@ -1,21 +1,26 @@
 // Alles wat over de speelwereld heen ligt: levensbalk van het vuur, nachtnummer, kogel- en muntenteller,
-// overdag de dagklok, het geheime gebaar voor de testmodus (tikken of vasthouden), de versiecontrole,
+// de vakjes onderin (wat de held vasthoudt), wat je vond bij het looten,
+// overdag de dagklok, het geheime gebaar voor de testmodus (tikken of vasthouden),
+// het bordje "Nieuwe versie beschikbaar" (overdag of in de pauze),
 // titel, joystick, pijltjes naar zombies buiten beeld, de aftelling als de held dood is,
 // het bord "De zon komt op", overdag de knop "Start de nacht",
 // de pauzeknop met het pauzebord, het game over-bord, het testmenu (met de TEST-knop) en de melding bij dwars houden.
 // Deze camera beweegt niet mee; posities zijn in gewone beeldpunten vanaf linksboven.
+// De camera tekent alles op hele schermpixels (roundPixels): anders worden teksten op een halve pixel wazig.
 
 import Phaser from 'phaser';
 import { instellingen } from '../config/instellingen';
 import { palet } from '../stijl/palet';
 import { letters } from '../stijl/letters';
 import { teksten } from '../teksten/nl';
-import { uiterlijk, type KleineBalk, type Levensbalk, type MuntenTeller, type Teller } from '../uiterlijk/uiterlijk';
-import { isErEenNieuweVersie, laadNieuweVersie, versie } from '../systemen/versie';
+import { uiterlijk, type KleineBalk, type Levensbalk, type MuntenTeller, type Teller, type Vakje, type VakjeIcoon } from '../uiterlijk/uiterlijk';
+import { isErEenNieuweVersie, laadNieuweVersie, versie, versieDatum } from '../systemen/versie';
+import type { WapenNaam } from '../config/wapens';
 import { Joystick } from '../menu/Joystick';
 import { scherm, isDwars, SCHERM_VERANDERD } from '../scherm';
 import { isTestmodus, kiesManifest, zetTestmodusAan, zetTestmodusUit } from '../systemen/proefomgeving';
 import {
+  BUIT,
   DAG_BEGONNEN,
   GAME_OVER,
   MUNT_GEPAKT,
@@ -31,6 +36,8 @@ const BALK_BREEDTE = 250;
 const RIJ_HOOGTE = 30;
 /** Nooit meer munten tegelijk in de lucht naar de teller; de rest telt meteen. */
 const MAX_VLIEGENDE_MUNTEN = 60;
+/** Welk plaatje bij welk wapen hoort (een nieuw wapen, zoals de bijl, krijgt hier zijn plaatje). */
+const VAKJE_ICOON: Record<WapenNaam, VakjeIcoon> = { pistool: 'pistool', mes: 'mes' };
 
 export class HudScene extends Phaser.Scene {
   private spel!: SpelScene;
@@ -83,9 +90,15 @@ export class HudScene extends Phaser.Scene {
   /** Vinger op het nachtnummer: welke vinger, en sinds wanneer. */
   private vasthouden: { vinger: number; sinds: number } | null = null;
   private vasthoudRing!: KleineBalk;
-  /** Er staat een nieuwe versie online; laden zodra het veilig is. */
+  /** Er staat een nieuwe versie online. */
   private nieuweVersie = false;
-  private versieLaden = false;
+  private versieBordje!: Phaser.GameObjects.Container;
+  /** "Later" gedrukt: het bordje komt pas de volgende dag terug. */
+  private versieUitgesteld = false;
+  /** De vakjes onderin, van links naar rechts. */
+  private readonly vakjes: { naam: WapenNaam; vakje: Vakje }[] = [];
+  private vakjeKogels: Phaser.GameObjects.Text | null = null;
+  private gekozenGetoond: WapenNaam | null = null;
 
   constructor() {
     super('hud');
@@ -121,12 +134,14 @@ export class HudScene extends Phaser.Scene {
     this.maakGeheimGebaar();
     this.maakBalkTikken();
     this.pauzeKnop = this.knop(teksten.pauzeKnop, 42, 38, 16, () => this.pauzeer()).setDepth(40);
+    this.maakVakjes();
 
     this.maakAftelling();
     this.maakZonsopgang();
     this.maakDag();
     this.maakPauze();
     this.maakMelding();
+    this.maakVersieBordje();
     this.maakGameOver();
     this.testAan = isTestmodus();
     if (this.testAan) {
@@ -142,6 +157,7 @@ export class HudScene extends Phaser.Scene {
       [ZON_OP, this.toonZonsopgang],
       [MUNT_GEPAKT, this.muntNaarTeller],
       [DAG_BEGONNEN, this.dagBegonnen],
+      [BUIT, this.toonBuit],
     ];
     for (const [naam, actie] of seintjes) this.spel.events.on(naam, actie, this);
     this.schik();
@@ -173,6 +189,7 @@ export class HudScene extends Phaser.Scene {
     this.balk.bijwerken(delta / 1000);
     this.werkTellerBij(delta / 1000);
     this.werkKogelsBij();
+    this.werkVakjesBij();
     this.werkKlokBij();
     this.werkVasthoudenBij();
     this.tekenPijltjes();
@@ -245,10 +262,67 @@ export class HudScene extends Phaser.Scene {
     const eerste = this.kogelsGetoond < 0;
     this.kogelsGetoond = kogels;
     this.kogelTeller.getal.setText(String(kogels)).setColor(kogels > 0 ? palet.oudPapier.hex : palet.roest.hex);
+    this.vakjeKogels?.setText(String(kogels)).setColor(kogels > 0 ? palet.oudPapier.hex : palet.roest.hex);
     if (eerste) return;
     this.tweens.killTweensOf(this.kogelTeller.icoon);
     this.kogelTeller.icoon.setScale(1.2);
     this.tweens.add({ targets: this.kogelTeller.icoon, scale: 1, duration: 120, ease: 'Quad.easeOut' });
+  }
+
+  // ---------------------------------------------------------------- vakjes
+
+  /**
+   * Onderin rechts een vakje per wapen (nu pistool en mes; later de bijl en andere voorwerpen).
+   * Eén tik wisselt wat de held vasthoudt. Een vakje is een knop: tikken erop start geen joystick.
+   * (Later: dubbel tikken toont de voorwerpkaart; de eerste tik wisselt dan gewoon.)
+   */
+  private maakVakjes(): void {
+    const { maat } = instellingen.vakjes;
+    for (const naam of instellingen.held.vakjes) {
+      // In het pistoolvakje staan de kogels klein in de hoek.
+      const getal = naam === instellingen.held.wapen ? this.tekst('', letters.stencil, 12, palet.oudPapier.hex).setShadow(1, 1, palet.nachtzwart.hex, 0, false, true) : null;
+      if (getal) this.vakjeKogels = getal;
+      const vakje = uiterlijk.vakje(this, maat, VAKJE_ICOON[naam], getal);
+      vakje.beeld.setDepth(45).setInteractive({ useHandCursor: true });
+      vakje.beeld.on(Phaser.Input.Events.GAMEOBJECT_POINTER_DOWN, () => this.tikOpVakje(naam));
+      this.vakjes.push({ naam, vakje });
+    }
+  }
+
+  private tikOpVakje(naam: WapenNaam): void {
+    if (this.spel.isOver) return;
+    this.spel.held.kies(naam);
+    this.spel.eersteKeer('wisselen');
+  }
+
+  /** De markering volgt wat de held vasthoudt (ook als hij vanzelf zijn mes pakt). */
+  private werkVakjesBij(): void {
+    const gekozen = this.spel.held.gekozen;
+    if (gekozen === this.gekozenGetoond) return;
+    const eerste = this.gekozenGetoond === null;
+    this.gekozenGetoond = gekozen;
+    for (const { naam, vakje } of this.vakjes) {
+      vakje.zetGekozen(naam === gekozen);
+      this.tweens.killTweensOf(vakje.beeld);
+      vakje.beeld.setScale(1);
+      if (naam === gekozen && !eerste) {
+        vakje.beeld.setScale(1.15);
+        this.tweens.add({ targets: vakje.beeld, scale: 1, duration: 180, ease: 'Back.easeOut' });
+      }
+    }
+  }
+
+  /** Wat je vond bij het looten: een tekstje dat boven het lichaam opstijgt en vervaagt. */
+  private toonBuit(x: number, y: number, kogels: number, munten: number): void {
+    const beeld = this.spel.cameras.main.worldView;
+    const tekst = this.tekst(teksten.buit(kogels, munten), letters.stencil, 18, kogels + munten > 0 ? palet.gloed.hex : palet.oudPapier.hex)
+      .setOrigin(0.5)
+      .setShadow(1, 2, palet.nachtzwart.hex, 0, false, true)
+      .setDepth(55)
+      .setPosition(x - beeld.x, y - beeld.y - 34)
+      .setScale(0.7);
+    this.tweens.add({ targets: tekst, scale: 1, duration: 200, ease: 'Back.easeOut' });
+    this.tweens.add({ targets: tekst, y: tekst.y - 44, alpha: 0, delay: 700, duration: 900, ease: 'Quad.easeIn', onComplete: () => tekst.destroy() });
   }
 
   /** Overdag: hoe lang het nog licht is. */
@@ -282,6 +356,8 @@ export class HudScene extends Phaser.Scene {
     this.zonLaag.setVisible(false);
     this.zonBord.setVisible(false);
     this.verberg(this.dagKnoppen);
+    // 's Nachts nooit het bordje van de nieuwe versie.
+    this.versieBordje.setVisible(false);
   }
 
   /** Het nummer linksboven: "NACHT 2" of "DAG 1". Bij een nieuw nummer valt het even op. */
@@ -388,27 +464,53 @@ export class HudScene extends Phaser.Scene {
 
   // ---------------------------------------------------------------- versie
 
-  /** Kijk of er een nieuwere versie online staat; laad hem zodra het veilig is. */
+  /** Kijk of er een nieuwere versie online staat; zo ja, toon het bordje zodra het mag. */
   private kijkNaarVersie(): void {
     if (this.nieuweVersie) {
-      this.laadVersieAlsHetKan();
+      this.toonVersieBordjeAlsHetKan();
       return;
     }
     void isErEenNieuweVersie().then((nieuwer) => {
       if (!nieuwer || !this.scene.isActive()) return;
       this.nieuweVersie = true;
-      this.laadVersieAlsHetKan();
+      this.toonVersieBordjeAlsHetKan();
     });
   }
 
-  /** Alleen overdag, in de pauze, bij game over of in de eerste seconden van het spel. Nooit midden in een nacht. */
-  private laadVersieAlsHetKan(): void {
-    if (!this.nieuweVersie || this.versieLaden) return;
-    const veilig = this.gepauzeerd || this.spel.isOver || this.spel.fase === 'dag' || this.spel.netBegonnen;
-    if (!veilig) return;
-    this.versieLaden = true;
-    this.toonMelding(teksten.nieuweVersie);
-    window.setTimeout(laadNieuweVersie, 1200);
+  /**
+   * Een klein houten bordje "Nieuwe versie beschikbaar" met "Nu laden" en "Later".
+   * Het spel laadt nooit vanzelf opnieuw: dat zou je terugzetten naar nacht 1.
+   */
+  private maakVersieBordje(): void {
+    const t = teksten.nieuweVersie;
+    const kop = this.tekst(t.kop, letters.stencil, 17, palet.gloed.hex).setShadow(1, 1, palet.nachtzwart.hex, 0, false, true);
+    const bord = uiterlijk.bord(this, 290, 118, kop);
+    kop.setY(-26);
+    const laden = this.knop(t.nuLaden, 136, 44, 17, () => laadNieuweVersie()).setPosition(-62, 24);
+    const later = this.knop(t.later, 100, 44, 17, () => this.versieLater()).setPosition(76, 24);
+    this.versieBordje = this.add.container(0, 0, [bord, laden, later]).setDepth(98).setVisible(false);
+  }
+
+  /** Alleen overdag of in de pauze, nooit tijdens de nacht, en niet meer na "Later" (tot de volgende dag). */
+  private toonVersieBordjeAlsHetKan(): void {
+    if (!this.nieuweVersie || this.versieUitgesteld || this.versieBordje.visible || this.spel.isOver) return;
+    const mag = this.gepauzeerd || this.spel.fase === 'dag';
+    if (!mag) return;
+    this.plaatsVersieBordje();
+    this.versieBordje.setVisible(true).setAlpha(0).setScale(0.85 * this.bordSchaal());
+    this.tweens.add({ targets: this.versieBordje, alpha: 1, scale: this.bordSchaal(), duration: 250, ease: 'Back.easeOut' });
+  }
+
+  private versieLater(): void {
+    this.versieUitgesteld = true;
+    this.versieBordje.setVisible(false);
+  }
+
+  /** In de pauze onder het pauzebord; overdag bovenin, onder de dagklok. */
+  private plaatsVersieBordje(): void {
+    const { breedte, hoogte } = scherm;
+    const y = this.gepauzeerd ? hoogte / 2 + 160 : this.rijOnder + 110;
+    this.versieBordje.setPosition(breedte / 2, y);
   }
 
   private maakMelding(): void {
@@ -447,7 +549,9 @@ export class HudScene extends Phaser.Scene {
       this.zonBord.setVisible(false);
     } });
     this.toon(this.dagKnoppen, 600);
-    this.laadVersieAlsHetKan();
+    // Een nieuwe dag: na "Later" mag het bordje nu weer.
+    this.versieUitgesteld = false;
+    this.kijkNaarVersie();
   }
 
   /** Rustig laten verschijnen of verdwijnen. */
@@ -471,7 +575,7 @@ export class HudScene extends Phaser.Scene {
     const bord = uiterlijk.bord(this, 260, 160, kop);
     kop.setY(-30);
     const verder = this.knop(teksten.verder, 150, 48, 20, () => this.hervat()).setY(30);
-    const versieTekst = this.tekst(teksten.versie(versie), letters.typemachine, 12, palet.oudPapier.hex).setOrigin(0.5).setY(66).setAlpha(0.7);
+    const versieTekst = this.tekst(teksten.versie(versie, versieDatum), letters.typemachine, 12, palet.oudPapier.hex).setOrigin(0.5).setY(66).setAlpha(0.7);
     this.pauzeBord = this.add.container(0, 0, [bord, verder, versieTekst]).setDepth(97).setVisible(false);
   }
 
@@ -495,6 +599,11 @@ export class HudScene extends Phaser.Scene {
     this.scene.resume('spel');
     this.pauzeLaag.setVisible(false);
     this.pauzeBord.setVisible(false);
+    // Het bordje van de nieuwe versie mag alleen blijven staan als het dag is (dan bovenin).
+    if (this.versieBordje.visible) {
+      if (this.spel.fase === 'dag') this.plaatsVersieBordje();
+      else this.versieBordje.setVisible(false);
+    }
   }
 
   // ---------------------------------------------------------------- aftelling
@@ -665,7 +774,7 @@ export class HudScene extends Phaser.Scene {
 
   private openTestmenu(): void {
     if (this.spel.isOver || !this.testAan) return;
-    const { tijdVersnelling, extraZombies, vuurBijnaOpProcent, heldBijnaDoodProcent, springNacht, extraMunten, extraKogels } = instellingen.testmenu;
+    const { tijdVersnelling, extraZombies, vuurBijnaOpProcent, heldBijnaDoodProcent, springNacht, extraMunten, extraKogels, lichamen } = instellingen.testmenu;
     const t = teksten.testmenu;
     const breedte = 220;
     const knopHoogte = 38;
@@ -701,6 +810,9 @@ export class HudScene extends Phaser.Scene {
       ),
       k(t.muntenErbij(extraMunten), () => this.spel.muntenErbij(extraMunten)),
       k(t.kogelsErbij(extraKogels), () => this.spel.kogelsErbij(extraKogels)),
+      enDicht(t.lichamen(lichamen), () => {
+        if (!this.spel.lichamenNeerleggen(lichamen)) this.toonMelding(t.alleenOverdag);
+      }),
       enDicht(t.nachtKlaar, () => this.spel.nachtKlaar()),
       ...springNacht.map((nummer) => enDicht(t.springNaarNacht(nummer), () => this.spel.springNaarNacht(nummer))),
       k(t.testmodusUit, () => this.testmodusUit()),
@@ -797,6 +909,8 @@ export class HudScene extends Phaser.Scene {
     camera.setOrigin(0, 0);
     camera.setZoom(scherpte);
     camera.setScroll(0, 0);
+    // Teksten op hele schermpixels, anders zijn ze wazig (bij een even scherm staat het midden op een halve pixel).
+    camera.roundPixels = true;
 
     // Rechts naast de balk de pauzeknop; links evenveel ruimte, zodat de balk in het midden blijft.
     const balkSchaal = Math.min(1, (breedte - 24 - 2 * 54) / BALK_BREEDTE);
@@ -833,6 +947,16 @@ export class HudScene extends Phaser.Scene {
     this.klokTekst.setPosition(breedte / 2 - half, this.rijOnder + 10);
     // Overdag: de knoppen boven de rij van de TEST-knop.
     this.dagKnoppen.setPosition(breedte / 2, hoogte - veiligOnder - 92).setScale(Math.min(1, (breedte - 20) / 300));
+    // Vakjes rechtsonder, op de rij van de TEST-knop (die staat links).
+    const { maat, tussen } = instellingen.vakjes;
+    this.vakjes.forEach(({ vakje }, i) => {
+      const vanRechts = this.vakjes.length - 1 - i;
+      vakje.beeld.setPosition(breedte - 12 - maat / 2 - vanRechts * (maat + tussen), hoogte - veiligOnder - 10 - maat / 2);
+    });
+    if (this.versieBordje.visible) {
+      this.plaatsVersieBordje();
+      this.versieBordje.setScale(this.bordSchaal());
+    }
     this.melding.setPosition(breedte / 2, this.rijOnder + 50);
     this.pauzeLaag.setSize(breedte, hoogte);
     this.pauzeLaag.input?.hitArea.setTo(0, 0, breedte, hoogte);

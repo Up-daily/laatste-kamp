@@ -2,18 +2,18 @@
 // Hier lopen ook de nachten en dagen: een nacht eindigt pas als de tijd om is én alle zombies dood zijn.
 // Daarna komt de zon op en wordt het dag: geen zombies, en na de dagklok begint vanzelf de nacht
 // (de speler kan de nacht ook eerder starten). Dode zombies blijven liggen tot de dag.
-// Overdag werk je (hakken, looten, bouwen: latere stappen); 's nachts kan dat niet (zie magWerken).
+// Overdag werk je: lichamen doorzoeken (looten); hakken en bouwen komen later. 's Nachts kan dat niet (zie magWerken).
 // Alles wat over het spel heen ligt (titel, joystick, levensbalk, borden) staat in HudScene.
 
 import Phaser from 'phaser';
 import { instellingen, kaartMaat, type Nacht } from '../config/instellingen';
-import { uiterlijk, type Lichtje, type Sfeer } from '../uiterlijk/uiterlijk';
+import { uiterlijk, type KleineBalk, type Lichtje, type Sfeer } from '../uiterlijk/uiterlijk';
 import { Held } from '../figuren/Held';
 import { Kampvuur } from '../figuren/Kampvuur';
 import { Zombies } from '../systemen/Zombies';
 import { Kogels } from '../systemen/Kogels';
 import { Munten } from '../systemen/Munten';
-import { Lichamen } from '../systemen/Lichamen';
+import { Lichamen, type Lichaam } from '../systemen/Lichamen';
 import type { Zombie } from '../figuren/Zombie';
 import { Snippers, tril } from '../stijl/gevoel';
 import { scherm, SCHERM_VERANDERD } from '../scherm';
@@ -27,6 +27,10 @@ export const ZON_OP = 'zon-op';
 export const DAG_BEGONNEN = 'dag-begonnen';
 /** Een munt is opgepakt op (x, y) in de wereld: de HUD laat hem naar de teller vliegen. */
 export const MUNT_GEPAKT = 'munt-gepakt';
+/** Een lichaam is doorzocht op (x, y): zoveel kogels en munten gevonden (de HUD laat zien wat). */
+export const BUIT = 'buit';
+/** De speler doet iets voor het eerst (bijvoorbeeld 'looten'). Hier kan later de tutorial op aanhaken (stap K22). */
+export const EERSTE_KEER = 'eerste-keer';
 
 /** Wat het bord "De zon komt op" laat zien. */
 export interface NachtVerslag {
@@ -37,7 +41,7 @@ export interface NachtVerslag {
 }
 
 /** Diepte (wat ligt boven wat). */
-const DIEPTE = { snippers: 5, lichamen: 6, munten: 7, vuur: 10, zombies: 15, kogels: 18, held: 20, sfeer: 30 } as const;
+const DIEPTE = { snippers: 5, lichamen: 6, munten: 7, vuur: 10, zombies: 15, kogels: 18, held: 20, lootBalk: 22, sfeer: 30 } as const;
 
 /** De instellingen van nacht `nummer`. Na de laatste nacht in de lijst blijft die terugkomen. */
 export function nachtVan(nummer: number): Nacht {
@@ -78,6 +82,12 @@ export class SpelScene extends Phaser.Scene {
   /** Hoe lang het bord "De zon komt op" er al staat (seconden). */
   private ochtendKlok = 0;
   private verslagen = 0;
+  /** Het lichaam dat de held nu doorzoekt, en hoe ver hij is (0 tot 1). */
+  private lootDoel: Lichaam | null = null;
+  private lootDeel = 0;
+  private lootBalk!: KleineBalk;
+  /** Wat de speler al eens gedaan heeft (voor het seintje EERSTE_KEER). */
+  private readonly gedaan = new Set<string>();
   /** Volgt de camera nu de held (of kijkt hij naar het vuur omdat de held neerligt)? */
   private volgtHeld = true;
 
@@ -99,6 +109,8 @@ export class SpelScene extends Phaser.Scene {
     this.snippers = new Snippers(this, (n) => uiterlijk.snipper(this, n), instellingen.raakgevoel.maxSnippers, DIEPTE.snippers);
     this.munten = new Munten(this, DIEPTE.munten);
     this.lichamen = new Lichamen(this, DIEPTE.lichamen);
+    this.lootBalk = uiterlijk.lootBalk(this);
+    this.lootBalk.beeld.setDepth(DIEPTE.lootBalk).setVisible(false);
     this.sfeer = uiterlijk.sfeer(this, DIEPTE.sfeer);
 
     const camera = this.cameras.main;
@@ -139,6 +151,7 @@ export class SpelScene extends Phaser.Scene {
     });
 
     if (this.fase === 'nacht') this.munten.update(dt, this.held, this.muntGepakt);
+    this.werkLootenBij(dt);
 
     const levenVoor = this.held.leven;
     const uitkomst = this.zombies.update(dt, this.held, this.vuur, this.zombieSchade);
@@ -188,6 +201,54 @@ export class SpelScene extends Phaser.Scene {
     zombie.slaap();
   }
 
+  /**
+   * Looten: staat de held overdag bij een lichaam, dan bukt hij en loopt het balkje vol.
+   * Loopt hij weg, dan stopt het (en begint het bij terugkomen opnieuw). Vol = buit, en het lichaam verdwijnt.
+   */
+  private werkLootenBij(dt: number): void {
+    const { bereik, seconden } = instellingen.looten;
+    const lichaam = this.magWerken ? this.lichamen.dichtstbij(this.held.x, this.held.y, bereik) : null;
+    if (lichaam !== this.lootDoel) {
+      this.lootDoel = lichaam;
+      this.lootDeel = 0;
+    }
+    if (!lichaam) {
+      this.lootBalk.beeld.setVisible(false);
+      this.held.buk(false);
+      return;
+    }
+    this.lootDeel += dt / seconden;
+    this.held.buk(true);
+    this.lootBalk.zet(this.lootDeel);
+    this.lootBalk.beeld.setPosition(lichaam.x, lichaam.y + 24).setVisible(true);
+    if (this.lootDeel < 1) return;
+    this.gelootDoor(lichaam);
+  }
+
+  /** Het lichaam is doorzocht: kogels en munten erbij, en het lichaam verdwijnt. */
+  private gelootDoor(lichaam: Lichaam): void {
+    const l = instellingen.looten;
+    const kogels = Math.random() < l.kogelKans ? Phaser.Math.Between(l.kogels[0], l.kogels[1]) : 0;
+    const munten = Math.random() < l.muntKans ? Phaser.Math.Between(l.munten[0], l.munten[1]) : 0;
+    const { x, y } = lichaam;
+    this.held.kogels += kogels;
+    for (let i = 0; i < munten; i++) this.muntGepakt(x, y);
+    this.lichamen.weg(lichaam);
+    this.lootDoel = null;
+    this.lootDeel = 0;
+    this.lootBalk.beeld.setVisible(false);
+    this.held.buk(false);
+    this.events.emit(BUIT, x, y, kogels, munten);
+    this.eersteKeer('looten');
+  }
+
+  /** Seintje EERSTE_KEER, één keer per soort actie (bijvoorbeeld 'looten' of 'wisselen'). */
+  eersteKeer(wat: string): void {
+    if (this.gedaan.has(wat)) return;
+    this.gedaan.add(wat);
+    this.events.emit(EERSTE_KEER, wat);
+  }
+
   /** Donker met licht rond het vuur (en de held, als hij later een lantaarn heeft), of warm daglicht. */
   private tekenSfeer(): void {
     const { vuurLicht, heldLicht } = instellingen.dagNacht;
@@ -226,11 +287,6 @@ export class SpelScene extends Phaser.Scene {
     return this.fase === 'dag' && this.held.levend && !this.over;
   }
 
-  /** Is het spel net begonnen (eerste seconden van nacht 1, nog niets verslagen)? Dan raak je niets kwijt bij opnieuw laden. */
-  get netBegonnen(): boolean {
-    return this.nacht === 1 && this.fase === 'nacht' && this.verslagen === 0 && this.nachtKlok < instellingen.versie.startSeconden;
-  }
-
   /** Seconden tot de tijd van deze nacht om is (0 als hij om is). */
   get nachtOver(): number {
     return Math.max(0, nachtVan(this.nacht).duurSeconden - this.nachtKlok);
@@ -258,6 +314,20 @@ export class SpelScene extends Phaser.Scene {
     this.muntenTotaal += aantal;
   }
 
+  /** Testmenu: lichamen rond de held neerleggen, om looten te testen. Alleen overdag; geeft false als het niet kan. */
+  lichamenNeerleggen(aantal: number): boolean {
+    if (this.fase !== 'dag' || this.over) return false;
+    const { breedte, hoogte } = kaartMaat;
+    for (let i = 0; i < aantal; i++) {
+      const hoek = Math.random() * Math.PI * 2;
+      const afstand = Phaser.Math.Between(70, 220);
+      const x = Phaser.Math.Clamp(this.held.x + Math.cos(hoek) * afstand, 40, breedte - 40);
+      const y = Phaser.Math.Clamp(this.held.y + Math.sin(hoek) * afstand, 40, hoogte - 40);
+      this.lichamen.leg(x, y, Math.random() * Math.PI * 2, 'loper');
+    }
+    return true;
+  }
+
   /** Testmenu: kogels erbij. */
   kogelsErbij(aantal: number): void {
     this.held.kogels += aantal;
@@ -270,6 +340,7 @@ export class SpelScene extends Phaser.Scene {
     this.lichamen.ruimOp();
     this.muntenTotaal = instellingen.start.munten;
     this.held.kogels = instellingen.start.kogels;
+    this.held.kies(instellingen.held.wapen);
     this.vuur.herstel();
     this.beginNacht(1, true);
     this.events.emit(OPNIEUW_BEGONNEN);
@@ -315,7 +386,7 @@ export class SpelScene extends Phaser.Scene {
     this.ochtendKlok = 0;
     this.verslagen = 0;
     this.zombies.ruimOp();
-    // Voorlopig (tot het looten in K3): lichamen van de vorige nacht verdwijnen als de nieuwe nacht begint.
+    // Lichamen die overdag niet doorzocht zijn, verdwijnen als de nieuwe nacht begint.
     this.lichamen.ruimOp();
     this.kogels.ruimOp();
     this.snippers.ruimOp();

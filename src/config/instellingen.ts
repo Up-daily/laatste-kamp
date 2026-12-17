@@ -87,7 +87,25 @@ export const instellingen = {
     oplichtSeconden: 0.15, //     zo lang licht de held op (roest) als een zombie hem slaat
     herstelNaSeconden: 3, //      zo lang niet geslagen, dan vult zijn leven vanzelf langzaam aan
     herstelPerSeconde: 2, //      zoveel leven per seconde (van bijna dood tot vol: ongeveer 50 seconden)
-    reserve: 'mes' as WapenNaam, // zijn kogels op? dan slaat hij hiermee
+    reserve: 'mes' as WapenNaam, // zijn kogels op? dan pakt hij vanzelf dit wapen
+    /** Wat er in de vakjes onderin staat, van links naar rechts (later komt de bijl erbij, stap K5). */
+    vakjes: ['pistool', 'mes'] as readonly WapenNaam[],
+  },
+
+  /** Looten: overdag een lichaam doorzoeken. 's Nachts kan het niet. */
+  looten: {
+    seconden: 2.5, //               zo lang duurt doorzoeken (het balkje loopt vol)
+    bereik: 34, //                  zo dicht moet de held bij het lichaam staan (midden tot midden)
+    kogelKans: 0.65, //             kans op kogels per lichaam
+    kogels: [1, 3] as const, //     zoveel kogels (kleinste, grootste)
+    muntKans: 0.5, //               kans op munten per lichaam (munten vind je alleen nog door te looten)
+    munten: [1, 2] as const, //     zoveel munten (kleinste, grootste)
+  },
+
+  /** De vakjes onderin (wat de held vasthoudt). */
+  vakjes: {
+    maat: 48, //     een vakje is zo groot (beeldpunten)
+    tussen: 8, //    ruimte tussen de vakjes
   },
 
   /** Kogels van de held. */
@@ -141,10 +159,6 @@ export const instellingen = {
     eersteZombieNaSeconden: 2, // wachttijd voor de eerste zombie
     /** De zombies komen verspreid over dit deel van de nacht (0.85 = de eerste 85%). */
     verspreidOver: 0.85,
-    /** Extra munten na een overleefde nacht: basis + perNacht x nachtnummer.
-     *  Niet meer in gebruik sinds K1: munten vind je nu door te looten (K3). Blijft staan tot de eigenaar het weghalen goedkeurt. */
-    bonusBasis: 10,
-    bonusPerNacht: 5,
   },
 
   /** Wat voor alle zombies geldt. Per soort staan de eigenschappen in src/config/zombies.ts. */
@@ -156,7 +170,7 @@ export const instellingen = {
     maxLichamen: 200, //        nooit meer lichamen tegelijk op de grond (de oudste verdwijnt dan)
   },
 
-  /** Munten. Sinds K1 laten zombies 's nachts geen munten meer vallen; munten worden buit bij het looten (K3). */
+  /** Munten. Sinds K1 laten zombies 's nachts geen munten meer vallen; munten vind je door te looten (K3). */
   munten: {
     pakBereik: 50, //          's nachts vliegen munten binnen deze afstand naar de held (de upgrade Muntmagneet maakt dit later groter)
     vliegSnelheid: 520, //     zo snel vliegt een munt naar de held (beeldpunten per seconde)
@@ -176,10 +190,9 @@ export const instellingen = {
     ochtendSeconden: 8, //     zo lang staat het bord "De zon komt op" er, als je niet zelf op "Naar de dag" drukt
   },
 
-  /** Versiecontrole: staat er een nieuwere versie online, dan laadt het spel opnieuw (alleen overdag of in de pauze). */
+  /** Versiecontrole: staat er een nieuwere versie online, dan verschijnt overdag of in de pauze een bordje "Nu laden" / "Later". */
   versie: {
     kijkElkeMinuten: 5, //     zo vaak kijken of er een nieuwe versie is
-    startSeconden: 10, //      in de eerste seconden van nacht 1 mag het ook (dan raak je niets kwijt)
   },
 
   /** Pijltjes aan de schermrand voor zombies buiten beeld. */
@@ -196,6 +209,7 @@ export const instellingen = {
     springNacht: [5, 10] as const, // knoppen "Spring naar nacht ..."
     extraMunten: 100, //            knop "+100 munten"
     extraKogels: 50, //             knop "+50 kogels"
+    lichamen: 10, //                knop "10 lichamen neerleggen" (alleen overdag)
     gebaarTikken: 5, //             zo vaak snel tikken op het nachtnummer zet de testmodus aan
     gebaarBinnenSeconden: 2, //     binnen deze tijd
     gebaarVasthoudSeconden: 2, //   of zo lang je vinger op het nachtnummer houden (werkt ook in de iPhone-app)

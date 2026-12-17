@@ -15,8 +15,20 @@ export const teksten = {
   verder: 'Verder',
   pauzeKnop: 'II',
   testmodusAan: 'Testmodus aan',
-  nieuweVersie: 'Nieuwe versie…',
-  versie: (versie: string) => `versie ${versie}`,
+  /** Op het pauzebord, bijvoorbeeld "v0.2.0 · 17 dec". */
+  versie: (nummer: string, datum: string) => `v${nummer} · ${datum}`,
+  nieuweVersie: {
+    kop: 'Nieuwe versie beschikbaar',
+    nuLaden: 'Nu laden',
+    later: 'Later',
+  },
+  /** Wat je vond bij het looten, bijvoorbeeld "+3 kogels, +1 munt". */
+  buit: (kogels: number, munten: number) => {
+    const delen: string[] = [];
+    if (kogels > 0) delen.push(`+${kogels} ${kogels === 1 ? 'kogel' : 'kogels'}`);
+    if (munten > 0) delen.push(`+${munten} ${munten === 1 ? 'munt' : 'munten'}`);
+    return delen.length > 0 ? delen.join(', ') : 'Niets gevonden';
+  },
   /** Overdag onder het dagnummer: hoe lang het nog licht is. */
   nachtValt: (seconden: number) => `De nacht valt over ${Math.floor(seconden / 60)}:${String(seconden % 60).padStart(2, '0')}`,
   gedoofd: 'Het vuur is gedoofd.',
@@ -25,8 +37,6 @@ export const teksten = {
   zonOp: {
     kop: 'De zon komt op',
     verslagen: (aantal: number) => `Zombies verslagen: ${aantal}`,
-    munten: (aantal: number) => `Munten verdiend: ${aantal}`,
-    bonus: (aantal: number) => `Bonus voor de nacht: ${aantal}`,
     kogelsOver: (aantal: number) => `Kogels over: ${aantal}`,
     naarDag: 'Naar de dag',
   },
@@ -51,6 +61,8 @@ export const teksten = {
     springNaarNacht: (nummer: number) => `Spring naar nacht ${nummer}`,
     muntenErbij: (aantal: number) => `+${aantal} munten`,
     kogelsErbij: (aantal: number) => `+${aantal} kogels`,
+    lichamen: (aantal: number) => `${aantal} lichamen neerleggen`,
+    alleenOverdag: 'Alleen overdag',
     testmodusUit: 'Testmodus uit',
     sluiten: 'Sluiten',
   },

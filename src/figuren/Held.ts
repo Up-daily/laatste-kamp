@@ -1,11 +1,14 @@
-// De held: loopt met de joystick, schiet vanzelf met zijn wapen, kan geslagen worden en komt na doodgaan terug.
-// Zijn kogels op? Dan slaat hij vanzelf met zijn mes naar zombies dichtbij.
+// De held: loopt met de joystick, vecht vanzelf met wat hij vasthoudt, kan geslagen worden en komt na doodgaan terug.
+// Wat hij vasthoudt kies je met de vakjes onderin (pistool of mes). Met het pistool schiet hij, met het mes slaat hij
+// naar zombies dichtbij. Zijn kogels op terwijl hij het pistool vasthoudt? Dan pakt hij vanzelf zijn mes, en houdt
+// dat vast tot de speler zelf weer wisselt (ook als er intussen kogels bijkomen).
+// Overdag kan hij bukken om een lichaam te doorzoeken (looten).
 // Wordt hij een tijdje niet geslagen, dan vult zijn leven vanzelf langzaam aan.
 // Hij kan niet van de kaart af en niet door het kampvuur.
 
 import Phaser from 'phaser';
 import { instellingen, kaartMaat } from '../config/instellingen';
-import { wapens, type Wapen } from '../config/wapens';
+import { wapens, type Wapen, type WapenNaam } from '../config/wapens';
 import { uiterlijk, type HeldBeeld, type KleineBalk } from '../uiterlijk/uiterlijk';
 import { besturing } from '../systemen/invoer';
 import { lichtOp } from '../stijl/gevoel';
@@ -22,10 +25,10 @@ export class Held {
   x: number;
   y: number;
   readonly straal = instellingen.held.straal;
-  /** Zijn vuurwapen (schade, vuursnelheid, bereik, geluid). */
+  /** Zijn vuurwapen (schade, vuursnelheid, bereik, geluid): vliegende kogels doen deze schade. */
   readonly vuurwapen: Wapen = wapens[instellingen.held.wapen];
-  /** Waar hij mee slaat als de kogels op zijn. */
-  readonly reserve: Wapen = wapens[instellingen.held.reserve];
+  /** Wat hij nu vasthoudt (gekozen met de vakjes). */
+  gekozen: WapenNaam = instellingen.held.wapen;
   /** Kogels die hij nog heeft. Blijven als hij doodgaat; "Opnieuw" zet ze terug. */
   kogels: number = instellingen.start.kogels;
   readonly max: number = instellingen.held.leven;
@@ -56,9 +59,19 @@ export class Held {
     return this.leven > 0;
   }
 
-  /** Het wapen waar hij nu mee vecht: het vuurwapen, of het mes als de kogels op zijn. */
+  /** Het wapen waar hij nu mee vecht: wat hij vasthoudt. */
   get wapen(): Wapen {
-    return this.vuurwapen.soort === 'schiet' && this.kogels <= 0 ? this.reserve : this.vuurwapen;
+    return wapens[this.gekozen];
+  }
+
+  /** Iets anders vastpakken (tik op een vakje). */
+  kies(naam: WapenNaam): void {
+    this.gekozen = naam;
+  }
+
+  /** Bukken om een lichaam te doorzoeken, of weer rechtop. */
+  buk(aan: boolean): void {
+    if (this.levend) this.delen.buk(aan);
   }
 
   /** Hele seconden tot hij terugkomt (voor de aftelling). */
@@ -84,6 +97,7 @@ export class Held {
     this.terugKlok = 0;
     this.rustKlok = 0;
     this.zetLeven(this.max);
+    this.delen.buk(false);
     this.delen.neer(false);
     this.beeld.setDepth(this.diepte.staand);
     this.balk.beeld.setVisible(true);
@@ -104,6 +118,7 @@ export class Held {
     lichtOp(this.scene, this.delen.oplicht, instellingen.held.oplichtSeconden, 0.85);
     if (this.levend) return false;
     // Neervallen: hij blijft liggen tot de wachttijd om is.
+    this.delen.buk(false);
     this.terugKlok = instellingen.held.terugkomenNaSeconden;
     this.delen.neer(true);
     this.beeld.setDepth(this.diepte.liggend);
@@ -132,6 +147,9 @@ export class Held {
     this.rustKlok += dt;
     const { herstelNaSeconden, herstelPerSeconde } = instellingen.held;
     if (this.leven < this.max && this.rustKlok >= herstelNaSeconden) this.zetLeven(this.leven + herstelPerSeconde * dt);
+
+    // Kogels op terwijl hij schiet? Dan pakt hij vanzelf zijn reservewapen (het mes).
+    if (this.wapen.soort === 'schiet' && this.kogels <= 0) this.gekozen = instellingen.held.reserve;
 
     // Het juiste wapen in zijn hand laten zien.
     const wapen = this.wapen;
