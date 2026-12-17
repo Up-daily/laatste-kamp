@@ -1,6 +1,7 @@
 // Alles wat over de speelwereld heen ligt: levensbalk van het vuur, nachtnummer en muntenteller,
 // titel, joystick, pijltjes naar zombies buiten beeld, de aftelling als de held dood is,
-// het bord "De zon komt op", het game over-bord, het testmenu (met de TEST-knop) en de melding bij dwars houden.
+// het bord "De zon komt op", overdag de knoppen "Start de nacht" en "Winkel" (met de winkel zelf),
+// de pauzeknop met het pauzebord, het game over-bord, het testmenu (met de TEST-knop) en de melding bij dwars houden.
 // Deze camera beweegt niet mee; posities zijn in gewone beeldpunten vanaf linksboven.
 
 import Phaser from 'phaser';
@@ -11,9 +12,12 @@ import { teksten } from '../teksten/nl';
 import { uiterlijk, type Levensbalk, type MuntenTeller } from '../uiterlijk/uiterlijk';
 import { Joystick } from '../menu/Joystick';
 import { scherm, isDwars, SCHERM_VERANDERD } from '../scherm';
-import { isTestmodus, kiesManifest, zetTestmodusUit } from '../systemen/proefomgeving';
+import { isTestmodus, kiesManifest, zetTestmodusAan, zetTestmodusUit } from '../systemen/proefomgeving';
+import { artikelNamen, type ArtikelNaam } from '../config/winkel';
 import {
+  DAG_BEGONNEN,
   GAME_OVER,
+  GEKOCHT,
   MUNT_GEPAKT,
   NACHT_BEGONNEN,
   OPNIEUW_BEGONNEN,
@@ -63,6 +67,17 @@ export class HudScene extends Phaser.Scene {
   private dwars = false;
   private dwarsLaag!: Phaser.GameObjects.Rectangle;
   private dwarsBord!: Phaser.GameObjects.Container;
+  private gebaarTikken: number[] = [];
+  private melding!: Phaser.GameObjects.Container;
+  private meldingTekst!: Phaser.GameObjects.Text;
+  private dagKnoppen!: Phaser.GameObjects.Container;
+  private voorraadTekst!: Phaser.GameObjects.Text;
+  private winkelLaag!: Phaser.GameObjects.Rectangle;
+  private winkel: Phaser.GameObjects.Container | null = null;
+  private pauzeKnop!: Phaser.GameObjects.Container;
+  private pauzeLaag!: Phaser.GameObjects.Rectangle;
+  private pauzeBord!: Phaser.GameObjects.Container;
+  private gepauzeerd = false;
 
   constructor() {
     super('hud');
@@ -85,9 +100,20 @@ export class HudScene extends Phaser.Scene {
     const getal = this.tekst('0', letters.stencil, 20, palet.gloed.hex).setShadow(1, 1, palet.nachtzwart.hex, 0, false, true);
     this.teller = uiterlijk.muntenTeller(this, getal);
     this.teller.beeld.setDepth(40);
+    this.maakGeheimGebaar();
+    this.maakBalkTikken();
+    this.voorraadTekst = this.tekst('', letters.typemachine, 14, palet.oudPapier.hex)
+      .setOrigin(0, 0.5)
+      .setShadow(1, 1, palet.nachtzwart.hex, 0, false, true)
+      .setDepth(40)
+      .setVisible(false);
+    this.pauzeKnop = this.knop(teksten.pauzeKnop, 42, 38, 16, () => this.pauzeer()).setDepth(40);
 
     this.maakAftelling();
     this.maakZonsopgang();
+    this.maakDag();
+    this.maakPauze();
+    this.maakMelding();
     this.maakGameOver();
     this.testAan = isTestmodus();
     if (this.testAan) {
@@ -102,12 +128,19 @@ export class HudScene extends Phaser.Scene {
       [NACHT_BEGONNEN, this.nachtBegonnen],
       [ZON_OP, this.toonZonsopgang],
       [MUNT_GEPAKT, this.muntNaarTeller],
+      [DAG_BEGONNEN, this.dagBegonnen],
+      [GEKOCHT, this.werkVoorraadBij],
     ];
     for (const [naam, actie] of seintjes) this.spel.events.on(naam, actie, this);
     this.schik();
     this.game.events.on(SCHERM_VERANDERD, this.schik, this);
+    // Naar een andere app, ander tabblad of scherm uit: vanzelf pauze.
+    this.game.events.on(Phaser.Core.Events.HIDDEN, this.pauzeer, this);
+    this.game.events.on(Phaser.Core.Events.BLUR, this.pauzeer, this);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.game.events.off(SCHERM_VERANDERD, this.schik, this);
+      this.game.events.off(Phaser.Core.Events.HIDDEN, this.pauzeer, this);
+      this.game.events.off(Phaser.Core.Events.BLUR, this.pauzeer, this);
       for (const [naam, actie] of seintjes) this.spel.events.off(naam, actie, this);
     });
 
@@ -125,8 +158,10 @@ export class HudScene extends Phaser.Scene {
     this.tekenPijltjes();
     this.werkAftellingBij();
 
-    // De joystick werkt niet als de telefoon dwars is, bij game over, zolang de held neerligt en 's ochtends.
-    const mag = !this.dwars && !this.spel.isOver && this.spel.held.levend && this.spel.fase === 'nacht';
+    // De joystick werkt niet als de telefoon dwars is, bij game over, bij pauze, in de winkel,
+    // zolang de held neerligt en zolang het bord "De zon komt op" er staat.
+    const mag =
+      !this.dwars && !this.spel.isOver && !this.gepauzeerd && !this.winkel && this.spel.held.levend && this.spel.fase !== 'ochtend';
     if (this.joystick.actief && !mag) this.joystick.loslaten();
     this.joystick.actief = mag;
   }
@@ -195,17 +230,26 @@ export class HudScene extends Phaser.Scene {
   // ---------------------------------------------------------------- nachten
 
   private nachtBegonnen(nummer: number): void {
-    this.nachtTekst.setText(teksten.nacht(nummer));
+    this.zetDagNummer(teksten.nacht(nummer));
     this.tweens.killTweensOf([this.zonLaag, this.zonBord]);
     this.zonLaag.setVisible(false);
     this.zonBord.setVisible(false);
+    // 's Nachts is de winkel dicht.
+    this.sluitWinkel();
+    this.verberg(this.dagKnoppen);
+    this.voorraadTekst.setVisible(false);
+  }
+
+  /** Het nummer linksboven: "NACHT 2" of "DAG 1". Bij een nieuw nummer valt het even op. */
+  private zetDagNummer(tekst: string): void {
+    this.nachtTekst.setText(tekst);
     // Nieuw nachtnummer: even opvallen.
     this.tweens.killTweensOf(this.nachtTekst);
     this.nachtTekst.setScale(1.35);
     this.tweens.add({ targets: this.nachtTekst, scale: 1, duration: 450, ease: 'Back.easeOut' });
   }
 
-  /** Bord "De zon komt op" met het verslag van de nacht en de knop "Volgende nacht". */
+  /** Bord "De zon komt op" met het verslag van de nacht en de knop "Naar de dag". */
   private maakZonsopgang(): void {
     this.zonLaag = this.add.rectangle(0, 0, 10, 10, palet.nachtzwart.getal, 0.45).setOrigin(0).setDepth(75).setVisible(false);
     this.zonLaag.setInteractive();
@@ -220,7 +264,7 @@ export class HudScene extends Phaser.Scene {
         .setY(-44 + i * 28)
         .setShadow(1, 1, palet.nachtzwart.hex, 0, false, true),
     );
-    const knop = this.knop(teksten.zonOp.volgende, 210, 50, 20, () => this.spel.volgendeNacht());
+    const knop = this.knop(teksten.zonOp.naarDag, 210, 50, 20, () => this.spel.naarDag());
     knop.setY(82);
     this.zonBord = this.add.container(0, 0, [bord, ...this.zonRegels, knop]).setDepth(76).setVisible(false);
   }
@@ -240,6 +284,178 @@ export class HudScene extends Phaser.Scene {
     this.tweens.add({ targets: this.zonLaag, alpha: 1, duration: 600 });
     this.zonBord.setVisible(true).setAlpha(0).setScale(0.7 * this.bordSchaal());
     this.tweens.add({ targets: this.zonBord, alpha: 1, scale: this.bordSchaal(), duration: 450, delay: 400, ease: 'Back.easeOut' });
+  }
+
+  // ---------------------------------------------------------------- geheim gebaar en melding
+
+  /** 5 keer snel tikken op het nachtnummer zet de testmodus aan (werkt ook via het pictogram op de iPhone). */
+  private maakGeheimGebaar(): void {
+    // Een ruim tikvlak rond het nachtnummer. Tikken hier start geen joystick.
+    this.nachtTekst.setInteractive(new Phaser.Geom.Rectangle(-12, -10, 150, 44), Phaser.Geom.Rectangle.Contains);
+    this.nachtTekst.on(Phaser.Input.Events.GAMEOBJECT_POINTER_DOWN, () => {
+      const { gebaarTikken, gebaarBinnenSeconden } = instellingen.testmenu;
+      const nu = this.time.now;
+      this.gebaarTikken = this.gebaarTikken.filter((t) => nu - t < gebaarBinnenSeconden * 1000);
+      this.gebaarTikken.push(nu);
+      if (this.gebaarTikken.length < gebaarTikken) return;
+      this.gebaarTikken = [];
+      if (!this.testAan) {
+        zetTestmodusAan();
+        this.testAan = true;
+        this.maakTestmenuIngang();
+        Object.assign(window, { laatsteKamp: this.spel });
+        this.schik();
+      }
+      this.toonMelding(teksten.testmodusAan);
+    });
+  }
+
+  private maakMelding(): void {
+    this.meldingTekst = this.tekst('', letters.stencil, 18, palet.gloed.hex).setShadow(1, 1, palet.nachtzwart.hex, 0, false, true);
+    this.melding = uiterlijk.bord(this, 230, 54, this.meldingTekst).setDepth(95).setVisible(false);
+  }
+
+  /** Kort een houten bordje met een tekst, dat vanzelf weer verdwijnt. */
+  private toonMelding(tekst: string): void {
+    this.meldingTekst.setText(tekst);
+    this.tweens.killTweensOf(this.melding);
+    this.melding.setVisible(true).setAlpha(0).setScale(0.8);
+    this.tweens.add({ targets: this.melding, alpha: 1, scale: 1, duration: 250, ease: 'Back.easeOut' });
+    this.tweens.add({
+      targets: this.melding,
+      alpha: 0,
+      delay: 1600,
+      duration: 400,
+      onComplete: () => this.melding.setVisible(false),
+    });
+  }
+
+  // ---------------------------------------------------------------- dag en winkel
+
+  /** Overdag onderin: "Start de nacht" en "Winkel". */
+  private maakDag(): void {
+    const start = this.knop(teksten.startNacht, 178, 52, 19, () => this.spel.startNacht()).setX(-62);
+    const winkel = this.knop(teksten.winkel.knop, 112, 52, 19, () => this.openWinkel()).setX(96);
+    this.dagKnoppen = this.add.container(0, 0, [start, winkel]).setDepth(50).setVisible(false);
+    this.winkelLaag = this.add.rectangle(0, 0, 10, 10, palet.nachtzwart.getal, 0.5).setOrigin(0).setDepth(84).setVisible(false);
+    this.winkelLaag.setInteractive();
+  }
+
+  private dagBegonnen(nummer: number): void {
+    this.zetDagNummer(teksten.dag(nummer));
+    this.tweens.killTweensOf([this.zonLaag, this.zonBord]);
+    this.tweens.add({ targets: [this.zonLaag, this.zonBord], alpha: 0, duration: 300, onComplete: () => {
+      this.zonLaag.setVisible(false);
+      this.zonBord.setVisible(false);
+    } });
+    this.toon(this.dagKnoppen, 600);
+    this.werkVoorraadBij();
+    this.voorraadTekst.setVisible(true);
+  }
+
+  private werkVoorraadBij(): void {
+    const v = this.spel.voorraad;
+    this.voorraadTekst.setText(teksten.winkel.voorraad(v.muur, v.toren));
+  }
+
+  /** De winkel: een houten bord met handgeschreven prijzen. Wordt na elke aankoop opnieuw opgebouwd. */
+  private openWinkel(): void {
+    if (this.spel.fase !== 'dag') return;
+    this.winkel?.destroy();
+    const w = teksten.winkel;
+    const breedte = 300;
+    const hoogte = 120 + artikelNamen.length * 66 + 60;
+    const kop = this.tekst(w.kop, letters.marker, 30, palet.gloed.hex).setShadow(1, 2, palet.nachtzwart.hex, 0, false, true);
+    const bord = uiterlijk.bord(this, breedte, hoogte, kop);
+    const boven = -hoogte / 2;
+    kop.setY(boven + 34);
+    const delen: Phaser.GameObjects.GameObject[] = [bord];
+
+    artikelNamen.forEach((naam: ArtikelNaam, i) => {
+      const y = boven + 96 + i * 66;
+      const prijs = this.spel.prijs(naam);
+      const genoeg = this.spel.muntenTotaal >= prijs;
+      const label = this.tekst(w.artikelen[naam], letters.stencil, 20, palet.oudPapier.hex)
+        .setOrigin(0, 0.5)
+        .setPosition(-breedte / 2 + 22, y)
+        .setShadow(1, 1, palet.nachtzwart.hex, 0, false, true);
+      const kaartje = uiterlijk.prijskaartje(this, this.tekst(w.prijs(prijs), letters.marker, 17, palet.nachtzwart.hex)).setPosition(-4, y);
+      const koop = this.knop(w.koop, 70, 40, 16, () => {
+        if (this.spel.koop(naam)) {
+          this.openWinkel();
+          return;
+        }
+        // Te weinig munten: het prijskaartje schudt even.
+        this.tweens.killTweensOf(kaartje);
+        kaartje.setX(-4);
+        this.tweens.add({ targets: kaartje, x: 4, duration: 50, yoyo: true, repeat: 3, onComplete: () => kaartje.setX(-4) });
+      }).setPosition(breedte / 2 - 46, y);
+      if (!genoeg) koop.setAlpha(0.45);
+      delen.push(label, kaartje, koop);
+    });
+
+    const v = this.spel.voorraad;
+    const voorraad = this.tekst(w.voorraad(v.muur, v.toren), letters.typemachine, 17, palet.oudPapier.hex)
+      .setOrigin(0.5)
+      .setY(-boven - 82)
+      .setShadow(1, 1, palet.nachtzwart.hex, 0, false, true);
+    const sluiten = this.knop(w.sluiten, 140, 44, 17, () => this.sluitWinkel()).setY(-boven - 38);
+    delen.push(voorraad, sluiten);
+
+    this.winkel = this.add.container(0, 0, delen).setDepth(85);
+    this.winkelLaag.setVisible(true);
+    this.joystick.loslaten();
+    this.schik();
+  }
+
+  private sluitWinkel(): void {
+    this.winkel?.destroy();
+    this.winkel = null;
+    this.winkelLaag.setVisible(false);
+  }
+
+  /** Rustig laten verschijnen of verdwijnen. */
+  private toon(ding: Phaser.GameObjects.Container, vertraging = 0): void {
+    this.tweens.killTweensOf(ding);
+    ding.setVisible(true).setAlpha(0);
+    this.tweens.add({ targets: ding, alpha: 1, delay: vertraging, duration: 400 });
+  }
+
+  private verberg(ding: Phaser.GameObjects.Container): void {
+    this.tweens.killTweensOf(ding);
+    ding.setVisible(false);
+  }
+
+  // ---------------------------------------------------------------- pauze
+
+  private maakPauze(): void {
+    this.pauzeLaag = this.add.rectangle(0, 0, 10, 10, palet.nachtzwart.getal, 0.55).setOrigin(0).setDepth(96).setVisible(false);
+    this.pauzeLaag.setInteractive();
+    const kop = this.tekst(teksten.pauze, letters.marker, 32, palet.oudPapier.hex).setShadow(1, 2, palet.nachtzwart.hex, 0, false, true);
+    const bord = uiterlijk.bord(this, 260, 160, kop);
+    kop.setY(-30);
+    const verder = this.knop(teksten.verder, 150, 48, 20, () => this.hervat()).setY(36);
+    this.pauzeBord = this.add.container(0, 0, [bord, verder]).setDepth(97).setVisible(false);
+  }
+
+  /** Alles staat stil. Ook vanzelf als de speler naar een andere app gaat of het scherm uitzet. */
+  private pauzeer(): void {
+    if (this.gepauzeerd || this.spel.isOver) return;
+    this.gepauzeerd = true;
+    this.joystick.loslaten();
+    this.sluitTestmenu();
+    this.scene.pause('spel');
+    this.pauzeLaag.setVisible(true);
+    this.pauzeBord.setVisible(true).setScale(0.85).setAlpha(0);
+    this.tweens.add({ targets: this.pauzeBord, alpha: 1, scale: 1, duration: 250, ease: 'Back.easeOut' });
+  }
+
+  private hervat(): void {
+    if (!this.gepauzeerd) return;
+    this.gepauzeerd = false;
+    this.scene.resume('spel');
+    this.pauzeLaag.setVisible(false);
+    this.pauzeBord.setVisible(false);
   }
 
   // ---------------------------------------------------------------- aftelling
@@ -343,6 +559,7 @@ export class HudScene extends Phaser.Scene {
 
   private toonGameOver(): void {
     this.sluitTestmenu();
+    this.sluitWinkel();
     this.joystick.loslaten();
     this.overLaag.setVisible(true).setAlpha(0);
     this.tweens.add({ targets: this.overLaag, alpha: 1, duration: 500, delay: 300 });
@@ -384,6 +601,10 @@ export class HudScene extends Phaser.Scene {
   /** De TEST-knop linksonder opent het testmenu met één tik. Snel een paar keer op de levensbalk tikken kan ook. */
   private maakTestmenuIngang(): void {
     this.testKnop = this.knop(teksten.testLabel, 76, 46, 17, () => this.wisselTestmenu()).setDepth(45);
+  }
+
+  /** Snel tikken op de levensbalk opent ook het testmenu (alleen als de testmodus aan staat). */
+  private maakBalkTikken(): void {
     this.balk.beeld.setInteractive();
     this.balk.beeld.on(Phaser.Input.Events.GAMEOBJECT_POINTER_DOWN, () => {
       if (!this.testAan) return;
@@ -405,7 +626,7 @@ export class HudScene extends Phaser.Scene {
 
   private openTestmenu(): void {
     if (this.spel.isOver || !this.testAan) return;
-    const { tijdVersnelling, extraZombies, vuurBijnaOpProcent, heldBijnaDoodProcent, springNacht } = instellingen.testmenu;
+    const { tijdVersnelling, extraZombies, vuurBijnaOpProcent, heldBijnaDoodProcent, springNacht, extraMunten } = instellingen.testmenu;
     const t = teksten.testmenu;
     const breedte = 220;
     const knopHoogte = 38;
@@ -439,6 +660,7 @@ export class HudScene extends Phaser.Scene {
         () => (this.spel.zombieSchade ? t.zombieSchadeUit : t.zombieSchadeAan),
         () => (this.spel.zombieSchade = !this.spel.zombieSchade),
       ),
+      k(t.muntenErbij(extraMunten), () => this.spel.muntenErbij(extraMunten)),
       enDicht(t.nachtKlaar, () => this.spel.nachtKlaar()),
       ...springNacht.map((nummer) => enDicht(t.springNaarNacht(nummer), () => this.spel.springNaarNacht(nummer))),
       k(t.testmodusUit, () => this.testmodusUit()),
@@ -468,7 +690,6 @@ export class HudScene extends Phaser.Scene {
     this.sluitTestmenu();
     this.testKnop?.destroy();
     this.testKnop = null;
-    this.balk.beeld.disableInteractive();
     this.spel.tijdSchaal = 1;
     this.spel.zombieSchade = true;
   }
@@ -537,7 +758,8 @@ export class HudScene extends Phaser.Scene {
     camera.setZoom(scherpte);
     camera.setScroll(0, 0);
 
-    const balkSchaal = Math.min(1, (breedte - 24) / BALK_BREEDTE);
+    // Rechts naast de balk de pauzeknop; links evenveel ruimte, zodat de balk in het midden blijft.
+    const balkSchaal = Math.min(1, (breedte - 24 - 2 * 54) / BALK_BREEDTE);
     this.balk.beeld.setPosition(breedte / 2, veiligBoven + 10 + 12).setScale(balkSchaal);
 
     // Onder de balk: links het nachtnummer, rechts de muntenteller (samen even breed als de balk).
@@ -566,6 +788,17 @@ export class HudScene extends Phaser.Scene {
     }
     // TEST-knop linksonder, groot genoeg voor een duim.
     this.testKnop?.setPosition(10 + 38, hoogte - veiligOnder - 10 - 23);
+    this.pauzeKnop.setPosition(breedte - 12 - 21, this.balk.beeld.y);
+    this.voorraadTekst.setPosition(breedte / 2 - half, this.rijOnder + 10);
+    // Overdag: de knoppen boven de rij van de TEST-knop.
+    this.dagKnoppen.setPosition(breedte / 2, hoogte - veiligOnder - 92).setScale(Math.min(1, (breedte - 20) / 300));
+    this.melding.setPosition(breedte / 2, this.rijOnder + 50);
+    for (const laag of [this.winkelLaag, this.pauzeLaag]) {
+      laag.setSize(breedte, hoogte);
+      laag.input?.hitArea.setTo(0, 0, breedte, hoogte);
+    }
+    this.pauzeBord.setPosition(breedte / 2, hoogte / 2);
+    this.winkel?.setPosition(breedte / 2, hoogte / 2).setScale(this.bordSchaal());
     // Net boven het midden, zodat je het vuur (midden in beeld) nog ziet.
     this.aftelBord.setPosition(breedte / 2, hoogte / 2 - 95);
 

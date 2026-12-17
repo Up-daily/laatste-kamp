@@ -2,7 +2,9 @@
 // - Altijd op je eigen computer (of je thuisnetwerk) en op proeflinks van Cloudflare.
 // - Op het vaste adres als het spel daar één keer met ?test is geopend. Dat onthoudt dit toestel,
 //   ook als je het spel later via het pictogram opent, tot je in het testmenu "Testmodus uit" kiest.
-// - Op elk ander adres nooit.
+// - Overal (ook via het pictogram op de iPhone): na het geheime gebaar, 5 keer snel tikken op het
+//   nachtnummer linksboven. Ook dat onthoudt dit toestel, tot "Testmodus uit".
+// - Op een ander adres alleen na dat gebaar (?test werkt daar niet).
 //
 // Proeflinks van Cloudflare zien er zo uit: <iets>-laatste-kamp.<subdomein>.workers.dev
 // Het vaste adres is:                                laatste-kamp.<subdomein>.workers.dev
@@ -60,7 +62,8 @@ export function isTestmodus(
 ): boolean {
   if (uitgezet) return false;
   if (isProefomgeving(adres)) return true;
-  if (!isVastAdres(adres)) return false;
+  // Op een ander adres alleen als het geheime gebaar de testmodus heeft aangezet.
+  if (!isVastAdres(adres)) return opgeslagen === 'aan';
   const metTest = new URLSearchParams(zoek).has('test');
   // In de losse app staat ?test soms vast in het startadres: daar wint "Testmodus uit".
   if (metTest && !(losseApp && opgeslagen === 'uit')) {
@@ -68,6 +71,13 @@ export function isTestmodus(
     return true;
   }
   return opgeslagen === 'aan';
+}
+
+/** Geheim gebaar (5 keer tikken op het nachtnummer): testmodus aan, en onthouden op dit toestel. */
+export function zetTestmodusAan(): void {
+  uitgezet = false;
+  bewaar(SLEUTEL, 'aan');
+  kiesManifest(true);
 }
 
 /** "Testmodus uit": onthouden op dit toestel en ?test uit het adres halen. */

@@ -3,11 +3,13 @@
 import Phaser from 'phaser';
 import { palet, doorzichtig, type Kleur } from '../stijl/palet';
 import { flakker } from '../stijl/gevoel';
+import { instellingen } from '../config/instellingen';
 import type { Uiterlijk } from './uiterlijk';
 
 const GLOED = 'vormen-gloed';
 const VONK = 'vormen-vonk';
 const MUNT = 'vormen-munt';
+const DONKER = 'vormen-donker';
 
 /** Eenmalig een plaatje van een munt maken (veel munten tegelijk tekenen gaat zo sneller). */
 function muntTextuur(scene: Phaser.Scene): string {
@@ -195,6 +197,60 @@ export const vormen: Uiterlijk = {
     return { beeld: scene.add.container(0, 0, [blikje, getal]), blikje, getal };
   },
 
+  sfeer(scene, diepte) {
+    // Nacht: een donker vel over de wereld, waar het licht "gaten" in brandt.
+    // Het vel wordt op een klein tekenvel getekend (1 punt = DEEL wereldpunten) en vergroot:
+    // zo blijft het zacht en snel. Het is iets groter dan het scherm, zodat de randen nooit zichtbaar worden.
+    const DEEL = 4;
+    const rand = 96;
+    const doek = scene.textures.exists(DONKER) ? (scene.textures.get(DONKER) as Phaser.Textures.CanvasTexture) : scene.textures.createCanvas(DONKER, 16, 16);
+    if (!doek) throw new Error('Tekenvel voor de nacht niet gemaakt');
+    const vel = scene.add.image(0, 0, DONKER).setOrigin(0).setDepth(diepte);
+    // Dag: een vleugje warme gloed over alles.
+    const dag = scene.add.rectangle(0, 0, 64, 64, palet.gloed.getal).setOrigin(0).setDepth(diepte).setBlendMode(Phaser.BlendModes.ADD);
+    const { nachtDonker, dagGloed } = instellingen.dagNacht;
+    return {
+      teken(beeld, nacht, lichten) {
+        const x = beeld.x - rand;
+        const y = beeld.y - rand;
+        const breedte = beeld.width + rand * 2;
+        const hoogte = beeld.height + rand * 2;
+        dag.setPosition(x, y).setSize(breedte, hoogte).setAlpha(dagGloed * (1 - nacht)).setVisible(nacht < 1);
+        if (nacht <= 0) {
+          vel.setVisible(false);
+          return;
+        }
+        const b = Math.ceil(breedte / DEEL);
+        const h = Math.ceil(hoogte / DEEL);
+        if (doek.width !== b || doek.height !== h) {
+          doek.setSize(b, h);
+          vel.setTexture(DONKER);
+        }
+        const ctx = doek.getContext();
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.clearRect(0, 0, b, h);
+        ctx.fillStyle = doorzichtig(palet.nachtzwart, nachtDonker * nacht);
+        ctx.fillRect(0, 0, b, h);
+        // Licht: zacht wegvegen, in het midden helemaal, naar de rand steeds minder.
+        ctx.globalCompositeOperation = 'destination-out';
+        for (const l of lichten) {
+          const lx = (l.x - x) / DEEL;
+          const ly = (l.y - y) / DEEL;
+          const r = l.straal / DEEL;
+          const verloop = ctx.createRadialGradient(lx, ly, 0, lx, ly, r);
+          verloop.addColorStop(0, doorzichtig(palet.nachtzwart, 1));
+          verloop.addColorStop(0.45, doorzichtig(palet.nachtzwart, 0.85));
+          verloop.addColorStop(1, doorzichtig(palet.nachtzwart, 0));
+          ctx.fillStyle = verloop;
+          ctx.fillRect(lx - r, ly - r, r * 2, r * 2);
+        }
+        ctx.globalCompositeOperation = 'source-over';
+        doek.refresh();
+        vel.setPosition(x, y).setScale(DEEL).setVisible(true);
+      },
+    };
+  },
+
   kogel(scene) {
     return scene.add.rectangle(0, 0, 12, 2.5, palet.gloed.getal).setBlendMode(Phaser.BlendModes.ADD);
   },
@@ -365,6 +421,18 @@ export const vormen: Uiterlijk = {
     knop.fillStyle(palet.oudPapier.getal, 0.7).fillCircle(0, 0, 3);
 
     return { basis: scene.add.container(0, 0, [ring]), knop: scene.add.container(0, 0, [knop]) };
+  },
+
+  prijskaartje(scene, tekst) {
+    const breedte = Math.max(84, tekst.width + 18);
+    const g = scene.add.graphics();
+    g.fillStyle(palet.nachtzwart.getal, 0.5).fillRect(-breedte / 2 + 3, -15 + 3, breedte, 30);
+    g.fillStyle(palet.oudPapier.getal, 1).fillRect(-breedte / 2, -15, breedte, 30);
+    // Een gaatje met een touwtje, zoals een echt prijskaartje.
+    g.fillStyle(palet.hout.getal, 1).fillCircle(-breedte / 2 + 8, 0, 3);
+    g.lineStyle(1.5, palet.aarde.getal, 1).strokeRect(-breedte / 2, -15, breedte, 30);
+    tekst.setOrigin(0.5).setPosition(5, 1);
+    return scene.add.container(0, 0, [g, tekst]).setRotation(-0.04);
   },
 
   bord(scene, breedte, hoogte, tekst) {

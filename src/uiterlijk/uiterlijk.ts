@@ -66,6 +66,22 @@ export interface MuntenTeller {
   getal: Phaser.GameObjects.Text;
 }
 
+/** Een lichtplek in de nacht (wereldpunten). */
+export interface Lichtje {
+  x: number;
+  y: number;
+  straal: number;
+}
+
+/** Dag en nacht over de hele wereld: donker met gaten van licht, of warm daglicht. */
+export interface Sfeer {
+  /**
+   * Elke beeldstap tekenen. `beeld` = wat de camera ziet (wereldpunten),
+   * `nacht` = 0 (dag) tot 1 (nacht), `lichten` = de lichtplekken.
+   */
+  teken(beeld: Phaser.Geom.Rectangle, nacht: number, lichten: readonly Lichtje[]): void;
+}
+
 /** Een klein balkje (bijvoorbeeld het leven van de held, boven zijn hoofd). */
 export interface KleineBalk {
   beeld: Phaser.GameObjects.Container;
@@ -87,6 +103,8 @@ export interface Uiterlijk {
   munt(scene: Phaser.Scene): Phaser.GameObjects.Image;
   /** De muntenteller; `getal` is de tekst met het aantal. */
   muntenTeller(scene: Phaser.Scene, getal: Phaser.GameObjects.Text): MuntenTeller;
+  /** De sfeerlaag voor dag en nacht, op deze diepte. */
+  sfeer(scene: Phaser.Scene, diepte: number): Sfeer;
   /** Een kogel: een kort, fel streepje, vliegend naar rechts. */
   kogel(scene: Phaser.Scene): Laagje;
   /** Eén snipper van een uiteengevallen zombie (kleur kiest het uiterlijk zelf, nummer = welke soort). */
@@ -97,6 +115,8 @@ export interface Uiterlijk {
   levensbalk(scene: Phaser.Scene, breedte: number, label: Phaser.GameObjects.Text): Levensbalk;
   /** Een knop om op te drukken (van boven bekeken: een stuk hout met verf). */
   knop(scene: Phaser.Scene, breedte: number, hoogte: number, tekst: Phaser.GameObjects.Text): Phaser.GameObjects.Container;
+  /** Een prijskaartje (een stukje oud papier met een handgeschreven prijs). */
+  prijskaartje(scene: Phaser.Scene, tekst: Phaser.GameObjects.Text): Phaser.GameObjects.Container;
   /** De zwevende joystick: de ring (basis) en de duimknop. */
   joystick(scene: Phaser.Scene, straal: number): { basis: Phaser.GameObjects.Container; knop: Phaser.GameObjects.Container };
   /** Een houten bord met tekst erop (meldingen en menu's). */
