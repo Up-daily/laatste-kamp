@@ -155,6 +155,11 @@ export interface Uiterlijk {
   lootBalk(scene: Phaser.Scene): KleineBalk;
   /** Een vakje met een voorwerp; `getal` staat in de hoek als er een pistool in staat (de kogels). */
   vakje(scene: Phaser.Scene, maat: number, getal: Phaser.GameObjects.Text | null): Vakje;
+  /**
+   * De gloed achter een gevonden voorwerp (B2): een zachte gloed met langzaam draaiende stralen, in de kleur van de
+   * zeldzaamheid. Twee vaste plaatjes (eenmalig getekend) die alleen een tint krijgen: zuinig.
+   */
+  vondstGloed(scene: Phaser.Scene, kleur: Kleur, maat: number): Phaser.GameObjects.Container;
   /** Het dunne ervaringsbalkje in de HUD (zo ver ben je naar het volgende verbeterpunt). */
   ervaringsBalk(scene: Phaser.Scene, breedte: number): KleineBalk;
   /** Een rond balkje dat volloopt (bijvoorbeeld bij vinger vasthouden). */

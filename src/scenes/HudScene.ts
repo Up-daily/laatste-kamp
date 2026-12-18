@@ -11,12 +11,12 @@
 
 import Phaser from 'phaser';
 import { instellingen } from '../config/instellingen';
-import { palet } from '../stijl/palet';
+import { palet, zeldzaamheidKleur } from '../stijl/palet';
 import { letters } from '../stijl/letters';
 import { teksten } from '../teksten/nl';
 import { uiterlijk, type KleineBalk, type Levensbalk, type MuntenTeller, type Teller, type Vakje } from '../uiterlijk/uiterlijk';
 import { isErEenNieuweVersie, laadNieuweVersie, versie, versieDatum } from '../systemen/versie';
-import type { WapenNaam } from '../config/wapens';
+import { wapens, zeldzaamheden, type WapenNaam, type Zeldzaamheid } from '../config/wapens';
 import { verbeteringen, type Verbetering } from '../systemen/Ervaring';
 import { meetgegevens } from '../systemen/meten';
 import { Joystick } from '../menu/Joystick';
@@ -82,6 +82,10 @@ export class HudScene extends Phaser.Scene {
   private zonRegels: Phaser.GameObjects.Text[] = [];
   private testAan = false;
   private testmenu: Phaser.GameObjects.Container | null = null;
+  /** Het gevonden voorwerp dat nu groot in beeld staat (B2), en hoe het weggaat. */
+  private vondst: { beeld: Phaser.GameObjects.Container; wacht: Phaser.Time.TimerEvent; weg: (meteen: boolean) => void } | null = null;
+  /** "Toon alle gloeden" (testmenu): de wachttijden voor de volgende zeldzaamheid. */
+  private gloedRij: Phaser.Time.TimerEvent[] = [];
   private testmenuHoogte = 0;
   private testmenuBreedte = 0;
   /** Meetblok boven het pauzebord (alleen testmodus). */
@@ -516,10 +520,85 @@ export class HudScene extends Phaser.Scene {
     this.vakje.zetInhoud(gekozen, !eerste);
   }
 
-  /** Iets nieuws gevonden (de hakbijl): een melding, en het vakje valt even op. */
+  /** Iets nieuws gevonden (de hakbijl): een melding, en het plaatje groot in beeld met een gloed (B2). */
   private ietsGevonden(naam: WapenNaam): void {
     if (naam === 'bijl') this.toonMelding(teksten.bijlGevonden);
-    this.vakje.val();
+    this.toonVondst(naam, wapens[naam].zeldzaamheid, true);
+  }
+
+  /**
+   * B2: een gevonden voorwerp verschijnt groot midden in beeld, met een gloed in de kleur van de zeldzaamheid
+   * (wit, groen, blauw, paars, oranje) en de naam eronder. Na een paar seconden, of als je erop tikt, schuift het
+   * naar het vakje onderin (`naarVakje`; anders vervaagt het, voor "Toon alle gloeden").
+   */
+  private toonVondst(voorwerp: WapenNaam, zeldzaamheid: Zeldzaamheid, naarVakje: boolean): void {
+    this.vondst?.weg(true);
+    const v = instellingen.vondst;
+    const maat = instellingen.vakjes.maat;
+    const kleur = zeldzaamheidKleur[zeldzaamheid];
+    const gloed = uiterlijk.vondstGloed(this, kleur, v.gloedMaat);
+    const vak = uiterlijk.vakje(this, maat, null);
+    vak.zetInhoud(voorwerp, false);
+    vak.zetGekozen(false);
+    vak.beeld.setAlpha(1).setScale(v.groot);
+    const onder = (maat * v.groot) / 2;
+    const naam = this.tekst(teksten.wapens[voorwerp], letters.marker, 28, palet.oudPapier.hex)
+      .setOrigin(0.5)
+      .setY(onder + 26)
+      .setStroke(palet.nachtzwart.hex, 6)
+      .setShadow(1, 2, palet.nachtzwart.hex, 0, false, true);
+    const soort = this.tekst(teksten.zeldzaamheid[zeldzaamheid], letters.stencil, 16, kleur.hex)
+      .setOrigin(0.5)
+      .setY(onder + 56)
+      .setStroke(palet.nachtzwart.hex, 5)
+      .setShadow(1, 1, palet.nachtzwart.hex, 0, false, true);
+    const { breedte, hoogte } = scherm;
+    const schaal = this.bordSchaal();
+    const beeld = this.add.container(breedte / 2, hoogte * 0.4, [gloed, vak.beeld, naam, soort]).setDepth(60);
+    beeld.setScale(0.2 * schaal).setAlpha(0);
+    this.tweens.add({ targets: beeld, scale: schaal, alpha: 1, duration: 320, ease: 'Back.easeOut' });
+    // Tikken op het plaatje laat het meteen wegschuiven. Alleen het plaatje zelf, zodat de joystick ernaast gewoon werkt.
+    vak.beeld.setInteractive();
+    vak.beeld.on(Phaser.Input.Events.GAMEOBJECT_POINTER_DOWN, () => weg(false));
+
+    let klaar = false;
+    const weg = (meteen: boolean) => {
+      if (klaar) return;
+      klaar = true;
+      wacht.remove();
+      if (this.vondst?.beeld === beeld) this.vondst = null;
+      vak.beeld.disableInteractive();
+      this.tweens.killTweensOf(beeld);
+      if (meteen) {
+        beeld.destroy();
+        if (naarVakje) this.vakje.val();
+        return;
+      }
+      // Naar het vakje onderin: het plaatje krimpt tot de maat van dat vakje; gloed en naam vervagen.
+      this.tweens.add({ targets: [gloed, naam, soort], alpha: 0, duration: v.vliegSeconden * 700 });
+      const doel = naarVakje
+        ? { x: this.vakje.beeld.x, y: this.vakje.beeld.y, scale: 1 / v.groot, alpha: 1 }
+        : { x: beeld.x, y: beeld.y, scale: schaal * 0.6, alpha: 0 };
+      this.tweens.add({
+        targets: beeld,
+        ...doel,
+        duration: v.vliegSeconden * 1000,
+        ease: 'Cubic.easeIn',
+        onComplete: () => {
+          beeld.destroy();
+          if (naarVakje) this.vakje.val();
+        },
+      });
+    };
+    const wacht = this.time.delayedCall((naarVakje ? v.seconden : instellingen.testmenu.alleGloedenSeconden) * 1000, () => weg(false));
+    this.vondst = { beeld, wacht, weg };
+  }
+
+  /** Testmenu: de vijf zeldzaamheden na elkaar, met de hakbijl als voorbeeld. */
+  private toonAlleGloeden(): void {
+    for (const t of this.gloedRij) t.remove();
+    const stap = instellingen.testmenu.alleGloedenSeconden * 1000 + 250;
+    this.gloedRij = zeldzaamheden.map((z, i) => this.time.delayedCall(i * stap, () => this.toonVondst('bijl', z, false)));
   }
 
   // ---------------------------------------------------------------- ervaring
@@ -540,9 +619,8 @@ export class HudScene extends Phaser.Scene {
     }
   }
 
-  /** "+10 XP" bij de zombie; bij een nieuw verbeterpunt een melding en het balkje licht op. */
-  private toonXp(x: number, y: number, aantal: number, nieuwePunten: number): void {
-    this.zweefTekst(x, y - 20, teksten.xp(aantal), palet.oudPapier.hex, 13);
+  /** Bij een nieuw verbeterpunt een melding en het balkje licht op. (Sinds 0.9.0 geen zwevende "+10 XP" meer bij de zombie.) */
+  private toonXp(_x: number, _y: number, _aantal: number, nieuwePunten: number): void {
     if (nieuwePunten <= 0) return;
     this.toonMelding(teksten.verbeterpunt);
     this.tweens.killTweensOf(this.xpBalk.beeld);
@@ -581,7 +659,9 @@ export class HudScene extends Phaser.Scene {
       snelheid: t.snelheid(Math.round((ervaring.snelheidKeer - 1) * 100)),
       dragen: t.dragen(ervaring.dragen),
     };
-    verbeteringen.forEach((soort, i) => {
+    // "Dragen" is verborgen tot de held de hakbijl heeft (besluit 15): daarvoor draagt hij geen stammen.
+    const zichtbaar = verbeteringen.filter((soort) => soort !== 'dragen' || this.spel.held.heeft('bijl'));
+    zichtbaar.forEach((soort, i) => {
       const y = -44 + i * 52;
       const naam = this.pasIn(this.tekst(waarde[soort], letters.typemachine, 15, palet.oudPapier.hex).setOrigin(0, 0.5).setPosition(-132, y).setShadow(1, 1, palet.nachtzwart.hex, 0, false, true), 146);
       const niveau = this.tekst(t.niveau(ervaring.niveau[soort], ervaring.maxNiveau(soort)), letters.stencil, 15, palet.gloed.hex).setOrigin(0.5).setPosition(36, y);
@@ -1503,6 +1583,12 @@ export class HudScene extends Phaser.Scene {
       k(t.kogelsErbij(extraKogels), () => this.spel.kogelsErbij(extraKogels)),
       k(t.houtErbij(instellingen.testmenu.extraHout), () => this.spel.houtErbij(instellingen.testmenu.extraHout)),
       k(t.xpErbij(extraXp), () => this.spel.xpErbij(extraXp)),
+      enDicht(t.geefBijl, () => this.spel.geefBijl()),
+      enDicht(t.alleGloeden, () => this.toonAlleGloeden()),
+      wissel(
+        () => (this.spel.bos.directHakken ? t.gewoonHakken : t.directHakken),
+        () => (this.spel.bos.directHakken = !this.spel.bos.directHakken),
+      ),
       enDicht(t.lichamen(lichamen), () => {
         if (!this.spel.lichamenNeerleggen(lichamen)) this.toonMelding(t.alleenOverdag);
       }),

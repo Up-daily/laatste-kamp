@@ -119,8 +119,8 @@ Versla je in de eerste nachten te weinig zombies, dan heb je te weinig lappen (e
 
 | # | Wat er komt | Hoe test je het | Zwaarte |
 |---|---|---|---|
-| B1 | **Opruimen en het nieuwe begin klaarzetten.** De zwevende tekst "+10 XP" bij dode zombies verdwijnt (het XP-balkje en "Level up!" blijven). Hakken duurt langer: 8 slagen in plaats van 4 (ongeveer 5,5 seconden per boom). De hakbijl zit niet meer bij de eerste buit, maar in het eerste lichaam dat je op dag 5 loot (de vindplek kan later nog veranderen, zie de open vragen). Testmenu: "Direct hakken" (een boom valt bij de eerste slag) en "Geef de hakbijl". | Dood een zombie: geen "+10 XP" meer. Loot op dag 1: geen bijl. Geef jezelf de bijl via het testmenu en hak een boom: duurt het langer? Probeer "Direct hakken". | Licht |
-| B2 | **Vondst groot in beeld, met een gloed.** Vind je een voorwerp, dan verschijnt naast de melding het plaatje groot midden in beeld, met een gloed in de kleur van de zeldzaamheid. Vijf niveaus: wit (gewoon), groen, blauw, paars, oranje. De hakbijl heeft een witte gloed. Na een paar seconden (of een tik) schuift het plaatje naar het vakje onderin. | Geef jezelf de bijl via het testmenu. Testmenu: "Toon alle gloeden" laat de vijf kleuren na elkaar zien. Zijn ze goed te onderscheiden? | Licht |
+| B1 | **(Klaar, 0.9.0)** **Opruimen en het nieuwe begin klaarzetten.** De zwevende tekst "+10 XP" bij dode zombies verdwijnt (het XP-balkje en "Level up!" blijven). Hakken duurt langer: 8 slagen in plaats van 4 (ongeveer 5,5 seconden per boom). De hakbijl zit niet meer bij de eerste buit, maar in het eerste lichaam dat je op dag 5 loot (de vindplek kan later nog veranderen, zie de open vragen). Testmenu: "Direct hakken" (een boom valt bij de eerste slag) en "Geef de hakbijl". | Dood een zombie: geen "+10 XP" meer. Loot op dag 1: geen bijl. Geef jezelf de bijl via het testmenu en hak een boom: duurt het langer? Probeer "Direct hakken". | Licht |
+| B2 | **(Klaar, 0.9.0)** **Vondst groot in beeld, met een gloed.** Vind je een voorwerp, dan verschijnt naast de melding het plaatje groot midden in beeld, met een gloed in de kleur van de zeldzaamheid. Vijf niveaus: wit (gewoon), groen, blauw, paars, oranje. De hakbijl heeft een witte gloed. Na een paar seconden (of een tik) schuift het plaatje naar het vakje onderin. | Geef jezelf de bijl via het testmenu. Testmenu: "Toon alle gloeden" laat de vijf kleuren na elkaar zien. Zijn ze goed te onderscheiden? | Licht |
 | B3 | **Eigen tent en eten.** Naast het kampvuur staat vanaf het begin je eigen tentje (basismodel, met het palet). Zombies laten eten achter (blikjes) als buit. Een eten-teller bovenin. De held draagt eten mee (hooguit 3) en legt het vanzelf in een tent met ruimte als hij erlangs loopt (2 eten per tent). Iedereen eet 's ochtends vanzelf 1 eten uit een tent. Nog geen honger: dat komt in B4. | Loot na nacht 1. Loop langs je tent: komt het eten erin? Ga naar dag 2: is er 1 eten op? Testmenu: "+3 eten". | Middel |
 | B4 | **Honger.** Heeft iemand die dag niet gegeten, dan zakt vanaf het begin van de nacht zijn leven langzaam, tot de middag van de volgende dag: dan is hij dood. Wie honger heeft, herstelt niet vanzelf. Eet hij voor de middag (eten in de tent, of de held brengt het), dan stopt het zakken. Een klein teken boven het hoofd laat honger zien. De held zelf sterft niet aan honger: hij wordt zwak (minder leven en langzamer) tot hij eet (besluit 15). | Testmenu: "Eten weg". Ga de nacht in: zakt het leven langzaam? Leg 's ochtends eten in de tent: stopt het? Wacht eens tot de middag zonder eten. | Middel |
 | B5 | **Lappen.** Vanaf nacht 2 laten zombies lappen achter. Een lappen-teller bovenin. De held draagt alle lappen mee (ze zijn licht). | Loot na nacht 2. Komen er lappen bij? Ongeveer de helft van de lichamen heeft er een. Testmenu: "+10 lappen". | Licht |
@@ -382,7 +382,7 @@ Alle getallen komen in `instellingen.ts` en de voorwerpkaarten. Het is een begin
 | Mes (reserve) | 20 schade, 2,5 slagen per seconde, bereik 28. Een loper in nacht 1 heeft 20 leven: één slag. Zombies slaan 1 keer per seconde, dus de held is sneller. |
 | Bijl (basis) | 30 schade, 1,5 slagen per seconde, bereik 34. Hakken: 1 slag per 0,7 seconde. |
 | Pistool (basis) | Zoals nu: 10 schade, 2 schoten per seconde, bereik 220. |
-| Boom | 4 slagen (ongeveer 3 seconden), levert 3 tot 4 stammen. 1 stam = 1 hout. |
+| Boom | 8 slagen (ongeveer 5,5 seconden; sinds 0.9.0, eerst 4), levert 3 tot 4 stammen. 1 stam = 1 hout. |
 | Dragen | 2 stammen tegelijk. Later meer, met een draagframe of rugzak als buit. Een stam oppakken (of uit de opslag halen) duurt 1,2 seconde (sinds 0.8.1; eerst 2). |
 | Opslag | 6 hout, inhoud 50 hout (sinds 0.8.1; eerst 30) |
 | Muur van hout | 10 hout per stuk muur van 2 vakjes (128 pixels), 150 leven per stuk |
@@ -393,12 +393,12 @@ Alle getallen komen in `instellingen.ts` en de voorwerpkaarten. Het is een begin
 | Dag | 150 seconden. Met de knop "Start de nacht" kun je eerder beginnen. |
 | Nacht | 75 tot 120 seconden; klaar als de tijd om is. Wie dan nog leeft, vlucht naar de rand (geen lichaam, geen buit) |
 | Looten | 3 seconden per lichaam (sinds 0.7.1; eerst 2,5). Lootsnelheid is later te verbeteren (bijvoorbeeld met een verbetering of voorwerp). |
-| Hakken | ongeveer 3 seconden per boom |
+| Hakken | ongeveer 5,5 seconden per boom (sinds 0.9.0; eerst 3) |
 | Kampvuurlicht | straal 300 (zoals nu) |
 | Lantaarn | basis 90, zeldzaam 130, episch 180, legendarisch 250 (straal van het licht) |
 | Kans op een voorwerp per lichaam | 12% |
 | Zeldzaamheid van dat voorwerp | basis 70%, zeldzaam 22%, episch 7%, legendarisch 1% |
-| Zeker gevonden | de hakbijl aan het eind van nacht 1; een basislantaarn bij het looten op dag 3 |
+| Zeker gevonden | de hakbijl in het eerste lichaam dat je op dag 5 loot (sinds 0.9.0; eerst na nacht 1); een basislantaarn bij het looten op dag 3 |
 | Zeldzaamheid en eigenschappen | elke trede +25% op de belangrijkste eigenschappen (legendarisch dus ongeveer ×1,9 basis) |
 
 **Een rekensom voor dag 1:**
@@ -490,6 +490,7 @@ Hier is alleen gelezen; er is niets gerepareerd. De volledige uitleg staat in he
 - Versie 0.7.1: zuinig (hooguit 30 beelden per seconde, rust bij pauze en borden, snelheidsmeter, zware test), rode pijl naar het aangevallen vuur, nieuwe stammen, verschijnplekken tonen, kaart terug na game over, looten 3 seconden.
 - Versie 0.8.0: K8 Dragen, K9 Bouwplan tekenen (opslag en muur), K10 Bouwen met hout en de opslag. Muren houden zombies en de held tegen; zombies slaan ze kapot. Testmenu "+20 hout".
 - Versie 0.8.1: soepeler (hooguit 60 beelden per seconde, gelijkmatig; nachtdonker op de grafische chip; minder pieken), opslag 50 hout in nette stapels, sneller oppakken (1,2 seconde), vloeiende en ronde muren.
+- Versie 0.9.0: B1 en B2 van het nieuwe begin (geen zwevende "+10 XP", hakken 8 slagen, hakbijl pas op dag 5, "Dragen" verborgen tot de hakbijl, testmenu "Direct hakken", "Geef de hakbijl" en "Toon alle gloeden"; een vondst groot in beeld met een gloed in 5 zeldzaamheden) en een donkerdere nacht.
 - Versie 0.3.1: één vakje met een openklappende rij, de bijl bij het eerste lichaam, "−" in het bord Held, "Level up!", een passend testmenu en een meetblok voor de wazige bovenkant.
 - Het versienummer staat in `package.json` (veld `version`). Het spel leest het daar bij het bouwen uit.
 - Op het pauzebord staat de versie met de datum van de bouw, bijvoorbeeld "v0.2.0 · 17 dec".
@@ -617,6 +618,9 @@ _Na de koerswijziging: alles over munten, kopen en upgrades hieronder vervalt. D
 | Roest | `#8E3B25` | Schade, gevaar, levensbalk |
 | Bot | `#B9B29E` | Held (in fase 1) |
 | Blauwdruk | `#5E8FB8` | Bouwtekeningen (doorschijnend) en de bouwgrens tijdens het bouwen (sinds 0.8.0) |
+| Wit | `#F4F1E8` | Zeldzaamheid "gewoon" (sinds 0.9.0) |
+| Bladgroen | `#6DBA4F` | Zeldzaamheid "ongewoon" (sinds 0.9.0) |
+| Paars | `#9B5FC0` | Zeldzaamheid "episch" (sinds 0.9.0) |
 
 De kleuren zijn bewust doffe, grauwe tinten. Alleen het vuur en de munten zijn warm en fel. Zo trekt het kampvuur altijd de aandacht.
 
@@ -746,6 +750,11 @@ laatste-kamp/
       6. De held-verbetering "Dragen" is verborgen tot je de hakbijl hebt.
       7. De eigen tent blijft staan bij game over.
       8. Eten dat niet meer past, blijft in het lichaam liggen (net als kogels) en verdwijnt bij het begin van de nacht.
+    - **Gebouwd in 0.9.0 (B1 en B2), vastgelegde keuzes:**
+      - "Dag 5" is de dag na nacht 5. De hakbijl zit in het eerste lichaam dat je dan (of later) loot.
+      - De vijf zeldzaamheden heten gewoon (wit), ongewoon (groen), zeldzaam (blauw), episch (paars) en legendarisch (oranje). Pistool, mes en hakbijl zijn gewoon.
+      - Een vondst staat ongeveer 2,6 seconden groot in beeld; tik je op het plaatje, dan gaat het meteen. Daarna schuift het naar het vakje onderin. De joystick werkt naast het plaatje gewoon door.
+      - De nacht is donkerder: `dagNacht.nachtDonker` 0,93 (eerst 0,8).
 
 ---
 

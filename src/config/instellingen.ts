@@ -44,7 +44,7 @@ export const instellingen = {
     verstoptDeel: 0.8,
     /** Hakken (stap K7): met de bijl in de hand, overdag, vlak bij een boom. Een slag duurt zo lang als een slag van de bijl. */
     hakBereik: 30, //                  zo dicht moet de held bij de stam staan (midden tot midden)
-    hakSlagen: 4, //                   na zoveel slagen valt de boom om
+    hakSlagen: 8, //                   na zoveel slagen valt de boom om (sinds 0.9.0, eerst 4: anders te veel hout)
     stammen: [3, 4] as const, //       zoveel stammen blijven er liggen (kleinste, grootste)
     zombieVoorrang: 120, //            staat er een zombie zo dichtbij, dan hakt de held niet (de zombie gaat voor)
     /** Teruggroeien: alleen op plekken waar in de begin-kaart een boom stond, en alleen als er nog bomen in de buurt staan. */
@@ -132,9 +132,10 @@ export const instellingen = {
     maxKogels: 100, //           zoveel kogels draagt hij hooguit (later meer met een kogelriem of verbetering); de rest blijft in het lichaam
     /**
      * Zijn spullen aan het begin (de rij boven het vakje onderin). Wat hij vindt, komt erachter:
-     * de hakbijl zit gegarandeerd bij de eerste zombie die je loot.
+     * de hakbijl zit gegarandeerd in het eerste lichaam dat je loot op dag `bijlOpDag` (sinds 0.9.0; eerst meteen).
      */
     spullen: ['pistool', 'mes'] as readonly WapenNaam[],
+    bijlOpDag: 5, //             de hakbijl zit in het eerste lichaam dat je op deze dag (of later) loot (besluit 15)
   },
 
   /**
@@ -306,12 +307,20 @@ export const instellingen = {
   /** Dag en nacht. */
   dagNacht: {
     overgangSeconden: 1.6, //  zo lang duurt het donker of licht worden
-    nachtDonker: 0.8, //       hoe donker de nacht is (0 = niet, 1 = helemaal zwart)
+    nachtDonker: 0.93, //      hoe donker de nacht is (0 = niet, 1 = helemaal zwart). Sinds 0.9.0 (eerst 0.8): buiten het vuurlicht zie je zombies en bomen nog maar net
     dagGloed: 0.16, //         hoe warm en licht de dag is (een vleugje gloed over alles)
     vuurLicht: 300, //         straal van het licht rond het kampvuur (bij een vol vuur)
     heldLicht: 0, //           de held geeft zelf geen licht (K2); later geeft een lantaarn licht (K16)
     dagSeconden: 150, //       zo lang duurt een dag; daarna begint de nacht vanzelf ("Start de nacht" kan eerder)
     ochtendSeconden: 8, //     zo lang staat het bord "De zon komt op" er, als je niet zelf op "Naar de dag" drukt
+  },
+
+  /** Een gevonden voorwerp groot in beeld, met een gloed in de kleur van de zeldzaamheid (B2). */
+  vondst: {
+    seconden: 2.6, //   zo lang blijft het plaatje groot staan (een tik kan eerder); daarna schuift het naar het vakje onderin
+    groot: 2.4, //      zoveel keer zo groot als het vakje onderin
+    gloedMaat: 300, //  zo groot is de gloed (beeldpunten, bij schaal 1)
+    vliegSeconden: 0.45, // zo lang duurt het wegschuiven naar het vakje
   },
 
   /** Versiecontrole: staat er een nieuwere versie online, dan verschijnt overdag of in de pauze een bordje "Nu laden" / "Later". */
@@ -347,6 +356,7 @@ export const instellingen = {
     verschijnplekken: 40, //        knop "Toon verschijnplekken": zoveel plekken laten zien
     verschijnplekkenSeconden: 5, // en zo lang
     verschijnplekkenZoom: 0.15, //  zo ver uitgezoomd (verder dan normaal), zodat je ze ziet
+    alleGloedenSeconden: 1.6, //    knop "Toon alle gloeden": zo lang staat elke zeldzaamheid in beeld
     extraHout: 20, //               knop "+20 hout" (in de opslag, of in de handen als er nog geen opslag is)
     groeiKeer: 30, //               knop "Bomen sneller laten groeien": zoveel keer zo snel
     extraZombies: 10,
