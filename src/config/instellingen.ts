@@ -198,6 +198,7 @@ export const instellingen = {
     eigenPlek: { dx: -130, dy: -20 }, // waar je eigen tent staat, gezien vanaf het kampvuur
     eten: 2, //            zoveel eten past in een tent (ook in de eigen tent)
     slaapplekken: 2, //    zoveel overlevenden slapen in een nieuwe tent (de eigen tent: alleen de held)
+    ingangStrook: 22, //   zo breed is de strook vóór de ingang (rechts) waar de blikjes staan: vrij om te lopen, niet om te bouwen
     legBereik: 34, //      zo dicht bij een tent legt de held vanzelf eten neer
   },
 
@@ -207,8 +208,8 @@ export const instellingen = {
    * (Overlevenden: hun leven zakt tot de middag, dan zijn ze dood. Dat komt met de overlevenden, B7.)
    */
   honger: {
-    heldLeven: 0.6, //      zo'n deel van zijn gewone leven heeft de held met honger
-    heldSnelheid: 0.75, //  zo snel loopt hij dan (deel van zijn gewone snelheid)
+    heldLeven: 0.6, //      zo'n deel van zijn gewone leven heeft de held met honger aan het eind van de nacht (het zakt geleidelijk, sinds 0.12.0)
+    heldSnelheid: 0.75, //  zo snel loopt hij dan (deel van zijn gewone snelheid; zakt net zo geleidelijk mee)
   },
 
   /** Eten (B3): loot je van zombies (blikjes). Iedereen eet één keer per dag uit een tent. */
@@ -216,6 +217,17 @@ export const instellingen = {
     kansNacht1: 0.4, //    kans op een blikje per lichaam in nacht 1 (de eten-nacht)
     kans: 0.3, //          en daarna
     dragen: 3, //          zoveel eten draagt de held hooguit mee (de rest blijft in het lichaam)
+  },
+
+  /**
+   * Lappen (B5): loot je van zombies, vanaf nacht 2. Daar maak je tenten van (B6). De held draagt alle lappen mee
+   * (ze zijn licht). Balans in het plan: na nacht 2 ongeveer 7, na nacht 3 ongeveer 16: genoeg voor één tent op dag 3.
+   */
+  lappen: {
+    vanafNacht: 2, //      vanaf deze nacht laten zombies lappen achter
+    kans: 0.5, //          kans op 1 lap per lichaam
+    perTent: 12, //        zoveel lappen kost een tent
+    legSeconden: 0.12, //  zo snel legt de held één lap bij een tent-tekening
   },
 
   looten: {
@@ -419,6 +431,7 @@ export const instellingen = {
     verschijnplekkenSeconden: 5, // en zo lang
     verschijnplekkenZoom: 0.15, //  zo ver uitgezoomd (verder dan normaal), zodat je ze ziet
     alleGloedenSeconden: 1.6, //    knop "Toon alle gloeden": zo lang staat elke zeldzaamheid in beeld
+    extraLappen: 10, //            knop "+10 lappen" (in de handen van de held)
     extraEten: 3, //               knop "+3 eten" (in de handen van de held, wat niet past in een tent)
     extraHout: 20, //               knop "+20 hout" (in de opslag, of in de handen als er nog geen opslag is)
     groeiKeer: 30, //               knop "Bomen sneller laten groeien": zoveel keer zo snel
@@ -438,7 +451,7 @@ export const instellingen = {
     gladStraal: 40, //        zo ver (beeldpunten op de kaart) wordt je duimspoor uitgemiddeld: geen bibberlijn, geen scherpe hoekjes
     aansluitBeeldpunten: 28, // begin of eind je zo dicht (op het scherm) bij het uiteinde van een muur, dan sluit hij daar aan
     maxKnik: 40, //           tussen twee stukken van één muur knikt hij hooguit zoveel graden (scherper wordt rond gemaakt)
-    minHoek: 75, //           twee aansluitende stukken (ook een T-splitsing) mogen niet scherper dan zoveel graden op elkaar staan (sinds 0.11.0; was 40, dan lagen ze half over elkaar)
+    minHoek: 25, //           twee muren die op elkaar aansluiten (ook een T-splitsing) mogen niet scherper dan zoveel graden op elkaar staan: dan liggen ze bijna op elkaar (sinds 0.12.0; op het knooppunt staat een paal)
   },
 
   /** Toren. */

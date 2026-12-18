@@ -186,6 +186,9 @@ export class SpelScene extends Phaser.Scene {
     this.bos.bezet = (x, y) => this.bouw.bezet(x, y, instellingen.bouwen.boomAfstand + 10);
     this.tenten = new Tenten(this, DIEPTE.bouw, this.vuur.x + instellingen.tent.eigenPlek.dx, this.vuur.y + instellingen.tent.eigenPlek.dy);
     this.bouw.extraBezet = () => this.tenten.vlakken;
+    // B6: een tent van lappen die af is, wordt een echte tent; een weggehaalde tent-tekening geeft de lappen terug.
+    this.bouw.tentAf = (x, y) => this.tenten.nieuw(x, y);
+    this.bouw.lappenTerug = (aantal) => (this.held.lappen += aantal);
     // De tenten zijn vast: de held en zombies lopen er omheen (sinds 0.11.0).
     this.held.tenten = this.tenten;
     this.zombies.tenten = this.tenten;
@@ -264,6 +267,8 @@ export class SpelScene extends Phaser.Scene {
     // De nacht eindigt als de tijd om is, ook als er nog zombies leven (die vluchten dan weg).
     if (this.fase === 'nacht' && !this.over) {
       this.nachtKlok += dt;
+      // Honger (sinds 0.12.0 geleidelijk): de held wordt in de loop van de nacht steeds zwakker.
+      if (this.held.honger) this.held.zetHongerDeel(this.nachtKlok / nachtVan(this.nacht).duurSeconden);
       if (this.nachtKlok >= nachtVan(this.nacht).duurSeconden) this.zonOp();
     }
     // Het bord "De zon komt op" blijft even staan; daarna wordt het vanzelf dag.
@@ -347,6 +352,18 @@ export class SpelScene extends Phaser.Scene {
     const { legBereik, legSeconden } = instellingen.bouwen;
     const stil = besturing.x === 0 && besturing.y === 0;
     const kanDragen = h.draagt < this.ervaring.dragen;
+
+    // 0. Lappen naar een tent-tekening (B6): de held legt ze er vanzelf bij, één voor één.
+    const tent = h.lappen > 0 ? this.bouw.nodigBij(h, legBereik, 'lappen') : null;
+    if (tent) {
+      this.stopOppakken();
+      if (this.leg(dt, instellingen.lappen.legSeconden)) {
+        h.lappen--;
+        this.bouw.legLap(tent, h);
+        this.eersteKeer('bouwen');
+      }
+      return;
+    }
 
     // 1. Naar een bouwtekening.
     const plan = h.draagt > 0 ? this.bouw.nodigBij(h, legBereik) : null;
@@ -451,7 +468,7 @@ export class SpelScene extends Phaser.Scene {
     const h = this.held;
     const loop = Math.atan2(besturing.y, besturing.x);
     return this.bouw.lijst.some((b) => {
-      if (b.af || b.hout >= b.nodig) return false;
+      if (b.af || b.hout >= b.nodig || b.soort === 'tent') return false;
       if (Math.hypot(b.x - h.x, b.y - h.y) > opWegAfstand) return false;
       const naar = Math.atan2(b.y - h.y, b.x - h.x);
       return Math.abs(Phaser.Math.Angle.Wrap(naar - loop)) < Phaser.Math.DegToRad(opWegHoek);
@@ -514,7 +531,7 @@ export class SpelScene extends Phaser.Scene {
       blijven: snippersBlijvenSeconden,
       vervagen: snippersVervaagSeconden,
     });
-    this.lichamen.leg(zombie.x, zombie.y, hoek, zombie.soort, this.kogelsInLichaam(zombie.volLeven), this.etenInLichaam());
+    this.lichamen.leg(zombie.x, zombie.y, hoek, zombie.soort, this.kogelsInLichaam(zombie.volLeven), this.etenInLichaam(), this.lappenInLichaam());
     this.verslagen++;
     this.geefXp(instellingen.ervaring.perZombie, zombie.x, zombie.y);
     zombie.slaap();
@@ -563,6 +580,10 @@ export class SpelScene extends Phaser.Scene {
     const eten = Math.min(lichaam.eten, instellingen.eten.dragen - this.held.eten);
     this.held.eten += eten;
     lichaam.eten -= eten;
+    // Lappen (B5): altijd allemaal mee, ze zijn licht.
+    const lappen = lichaam.lappen;
+    this.held.lappen += lappen;
+    lichaam.lappen = 0;
     lichaam.doorzocht = true;
     for (let i = 0; i < munten; i++) this.muntGepakt(x, y);
     if (lichaam.kogels <= 0 && lichaam.eten <= 0) this.lichamen.weg(lichaam);
@@ -570,10 +591,16 @@ export class SpelScene extends Phaser.Scene {
     this.lootDeel = 0;
     this.lootBalk.beeld.setVisible(false);
     this.lootBukt = false;
-    this.events.emit(BUIT, x, y, kogels, munten, lichaam.kogels > 0, eten, lichaam.eten > 0);
+    this.events.emit(BUIT, x, y, kogels, munten, lichaam.kogels > 0, eten, lichaam.eten > 0, lappen);
     // Het eerste lichaam dat je op dag 5 (of later) loot, heeft gegarandeerd een hakbijl (besluit 15).
     if (this.fase !== 'nacht' && this.nacht >= instellingen.held.bijlOpDag) this.geefBijl();
     this.eersteKeer('looten');
+  }
+
+  /** Zitten er lappen in het lichaam van een zombie die nu doodgaat (B5)? Pas vanaf nacht 2. */
+  private lappenInLichaam(): number {
+    const { vanafNacht, kans } = instellingen.lappen;
+    return this.nacht >= vanafNacht && Math.random() < kans ? 1 : 0;
   }
 
   /** Zit er eten in het lichaam van een zombie die nu doodgaat? In nacht 1 vaker (de eten-nacht). */
@@ -616,6 +643,11 @@ export class SpelScene extends Phaser.Scene {
     const inHanden = Math.min(aantal, instellingen.eten.dragen - this.held.eten);
     this.held.eten += inHanden;
     this.tenten.vul(aantal - inHanden);
+  }
+
+  /** Testmenu (B5): lappen erbij, in de handen van de held. */
+  lappenErbij(aantal: number): void {
+    this.held.lappen += aantal;
   }
 
   /** Al het hout dat je hebt (0.11.0, voor de teller): in de opslag en op de rug van de held. */
@@ -763,7 +795,7 @@ export class SpelScene extends Phaser.Scene {
       const afstand = Phaser.Math.Between(70, 220);
       const x = Phaser.Math.Clamp(this.held.x + Math.cos(hoek) * afstand, 40, breedte - 40);
       const y = Phaser.Math.Clamp(this.held.y + Math.sin(hoek) * afstand, 40, hoogte - 40);
-      this.lichamen.leg(x, y, Math.random() * Math.PI * 2, 'loper', this.kogelsInLichaam(instellingen.nachten[0].golf[0].leven), this.etenInLichaam());
+      this.lichamen.leg(x, y, Math.random() * Math.PI * 2, 'loper', this.kogelsInLichaam(instellingen.nachten[0].golf[0].leven), this.etenInLichaam(), this.lappenInLichaam());
     }
     return true;
   }

@@ -22,7 +22,7 @@ import { meetgegevens } from '../systemen/meten';
 import { Joystick } from '../menu/Joystick';
 import { Knijpen } from '../menu/Knijpen';
 import { meting, zetRust } from '../systemen/zuinig';
-import type { Bouwwerk, Vorm } from '../systemen/Bouwwerken';
+import type { Bouwwerk, GebouwSoort, Vorm } from '../systemen/Bouwwerken';
 import { scherm, isDwars, SCHERM_VERANDERD } from '../scherm';
 import { isTestmodus, kiesManifest, zetTestmodusAan, zetTestmodusUit } from '../systemen/proefomgeving';
 import {
@@ -123,6 +123,9 @@ export class HudScene extends Phaser.Scene {
   private etenGetoond = -1;
   /** De houtteller (0.11.0): hout in de opslag en op de rug van de held. */
   private houtTeller!: Teller;
+  /** De lappen-teller (B5): de lappen die de held bij zich heeft. */
+  private lappenTeller!: Teller;
+  private lappenGetoond = -1;
   private houtGetoond = -1;
   /**
    * De tellers bovenin, van links naar rechts, in één rij (sinds 0.11.0). Later komen er meer bij (steen,
@@ -162,7 +165,7 @@ export class HudScene extends Phaser.Scene {
   private afbreekBord: Phaser.GameObjects.Container | null = null;
   /** De bouwstand: tekenen met één duim op een vlak over het spel (zo start de joystick niet). */
   private bouwStand: {
-    modus: 'muur' | 'opslag' | 'weg';
+    modus: 'muur' | GebouwSoort | 'weg';
     vlak: Phaser.GameObjects.Rectangle;
     balk: Phaser.GameObjects.Container;
     label: Phaser.GameObjects.Text;
@@ -220,7 +223,11 @@ export class HudScene extends Phaser.Scene {
     this.houtTeller = uiterlijk.houtTeller(this, houtGetal);
     this.houtTeller.beeld.setDepth(40);
     this.houtGetoond = -1;
-    this.tellers = [this.kogelTeller.beeld, this.teller.beeld, this.etenTeller.beeld, this.houtTeller.beeld];
+    const lappenGetal = this.tekst('0', letters.stencil, 20, palet.oudPapier.hex).setShadow(1, 1, palet.nachtzwart.hex, 0, false, true);
+    this.lappenTeller = uiterlijk.lappenTeller(this, lappenGetal);
+    this.lappenTeller.beeld.setDepth(40);
+    this.lappenGetoond = -1;
+    this.tellers = [this.kogelTeller.beeld, this.teller.beeld, this.etenTeller.beeld, this.lappenTeller.beeld, this.houtTeller.beeld];
     this.klokTekst = this.tekst('', letters.typemachine, 14, palet.oudPapier.hex)
       .setOrigin(0, 0.5)
       .setShadow(1, 1, palet.nachtzwart.hex, 0, false, true)
@@ -296,6 +303,7 @@ export class HudScene extends Phaser.Scene {
     this.werkKogelsBij();
     this.werkEtenBij();
     this.werkHoutBij();
+    this.werkLappenBij();
     this.werkVakjesBij();
     this.schuifBijRand(delta / 1000);
     this.werkErvaringBij();
@@ -305,7 +313,7 @@ export class HudScene extends Phaser.Scene {
     this.tekenVuurPijl();
     this.werkMeterBij();
     // De opslag-tekening schuift mee met de camera: het hout erboven ook.
-    if (this.bouwStand?.modus === 'opslag') this.toonOpslag();
+    if (this.bouwStand?.modus === 'opslag' || this.bouwStand?.modus === 'tent') this.toonOpslag();
     if (this.bouwStand?.muurVuil) this.werkMuurBij();
     // Zuinig: staat het spel stil (pauze, een bord, game over), dan rustig aan (weinig beelden per seconde).
     zetRust(this.gepauzeerd || this.heldBord !== null || this.bouwBord !== null || this.afbreekBord !== null || this.spel.isOver);
@@ -392,6 +400,19 @@ export class HudScene extends Phaser.Scene {
     this.tweens.killTweensOf(this.etenTeller.icoon);
     this.etenTeller.icoon.setScale(1.25);
     this.tweens.add({ targets: this.etenTeller.icoon, scale: 1, duration: 140, ease: 'Quad.easeOut' });
+  }
+
+  /** De lappen-teller (B5): de lappen die de held bij zich heeft. Het icoon tikt op bij elke verandering. */
+  private werkLappenBij(): void {
+    const lappen = this.spel.held.lappen;
+    if (lappen === this.lappenGetoond) return;
+    const eerste = this.lappenGetoond < 0;
+    this.lappenGetoond = lappen;
+    this.lappenTeller.getal.setText(String(lappen));
+    if (eerste) return;
+    this.tweens.killTweensOf(this.lappenTeller.icoon);
+    this.lappenTeller.icoon.setScale(1.25);
+    this.tweens.add({ targets: this.lappenTeller.icoon, scale: 1, duration: 140, ease: 'Quad.easeOut' });
   }
 
   /** De houtteller: hout in de opslag en op de rug van de held. Het icoon tikt op bij elke verandering. */
@@ -817,8 +838,8 @@ export class HudScene extends Phaser.Scene {
   }
 
   /** Wat je vond bij het looten: een tekstje dat boven het lichaam opstijgt en vervaagt. */
-  private toonBuit(x: number, y: number, kogels: number, munten: number, kogelsBlijven = false, eten = 0, etenBlijft = false): void {
-    this.zweefTekst(x, y - 34, teksten.buit(kogels, munten, eten), kogels + munten + eten > 0 ? palet.gloed.hex : palet.oudPapier.hex, 18);
+  private toonBuit(x: number, y: number, kogels: number, munten: number, kogelsBlijven = false, eten = 0, etenBlijft = false, lappen = 0): void {
+    this.zweefTekst(x, y - 34, teksten.buit(kogels, munten, eten, lappen), kogels + munten + eten + lappen > 0 ? palet.gloed.hex : palet.oudPapier.hex, 18);
     // De held is vol: de rest blijft in het lichaam.
     if (kogelsBlijven) this.zweefTekst(x, y - 10, teksten.kogelsVol, palet.oudPapier.hex, 16);
     else if (etenBlijft) this.zweefTekst(x, y - 10, teksten.etenVol, palet.oudPapier.hex, 16);
@@ -1095,8 +1116,8 @@ export class HudScene extends Phaser.Scene {
     const t = teksten.bouwen;
     const bouw = this.spel.bouw;
     const kop = this.tekst(t.kop, letters.marker, 30, palet.gloed.hex).setShadow(1, 2, palet.nachtzwart.hex, 0, false, true);
-    const bord = uiterlijk.bord(this, 300, 330, kop);
-    kop.setY(-134);
+    const bord = uiterlijk.bord(this, 300, 370, kop);
+    kop.setY(-154);
     const delen: Phaser.GameObjects.GameObject[] = [bord];
     const rij = (y: number, naam: string, prijs: string, kan: boolean, actie: () => void) => {
       const knop = this.knop(naam, 130, 46, 18, actie).setPosition(-72, y);
@@ -1105,11 +1126,14 @@ export class HudScene extends Phaser.Scene {
       if (!kan) bijschrift.setAlpha(0.6);
       delen.push(knop, bijschrift);
     };
-    const opslagKan = !bouw.opslag;
-    rij(-76, t.opslag, opslagKan ? t.opslagPrijs(instellingen.opslag.hout) : t.alGepland, opslagKan, () => this.startBouwstand('opslag'));
-    rij(-18, t.muur, t.muurPrijs(instellingen.muur.houtPerStuk), true, () => this.startBouwstand('muur'));
-    rij(40, t.weghalen, t.weghalenUitleg, bouw.lijst.length > 0, () => this.startBouwstand('weg'));
-    delen.push(this.knop(t.sluiten, 140, 46, 19, () => this.sluitBouwBord()).setY(118));
+    // B6: eerst de tent (van lappen). Opslag en muur zijn van hout: op slot tot je de hakbijl hebt.
+    const bijl = this.spel.held.heeft('bijl');
+    const opslagKan = bijl && !bouw.opslag;
+    rij(-100, t.tent, t.tentPrijs(instellingen.lappen.perTent), true, () => this.startBouwstand('tent'));
+    rij(-46, t.opslag, !bijl ? t.bijlNodig : opslagKan ? t.opslagPrijs(instellingen.opslag.hout) : t.alGepland, opslagKan, () => this.startBouwstand('opslag'));
+    rij(8, t.muur, bijl ? t.muurPrijs(instellingen.muur.houtPerStuk) : t.bijlNodig, bijl, () => this.startBouwstand('muur'));
+    rij(62, t.weghalen, t.weghalenUitleg, bouw.lijst.length > 0, () => this.startBouwstand('weg'));
+    delen.push(this.knop(t.sluiten, 140, 46, 19, () => this.sluitBouwBord()).setY(136));
     const { breedte, hoogte } = scherm;
     this.bouwBord = this.add.container(breedte / 2, hoogte / 2, delen).setDepth(99).setScale(this.bordSchaal());
   }
@@ -1121,7 +1145,7 @@ export class HudScene extends Phaser.Scene {
   }
 
   /** De bouwstand aan: uitzoomen naar het kamp, een balk met knoppen onderin, en tekenen met één duim. */
-  private startBouwstand(modus: 'muur' | 'opslag' | 'weg'): void {
+  private startBouwstand(modus: 'muur' | GebouwSoort | 'weg'): void {
     this.sluitBouwBord();
     // Een gebouw (de opslag) mag overal op de kaart; alleen bij muren is de bouwgrens zichtbaar.
     if (!this.spel.startBouwen(modus === 'muur')) return;
@@ -1138,7 +1162,7 @@ export class HudScene extends Phaser.Scene {
       knoppen.push(this.knop(t.terug, 104, 52, 18, () => this.bouwAnnuleren()).setX(-112));
       knoppen.push(this.knop(t.ongedaan, 112, 52, 18, () => this.bouwOngedaan()).setX(0));
       knoppen.push(this.knop(t.plaats, 104, 52, 18, () => this.stopBouwstand()).setX(112));
-    } else if (modus === 'opslag') {
+    } else if (modus === 'opslag' || modus === 'tent') {
       knoppen.push(this.knop(t.terug, 130, 52, 19, () => this.stopBouwstand()).setX(-75));
       knoppen.push(this.knop(t.plaats, 130, 52, 19, () => this.plaatsOpslag()).setX(75));
     } else {
@@ -1146,10 +1170,10 @@ export class HudScene extends Phaser.Scene {
     }
     const balk = this.add.container(0, 0, knoppen).setDepth(50);
     const label = this.tekst('', letters.marker, 20, palet.gloed.hex).setOrigin(0.5, 1).setShadow(1, 2, palet.nachtzwart.hex, 0, false, true).setDepth(52).setVisible(false);
-    const plek = this.spel.bouw.beginPlekOpslag(this.spel.held);
+    const plek = this.spel.bouw.beginPlekGebouw(modus === 'tent' ? 'tent' : 'opslag', this.spel.held);
     this.bouwStand = { modus, vlak, balk, label, vinger: null, start: { x: 0, y: 0 }, startScherm: { x: 0, y: 0 }, spoor: [], muurVuil: false, duim: { x: 0, y: 0 }, stukken: [], kan: [], opslag: plek, opslagStart: plek, gezet: [], vorigScherm: { x: 0, y: 0 }, sleept: false };
     this.schikBouwen();
-    if (modus === 'opslag') this.toonOpslag();
+    if (modus === 'opslag' || modus === 'tent') this.toonOpslag();
   }
 
   /** De bouwstand uit (Klaar, de nacht begint, game over). */
@@ -1207,7 +1231,7 @@ export class HudScene extends Phaser.Scene {
       if (Math.hypot(kaart.x - vorige.x, kaart.y - vorige.y) * this.spel.zoom >= 3) s.spoor.push(kaart);
       s.duim = { x: hier.x, y: hier.y };
       s.muurVuil = true;
-    } else if (s.modus === 'opslag') {
+    } else if (s.modus === 'opslag' || s.modus === 'tent') {
       // Slepen waar je wilt: de tekening schuift mee met je duim (je hoeft hem niet zelf aan te raken).
       const v = instellingen.kaart.vakjeGrootte;
       s.opslag = { gx: s.opslagStart.gx + Math.round((kaart.x - s.start.x) / v), gy: s.opslagStart.gy + Math.round((kaart.y - s.start.y) / v) };
@@ -1270,17 +1294,17 @@ export class HudScene extends Phaser.Scene {
       .setVisible(s.stukken.length > 0);
   }
 
-  /** De opslag-tekening op zijn plek, met het hout erboven. */
+  /** De tekening van een gebouw (opslag of tent) op zijn plek, met het hout (of de lappen) erboven. */
   private toonOpslag(): void {
     const s = this.bouwStand;
-    if (!s) return;
+    if (!s || (s.modus !== 'opslag' && s.modus !== 'tent')) return;
     const bouw = this.spel.bouw;
-    const kan = bouw.kanOpslag(s.opslag.gx, s.opslag.gy);
-    bouw.toonOpslagVoorbeeld(s.opslag.gx, s.opslag.gy, kan);
-    const v = bouw.opslagVorm(s.opslag.gx, s.opslag.gy);
+    const kan = bouw.kanGebouw(s.modus, s.opslag.gx, s.opslag.gy);
+    bouw.toonGebouwVoorbeeld(s.modus, s.opslag.gx, s.opslag.gy, kan);
+    const v = bouw.gebouwVorm(s.modus, s.opslag.gx, s.opslag.gy);
     const boven = this.opScherm((v.ax + v.bx) / 2, v.ay);
     s.label
-      .setText(teksten.bouwen.hout(instellingen.opslag.hout))
+      .setText(s.modus === 'tent' ? teksten.bouwen.lappen(instellingen.lappen.perTent) : teksten.bouwen.hout(instellingen.opslag.hout))
       .setColor(kan ? palet.gloed.hex : palet.roest.hex)
       .setPosition(boven.x, boven.y - 6)
       .setVisible(true);
@@ -1289,7 +1313,8 @@ export class HudScene extends Phaser.Scene {
   private plaatsOpslag(): void {
     const s = this.bouwStand;
     if (!s) return;
-    if (this.spel.bouw.plaatsOpslag(s.opslag.gx, s.opslag.gy)) this.stopBouwstand();
+    if (s.modus !== 'opslag' && s.modus !== 'tent') return;
+    if (this.spel.bouw.plaatsGebouw(s.modus, s.opslag.gx, s.opslag.gy)) this.stopBouwstand();
   }
 
   /** "Ongedaan": de laatste muur die je in deze bouwstand trok, weer weghalen (hout dat er al lag, komt terug). */
@@ -1726,6 +1751,7 @@ export class HudScene extends Phaser.Scene {
       enDicht(t.geefBijl, () => this.spel.geefBijl()),
       enDicht(t.haalbaarheid, () => this.startHaalbaarheid()),
       k(t.etenErbij(instellingen.testmenu.extraEten), () => this.spel.etenErbij(instellingen.testmenu.extraEten)),
+      k(t.lappenErbij(instellingen.testmenu.extraLappen), () => this.spel.lappenErbij(instellingen.testmenu.extraLappen)),
       k(t.etenWeg, () => this.spel.etenWeg()),
       enDicht(t.alleGloeden, () => this.toonAlleGloeden()),
       wissel(

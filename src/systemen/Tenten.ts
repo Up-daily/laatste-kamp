@@ -4,6 +4,8 @@
 // met ruimte, dan legt hij het er vanzelf in. Iedereen eet één keer per dag uit een tent.
 // Later (B6) maak je zelf tenten van lappen; die komen dan ook in deze lijst.
 // Een tent is vast (sinds 0.11.0): de held en zombies lopen er omheen, niet doorheen. Zombies vallen hem (nog) niet aan.
+// Alleen de tent zelf is vast (0.12.0): tot aan de ingang kun je lopen, en over de blikjes ervoor stap je heen.
+// De strook vóór de ingang hoort wel bij de tent als het om bouwen gaat: daar kan niets anders staan (vrije ingang).
 
 import Phaser from 'phaser';
 import { instellingen } from '../config/instellingen';
@@ -21,6 +23,8 @@ export interface Tent extends Vorm {
   slaapplekken: number;
   /** De eigen tent van de held (blijft altijd staan). */
   eigen: boolean;
+  /** De rechterkant van het vaste deel (de tent zelf, zonder de strook vóór de ingang). */
+  vastBx: number;
   beeld: TentBeeld;
 }
 
@@ -112,7 +116,7 @@ export class Tenten {
   duwWeg(p: { x: number; y: number }, straal: number): void {
     for (const t of this.lijst) {
       const links = t.ax - straal;
-      const rechts = t.bx + straal;
+      const rechts = t.vastBx + straal;
       const boven = t.ay - straal;
       const onder = t.by + straal;
       if (p.x <= links || p.x >= rechts || p.y <= boven || p.y >= onder) continue;
@@ -136,7 +140,7 @@ export class Tenten {
     const marge = straal + 6;
     for (const t of this.lijst) {
       const links = t.ax - marge;
-      const rechts = t.bx + marge;
+      const rechts = t.vastBx + marge;
       const boven = t.ay - marge;
       const onder = t.by + marge;
       // Alleen als hij er vlakbij is en de rechte weg door de tent gaat.
@@ -169,6 +173,13 @@ export class Tenten {
       return beste;
     }
     return doel;
+  }
+
+  /** Een nieuwe tent (B6, gemaakt van lappen), met het midden van de tent zelf op (x, y). */
+  nieuw(x: number, y: number): Tent {
+    const tent = this.maak(x, y, false);
+    this.lijst.push(tent);
+    return tent;
   }
 
   /** Testmenu: eten in de tenten leggen. Geeft hoeveel er niet meer in paste. */
@@ -214,8 +225,9 @@ export class Tenten {
       ax: x - breedte / 2,
       ay: y - hoogte / 2,
       // De blikjes staan rechts vóór de ingang: die strook hoort er ook bij.
-      bx: x + breedte / 2 + 22,
+      bx: x + breedte / 2 + instellingen.tent.ingangStrook,
       by: y + hoogte / 2,
+      vastBx: x + breedte / 2,
       eten: 0,
       slaapplekken: eigen ? 1 : instellingen.tent.slaapplekken,
       eigen,
