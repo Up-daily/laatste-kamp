@@ -229,6 +229,19 @@ const recepten = {
     toon(u, 0, 165, 0.5, 0.3, 'driehoek');
     toon(u, 0.22, 247, 0.8, 0.32, 'driehoek');
   },
+  /**
+   * Een overlevende sluit zich aan (B7): een schouderklop (twee doffe, zachte tikken op stof) en daarna twee lage,
+   * warme tonen die samen klinken. Rustig en grauw, geen fanfare.
+   */
+  aansluiten: (u) => {
+    for (const b of [0, 0.13]) {
+      plof(u, b, 140, 90, 0.04, 0.45);
+      stoot(u, b, 0.06, 0.015, 0.12, 0.25, 171);
+    }
+    toon(u, 0.3, 98, 1.1, 0.2);
+    toon(u, 0.3, 147, 1.1, 0.13);
+    toon(u, 0.45, 196, 0.9, 0.06, 'driehoek');
+  },
   /** De nacht valt: een lage, dreigende bromtoon die aanzwelt. */
   nacht: (u) => {
     toon(u, 0, 55, 3.0, 0.45);
@@ -270,6 +283,7 @@ const duur: Record<CodeNaam, number> = {
   lap: 0.14,
   eten: 0.3,
   levelUp: 1.05,
+  aansluiten: 1.45,
   nacht: 3.0,
   dag: 2.5,
 };

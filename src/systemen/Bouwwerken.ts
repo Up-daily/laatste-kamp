@@ -33,6 +33,7 @@ import { scherm } from '../scherm';
 import { geluid } from './Geluid';
 import type { Bos } from './Bos';
 import type { Kamp, VerschijnVerbod } from './Kamp';
+import { type Gedraaid, wereld, omhulsel, midden, totGedraaid, lijnLokaal, eigenVlak, raken } from './draai';
 
 export type BouwSoort = 'muur' | 'opslag' | 'tent';
 /** Een gebouw dat je als geheel neerzet (geen muur). */
@@ -78,6 +79,8 @@ export interface Bouwwerk extends Vorm {
   groep?: Bouwwerk[];
   /** Muur: het hout groeit vanaf punt b (in plaats van a), omdat het stuk vanaf die kant gebouwd wordt. */
   vanB?: boolean;
+  /** Gebouw (tent, opslag): het draaipunt, de hoek en de rechthoek in zijn eigen assenstelsel (sinds 0.14.0). */
+  draai?: Gedraaid;
   /** Opslag: het getal "12/30" en de stammen die erin liggen. */
   bordje?: Phaser.GameObjects.Text;
   stapel?: Phaser.GameObjects.Image[];
@@ -185,6 +188,11 @@ function opGelijkeAfstand(punten: readonly Punt[], stap: number, totLengte = Inf
   return uit;
 }
 
+/** Kleinste afstand tussen het lijnstuk s (een muur) en een gedraaid gebouw (sinds 0.14.0). */
+function lijnTotGedraaid(s: Vorm, g: Gedraaid): number {
+  return lijnTotVlak(lijnLokaal(s, g), eigenVlak(g));
+}
+
 /** Afstand van p tot een rechthoek (0 als p erin ligt). */
 function totVlak(px: number, py: number, v: Vorm): number {
   const dx = Math.max(v.ax - px, 0, px - v.bx);
@@ -214,9 +222,9 @@ export class Bouwwerken implements VerschijnVerbod {
   private grens: Phaser.GameObjects.Image | null = null;
   private grensStraal = 0;
   /** Andere dingen waar niets op gebouwd mag worden (de tenten, B3). */
-  extraBezet: () => readonly Vorm[] = () => [];
-  /** Een tent is af (B6): maak hier (midden van de tent zelf) een echte tent. */
-  tentAf: (x: number, y: number) => void = () => {};
+  extraBezet: () => readonly Gedraaid[] = () => [];
+  /** Een tent is af (B6): maak hier (midden van de tent zelf, in deze hoek) een echte tent. */
+  tentAf: (x: number, y: number, hoek: number) => void = () => {};
   /** Lappen die terugkomen (een tent-tekening weghalen): terug in de handen van de held. */
   lappenTerug: (aantal: number) => void = () => {};
   /** Omtrek van alle stukken muur die af zijn (om snel te weten of iemand er ver vandaan is). */
@@ -258,7 +266,7 @@ export class Bouwwerken implements VerschijnVerbod {
     let beste: Bouwwerk | null = null;
     let afstand = bereik;
     for (const b of this.opslagen) {
-      const d = totVlak(p.x, p.y, b);
+      const d = this.afstandTot(b, p);
       if (d <= afstand) {
         afstand = d;
         beste = b;
@@ -471,13 +479,13 @@ export class Bouwwerken implements VerschijnVerbod {
     for (const o of this.lijst) {
       if (o.soort !== 'muur') {
         // Niet door of tegen de opslag (of een tent-tekening) aan.
-        if (lijnTotVlak(s, o) < half + 2) return false;
+        if ((o.draai ? lijnTotGedraaid(s, o.draai) : lijnTotVlak(s, o)) < half + 2) return false;
         continue;
       }
       if (!passen(o)) return false;
     }
     for (const o of ookNieuw) if (!passen(o)) return false;
-    for (const v of this.extraBezet()) if (lijnTotVlak(s, v) < half + 2) return false;
+    for (const g of this.extraBezet()) if (lijnTotGedraaid(s, g) < half + 2) return false;
     return true;
   }
 
@@ -509,15 +517,23 @@ export class Bouwwerken implements VerschijnVerbod {
    * De rechthoek van een gebouw op rasterpunt (gx, gy). De opslag: een vierkant met het midden daar. Een tent: de
    * tent zelf met het midden daar, plus rechts de strook vóór de ingang (daar komt niets anders te staan).
    */
-  gebouwVorm(soort: GebouwSoort, gx: number, gy: number): Vorm {
-    const x = gx * this.vakje;
-    const y = gy * this.vakje;
+  gebouwVorm(soort: GebouwSoort, gx: number, gy: number, hoek = 0): Vorm {
+    return omhulsel(this.gebouwDraai(soort, gx, gy, hoek));
+  }
+
+  /**
+   * Het gebouw op rasterpunt (gx, gy), gedraaid over `hoek` (sinds 0.14.0, in elke hoek). Het draaipunt is het midden
+   * van het gebouw zelf; bij een tent draait de strook vóór de ingang mee (de ingang is de rechterkant als hoek 0).
+   */
+  gebouwDraai(soort: GebouwSoort, gx: number, gy: number, hoek = 0): Gedraaid {
+    const cx = gx * this.vakje;
+    const cy = gy * this.vakje;
     if (soort === 'tent') {
       const { breedte, hoogte, ingangStrook } = instellingen.tent;
-      return { ax: x - breedte / 2, ay: y - hoogte / 2, bx: x + breedte / 2 + ingangStrook, by: y + hoogte / 2 };
+      return { cx, cy, hoek, lax: -breedte / 2, lay: -hoogte / 2, lbx: breedte / 2 + ingangStrook, lby: hoogte / 2 };
     }
     const half = (instellingen.opslag.vakjes / 2) * this.vakje;
-    return { ax: x - half, ay: y - half, bx: x + half, by: y + half };
+    return { cx, cy, hoek, lax: -half, lay: -half, lbx: half, lby: half };
   }
 
   /** Kan een opslag hier (midden op rasterpunt gx, gy)? */
@@ -526,20 +542,24 @@ export class Bouwwerken implements VerschijnVerbod {
   }
 
   /** Kan dit gebouw hier (rasterpunt gx, gy)? Opslagplaatsen en tenten zoveel je wilt (sinds 0.12.1). */
-  kanGebouw(soort: GebouwSoort, gx: number, gy: number): boolean {
-    const v = this.gebouwVorm(soort, gx, gy);
+  kanGebouw(soort: GebouwSoort, gx: number, gy: number, hoek = 0): boolean {
+    const g = this.gebouwDraai(soort, gx, gy, hoek);
+    const v = omhulsel(g);
     // Sinds 0.10.0 mag een gebouw overal op de kaart (niet alleen binnen de bouwgrens), maar wel helemaal op de kaart.
     const kaartRand = instellingen.kaart.vakjeGrootte;
     const kaartB = instellingen.kaart.vakjesBreed * this.vakje;
     const kaartH = instellingen.kaart.vakjesHoog * this.vakje;
     if (v.ax < kaartRand || v.ay < kaartRand || v.bx > kaartB - kaartRand || v.by > kaartH - kaartRand) return false;
-    if (totVlak(this.vuur.x, this.vuur.y, v) < instellingen.kampvuur.botsStraal + instellingen.bouwen.vuurAfstand) return false;
-    if (this.opBoom((x, y) => totVlak(x, y, v), 0, v)) return false;
+    // Alles gemeten tegen het gedraaide gebouw zelf (niet tegen het omhulsel), zodat het ook schuin precies klopt.
+    if (totGedraaid(this.vuur.x, this.vuur.y, g) < instellingen.kampvuur.botsStraal + instellingen.bouwen.vuurAfstand) return false;
+    if (this.opBoom((x, y) => totGedraaid(x, y, g), 0, v)) return false;
     for (const o of this.lijst) {
-      if (o.soort === 'muur' ? lijnTotVlak(o, v) < instellingen.muur.dikte / 2 + 2 : v.ax < o.bx + 4 && o.ax < v.bx + 4 && v.ay < o.by + 4 && o.ay < v.by + 4) return false;
+      if (o.soort === 'muur') {
+        if (lijnTotGedraaid(o, g) < instellingen.muur.dikte / 2 + 2) return false;
+      } else if (o.draai ? raken(g, o.draai, 4) : v.ax < o.bx + 4 && o.ax < v.bx + 4 && v.ay < o.by + 4 && o.ay < v.by + 4) return false;
     }
     // Niet over een tent heen (met een klein beetje ruimte ertussen).
-    for (const t of this.extraBezet()) if (v.ax < t.bx + 4 && t.ax < v.bx + 4 && v.ay < t.by + 4 && t.ay < v.by + 4) return false;
+    for (const t of this.extraBezet()) if (raken(g, t, 4)) return false;
     return true;
   }
 
@@ -580,9 +600,9 @@ export class Bouwwerken implements VerschijnVerbod {
   }
 
   /** De opslag als bouwtekening neerzetten. Geeft hem, of null als het hier niet kan. */
-  plaatsOpslag(gx: number, gy: number): Bouwwerk | null {
-    if (!this.kanOpslag(gx, gy)) return null;
-    const b = this.maak('opslag', this.opslagVorm(gx, gy), instellingen.opslag.hout, 1);
+  plaatsOpslag(gx: number, gy: number, hoek = 0): Bouwwerk | null {
+    if (!this.kanGebouw('opslag', gx, gy, hoek)) return null;
+    const b = this.maak('opslag', this.gebouwDraai('opslag', gx, gy, hoek), instellingen.opslag.hout, 1);
     const bordje = this.scene.add
       .text(b.x, b.ay - 2, '', { fontFamily: letters.marker, fontSize: '22px', color: palet.gloed.hex, resolution: scherm.scherpte * 2 })
       .setOrigin(0.5, 1)
@@ -595,29 +615,37 @@ export class Bouwwerken implements VerschijnVerbod {
   }
 
   /** Een tent als bouwtekening neerzetten (B6). Geeft hem, of null als het hier niet kan. */
-  plaatsTent(gx: number, gy: number): Bouwwerk | null {
-    if (!this.kanGebouw('tent', gx, gy)) return null;
-    return this.maak('tent', this.gebouwVorm('tent', gx, gy), instellingen.lappen.perTent, 1);
+  plaatsTent(gx: number, gy: number, hoek = 0): Bouwwerk | null {
+    if (!this.kanGebouw('tent', gx, gy, hoek)) return null;
+    return this.maak('tent', this.gebouwDraai('tent', gx, gy, hoek), instellingen.lappen.perTent, 1);
   }
 
   /** Een gebouw als bouwtekening neerzetten. */
-  plaatsGebouw(soort: GebouwSoort, gx: number, gy: number): Bouwwerk | null {
-    return soort === 'tent' ? this.plaatsTent(gx, gy) : this.plaatsOpslag(gx, gy);
+  plaatsGebouw(soort: GebouwSoort, gx: number, gy: number, hoek = 0): Bouwwerk | null {
+    return soort === 'tent' ? this.plaatsTent(gx, gy, hoek) : this.plaatsOpslag(gx, gy, hoek);
   }
 
-  private maak(soort: BouwSoort, v: Vorm, nodig: number, leven: number): Bouwwerk {
+  /** Een bouwwerk maken: een muur (een lijnstuk) of een gebouw (gedraaid, sinds 0.14.0). */
+  private maak(soort: BouwSoort, vorm: Vorm | Gedraaid, nodig: number, leven: number): Bouwwerk {
+    const draai = 'cx' in vorm ? vorm : undefined;
+    const v: Vorm = draai ? omhulsel(draai) : (vorm as Vorm);
     // De tekening ligt boven al het hout (sinds 0.11.0): een stuk dat nog niet af is, zie je altijd, ook als het
     // tussen twee stukken zit die al af zijn.
     const plan = uiterlijk.bouwStuk(this.scene, soort, 'plan').setDepth(this.diepte + 0.2);
     // Een tent wordt het echte tentplaatje (dat groeit mee met de lappen).
     const echt = (soort === 'tent' ? uiterlijk.tentPlaatje(this.scene, instellingen.tent.breedte, instellingen.tent.hoogte) : uiterlijk.bouwStuk(this.scene, soort, 'hout')).setDepth(this.diepte);
-    const b: Bouwwerk = { soort, ...v, x: (v.ax + v.bx) / 2, y: (v.ay + v.by) / 2, nodig, hout: 0, af: false, leven, max: leven, inhoud: 0, plan, echt };
-    for (const beeld of [plan, echt]) this.zetNeer(beeld, b);
-    if (soort === 'tent') {
-      echt.setPosition(v.ax + instellingen.tent.breedte / 2, b.y);
-      // Bij een tent ligt de tekening onder het doek: het stuk dat al af is, ziet er echt uit.
-      plan.setDepth(this.diepte - 0.1);
+    const m = draai ? midden(draai) : { x: (v.ax + v.bx) / 2, y: (v.ay + v.by) / 2 };
+    const b: Bouwwerk = { soort, ax: v.ax, ay: v.ay, bx: v.bx, by: v.by, x: m.x, y: m.y, nodig, hout: 0, af: false, leven, max: leven, inhoud: 0, plan, echt, draai };
+    if (draai) {
+      // Een gebouw: de plaatjes draaien mee. De tekening ligt op het midden van het hele vlak (bij een tent met de
+      // strook), het doek van een tent op het midden van de tent zelf (het draaipunt).
+      plan.setPosition(m.x, m.y).setRotation(draai.hoek);
+      echt.setPosition(soort === 'tent' ? draai.cx : m.x, soort === 'tent' ? draai.cy : m.y).setRotation(draai.hoek);
+    } else {
+      for (const beeld of [plan, echt]) this.zetNeer(beeld, b);
     }
+    // Bij een tent ligt de tekening onder het doek: het stuk dat al af is, ziet er echt uit.
+    if (soort === 'tent') plan.setDepth(this.diepte - 0.1);
     this.toonVoortgang(b);
     this.lijst.push(b);
     return b;
@@ -663,10 +691,15 @@ export class Bouwwerken implements VerschijnVerbod {
       const plek = STAPEL_PLEKKEN[Math.floor(i / (STAPEL_LAGEN * STAPEL_RIJ))];
       const laag = Math.floor(i / STAPEL_RIJ) % STAPEL_LAGEN;
       const rij = i % STAPEL_RIJ;
+      // De stapels draaien mee met de opslag (sinds 0.14.0).
+      const lx = plek.x + laag;
+      const ly = plek.y + (rij - (STAPEL_RIJ - 1) / 2) * STAPEL_DIKTE - laag * 4;
+      const p = b.draai ? wereld(lx, ly, b.draai) : { x: b.x + lx, y: b.y + ly };
       const stam = uiterlijk
         .stam(this.scene)
         .setDepth(this.diepte + 0.5 + laag * 0.1)
-        .setPosition(b.x + plek.x + laag, b.y + plek.y + (rij - (STAPEL_RIJ - 1) / 2) * STAPEL_DIKTE - laag * 4);
+        .setRotation(b.draai?.hoek ?? 0)
+        .setPosition(p.x, p.y);
       stapel.push(stam);
     }
     stapel.forEach((s, i) => s.setVisible(i < zichtbaar));
@@ -692,7 +725,7 @@ export class Bouwwerken implements VerschijnVerbod {
   }
 
   /** Laat het gebouw zien dat je nu neerzet (opslag of tent): blauw waar het kan, rood waar niet. */
-  toonGebouwVoorbeeld(soort: GebouwSoort, gx: number, gy: number, kan: boolean): void {
+  toonGebouwVoorbeeld(soort: GebouwSoort, gx: number, gy: number, kan: boolean, hoek = 0): void {
     let vb = this.gebouwVoorbeeld.get(soort);
     if (!vb) {
       vb = {
@@ -701,9 +734,9 @@ export class Bouwwerken implements VerschijnVerbod {
       };
       this.gebouwVoorbeeld.set(soort, vb);
     }
-    const v = this.gebouwVorm(soort, gx, gy);
-    vb.plan.setPosition((v.ax + v.bx) / 2, (v.ay + v.by) / 2).setVisible(kan);
-    vb.fout.setPosition(vb.plan.x, vb.plan.y).setVisible(!kan);
+    const m = midden(this.gebouwDraai(soort, gx, gy, hoek));
+    vb.plan.setPosition(m.x, m.y).setRotation(hoek).setVisible(kan);
+    vb.fout.setPosition(m.x, m.y).setRotation(hoek).setVisible(!kan);
   }
 
   verbergVoorbeeld(): void {
@@ -729,7 +762,8 @@ export class Bouwwerken implements VerschijnVerbod {
 
   /** Afstand van p tot het bouwwerk (tot het stuk muur, of tot het vlak van de opslag). */
   afstandTot(b: Bouwwerk, p: Punt): number {
-    return b.soort === 'muur' ? totLijn(p.x, p.y, b.ax, b.ay, b.bx, b.by).d : totVlak(p.x, p.y, b);
+    if (b.soort === 'muur') return totLijn(p.x, p.y, b.ax, b.ay, b.bx, b.by).d;
+    return b.draai ? totGedraaid(p.x, p.y, b.draai) : totVlak(p.x, p.y, b);
   }
 
   /** De dichtstbijzijnde bouwtekening die nog hout (of lappen) nodig heeft, binnen `bereik` van p; anders null. */
@@ -805,7 +839,9 @@ export class Bouwwerken implements VerschijnVerbod {
         // Af: de echte tent komt ervoor in de plaats.
         this.lijst.splice(this.lijst.indexOf(b), 1);
         this.verwijderBeeld(b);
-        this.tentAf(b.ax + instellingen.tent.breedte / 2, b.y);
+        const d = b.draai;
+        if (d) this.tentAf(d.cx, d.cy, d.hoek);
+        else this.tentAf(b.ax + instellingen.tent.breedte / 2, b.y, 0);
       },
     });
   }
@@ -1046,7 +1082,7 @@ export class Bouwwerken implements VerschijnVerbod {
   /** Zombies verschijnen niet vlak naast een bouwwerk (instellingen.bouwen.verschijnAfstand). */
   verbiedt(x: number, y: number): boolean {
     const afstand = instellingen.bouwen.verschijnAfstand;
-    return this.lijst.some((b) => this.afstandTot(b, { x, y }) < afstand) || this.extraBezet().some((v) => totVlak(x, y, v) < afstand);
+    return this.lijst.some((b) => this.afstandTot(b, { x, y }) < afstand) || this.extraBezet().some((g) => totGedraaid(x, y, g) < afstand);
   }
 
   /** Staat hier (binnen `marge`) een bouwwerk? Daar groeit geen boom terug. */

@@ -35,6 +35,14 @@ export const teksten = {
   gegeten: 'Gegeten',
   nietGegeten: 'Honger: zwak tot je eet',
   hongerOver: 'Gegeten: weer sterk',
+  /** Overlevenden (B7). */
+  overlevenden: {
+    verschenen: (aantal: number) => (aantal === 1 ? 'Iemand aan de bosrand' : `${aantal} mensen aan de bosrand`),
+    aangesloten: 'Sluit zich bij je aan',
+    honger: (aantal: number) => (aantal === 1 ? 'Iemand heeft honger' : `${aantal} mensen hebben honger`),
+    dood: 'Gestorven van de honger',
+    vertrokken: 'Geen slaapplek: vertrokken',
+  },
   /** Wat je vond bij het looten, bijvoorbeeld "+3 kogels, +1 munt". */
   buit: (kogels: number, munten: number, eten = 0, lappen = 0) => {
     const delen: string[] = [];
@@ -182,6 +190,8 @@ export const teksten = {
     zombieSchadeAan: 'Zombie-schade aan',
     nachtKlaar: 'Nacht klaar',
     springNaarNacht: (nummer: number) => `Spring naar nacht ${nummer}`,
+    /** B7: meteen de ochtend van die dag, met een tent (de overlevenden staan er meteen). */
+    springNaarDag: (nummer: number) => `Spring naar dag ${nummer}`,
     muntenErbij: (aantal: number) => `+${aantal} munten`,
     kogelsErbij: (aantal: number) => `+${aantal} kogels`,
     lichamen: (aantal: number) => `${aantal} lichamen neerleggen`,

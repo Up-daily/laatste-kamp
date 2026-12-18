@@ -33,6 +33,11 @@ import {
   GEGETEN,
   NIET_GEGETEN,
   HONGER_OVER,
+  OVERLEVENDEN_VERSCHENEN,
+  AANGESLOTEN,
+  OVERLEVENDEN_HONGER,
+  OVERLEVENDE_DOOD,
+  OVERLEVENDEN_WEG,
   GEREEDSCHAP,
   XP,
   DAG_BEGONNEN,
@@ -80,6 +85,8 @@ export class HudScene extends Phaser.Scene {
   private readonly pijltjes: Phaser.GameObjects.Image[] = [];
   /** Grote rode pijl naar het vuur, als het buiten beeld wordt aangevallen. */
   private vuurPijl!: Phaser.GameObjects.Image;
+  /** Pijl aan de schermrand naar een overlevende die aan de rand van het bos wacht (B7). */
+  private mensenPijl!: Phaser.GameObjects.Image;
   /** Testmodus: de snelheidsmeter (beelden per seconde en rekentijd per beeld). */
   private meter: Phaser.GameObjects.Text | null = null;
   private meterKlok = 0;
@@ -179,6 +186,14 @@ export class HudScene extends Phaser.Scene {
     /** Weghalen: waar de duim de vorige keer was (op het scherm), en of hij al sleept (dan schuift het beeld mee). */
     vorigScherm: { x: number; y: number };
     sleept: boolean;
+    /** Gebouw: de hoek van de tekening (radialen, vrij te draaien met twee vingers; sinds 0.14.0). */
+    hoek: number;
+    /**
+     * Gebouw: twee vingers op het scherm. Bij het begin weet het spel nog niet wat je doet; wat het eerst over zijn
+     * drempel gaat (ronddraaien of uit elkaar/naar elkaar toe) bepaalt het gebaar tot je loslaat. Zo raken draaien en
+     * zoomen niet door elkaar.
+     */
+    gebaar: { vingers: number[]; hoek: number; afstand: number; tekeningHoek: number; zoom: number; soort: 'draai' | 'zoom' | null } | null;
   } | null = null;
 
   constructor() {
@@ -192,6 +207,7 @@ export class HudScene extends Phaser.Scene {
     this.maakTitel();
     this.joystick = new Joystick(this);
     this.vuurPijl = uiterlijk.vuurPijl(this).setDepth(31).setVisible(false);
+    this.mensenPijl = uiterlijk.mensenPijl(this).setDepth(31).setVisible(false);
     this.knijpen = new Knijpen(this, this.joystick, () => this.spel.zoom, (zoom) => this.spel.zetZoom(zoom));
 
     // Levensbalk van het kampvuur, altijd bovenin. Daaronder het nachtnummer en de muntenteller.
@@ -248,6 +264,11 @@ export class HudScene extends Phaser.Scene {
       [GEGETEN, this.toonGegeten],
       [NIET_GEGETEN, this.toonNietGegeten],
       [HONGER_OVER, this.toonHongerOver],
+      [OVERLEVENDEN_VERSCHENEN, this.overlevendenVerschenen],
+      [AANGESLOTEN, this.toonAangesloten],
+      [OVERLEVENDEN_HONGER, this.overlevendenHonger],
+      [OVERLEVENDE_DOOD, this.overlevendeDood],
+      [OVERLEVENDEN_WEG, this.overlevendenWeg],
     ];
     for (const [naam, actie] of seintjes) this.spel.events.on(naam, actie, this);
     this.schik();
@@ -288,6 +309,7 @@ export class HudScene extends Phaser.Scene {
     this.werkVasthoudenBij();
     this.tekenPijltjes();
     this.tekenVuurPijl();
+    this.tekenMensenPijl();
     this.werkMeterBij();
     // De opslag-tekening schuift mee met de camera: het hout erboven ook.
     if (this.bouwStand?.modus === 'opslag' || this.bouwStand?.modus === 'tent') this.toonOpslag();
@@ -416,6 +438,28 @@ export class HudScene extends Phaser.Scene {
   /** Er is gegeten uit een tent. */
   private toonGegeten(x: number, y: number): void {
     this.zweefTekst(x, y - 20, teksten.gegeten, palet.oudPapier.hex, 16);
+  }
+
+  /** Overlevenden (B7): er staan er een paar aan de rand van het bos (de pijl wijst ze aan). */
+  private overlevendenVerschenen(aantal: number): void {
+    this.toonMelding(teksten.overlevenden.verschenen(aantal));
+  }
+
+  private toonAangesloten(x: number, y: number): void {
+    this.zweefTekst(x, y - 24, teksten.overlevenden.aangesloten, palet.gloed.hex, 18);
+  }
+
+  private overlevendenHonger(aantal: number): void {
+    this.toonMelding(teksten.overlevenden.honger(aantal));
+  }
+
+  private overlevendeDood(x: number, y: number): void {
+    this.zweefTekst(x, y - 24, teksten.overlevenden.dood, palet.roest.hex, 18);
+    this.toonMelding(teksten.overlevenden.dood);
+  }
+
+  private overlevendenWeg(): void {
+    this.toonMelding(teksten.overlevenden.vertrokken);
   }
 
   /** De dag is om en er is niet gegeten: de held heeft honger (B4). */
@@ -1145,7 +1189,7 @@ export class HudScene extends Phaser.Scene {
     const balk = this.add.container(0, 0, knoppen).setDepth(50);
     const label = this.tekst('', letters.marker, 20, palet.gloed.hex).setOrigin(0.5, 1).setShadow(1, 2, palet.nachtzwart.hex, 0, false, true).setDepth(52).setVisible(false);
     const plek = this.spel.bouw.beginPlekGebouw(modus === 'tent' ? 'tent' : 'opslag', this.spel.held);
-    this.bouwStand = { modus, vlak, balk, label, vinger: null, start: { x: 0, y: 0 }, startScherm: { x: 0, y: 0 }, spoor: [], muurVuil: false, duim: { x: 0, y: 0 }, stukken: [], kan: [], opslag: plek, opslagStart: plek, gezet: [], vorigScherm: { x: 0, y: 0 }, sleept: false };
+    this.bouwStand = { modus, vlak, balk, label, vinger: null, start: { x: 0, y: 0 }, startScherm: { x: 0, y: 0 }, spoor: [], muurVuil: false, duim: { x: 0, y: 0 }, stukken: [], kan: [], opslag: plek, opslagStart: plek, gezet: [], vorigScherm: { x: 0, y: 0 }, sleept: false, hoek: 0, gebaar: null };
     this.schikBouwen();
     if (modus === 'opslag' || modus === 'tent') this.toonOpslag();
   }
@@ -1155,6 +1199,7 @@ export class HudScene extends Phaser.Scene {
     const s = this.bouwStand;
     if (!s) return;
     this.bouwStand = null;
+    this.stopBouwLuisteren();
     s.vlak.destroy();
     s.balk.destroy();
     s.label.destroy();
@@ -1178,7 +1223,20 @@ export class HudScene extends Phaser.Scene {
 
   private bouwNeer(p: Phaser.Input.Pointer): void {
     const s = this.bouwStand;
-    if (!s || s.vinger !== null || this.afbreekBord) return;
+    if (!s || this.afbreekBord) return;
+    // Een tweede vinger bij een gebouw: draaien of zoomen (het slepen stopt).
+    if (s.vinger !== null && !s.gebaar && p.id !== s.vinger && (s.modus === 'opslag' || s.modus === 'tent')) {
+      const eerste = s.vinger;
+      s.vinger = null;
+      s.gebaar = { vingers: [eerste, p.id], hoek: 0, afstand: 0, tekeningHoek: s.hoek, zoom: this.spel.zoom, soort: null };
+      const meting = this.meetGebaar();
+      if (meting) {
+        s.gebaar.hoek = meting.hoek;
+        s.gebaar.afstand = Math.max(1, meting.afstand);
+      }
+      return;
+    }
+    if (s.vinger !== null || s.gebaar) return;
     s.vinger = p.id;
     const hier = this.cameras.main.getWorldPoint(p.x, p.y);
     s.startScherm = { x: hier.x, y: hier.y };
@@ -1195,6 +1253,10 @@ export class HudScene extends Phaser.Scene {
 
   private bouwBeweeg(p: Phaser.Input.Pointer): void {
     const s = this.bouwStand;
+    if (s?.gebaar?.vingers.includes(p.id)) {
+      this.werkGebaarBij();
+      return;
+    }
     if (!s || p.id !== s.vinger) return;
     const hier = this.cameras.main.getWorldPoint(p.x, p.y);
     const kaart = this.opKaart(hier.x, hier.y);
@@ -1224,11 +1286,20 @@ export class HudScene extends Phaser.Scene {
 
   private bouwLos(p: Phaser.Input.Pointer): void {
     const s = this.bouwStand;
+    if (s?.gebaar?.vingers.includes(p.id)) {
+      // Een vinger van het gebaar los: het gebaar stopt (de andere vinger sleept niet). Pas als beide los zijn, kan
+      // je weer slepen.
+      s.gebaar.vingers = s.gebaar.vingers.filter((id) => id !== p.id);
+      s.gebaar.soort = s.gebaar.soort ?? 'draai';
+      if (s.gebaar.vingers.length === 0) {
+        s.gebaar = null;
+        this.stopBouwLuisteren();
+      }
+      return;
+    }
     if (!s || p.id !== s.vinger) return;
     s.vinger = null;
-    this.input.off(Phaser.Input.Events.POINTER_MOVE, this.bouwBeweeg, this);
-    this.input.off(Phaser.Input.Events.POINTER_UP, this.bouwLos, this);
-    this.input.off(Phaser.Input.Events.POINTER_UP_OUTSIDE, this.bouwLos, this);
+    this.stopBouwLuisteren();
     const bouw = this.spel.bouw;
     if (s.modus === 'muur') {
       if (s.muurVuil) this.werkMuurBij();
@@ -1255,6 +1326,44 @@ export class HudScene extends Phaser.Scene {
     }
   }
 
+  private stopBouwLuisteren(): void {
+    this.input.off(Phaser.Input.Events.POINTER_MOVE, this.bouwBeweeg, this);
+    this.input.off(Phaser.Input.Events.POINTER_UP, this.bouwLos, this);
+    this.input.off(Phaser.Input.Events.POINTER_UP_OUTSIDE, this.bouwLos, this);
+  }
+
+  /** De twee vingers van het gebaar: de hoek van de lijn ertussen en hoe ver ze uit elkaar staan (op het scherm). */
+  private meetGebaar(): { hoek: number; afstand: number } | null {
+    const g = this.bouwStand?.gebaar;
+    if (!g || g.vingers.length < 2) return null;
+    const [a, b] = g.vingers.map((id) => this.input.manager.pointers.find((q) => q.id === id));
+    if (!a || !b) return null;
+    return { hoek: Math.atan2(b.y - a.y, b.x - a.x), afstand: Math.hypot(b.x - a.x, b.y - a.y) };
+  }
+
+  /** Twee vingers bewegen: draaien (de tekening, vrij in elke hoek) of zoomen (het beeld). */
+  private werkGebaarBij(): void {
+    const s = this.bouwStand;
+    const g = s?.gebaar;
+    const m = this.meetGebaar();
+    if (!s || !g || !m || g.vingers.length < 2) return;
+    // Hoeveel gedraaid (tussen -180 en 180 graden) en hoeveel uit elkaar.
+    const gedraaid = Phaser.Math.Angle.Wrap(m.hoek - g.hoek);
+    const verhouding = m.afstand / g.afstand;
+    if (!g.soort) {
+      const { draaiDrempel, zoomDrempel } = instellingen.bouwen;
+      if (Math.abs(Phaser.Math.RadToDeg(gedraaid)) >= draaiDrempel) g.soort = 'draai';
+      else if (Math.abs(verhouding - 1) >= zoomDrempel) g.soort = 'zoom';
+      // Vanaf de drempel meten, zodat er niets verspringt.
+      if (g.soort === 'draai') g.hoek = m.hoek;
+      if (g.soort === 'zoom') g.afstand = m.afstand;
+      return;
+    }
+    if (g.soort === 'draai') s.hoek = Phaser.Math.Angle.Wrap(g.tekeningHoek + gedraaid);
+    else this.spel.zetZoom(g.zoom * verhouding);
+    this.toonOpslag();
+  }
+
   /** De muur die je nu trekt opnieuw berekenen en laten zien, met het benodigde hout boven je duim. */
   private werkMuurBij(): void {
     const s = this.bouwStand;
@@ -1279,9 +1388,9 @@ export class HudScene extends Phaser.Scene {
     const s = this.bouwStand;
     if (!s || (s.modus !== 'opslag' && s.modus !== 'tent')) return;
     const bouw = this.spel.bouw;
-    const kan = bouw.kanGebouw(s.modus, s.opslag.gx, s.opslag.gy);
-    bouw.toonGebouwVoorbeeld(s.modus, s.opslag.gx, s.opslag.gy, kan);
-    const v = bouw.gebouwVorm(s.modus, s.opslag.gx, s.opslag.gy);
+    const kan = bouw.kanGebouw(s.modus, s.opslag.gx, s.opslag.gy, s.hoek);
+    bouw.toonGebouwVoorbeeld(s.modus, s.opslag.gx, s.opslag.gy, kan, s.hoek);
+    const v = bouw.gebouwVorm(s.modus, s.opslag.gx, s.opslag.gy, s.hoek);
     const boven = this.opScherm((v.ax + v.bx) / 2, v.ay);
     s.label
       .setText(s.modus === 'tent' ? teksten.bouwen.lappen(instellingen.lappen.perTent) : teksten.bouwen.hout(instellingen.opslag.hout))
@@ -1294,7 +1403,7 @@ export class HudScene extends Phaser.Scene {
     const s = this.bouwStand;
     if (!s) return;
     if (s.modus !== 'opslag' && s.modus !== 'tent') return;
-    if (this.spel.bouw.plaatsGebouw(s.modus, s.opslag.gx, s.opslag.gy)) this.stopBouwstand();
+    if (this.spel.bouw.plaatsGebouw(s.modus, s.opslag.gx, s.opslag.gy, s.hoek)) this.stopBouwstand();
   }
 
   /** "Ongedaan": de laatste muur die je in deze bouwstand trok, weer weghalen (hout dat er al lag, komt terug). */
@@ -1673,6 +1782,47 @@ export class HudScene extends Phaser.Scene {
     }
   }
 
+  /**
+   * Overlevenden (B7): wacht er iemand aan de rand van het bos die niet in beeld is, dan wijst een pijl aan de
+   * schermrand naar de dichtstbijzijnde. Geen pulseren (geen gevaar); hij verdwijnt als die in beeld is.
+   */
+  private tekenMensenPijl(): void {
+    const { breedte, hoogte } = scherm;
+    let beste: { x: number; y: number } | null = null;
+    let afstand = Infinity;
+    if (this.spel.fase === 'dag' && !this.spel.isOver) {
+      for (const o of this.spel.overlevenden.lijst) {
+        if (o.stand !== 'wacht') continue;
+        const plek = this.opScherm(o.x, o.y);
+        // Is er een in beeld, dan is er geen pijl nodig.
+        if (plek.x > 0 && plek.x < breedte && plek.y > this.rijOnder && plek.y < hoogte) {
+          beste = null;
+          afstand = -1;
+          break;
+        }
+        const d = Math.hypot(o.x - this.spel.held.x, o.y - this.spel.held.y);
+        if (d < afstand) {
+          afstand = d;
+          beste = plek;
+        }
+      }
+    }
+    // De vuurpijl gaat voor (gevaar).
+    if (!beste || this.vuurPijl.visible) {
+      this.mensenPijl.setVisible(false);
+      return;
+    }
+    const marge = 34;
+    const mx = breedte / 2;
+    const my = hoogte / 2;
+    const dx = beste.x - mx;
+    const dy = beste.y - my;
+    const tx = dx > 0 ? (breedte - marge - mx) / dx : dx < 0 ? (marge - mx) / dx : Infinity;
+    const ty = dy > 0 ? (hoogte - marge - my) / dy : dy < 0 ? (this.rijOnder + marge - my) / dy : Infinity;
+    const t = Math.min(tx, ty);
+    this.mensenPijl.setPosition(mx + dx * t, my + dy * t).setRotation(Math.atan2(dy, dx)).setVisible(true);
+  }
+
   /** Snel tikken op de levensbalk opent ook het testmenu (alleen als de testmodus aan staat). */
   private maakBalkTikken(): void {
     this.balk.beeld.setInteractive();
@@ -1758,6 +1908,7 @@ export class HudScene extends Phaser.Scene {
       ),
       enDicht(t.nachtKlaar, () => this.spel.nachtKlaar()),
       ...springNacht.map((nummer) => enDicht(t.springNaarNacht(nummer), () => this.spel.springNaarNacht(nummer))),
+      enDicht(t.springNaarDag(instellingen.overlevenden.vanafDag), () => this.spel.springNaarDag(instellingen.overlevenden.vanafDag)),
       k(t.testmodusUit, () => this.testmodusUit()),
       k(t.sluiten, () => this.sluitTestmenu()),
     ];
