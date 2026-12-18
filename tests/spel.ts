@@ -1,0 +1,62 @@
+// Het echte spel starten zonder scherm, voor de tests (sinds 0.19.1). stap(n) speelt n beelden van 1/60 seconde.
+// Het spel draait met een nep-tekenvlak (zie opzet.ts): alle spelregels werken, alleen zie je niets.
+import Phaser from 'phaser';
+import { SpelScene } from '../src/scenes/SpelScene';
+import { HudScene } from '../src/scenes/HudScene';
+
+export interface TestSpel {
+  game: Phaser.Game;
+  spel: SpelScene;
+  hud: HudScene;
+  /** Het spel van binnen (ook wat privé is), om dingen klaar te zetten en na te kijken. */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  binnen: any;
+  stap(n?: number): void;
+  /** Meteen naar de ochtend van dag `n` (testmenu), daarna een paar beelden. */
+  dag(n: number): void;
+}
+
+export async function startSpel(): Promise<TestSpel> {
+  const game = new Phaser.Game({
+    type: Phaser.CANVAS, // een nep-tekenvlak (zie opzet.ts); HEADLESS kan geen zelfgemaakte plaatjes
+    width: 390,
+    height: 844,
+    audio: { noAudio: true },
+    banner: false,
+    scene: [SpelScene, HudScene],
+  });
+  await new Promise<void>((klaar) => game.events.once('ready', () => klaar()));
+  // Geen eigen klok: de test bepaalt wanneer er een beeld is.
+  game.loop.stop();
+  let tijd = 0;
+  const stap = (n = 1): void => {
+    for (let i = 0; i < n; i++) game.step((tijd += 1000 / 60), 1000 / 60);
+  };
+  // Wachten tot beide scènes draaien (het laden van plaatjes gaat buiten de beelden om).
+  const scene = (naam: string) => game.scene.getScene(naam) as unknown;
+  const klaar = () => {
+    const s = scene('spel') as SpelScene | null;
+    const h = scene('hud') as HudScene | null;
+    return !!s?.sys.isActive() && !!h?.sys.isActive() && !!s.vuur;
+  };
+  for (let i = 0; i < 1000 && !klaar(); i++) {
+    stap(1);
+    await new Promise((r) => setTimeout(r, 5));
+  }
+  if (!klaar()) throw new Error('Het spel start niet');
+  const spel = scene('spel') as SpelScene;
+  const hud = scene('hud') as HudScene;
+  stap(5);
+  const t: TestSpel = {
+    game,
+    spel,
+    hud,
+    binnen: spel,
+    stap,
+    dag(n: number) {
+      spel.springNaarDag(n);
+      stap(5);
+    },
+  };
+  return t;
+}
