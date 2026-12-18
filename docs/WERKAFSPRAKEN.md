@@ -16,6 +16,7 @@ Een opdracht kan kort zijn: "Volg docs/WERKAFSPRAKEN.md". Dan gelden deze regels
 4. **Versienummer** 0.STAP.REPARATIE in `package.json`: een nieuwe stap = middelste getal +1, een reparatie = laatste getal +1.
 5. **Testen.**
    - Bouwen (`npm run build`) en de stijlcontrole (`npm run stijl`) moeten slagen.
+   - De automatische tests (`npm run test`, sinds 0.19.1) moeten slagen voordat je samenvoegt. Ze spelen het echte spel zonder scherm (map `tests/`). Gaat een test mis door een echte fout in het spel, meld die dan in het verslag. Verandert een spelregel bewust, pas dan de test mee aan.
    - Test in de browser op telefoonformaat, met aanraken.
    - Schermafbeeldingen in `_verslag/`.
 6. **Samenvoegen.**
