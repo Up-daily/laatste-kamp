@@ -136,7 +136,7 @@ export const instellingen = {
      * de hakbijl zit gegarandeerd in het eerste lichaam dat je loot op dag `bijlOpDag` (sinds 0.9.0; eerst meteen).
      */
     spullen: ['pistool', 'mes'] as readonly WapenNaam[],
-    bijlOpDag: 5, //             de hakbijl zit in het eerste lichaam dat je op deze dag (of later) loot (besluit 15)
+    bijlOpDag: 3, //             de hakbijl zit in het eerste lichaam dat je op deze dag (of later) loot (besluit 15)
   },
 
   /**
@@ -185,6 +185,18 @@ export const instellingen = {
   },
 
   /** Opslag (K9 en K10): een vierkant hekje. Pas als hij af is, kun je er hout in leggen en weer uit halen. */
+  /**
+   * De wapenkamer (sinds 0.18.0): te bouwen zodra je de hakbijl hebt, één per kamp. De held draagt hooguit
+   * held.maxKogels; wat hij meer vindt, neemt hij mee en legt hij vanzelf in de wapenkamer. Heeft hij minder, dan vult
+   * hij vanzelf aan als hij erlangs loopt. Overlevenden vullen hun kogels alleen hier aan.
+   */
+  wapenkamer: {
+    hout: 20, //       zoveel hout kost hij
+    vakjes: 2, //      zo groot (2 x 2 vakjes)
+    meeDragen: 200, // zoveel kogels neemt de held hooguit mee voor de wapenkamer (bovenop zijn eigen voorraad)
+    bereik: 40, //     zo dicht erbij legt hij kogels erin en vult hij aan
+  },
+
   opslag: {
     hout: 6, //      zoveel hout kost hij
     vakjes: 2, //    zo groot (2 x 2 vakjes)
@@ -250,9 +262,15 @@ export const instellingen = {
    * het begin van de nacht, en rond de middag van de volgende dag zijn ze dood (besluit 15).
    */
   overlevenden: {
-    vanafDag: 4, //            vanaf deze dag komen ze (als er vrije slaapplekken zijn)
-    verschijnSeconden: 8, //   zoveel seconden na het begin van de dag staan ze er (de dag duurt 300 seconden)
-    afstand: [450, 900] as const, // zo ver van het vuur (aan de rand van het bos)
+    vanafDag: 4, //            de eerste keer dat er mensen naar het vuur komen
+    elkeNachten: 2, //         daarna om de zoveel nachten (sinds 0.18.0)
+    perKeer: 2, //             zoveel komen er per keer vanuit het bos naar het vuur
+    maxWachtend: 4, //         zoveel kunnen er hooguit bij het vuur wachten
+    wachtDagen: 3, //          na zoveel dagen zonder dat je ze rekruteert, vertrekken ze weer
+    zitRing: 30, //            zo ver van de rand van het vuur zitten ze te wachten
+    vluchtSnelheid: 1.8, //    worden ze aangevallen, dan rennen ze zoveel keer zo snel weg
+    verschijnSeconden: 8, //   zoveel seconden na het begin van de dag komen ze uit het bos (de dag duurt 300 seconden)
+    afstand: [450, 900] as const, // zo ver van het vuur komen ze uit het bos
     rekruteerSeconden: 2.5, // zo lang loopt het balkje (looten: 3)
     rekruteerBereik: 40, //    zo dicht moet de held bij hem staan
     snelheid: 95, //           zo snel loopt hij naar zijn tent (de held: 160)
@@ -266,9 +284,9 @@ export const instellingen = {
     kogelsDragen: 12, //       zijn eigen voorraadje kogels; is het op, dan haalt hij nieuwe bij het vuur uit de gezamenlijke voorraad
     lokAfstand: 160, //        binnen deze afstand gaat een zombie op een overlevende op de grond af (als hij hem ziet)
     nachtBeslisSeconden: 0.3, // 's nachts kiest hij zo vaak een doel (in beeld; buiten beeld verBeslisSeconden)
+    muurMeeloop: 160, //       sinds 0.18.0: zo ver (beeldpunten) loopt hij vanzelf over de muur van zijn post naar onrust toe
+    tikBereik: 30, //          zo dicht bij een overlevende moet je tikken om hem te kiezen (schermpunten)
     schotVolume: 0.45, //      zijn schoten klinken zachter dan die van de held (deel van het volume)
-    perTrap: 3, //             zoveel overlevenden per trap, verdeeld over de stukken ernaast; daarna de volgende trap
-    vuurRing: 34, //           zo ver van de rand van het vuur staan ze bij het vuur (kogels halen, of 's nachts zonder muren)
   },
 
   eten: {
@@ -521,6 +539,7 @@ export const instellingen = {
     trapLengte: 46, //        zo lang is een trap langs de muur (van de grond tot boven op de muur)
     trapBreedte: 18, //       zo ver steekt een trap uit de muur
     binnenRaster: 16, //      de binnenkant van een ommuring wordt uitgerekend op vakjes van deze maat (alleen als er iets aan de muren verandert)
+    paalVanafGraden: 40, //  sinds 0.18.0: draait de muur op een knik meer dan dit, dan staat er een paal (anders een naad)
     opMuurSchaal: 1.15, //    zo veel groter ziet de held eruit als hij op de muur staat (hoger, dichter bij de camera)
     gladStraal: 40, //        zo ver (beeldpunten op de kaart) wordt je duimspoor uitgemiddeld: geen bibberlijn, geen scherpe hoekjes
     aansluitBeeldpunten: 28, // begin of eind je zo dicht (op het scherm) bij het uiteinde van een muur, dan sluit hij daar aan

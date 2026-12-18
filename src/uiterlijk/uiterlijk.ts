@@ -142,9 +142,10 @@ export interface Uiterlijk {
    * Een bouwwerk (K9 en K10), met het midden in (0, 0). Een muur ligt horizontaal en is één vakje lang (plus een halve
    * paal aan elke kant): draai en rek hem langs het stuk muur. 'plan' = doorschijnende blauwe tekening, 'fout' = rood.
    */
-  bouwStuk(scene: Phaser.Scene, soort: 'muur' | 'opslag' | 'tent' | 'proviand', stijl: 'hout' | 'plan' | 'fout'): Phaser.GameObjects.Image;
+  bouwStuk(scene: Phaser.Scene, soort: 'muur' | 'opslag' | 'tent' | 'proviand' | 'wapenkamer', stijl: 'hout' | 'plan' | 'fout'): Phaser.GameObjects.Image;
   /** Een paal op een knooppunt van muren (sinds 0.12.0), van boven gezien, `maat` beeldpunten breed. Midden in (0, 0). */
   muurPaal(scene: Phaser.Scene, maat: number): Phaser.GameObjects.Image;
+  muurNaad(scene: Phaser.Scene): Phaser.GameObjects.Image;
   /**
    * Een trap tegen een muur (sinds 0.16.0), van boven gezien: `lengte` langs de muur, `breedte` uit de muur.
    * In het plaatje loopt x van de voet (0, op de grond) naar boven (lengte, bij de bovenkant van de muur); y = 0 ligt

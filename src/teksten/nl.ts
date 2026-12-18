@@ -37,12 +37,13 @@ export const teksten = {
   hongerOver: 'Gegeten: weer sterk',
   /** Overlevenden (B7). */
   overlevenden: {
-    verschenen: (aantal: number) => (aantal === 1 ? 'Iemand aan de bosrand' : `${aantal} mensen aan de bosrand`),
+    verschenen: (aantal: number) => (aantal === 1 ? 'Iemand komt naar het vuur' : `${aantal} mensen komen naar het vuur`),
     aangesloten: 'Sluit zich bij je aan',
     honger: (aantal: number) => (aantal === 1 ? 'Iemand heeft honger' : `${aantal} mensen hebben honger`),
     dood: 'Gestorven van de honger',
     gedood: 'Gevallen in de nacht',
     vertrokken: 'Geen slaapplek: vertrokken',
+    gevlucht: 'Weggerend',
   },
   /** Wat je vond bij het looten, bijvoorbeeld "+3 kogels, +1 munt". */
   buit: (kogels: number, munten: number, eten = 0, lappen = 0) => {
@@ -118,6 +119,8 @@ export const teksten = {
     afbrekenJa: 'Afbreken',
     afbrekenNee: 'Nee',
     opslagInhoud: (hout: number, max: number) => `${hout}/${max}`,
+    wapenkamerInhoud: (kogels: number) => `${kogels}`,
+    wapenkamer: 'Wapenkamer',
   },
   /** Haalbaarheidstest (0.10.1): de losse testopstelling. */
   haalbaarheid: {
@@ -209,6 +212,8 @@ export const teksten = {
     etenWeg: 'Eten weg',
     alleGloeden: 'Toon alle gloeden',
     directHakken: 'Direct hakken',
+    directBouwen: 'Direct bouwen',
+    gewoonBouwen: 'Gewoon bouwen',
     gewoonHakken: 'Gewoon hakken',
     verschijnplekken: 'Toon verschijnplekken',
     ommuring: 'Ommuring rond het vuur',

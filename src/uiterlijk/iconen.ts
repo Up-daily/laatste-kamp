@@ -23,14 +23,16 @@ export type IcoonSoort = 'kogels' | 'eten' | 'hout' | 'munten' | 'lappen' | 'ste
 /** Alle plaatjes die het spel nu gebruikt; deze worden bij het opstarten geladen. */
 export const GELADEN = [
   'kogels', 'eten', 'hout', 'munten', 'lappen',
-  'tent', 'opslag', 'proviand', 'muur',
+  'tent', 'opslag', 'proviand', 'muur', 'wapenkamer',
   'mes', 'hakbijl',
-  'knop-pauze', 'knop-held', 'knop-geluid', 'knop-muziek', 'knop-level',
+  'knop-pauze',
 ] as const;
 
 /** Klaar voor later: ze staan in public/iconen/, maar worden nog niet geladen. */
 export const LATER = [
-  'steen', 'hut', 'poort', 'muurtoren', 'uitkijktoren', 'wapenkamer',
+  // Sinds 0.18.0 niet meer op de knoppen (alleen tekst): knop-held, knop-geluid, knop-muziek, knop-level.
+  'knop-held', 'knop-geluid', 'knop-muziek', 'knop-level',
+  'steen', 'hut', 'poort', 'muurtoren', 'uitkijktoren',
   'houweel', 'hamer', 'schep',
   'taak-bewaken', 'taak-fakkels', 'taak-hakken', 'taak-looten', 'taak-verkennen',
   'lantaarn', 'radio', 'kogelriem', 'fakkel', 'jas', 'laarzen', 'helm', 'verband', 'schroot',

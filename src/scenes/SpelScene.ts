@@ -68,6 +68,8 @@ export const OVERLEVENDEN_HONGER = 'overlevenden-honger';
 export const OVERLEVENDE_DOOD = 'overlevende-dood';
 /** Overlevenden (B7): `aantal` overlevenden hebben geen slaapplek meer en zijn vertrokken. */
 export const OVERLEVENDEN_WEG = 'overlevenden-weg';
+/** Een wachtende overlevende is aangevallen en weggerend (sinds 0.18.0). */
+export const OVERLEVENDE_GEVLUCHT = 'overlevende-gevlucht';
 /** Iets nieuws gevonden om vast te houden (bijvoorbeeld 'bijl'). */
 export const GEREEDSCHAP = 'gereedschap';
 
@@ -264,11 +266,17 @@ export class SpelScene extends Phaser.Scene {
     ov.muurloop = this.muurloop;
     ov.vuur = this.vuur;
     ov.zoekZombie = (x, y, bereik, boven) => this.zombieInZicht(x, y, bereik, boven);
+    // Sinds 0.18.0 alleen uit de wapenkamer (nooit meer uit de voorraad van de held).
     ov.neemKogels = (aantal) => {
-      const n = Math.max(0, Math.min(aantal, this.held.kogels));
-      this.held.kogels -= n;
+      const wk = this.bouw.wapenkamer;
+      if (!wk) return 0;
+      const n = Math.max(0, Math.min(aantal, wk.inhoud));
+      wk.inhoud -= n;
+      this.bouw.toonInhoud(wk);
       return n;
     };
+    ov.wapenkamer = () => this.bouw.wapenkamer;
+    ov.zoekOnrust = (x, y, bereik) => this.zombies.dichtstbij(x, y, bereik, (z) => !!z.muur) ?? this.zombies.dichtstbij(x, y, bereik);
     ov.verschijnPlek = () => this.zombies.verschijnPlek();
     ov.schiet = (o, z) => {
       const hoek = Math.atan2(z.y - o.y, z.x - o.x);
@@ -309,7 +317,8 @@ export class SpelScene extends Phaser.Scene {
     const vuurwapen = this.held.vuurwapen;
 
     // De held richt op de dichtstbijzijnde zombie binnen bereik, en schiet of slaat als hij klaar is.
-    const { doel, nood } = this.held.levend && !this.over ? this.kiesDoel() : { doel: null, nood: null };
+    // Tijdens het looten schiet en slaat hij niet (sinds 0.18.0); looten stopt alleen als hij wegloopt.
+    const { doel, nood } = this.held.levend && !this.over && !this.lootDoel ? this.kiesDoel() : { doel: null, nood: null };
     // Staat hij stil bij een stam (dichterbij dan een boom)? Dan pakt hij die op in plaats van te hakken.
     this.teOppakken = this.stamOmOpTePakken();
     // Geen zombie om op te slaan? Dan hakt hij misschien een boom om (K7).
@@ -338,6 +347,7 @@ export class SpelScene extends Phaser.Scene {
     this.werkLootenBij(dt);
     this.werkHoutBij(dt);
     this.werkEtenBij(dt);
+    this.werkWapenkamerBij();
     this.werkRekruterenBij(dt);
     this.werkOverlevendenBij(dt);
     this.held.buk(this.lootBukt || this.houtBukt);
@@ -691,7 +701,8 @@ export class SpelScene extends Phaser.Scene {
     const { bereik, seconden } = instellingen.looten;
     // Een al doorzocht lichaam (met alleen nog kogels) doet pas weer mee als de held kogels kwijt is.
     // Net zo met eten: een lichaam met alleen nog eten doet weer mee als de held eten kwijt is.
-    const nogIets = (l: Lichaam) => !l.doorzocht || (l.kogels > 0 && !this.held.kogelsVol) || (l.eten > 0 && !this.held.etenVol);
+    const kanKogels = !this.held.kogelsVol || (!!this.bouw.wapenkamer && this.held.kogelsMee < instellingen.wapenkamer.meeDragen);
+    const nogIets = (l: Lichaam) => !l.doorzocht || (l.kogels > 0 && kanKogels) || (l.eten > 0 && !this.held.etenVol);
     const lichaam = this.magLooten ? this.lichamen.dichtstbij(this.held.x, this.held.y, bereik, nogIets) : null;
     if (lichaam !== this.lootDoel) {
       this.lootDoel = lichaam;
@@ -720,8 +731,15 @@ export class SpelScene extends Phaser.Scene {
     const eersteKeer = !lichaam.doorzocht;
     const munten = eersteKeer && Math.random() < l.muntKans ? Phaser.Math.Between(l.munten[0], l.munten[1]) : 0;
     const { x, y } = lichaam;
-    const kogels = this.held.pakKogels(lichaam.kogels);
+    let kogels = this.held.pakKogels(lichaam.kogels);
     lichaam.kogels -= kogels;
+    // Is er een wapenkamer (sinds 0.18.0), dan neemt hij de rest mee voor de wapenkamer (hooguit wapenkamer.meeDragen).
+    if (this.bouw.wapenkamer) {
+      const mee = Math.max(0, Math.min(lichaam.kogels, instellingen.wapenkamer.meeDragen - this.held.kogelsMee));
+      this.held.kogelsMee += mee;
+      lichaam.kogels -= mee;
+      kogels += mee;
+    }
     // Eten (sinds 0.15.1): eerst zijn eigen voorraad aanvullen (hooguit eten.dragen), daarna mee voor de proviand
     // (hooguit eten.meeDragen). Wat dan nog over is, blijft in het lichaam (besluit 15).
     const eigen = Math.min(lichaam.eten, instellingen.eten.dragen - this.held.eten);
@@ -779,7 +797,7 @@ export class SpelScene extends Phaser.Scene {
     const o = instellingen.overlevenden;
     if (this.fase === 'dag' && !this.over && !this.verschenenVandaag && this.dagKlok >= o.verschijnSeconden) {
       this.verschenenVandaag = true;
-      if (this.nacht >= o.vanafDag) {
+      if (this.nacht >= o.vanafDag && (this.nacht - o.vanafDag) % o.elkeNachten === 0) {
         const n = this.overlevenden.laatVerschijnen(this.vuur);
         this.overlevenden.zetBeelden();
         if (n > 0) this.events.emit(OVERLEVENDEN_VERSCHENEN, n);
@@ -793,12 +811,16 @@ export class SpelScene extends Phaser.Scene {
     }
     for (const x of uit.dood) this.events.emit(OVERLEVENDE_DOOD, x.x, x.y, false);
     for (const x of uit.gedood) this.events.emit(OVERLEVENDE_DOOD, x.x, x.y, true);
+    if (uit.vertrokken.length > 0) this.events.emit(OVERLEVENDEN_WEG, uit.vertrokken.length);
+    for (const x of uit.gevlucht) this.events.emit(OVERLEVENDE_GEVLUCHT, x.x, x.y);
   }
 
   /** Rekruteren (B7): staat de held overdag bij een wachtende overlevende, dan loopt het balkje vol. */
   private werkRekruterenBij(dt: number): void {
     const { rekruteerBereik, rekruteerSeconden } = instellingen.overlevenden;
-    const wie = this.magWerken && !this.lootDoel ? this.overlevenden.wachtendBij(this.held, rekruteerBereik) : null;
+    // Alleen als er een vrije slaapplek is (sinds 0.18.0 wachten ze ook zonder plek bij het vuur).
+    const ov = this.overlevenden;
+    const wie = this.magWerken && !this.lootDoel && ov.vrijePlek ? ov.wachtendBij(this.held, rekruteerBereik) : null;
     if (wie !== this.rekruteerDoel) {
       this.rekruteerDoel = wie;
       this.rekruteerDeel = 0;
@@ -811,7 +833,7 @@ export class SpelScene extends Phaser.Scene {
     this.rekruteerBalk.zet(this.rekruteerDeel);
     this.rekruteerBalk.beeld.setPosition(wie.x, wie.y + 26).setVisible(true);
     if (this.rekruteerDeel < 1) return;
-    this.overlevenden.rekruteer(wie);
+    if (!this.overlevenden.rekruteer(wie)) return;
     this.rekruteerDoel = null;
     this.rekruteerDeel = 0;
     this.rekruteerBalk.beeld.setVisible(false);
@@ -829,6 +851,30 @@ export class SpelScene extends Phaser.Scene {
    * - Heeft hij bij de proviand minder dan eten.dragen eigen blikjes, dan pakt hij er vanzelf bij (als er genoeg ligt).
    * - Krijgt hij eten terwijl hij honger heeft (buit), dan eet hij meteen.
    */
+  /**
+   * De wapenkamer (sinds 0.18.0): loopt de held erlangs, dan legt hij de kogels die hij meeneemt (boven zijn eigen
+   * held.maxKogels) erin, en vult hij zijn eigen voorraad vanzelf aan tot held.maxKogels.
+   */
+  private werkWapenkamerBij(): void {
+    const wk = this.bouw.wapenkamer;
+    const h = this.held;
+    if (!wk || this.over || !h.levend || this.bouw.afstandTot(wk, h) > instellingen.wapenkamer.bereik) return;
+    let anders = false;
+    if (h.kogelsMee > 0) {
+      wk.inhoud += h.kogelsMee;
+      h.kogelsMee = 0;
+      anders = true;
+    }
+    const tekort = instellingen.held.maxKogels - h.kogels;
+    if (tekort > 0 && wk.inhoud > 0) {
+      const n = Math.min(tekort, wk.inhoud);
+      wk.inhoud -= n;
+      h.kogels += n;
+      anders = true;
+    }
+    if (anders) this.bouw.toonInhoud(wk);
+  }
+
   private werkEtenBij(dt: number): void {
     const h = this.held;
     if (this.over) return;
@@ -1058,6 +1104,15 @@ export class SpelScene extends Phaser.Scene {
   zombieInZicht(x: number, y: number, bereik: number, boven: boolean): Zombie | null {
     if (boven || !this.bouw.erZijnMuren) return this.zombies.dichtstbij(x, y, bereik);
     return this.zombies.dichtstbij(x, y, bereik, (z) => !this.bouw.muurTussen(x, y, z.x, z.y));
+  }
+
+  /**
+   * Zelf sturen (sinds 0.18.0): de gekozen overlevende naar de plek op de muur waar de speler tikte. Geeft false als
+   * daar geen muur is (of hij er niet kan komen).
+   */
+  stuurMens(o: Overlevende, plek: { x: number; y: number }): boolean {
+    const stuk = this.bouw.stukOnder(plek, instellingen.muur.dikte / 2 + 10);
+    return !!stuk && stuk.af && this.overlevenden.stuurNaar(o, stuk);
   }
 
   /**

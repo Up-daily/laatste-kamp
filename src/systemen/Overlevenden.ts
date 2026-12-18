@@ -1,10 +1,11 @@
 // Overlevenden (stap B7): rekruteren, meelopen naar het kamp, slapen in een tent en eten.
-// - Is er een tent met vrije slaapplekken, dan staat er vanaf de ochtend van dag 4 per vrije plek één overlevende
-//   aan de rand van het bos (besluit 15: één per vrije slaapplek; een tent heeft er 2). Ze verschijnen kort na het
-//   begin van de dag (instellingen.overlevenden.verschijnSeconden) en wachten tot de nacht; wie dan nog niet
-//   gerekruteerd is, gaat weg (de volgende ochtend komen er nieuwe als er nog plek is).
-// - Rekruteren: de held staat bij een wachtende overlevende en er loopt een balkje vol (zoals looten). Daarna loopt
-//   hij zelf naar zijn tent (om andere tenten heen).
+// - Naar het vuur (sinds 0.18.0, vervangt "één per vrije slaapplek aan de bosrand"): om de paar nachten
+//   (instellingen.overlevenden.elkeNachten, de eerste keer op dag 4) komen er 's ochtends 2 nieuwe overlevenden vanuit
+//   het bos naar het kampvuur lopen. Daar gaan ze zitten wachten (hooguit maxWachtend). Ze eten niet mee en vechten
+//   niet mee. Na wachtDagen dagen vertrekken ze weer het bos in. Worden ze aangevallen, dan rennen ze weg en komen
+//   niet terug.
+// - Rekruteren: is er een vrije slaapplek, dan staat de held bij een wachtende bij het vuur en loopt er een balkje vol
+//   (zoals looten). Pas dan krijgt hij een slaapplek, en loopt hij zelf naar zijn tent (om andere tenten heen).
 // - In het kamp staat hij overdag (en voorlopig ook 's nachts) vóór de ingang van zijn tent. Werk en vechten komen later.
 // - Eten (sinds 0.15.0): elke ochtend loopt hij naar de proviand, eet daar, en loopt terug naar zijn tent. Is de
 //   proviand leeg, dan gaat hij terug en komt hij later die dag weer zodra er eten is. Zijn hongerbalk (honger.ts) zakt
@@ -20,13 +21,21 @@
 //     trappen blijven ze bij hun tent (bij het vuur en de tenten).
 //   - Ze kiezen allemaal op dezelfde manier een doel (zoekZombie, ook gebruikt voor de muurregels: vanaf de grond
 //     niet door een muur), een paar keer per seconde. Schieten kost een kogel uit hun eigen voorraadje; is dat op, dan
-//     lopen ze naar het vuur en vullen aan uit de gezamenlijke voorraad (zolang er geen wapenkamer is).
+//     lopen ze naar de wapenkamer en vullen daar aan (sinds 0.18.0; zonder wapenkamer krijgen ze elke nacht 12 en
+//     kunnen ze niet aanvullen).
 //   - Op de muur raken zombies hen niet (ze slaan op de muur); op de grond wel. Leeg leven = dood, de slaapplek komt
 //     vrij. Overdag komt het leven langzaam terug. Gaat het stuk onder hen kapot, dan komen ze binnen op de grond.
 //   - 's Ochtends lopen ze via de trap terug naar hun tent en gaan ze eten bij de proviand (zoals in 0.15.0).
+// - Op de muur (sinds 0.18.0):
+//   - Vanzelf: komen zombies dichtbij of slaan ze op de muur, dan lopen ze over de muur erheen, maar niet verder dan
+//     muurMeeloop beeldpunten van hun eigen post. Is het rustig, dan lopen ze terug. Alleen over de muur die ze ook
+//     op kwamen (één getrokken muur) en alleen over stukken die af zijn.
+//   - Zelf sturen: tik 's nachts op een overlevende (een ring om hem heen) en daarna op een plek op de muur. Hij loopt
+//     erheen (over de muur, of via een trap van die muur) en blijft daar tot de ochtend.
 
 import Phaser from 'phaser';
 import { instellingen } from '../config/instellingen';
+import { palet } from '../stijl/palet';
 import { uiterlijk } from '../uiterlijk/uiterlijk';
 import type { Bos } from './Bos';
 import type { Tent, Tenten } from './Tenten';
@@ -43,6 +52,9 @@ interface Punt {
 }
 
 export type OverlevendeStand = 'wacht' | 'loopt' | 'thuis';
+
+/** Wat een wachtende (nog niet gerekruteerde) overlevende doet (sinds 0.18.0). */
+export type Buiten = 'komt' | 'zit' | 'vertrekt' | 'vlucht';
 
 /** Een punt op zijn route; `boven` = op de muur (of op de trap). */
 interface RoutePunt {
@@ -89,6 +101,12 @@ export interface Overlevende {
   opMuur: boolean;
   /** De zombie waar hij op schiet. */
   doelZombie: Zombie | null;
+  /** Nog niet gerekruteerd (stand 'wacht'): onderweg naar het vuur, zittend, vertrekkend of vluchtend. */
+  buiten: Buiten;
+  /** Zoveel dagen wacht hij al bij het vuur. */
+  wachtDagen: number;
+  /** Door de speler naar een plek op de muur gestuurd (sinds 0.18.0): hij blijft daar tot de ochtend. */
+  handmatig: boolean;
 }
 
 /** Wat er gebeurde in één stap (voor meldingen en geluid in SpelScene). */
@@ -98,12 +116,15 @@ export interface OverlevendenUitkomst {
   dood: Overlevende[];
   /** Door zombies gedood (sinds 0.17.0). */
   gedood: Overlevende[];
+  /** Wachtenden die na een paar dagen zonder plek het bos in zijn gegaan, of die zijn gevlucht (sinds 0.18.0). */
+  vertrokken: Overlevende[];
+  gevlucht: Overlevende[];
 }
 
 export class Overlevenden {
   readonly lijst: Overlevende[] = [];
   bos: Bos | null = null;
-  private readonly uitkomst: OverlevendenUitkomst = { gegeten: [], dood: [], gedood: [] };
+  private readonly uitkomst: OverlevendenUitkomst = { gegeten: [], dood: [], gedood: [], vertrokken: [], gevlucht: [] };
   // Samen de nacht door (B8). SpelScene vult deze in.
   muurloop: Muurloop | null = null;
   vuur: Punt = { x: 0, y: 0 };
@@ -111,10 +132,17 @@ export class Overlevenden {
   zoekZombie: (x: number, y: number, bereik: number, boven: boolean) => Zombie | null = () => null;
   /** Hij schiet op zombie z (SpelScene vuurt de kogel af en laat het schot horen). */
   schiet: (o: Overlevende, z: Zombie) => void = () => {};
-  /** Kogels uit de gezamenlijke voorraad pakken (hooguit `aantal`); geeft hoeveel hij kreeg. */
+  /** De wapenkamer (als hij af is), om kogels te halen (sinds 0.18.0). */
+  wapenkamer: () => Bouwwerk | null = () => null;
+  /** Kogels uit de wapenkamer pakken (hooguit `aantal`); geeft hoeveel hij kreeg. */
   neemKogels: (aantal: number) => number = () => 0;
   /** Een plek waar een zombie kan verschijnen (om te kiezen welke trap eerst). */
   verschijnPlek: (() => Punt) | null = null;
+  /** Onrust bij de muur (sinds 0.18.0): eerst een zombie die op de muur slaat, anders de dichtstbijzijnde. */
+  zoekOnrust: (x: number, y: number, bereik: number) => Zombie | null = () => null;
+  /** Wie de speler gekozen heeft (om naar de muur te sturen), en de ring om hem heen. */
+  gekozen: Overlevende | null = null;
+  private ring: Phaser.GameObjects.Arc | null = null;
 
   constructor(
     private readonly scene: Phaser.Scene,
@@ -130,9 +158,14 @@ export class Overlevenden {
     return n;
   }
 
-  /** Overlevenden die aan de rand van het bos wachten. */
+  /** Overlevenden die (nog) niet bij het kamp horen: onderweg naar het vuur of wachtend bij het vuur. */
   get wachtend(): Overlevende[] {
-    return this.lijst.filter((o) => o.stand === 'wacht');
+    return this.lijst.filter((o) => o.stand === 'wacht' && (o.buiten === 'komt' || o.buiten === 'zit'));
+  }
+
+  /** Is er een vrije slaapplek (om iemand te rekruteren)? */
+  get vrijePlek(): boolean {
+    return this.vrijePlekken().length > 0;
   }
 
   /** Vrije slaapplekken in alle tenten (die nog niet voor iemand gereserveerd zijn). */
@@ -148,17 +181,49 @@ export class Overlevenden {
   }
 
   /**
-   * Per vrije slaapplek één overlevende aan de rand van het bos (een tent heeft er 2). Geeft hoeveel er kwamen.
-   * Hun plek in de tent is al voor hen gereserveerd.
+   * Er komen er een paar (instellingen.overlevenden.perKeer) vanuit het bos naar het vuur lopen, tot er hooguit
+   * maxWachtend wachten. Geeft hoeveel er kwamen. Een slaapplek krijgen ze pas als je ze rekruteert.
    */
   laatVerschijnen(midden: Punt): number {
+    const { perKeer, maxWachtend } = instellingen.overlevenden;
     let n = 0;
-    for (const { tent, plek } of this.vrijePlekken()) {
+    while (n < perKeer && this.wachtend.length < maxWachtend) {
+      const stoel = this.vrijeStoel();
+      if (stoel < 0) break;
       const p = this.plekAanBosrand(midden);
-      this.lijst.push(this.maak(p.x, p.y, tent, plek));
+      const o = this.maak(p.x, p.y, null, stoel);
+      o.buiten = 'komt';
+      const zit = this.zitPlek(stoel);
+      o.doel.x = zit.x;
+      o.doel.y = zit.y;
+      this.lijst.push(o);
       n++;
     }
     return n;
+  }
+
+  /** Een vrije plek om bij het vuur te zitten (0 tot maxWachtend), of -1. */
+  private vrijeStoel(): number {
+    for (let s = 0; s < instellingen.overlevenden.maxWachtend; s++) {
+      if (!this.wachtend.some((o) => o.plek === s)) return s;
+    }
+    return -1;
+  }
+
+  /** Waar een wachtende bij het vuur zit: om het vuur verdeeld, net buiten de rand. */
+  private zitPlek(stoel: number): Punt {
+    const hoek = stoel * (Math.PI / 2) + Math.PI / 2;
+    const afstand = instellingen.kampvuur.botsStraal + instellingen.overlevenden.zitRing;
+    return { x: this.vuur.x + Math.cos(hoek) * afstand, y: this.vuur.y + Math.sin(hoek) * afstand };
+  }
+
+  /** Een plek ver weg, de kant van het bos op (om te vertrekken of te vluchten). */
+  private plekWeg(o: Overlevende): Punt {
+    const dx = o.x - this.vuur.x;
+    const dy = o.y - this.vuur.y;
+    const d = Math.hypot(dx, dy) || 1;
+    const ver = instellingen.overlevenden.afstand[1] + 200;
+    return { x: this.vuur.x + (dx / d) * ver, y: this.vuur.y + (dy / d) * ver };
   }
 
   /** Een plek aan de rand van het bos: tussen een boom (op flinke afstand van het vuur) en het vuur in. */
@@ -178,7 +243,7 @@ export class Overlevenden {
     return { x: midden.x + Math.cos(hoek) * afstand, y: midden.y + Math.sin(hoek) * afstand };
   }
 
-  private maak(x: number, y: number, tent: Tent, plek: number): Overlevende {
+  private maak(x: number, y: number, tent: Tent | null, plek: number): Overlevende {
     const beeld = uiterlijk.overlevende(this.scene).setPosition(x, y).setDepth(this.diepte).setRotation(Math.random() * Math.PI * 2);
     const hongerTeken = uiterlijk.hongerTeken(this.scene).setDepth(this.diepte + 1).setVisible(false);
     const balk = uiterlijk.hongerBalk(this.scene);
@@ -191,6 +256,7 @@ export class Overlevenden {
     return {
       x, y, stand: 'wacht', tent, plek, honger: volleBalk(), wilEten: false, naar: 'tent', denk: Math.random() * 0.5, doel: { x, y }, beeld, hongerTeken, balk,
       leven, max: leven, levenBalk, kogels: kogelsDragen, schietKlok: 0, taak: 'thuis', post: null, route: [], opMuur: false, doelZombie: null,
+      buiten: 'zit', wachtDagen: 0, handmatig: false,
     };
   }
 
@@ -199,7 +265,7 @@ export class Overlevenden {
     let beste: Overlevende | null = null;
     let afstand = bereik;
     for (const o of this.lijst) {
-      if (o.stand !== 'wacht') continue;
+      if (o.stand !== 'wacht' || o.buiten !== 'zit') continue;
       const d = Math.hypot(o.x - p.x, o.y - p.y);
       if (d <= afstand) {
         afstand = d;
@@ -209,22 +275,51 @@ export class Overlevenden {
     return beste;
   }
 
-  /** Gerekruteerd: hij loopt naar zijn tent. */
-  rekruteer(o: Overlevende): void {
+  /** Gerekruteerd: hij krijgt een vrije slaapplek en loopt naar zijn tent. Geeft false als er geen plek is. */
+  rekruteer(o: Overlevende): boolean {
+    const vrij = this.vrijePlekken()[0];
+    if (!vrij) return false;
+    o.tent = vrij.tent;
+    o.plek = vrij.plek;
+    o.leven = o.max;
     o.stand = 'loopt';
     o.naar = 'tent';
     eet(o.honger); // Wie aansluit, heeft onderweg nog gegeten (hij eet morgen mee).
     o.denk = 0;
+    return true;
   }
 
-  /** Begin van de dag: iedereen in het kamp gaat eten bij de proviand. */
+  /**
+   * Begin van de dag: iedereen in het kamp gaat eten bij de proviand. Wie al wachtDagen dagen bij het vuur wacht
+   * (zonder dat hij gerekruteerd is), vertrekt het bos in.
+   */
   nieuweDag(): void {
-    for (const o of this.lijst) if (o.stand !== 'wacht') o.wilEten = true;
+    for (const o of this.lijst) {
+      if (o.stand !== 'wacht') {
+        o.wilEten = true;
+      } else if (o.buiten === 'zit' || o.buiten === 'komt') {
+        o.wachtDagen++;
+        if (o.wachtDagen >= instellingen.overlevenden.wachtDagen) this.laatGaan(o, 'vertrekt');
+      }
+    }
   }
 
-  /** Begin van de nacht: wie nog wacht, gaat weg; de rest gaat naar zijn post. Geeft hoeveel er honger hebben. */
+  /** Een wachtende gaat weg (vertrekt of vlucht): hij loopt (of rent) het bos in en komt niet terug. */
+  private laatGaan(o: Overlevende, hoe: 'vertrekt' | 'vlucht'): void {
+    o.buiten = hoe;
+    o.leven = 0; // zombies laten hem los
+    const weg = this.plekWeg(o);
+    o.doel.x = weg.x;
+    o.doel.y = weg.y;
+  }
+
+  /**
+   * Begin van de nacht: iedereen in het kamp gaat naar zijn post (wachtenden blijven bij het vuur zitten). Zonder
+   * wapenkamer krijgt iedereen zijn voorraadje kogels voor deze nacht (aanvullen kan dan niet). Geeft hoeveel er
+   * honger hebben.
+   */
   nieuweNacht(): number {
-    for (const o of [...this.lijst]) if (o.stand === 'wacht') this.weg(o);
+    if (!this.wapenkamer()) for (const o of this.lijst) if (o.stand !== 'wacht') o.kogels = instellingen.overlevenden.kogelsDragen;
     let honger = 0;
     for (const o of this.lijst) if (heeftHonger(o.honger)) honger++;
     this.verdeelPosten();
@@ -303,11 +398,61 @@ export class Overlevenden {
   /** Van de grond naar zijn post: naar de voet van de trap, de trap op, en over de muur naar zijn plek. */
   private routeNaarPost(o: Overlevende): RoutePunt[] {
     if (!o.post || !this.muurloop) return [];
-    const voet = this.muurloop.trapVoet(o.post.trap);
-    return [{ ...voet, boven: false }, ...o.post.pad.map((p) => ({ ...p, boven: true }))];
+    // Sinds 0.18.0 altijd: de trap op en over de muur naar het stuk van zijn post (ook als hij erheen gestuurd is).
+    const { trap, stuk } = o.post;
+    const groep = trap.stuk.groep ?? [trap.stuk];
+    const pad = this.padVan(groep, groep.indexOf(trap.stuk), groep.indexOf(stuk));
+    return [{ ...this.muurloop.trapVoet(trap), boven: false }, { ...this.muurloop.trapTop(trap), boven: true }, ...pad.map((p) => ({ ...p, boven: true }))];
   }
 
-  /** Van de muur naar beneden (terug over de muur naar de trap, de trap af) en dan naar `eind` op de grond. */
+  /** Is deze muur (één keer getrokken) een dichte ring? */
+  private isDicht(groep: readonly Bouwwerk[]): boolean {
+    const eerste = groep[0];
+    const laatste = groep[groep.length - 1];
+    return groep.length > 2 && Math.hypot(eerste.ax - laatste.bx, eerste.ay - laatste.by) < 2;
+  }
+
+  /** Het stuk van de muur waar p het dichtst bij is (de index in de groep). */
+  private dichtsteIndex(groep: readonly Bouwwerk[], p: Punt): number {
+    let beste = 0;
+    let afstand = Infinity;
+    groep.forEach((b, i) => {
+      const d = (b.x - p.x) ** 2 + (b.y - p.y) ** 2;
+      if (d < afstand) {
+        afstand = d;
+        beste = i;
+      }
+    });
+    return beste;
+  }
+
+  /** Hoeveel stukken van i naar j (met teken; bij een dichte ring de korte kant op). */
+  private stappen(groep: readonly Bouwwerk[], i: number, j: number): number {
+    let stap = j - i;
+    if (this.isDicht(groep)) {
+      const n = groep.length;
+      if (stap > n / 2) stap -= n;
+      if (stap < -n / 2) stap += n;
+    }
+    return stap;
+  }
+
+  /** Over de muur van stuk i naar stuk j: het midden van elk stuk ertussen (alleen over stukken die af zijn). */
+  private padVan(groep: readonly Bouwwerk[], i: number, j: number): Punt[] {
+    const stap = this.stappen(groep, i, j);
+    const n = groep.length;
+    const pad: Punt[] = [];
+    let k = i;
+    for (let s = 0; s < Math.abs(stap); s++) {
+      k = (k + Math.sign(stap) + n) % n;
+      const b = groep[k];
+      if (!b || !b.af) break;
+      pad.push({ x: b.x, y: b.y });
+    }
+    return pad;
+  }
+
+  /** Van de muur naar beneden (over de muur naar de trap, de trap af) en dan naar `eind` op de grond. */
   private routeNaarBeneden(o: Overlevende, eind: Punt): RoutePunt[] {
     const post = o.post;
     if (!o.opMuur || !post || !this.muurloop) return [{ ...eind, boven: false }];
@@ -319,15 +464,20 @@ export class Overlevenden {
       this.zetOpMuur(o, false);
       return [{ ...eind, boven: false }];
     }
-    const terug = [...post.pad].reverse().map((p) => ({ ...p, boven: true }));
-    return [...terug, { ...this.muurloop.trapVoet(post.trap), boven: false }, { ...eind, boven: false }];
+    // Sinds 0.18.0 vanaf waar hij nu staat (hij kan zijn meegelopen of ergens heen gestuurd).
+    const groep = post.trap.stuk.groep ?? [post.trap.stuk];
+    const terug = this.padVan(groep, this.dichtsteIndex(groep, o), groep.indexOf(post.trap.stuk)).map((p) => ({ ...p, boven: true }));
+    const top = this.muurloop.trapTop(post.trap);
+    return [...terug, { ...top, boven: true }, { ...this.muurloop.trapVoet(post.trap), boven: false }, { ...eind, boven: false }];
   }
 
-  /** Een plek bij het vuur (om kogels te halen), per overlevende een andere kant. */
-  private vuurPlek(o: Overlevende): Punt {
+  /** Een plek bij de wapenkamer (om kogels te halen), per overlevende een andere kant; null zonder wapenkamer. */
+  private wapenkamerPlek(o: Overlevende): Punt | null {
+    const wk = this.wapenkamer();
+    if (!wk) return null;
     const hoek = this.lijst.indexOf(o) * 2.4;
-    const afstand = instellingen.kampvuur.botsStraal + instellingen.overlevenden.vuurRing;
-    return { x: this.vuur.x + Math.cos(hoek) * afstand, y: this.vuur.y + Math.sin(hoek) * afstand };
+    const afstand = Math.max(wk.bx - wk.ax, wk.by - wk.ay) / 2 + instellingen.overlevenden.straal + 6;
+    return { x: wk.x + Math.cos(hoek) * afstand, y: wk.y + Math.sin(hoek) * afstand };
   }
 
   private zetOpMuur(o: Overlevende, boven: boolean): void {
@@ -336,9 +486,116 @@ export class Overlevenden {
     o.beeld.setScale(boven ? instellingen.muur.opMuurSchaal : 1);
   }
 
-  /** Een zombie slaat hem (alleen op de grond). */
+  /**
+   * Vanzelf meelopen over de muur (sinds 0.18.0): naar het stuk waar het onrustig is (een zombie op of bij de muur),
+   * hooguit muurMeeloop beeldpunten van zijn eigen post; is het rustig, dan terug naar zijn post.
+   */
+  private loopMee(o: Overlevende): void {
+    const post = o.post;
+    if (!post) return;
+    const groep = post.stuk.groep ?? [post.stuk];
+    const thuis = groep.indexOf(post.stuk);
+    if (thuis < 0) return;
+    const { muurMeeloop, wapen } = instellingen.overlevenden;
+    const max = Math.round(muurMeeloop / instellingen.kaart.vakjeGrootte);
+    const z = this.zoekOnrust(post.stuk.x, post.stuk.y, muurMeeloop + wapen.bereik);
+    let doel = thuis;
+    if (z) {
+      let afstand = Infinity;
+      const n = groep.length;
+      const dicht = this.isDicht(groep);
+      for (let s = -max; s <= max; s++) {
+        const k = dicht ? (thuis + s + n) % n : thuis + s;
+        const b = groep[k];
+        if (!b || !b.af) continue;
+        const d = (b.x - z.x) ** 2 + (b.y - z.y) ** 2;
+        if (d < afstand) {
+          afstand = d;
+          doel = k;
+        }
+      }
+    }
+    const hier = this.dichtsteIndex(groep, o);
+    if (doel === hier) return;
+    o.route = this.padVan(groep, hier, doel).map((p) => ({ ...p, boven: true }));
+    if (o.route.length > 0) o.stand = 'loopt';
+  }
+
+  /** De overlevende bij p (binnen `bereik`) die bij het kamp hoort, of null. */
+  bij(p: Punt, bereik: number): Overlevende | null {
+    let beste: Overlevende | null = null;
+    let afstand = bereik;
+    for (const o of this.lijst) {
+      if (o.stand === 'wacht') continue;
+      const d = Math.hypot(o.x - p.x, o.y - p.y);
+      if (d <= afstand) {
+        afstand = d;
+        beste = o;
+      }
+    }
+    return beste;
+  }
+
+  /** De speler kiest een overlevende (of niemand): er komt een ring om hem heen. */
+  kies(o: Overlevende | null): void {
+    this.gekozen = o;
+    if (!o) {
+      this.ring?.setVisible(false);
+      return;
+    }
+    if (!this.ring) {
+      this.ring = this.scene.add.circle(0, 0, 17).setStrokeStyle(2.5, palet.gloed.getal, 1).setDepth(this.diepte - 0.1);
+      this.scene.tweens.add({ targets: this.ring, scale: 1.2, duration: 450, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    }
+    this.ring.setPosition(o.x, o.y).setVisible(true);
+  }
+
+  /**
+   * Zelf sturen (sinds 0.18.0): naar stuk `stuk` van een muur. Over de muur als hij al op die muur staat, anders via
+   * een trap van die muur. Hij blijft daar tot de ochtend. Geeft false als het niet kan (geen trap aan die muur).
+   */
+  stuurNaar(o: Overlevende, stuk: Bouwwerk): boolean {
+    if (!this.muurloop || o.stand === 'wacht') return false;
+    const groep = stuk.groep ?? [stuk];
+    const doel = groep.indexOf(stuk);
+    const trappen = this.muurloop.alleTrappen.filter((t) => groep.includes(t.stuk));
+    if (doel < 0 || trappen.length === 0) return false;
+    const opDezeMuur = o.opMuur && o.post && (o.post.trap.stuk.groep ?? [o.post.trap.stuk]) === groep;
+    let trap = trappen[0];
+    if (opDezeMuur && o.post) {
+      trap = o.post.trap;
+      o.route = this.padVan(groep, this.dichtsteIndex(groep, o), doel).map((p) => ({ ...p, boven: true }));
+    } else {
+      // De trap van die muur die het dichtst bij het doel is.
+      let kortst = Infinity;
+      for (const t of trappen) {
+        const s = Math.abs(this.stappen(groep, groep.indexOf(t.stuk), doel));
+        if (s < kortst) {
+          kortst = s;
+          trap = t;
+        }
+      }
+      const voet = this.muurloop.trapVoet(trap);
+      const naar = this.routeNaarBeneden(o, voet);
+      // (routeNaarBeneden eindigt bij de voet; daarna de trap op en over de muur naar het doel.)
+      const top = this.muurloop.trapTop(trap);
+      const pad = this.padVan(groep, groep.indexOf(trap.stuk), doel);
+      o.route = [...naar, { ...top, boven: true }, ...pad.map((p) => ({ ...p, boven: true }))];
+    }
+    o.post = { trap, pad: [], stuk };
+    o.taak = 'post';
+    o.handmatig = true;
+    o.stand = o.route.length > 0 ? 'loopt' : 'thuis';
+    return true;
+  }
+
+  /** Een zombie slaat hem (alleen op de grond). Een wachtende rent weg (en komt niet terug). */
   raak(o: Overlevende, schade: number): void {
     if (o.opMuur || o.leven <= 0) return;
+    if (o.stand === 'wacht') {
+      this.laatGaan(o, 'vlucht');
+      return;
+    }
     o.leven = Math.max(0, o.leven - schade);
     o.levenBalk.zet(o.leven / o.max);
     o.levenBalk.beeld.setVisible(true);
@@ -401,10 +658,12 @@ export class Overlevenden {
 
   /** Game over: iedereen weg. */
   ruimOp(): void {
+    this.kies(null);
     for (const o of [...this.lijst]) this.weg(o);
   }
 
   private weg(o: Overlevende): void {
+    if (this.gekozen === o) this.kies(null);
     o.leven = 0; // zombies die op hem afgingen, laten hem los
     o.beeld.destroy();
     o.hongerTeken.destroy();
@@ -422,6 +681,8 @@ export class Overlevenden {
     u.gegeten.length = 0;
     u.dood.length = 0;
     u.gedood.length = 0;
+    u.vertrokken.length = 0;
+    u.gevlucht.length = 0;
     const { snelheid, beslisSeconden, verBeslisSeconden, nachtBeslisSeconden, herstelPerSeconde } = instellingen.overlevenden;
     const { sterfSeconden, toonOnder } = instellingen.honger;
     const nacht = fase === 'nacht';
@@ -448,6 +709,11 @@ export class Overlevenden {
         o.schietKlok = Math.max(0, o.schietKlok - dt);
         if (nacht) this.werkSchietenBij(o);
       }
+      // Wachtenden (nog niet gerekruteerd): naar het vuur lopen, zitten, of weggaan.
+      if (o.stand === 'wacht') {
+        this.werkWachtendeBij(o, dt, snelheid);
+        continue;
+      }
       // Lopen: elk beeld (alleen wie loopt). Komt hij aan bij de proviand, dan eet hij (als er eten is).
       const aan = o.stand === 'loopt' && this.loop(o, dt, snelheid);
       if (aan && o.taak === 'kogels') this.vulAan(o);
@@ -471,13 +737,48 @@ export class Overlevenden {
       // naarmate zijn leven zakt.
       const honger = heeftHonger(o.honger);
       o.balk.zet(o.honger.balk);
-      o.balk.beeld.setVisible(o.stand !== 'wacht' && o.honger.balk < toonOnder);
+      o.balk.beeld.setVisible(o.honger.balk < toonOnder);
       o.hongerTeken.setVisible(honger);
       o.beeld.setAlpha(honger ? 0.45 + 0.55 * (1 - o.honger.leeg / sterfSeconden) : 1);
     }
     for (const o of u.dood) this.weg(o);
     for (const o of u.gedood) this.weg(o);
+    for (const o of u.vertrokken) this.weg(o);
+    for (const o of u.gevlucht) this.weg(o);
+    // De ring loopt mee met wie gekozen is; 's ochtends is niemand meer gekozen.
+    if (this.gekozen) {
+      if (!nacht) this.kies(null);
+      else this.ring?.setPosition(this.gekozen.x, this.gekozen.y);
+    }
     return u;
+  }
+
+  /** Een wachtende: rechtstreeks naar zijn doel lopen (rennen als hij vlucht). Zittend kijkt hij naar het vuur. */
+  private werkWachtendeBij(o: Overlevende, dt: number, snelheid: number): void {
+    if (o.buiten === 'zit') return;
+    // Om tenten heen (zoals in het kamp).
+    const via = this.tenten.omweg(o, o.doel, 10);
+    const dx = via.x - o.x;
+    const dy = via.y - o.y;
+    const afstand = Math.hypot(dx, dy);
+    const stap = snelheid * dt * (o.buiten === 'vlucht' ? instellingen.overlevenden.vluchtSnelheid : 1);
+    if (via === o.doel && afstand <= stap) {
+      o.x = o.doel.x;
+      o.y = o.doel.y;
+      if (o.buiten === 'komt') {
+        o.buiten = 'zit';
+        o.beeld.setRotation(Math.atan2(this.vuur.y - o.y, this.vuur.x - o.x));
+      } else {
+        (o.buiten === 'vlucht' ? this.uitkomst.gevlucht : this.uitkomst.vertrokken).push(o);
+      }
+    } else if (afstand > 0) {
+      o.x += (dx / afstand) * Math.min(stap, afstand);
+      o.y += (dy / afstand) * Math.min(stap, afstand);
+      o.beeld.setRotation(Math.atan2(dy, dx));
+      this.tenten.duwWeg(o, 10);
+      this.nietDoorHetVuur(o, dx / afstand, dy / afstand);
+    }
+    this.zetBeeld(o);
   }
 
   /** Schiet hij? Alleen als zijn wapen klaar is, hij kogels heeft en zijn doel nog leeft en binnen bereik is. */
@@ -495,11 +796,14 @@ export class Overlevenden {
     this.schiet(o, z);
   }
 
-  /** Bij het vuur: kogels uit de gezamenlijke voorraad. Heeft hij er weer, dan terug naar zijn post. */
+  /**
+   * Bij de wapenkamer: kogels aanvullen. Heeft hij er weer, dan terug naar zijn post. Is de wapenkamer leeg, dan wacht
+   * hij erbij (en probeert het straks weer); is hij er niet meer, dan gaat hij zonder kogels terug.
+   */
   private vulAan(o: Overlevende): void {
     const nodig = instellingen.overlevenden.kogelsDragen - o.kogels;
     if (nodig > 0) o.kogels += this.neemKogels(nodig);
-    if (o.kogels <= 0) return; // niets in de voorraad: hij wacht bij het vuur (en probeert het straks weer)
+    if (o.kogels <= 0 && this.wapenkamer()) return;
     o.taak = o.post ? 'post' : 'thuis';
     o.route = o.post ? this.routeNaarPost(o) : [];
     o.stand = 'loopt';
@@ -513,20 +817,25 @@ export class Overlevenden {
   private beslis(o: Overlevende, magEten: boolean): void {
     if (o.stand === 'wacht' || !o.tent) return;
     if (!magEten) {
-      // 's Nachts: kogels op? Dan naar het vuur (eerst de muur af). Anders een doel kiezen (de gedeelde manier).
-      if (o.kogels <= 0 && o.taak !== 'kogels') {
+      // 's Nachts: kogels op? Dan naar de wapenkamer (eerst de muur af); zonder wapenkamer kan hij niet aanvullen
+      // en blijft hij op zijn plek. Anders een doel kiezen (de gedeelde manier).
+      const plek = o.kogels <= 0 && o.taak !== 'kogels' ? this.wapenkamerPlek(o) : null;
+      if (plek) {
         o.taak = 'kogels';
         o.doelZombie = null;
-        o.route = this.routeNaarBeneden(o, this.vuurPlek(o));
+        o.route = this.routeNaarBeneden(o, plek);
         o.stand = 'loopt';
       } else if (o.taak === 'kogels' && o.stand === 'thuis') {
         this.vulAan(o);
       }
       if (o.kogels > 0) o.doelZombie = this.zoekZombie(o.x, o.y, instellingen.overlevenden.wapen.bereik, o.opMuur);
+      // Op zijn post op de muur (niet door de speler gestuurd): meelopen naar waar het onrustig is.
+      if (o.taak === 'post' && o.opMuur && !o.handmatig && o.route.length === 0) this.loopMee(o);
       if (o.taak !== 'thuis') return;
     } else if (o.taak !== 'thuis' || o.opMuur) {
-      // De dag begint: van zijn post (of van het vuur) terug naar zijn tent.
+      // De dag begint: van zijn post (of van de wapenkamer) terug naar zijn tent.
       o.taak = 'thuis';
+      o.handmatig = false;
       o.doelZombie = null;
       const thuis = this.tenten.standPlek(o.tent, o.plek);
       o.route = this.routeNaarBeneden(o, thuis);
@@ -591,10 +900,31 @@ export class Overlevenden {
       o.x += (dx / afstand) * Math.min(stap, afstand);
       o.y += (dy / afstand) * Math.min(stap, afstand);
       if (!o.doelZombie) o.beeld.setRotation(Math.atan2(dy, dx));
-      if (!o.opMuur) this.tenten.duwWeg(o, 10);
+      if (!o.opMuur) {
+        this.tenten.duwWeg(o, 10);
+        this.nietDoorHetVuur(o, dx / afstand, dy / afstand);
+      }
     }
     this.zetBeeld(o);
     return aan;
+  }
+
+  /**
+   * Het kampvuur is vast (sinds 0.18.0): staat hij erin, dan naar de rand, met een stapje opzij in zijn looprichting
+   * (zo loopt hij eromheen in plaats van ertegenaan te blijven staan).
+   */
+  private nietDoorHetVuur(o: Overlevende, rx: number, ry: number): void {
+    const ring = instellingen.kampvuur.botsStraal + instellingen.overlevenden.straal;
+    const dx = o.x - this.vuur.x;
+    const dy = o.y - this.vuur.y;
+    const d = Math.hypot(dx, dy);
+    if (d >= ring) return;
+    const nx = d > 0.001 ? dx / d : 1;
+    const ny = d > 0.001 ? dy / d : 0;
+    // Opzij: de kant waar hij al heen wilde (loodrecht op de lijn naar het vuur).
+    const kant = Math.sign(rx * -ny + ry * nx) || 1;
+    o.x = this.vuur.x + nx * ring - ny * kant * 2;
+    o.y = this.vuur.y + ny * ring + nx * kant * 2;
   }
 
   private zetBeeld(o: Overlevende): void {

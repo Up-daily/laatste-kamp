@@ -39,6 +39,7 @@ import {
   OVERLEVENDEN_HONGER,
   OVERLEVENDE_DOOD,
   OVERLEVENDEN_WEG,
+  OVERLEVENDE_GEVLUCHT,
   GEREEDSCHAP,
   XP,
   DAG_BEGONNEN,
@@ -53,7 +54,7 @@ import {
 
 /** Is deze bouwstand een gebouw (tent, opslag of proviandhut) dat je als geheel sleept en draait? */
 function isGebouw(modus: 'muur' | GebouwSoort | 'weg'): modus is GebouwSoort {
-  return modus === 'opslag' || modus === 'tent' || modus === 'proviand';
+  return modus === 'opslag' || modus === 'tent' || modus === 'proviand' || modus === 'wapenkamer';
 }
 
 const BALK_BREEDTE = 250;
@@ -124,7 +125,6 @@ export class HudScene extends Phaser.Scene {
   private gebaarTikken: number[] = [];
   private melding!: Phaser.GameObjects.Container;
   private meldingTekst!: Phaser.GameObjects.Text;
-  private meldingIcoon!: Phaser.GameObjects.Image;
   private dagKnoppen!: Phaser.GameObjects.Container;
   private pauzeKnop!: Phaser.GameObjects.Container;
   private pauzeLaag!: Phaser.GameObjects.Rectangle;
@@ -282,6 +282,7 @@ export class HudScene extends Phaser.Scene {
       [OVERLEVENDEN_HONGER, this.overlevendenHonger],
       [OVERLEVENDE_DOOD, this.overlevendeDood],
       [OVERLEVENDEN_WEG, this.overlevendenWeg],
+      [OVERLEVENDE_GEVLUCHT, this.overlevendeGevlucht],
     ];
     for (const [naam, actie] of seintjes) this.spel.events.on(naam, actie, this);
     this.schik();
@@ -419,8 +420,9 @@ export class HudScene extends Phaser.Scene {
         {
           teller: this.kogelTeller,
           getoond: () => Math.max(0, spel().held.kogels),
-          // Later de wapenkamer; nu is er nog geen voorraad kogels in het kamp.
-          verdeling: () => ({ bijJe: Math.max(0, spel().held.kogels), inKamp: 0 }),
+          // Sinds 0.18.0: bij je, en in de wapenkamer (met de kogels die hij erheen brengt).
+          verdeling: () => ({ bijJe: Math.max(0, spel().held.kogels) + spel().held.kogelsMee, inKamp: spel().bouw.wapenkamer?.inhoud ?? 0 }),
+          kamp: 'wapenkamer',
           kleur: (n) => (n > 0 ? palet.oudPapier.hex : palet.roest.hex),
         },
         // Eten (0.15.0): bij je, en in de proviand (het bordje toont dan een kistje in plaats van een tentje).
@@ -476,6 +478,10 @@ export class HudScene extends Phaser.Scene {
 
   private overlevendenWeg(): void {
     this.toonMelding(teksten.overlevenden.vertrokken);
+  }
+
+  private overlevendeGevlucht(x: number, y: number): void {
+    this.zweefTekst(x, y - 24, teksten.overlevenden.gevlucht, palet.roest.hex, 18);
   }
 
   /** De dag is om en er is niet gegeten: de held heeft honger (B4). */
@@ -771,7 +777,7 @@ export class HudScene extends Phaser.Scene {
   /** Bij een nieuw verbeterpunt de korte melding "Level up!". (Sinds 0.9.0 geen zwevende "+10 XP" meer bij de zombie.) */
   private toonXp(_x: number, _y: number, _aantal: number, nieuwePunten: number): void {
     if (nieuwePunten <= 0) return;
-    this.toonMelding(teksten.verbeterpunt, true);
+    this.toonMelding(teksten.verbeterpunt);
     geluid.speel('levelUp');
   }
 
@@ -804,8 +810,6 @@ export class HudScene extends Phaser.Scene {
     const xp = uiterlijk.ervaringsBalk(this, 200);
     xp.zet(ervaring.voortgang);
     xp.beeld.setPosition(5, -95);
-    // Sinds 0.15.1 het icoon "level" ervoor, zoals het blikje voor de hongerbalk.
-    const xpIcoon = icoon(this, 'knop-level', 24).setPosition(-112, -95);
     // De hongerbalk van de held (sinds 0.15.0, hier altijd zichtbaar): een blikje en de balk.
     const honger = this.spel.heldHonger.balk;
     const hongerBlik = icoon(this, 'eten');
@@ -814,7 +818,7 @@ export class HudScene extends Phaser.Scene {
     hongerBalk.fillStyle(palet.nachtzwart.getal, 1).fillRect(-96, -76, 202, 12);
     hongerBalk.lineStyle(1, palet.hout.getal, 1).strokeRect(-96, -76, 202, 12);
     hongerBalk.fillStyle((honger < 0.25 ? palet.roest : palet.gloed).getal, 1).fillRect(-94, -74, 198 * honger, 8);
-    const delen: Phaser.GameObjects.GameObject[] = [bord, punten, xp.beeld, xpIcoon, hongerBlik, hongerBalk];
+    const delen: Phaser.GameObjects.GameObject[] = [bord, punten, xp.beeld, hongerBlik, hongerBalk];
     const waarde: Record<Verbetering, string> = {
       leven: t.leven(instellingen.held.leven + ervaring.extraLeven),
       snelheid: t.snelheid(Math.round((ervaring.snelheidKeer - 1) * 100)),
@@ -864,7 +868,22 @@ export class HudScene extends Phaser.Scene {
     if (this.gepauzeerd || this.heldBord || this.bouwBord || this.afbreekBord || this.bouwStand || this.spel.isOver) return;
     const hier = this.cameras.main.getWorldPoint(p.x, p.y);
     const plek = this.opKaart(hier.x, hier.y);
-    if (this.spel.proviand.bij(plek, instellingen.proviand.tikBereik / this.spel.zoom)) this.toonProviandBord();
+    if (this.spel.proviand.bij(plek, instellingen.proviand.tikBereik / this.spel.zoom)) {
+      this.toonProviandBord();
+      return;
+    }
+    // 's Nachts (sinds 0.18.0): tik op een overlevende om hem te kiezen, en daarna op de muur om hem erheen te sturen.
+    const ov = this.spel.overlevenden;
+    if (this.spel.fase !== 'nacht') return;
+    const wie = ov.bij(plek, instellingen.overlevenden.tikBereik / this.spel.zoom);
+    if (wie) {
+      ov.kies(ov.gekozen === wie ? null : wie);
+      return;
+    }
+    if (ov.gekozen) {
+      this.spel.stuurMens(ov.gekozen, plek);
+      ov.kies(null);
+    }
   }
 
   /**
@@ -1169,15 +1188,11 @@ export class HudScene extends Phaser.Scene {
   private maakMelding(): void {
     this.meldingTekst = this.tekst('', letters.stencil, 18, palet.gloed.hex).setShadow(1, 1, palet.nachtzwart.hex, 0, false, true);
     this.melding = uiterlijk.bord(this, 230, 54, this.meldingTekst).setDepth(95).setVisible(false);
-    // Een icoon links op het bordje (sinds 0.15.1 bij "Level up!"); bij andere meldingen niet.
-    this.meldingIcoon = icoon(this, 'knop-level', 38).setX(-90).setVisible(false);
-    this.melding.add(this.meldingIcoon);
   }
 
-  /** Kort een houten bordje met een tekst (en eventueel een icoon ervoor), dat vanzelf weer verdwijnt. */
-  private toonMelding(tekst: string, metIcoon = false): void {
-    this.meldingTekst.setText(tekst).setX(metIcoon ? 20 : 0);
-    this.meldingIcoon.setVisible(metIcoon);
+  /** Kort een houten bordje met een tekst, dat vanzelf weer verdwijnt (sinds 0.18.0 zonder icoon, ook bij "Level up!"). */
+  private toonMelding(tekst: string): void {
+    this.meldingTekst.setText(tekst);
     this.tweens.killTweensOf(this.melding);
     this.melding.setVisible(true).setAlpha(0).setScale(0.8);
     this.tweens.add({ targets: this.melding, alpha: 1, scale: 1, duration: 250, ease: 'Back.easeOut' });
@@ -1195,7 +1210,7 @@ export class HudScene extends Phaser.Scene {
   /** Overdag onderin: "Held" (verbeterpunten besteden) en "Start de nacht". */
   private maakDag(): void {
     // Drie knoppen naast elkaar: Held, Bouwen en Start de nacht (samen DAG_RIJ breed).
-    const held = this.metIcoon(this.knop(teksten.held.knop(0), 100, 52, 18, () => this.openHeldBord()), 'knop-held', 100, 34).setX(-136);
+    const held = this.knop(teksten.held.knop(0), 100, 52, 18, () => this.openHeldBord()).setX(-136);
     this.heldKnopTekst = held.list[1] as Phaser.GameObjects.Text;
     const bouwen = this.knop(teksten.bouwen.knop, 110, 52, 18, () => this.openBouwBord()).setX(-23);
     const start = this.knop(teksten.startNacht, 150, 52, 18, () => this.spel.startNacht()).setX(111);
@@ -1252,8 +1267,8 @@ export class HudScene extends Phaser.Scene {
     const t = teksten.bouwen;
     const bouw = this.spel.bouw;
     const kop = this.tekst(t.kop, letters.marker, 30, palet.gloed.hex).setShadow(1, 2, palet.nachtzwart.hex, 0, false, true);
-    const bord = uiterlijk.bord(this, 300, 424, kop);
-    kop.setY(-181);
+    const bord = uiterlijk.bord(this, 300, 478, kop);
+    kop.setY(-208);
     const delen: Phaser.GameObjects.GameObject[] = [bord];
     // Alleen knoppen (sinds 0.12.1): geen uitleg of prijzen. Wat (nog) niet kan, is grijs.
     // Sinds 0.15.1 met het icoon van het gebouw links op de knop.
@@ -1265,13 +1280,15 @@ export class HudScene extends Phaser.Scene {
     };
     // B6: eerst de tent (van lappen). Opslag en muur zijn van hout: grijs tot je de hakbijl hebt.
     const bijl = this.spel.held.heeft('bijl');
-    rij(-127, t.tent, true, () => this.startBouwstand('tent'), 'tent');
-    rij(-73, t.opslag, bijl, () => this.startBouwstand('opslag'), 'opslag');
-    rij(-19, t.muur, bijl, () => this.startBouwstand('muur'), 'muur');
+    rij(-154, t.tent, true, () => this.startBouwstand('tent'), 'tent');
+    rij(-100, t.opslag, bijl, () => this.startBouwstand('opslag'), 'opslag');
+    rij(-46, t.muur, bijl, () => this.startBouwstand('muur'), 'muur');
     // De proviandhut (0.15.0): de kist uitbouwen. Eén keer: grijs als hij er al is of al getekend staat.
-    rij(35, t.proviandhut, bijl && this.spel.proviand.soort === 'kist' && !bouw.proviandhutGepland, () => this.startBouwstand('proviand'), 'proviand');
-    rij(89, t.weghalen, bouw.lijst.length > 0 || this.spel.tenten.lijst.some((x) => !x.eigen), () => this.startBouwstand('weg'));
-    delen.push(this.knop(t.sluiten, 140, 46, 19, () => this.sluitBouwBord()).setY(163));
+    rij(8, t.proviandhut, bijl && this.spel.proviand.soort === 'kist' && !bouw.proviandhutGepland, () => this.startBouwstand('proviand'), 'proviand');
+    // De wapenkamer (0.18.0): één per kamp, met de hakbijl.
+    rij(62, t.wapenkamer, bijl && !bouw.wapenkamerGepland, () => this.startBouwstand('wapenkamer'), 'wapenkamer');
+    rij(116, t.weghalen, bouw.lijst.length > 0 || this.spel.tenten.lijst.some((x) => !x.eigen), () => this.startBouwstand('weg'));
+    delen.push(this.knop(t.sluiten, 140, 46, 19, () => this.sluitBouwBord()).setY(190));
     const { breedte, hoogte } = scherm;
     this.bouwBord = this.add.container(breedte / 2, hoogte / 2, delen).setDepth(99).setScale(this.bordSchaal());
   }
@@ -1388,9 +1405,10 @@ export class HudScene extends Phaser.Scene {
       s.duim = { x: hier.x, y: hier.y };
       s.muurVuil = true;
     } else if (isGebouw(s.modus)) {
-      // Slepen waar je wilt: de tekening schuift mee met je duim (je hoeft hem niet zelf aan te raken).
+      // Slepen waar je wilt: de tekening schuift mee met je duim (je hoeft hem niet zelf aan te raken). Sinds 0.18.0
+      // soepel (geen stapjes per vakje): gx en gy mogen een deel van een vakje zijn.
       const v = instellingen.kaart.vakjeGrootte;
-      s.opslag = { gx: s.opslagStart.gx + Math.round((kaart.x - s.start.x) / v), gy: s.opslagStart.gy + Math.round((kaart.y - s.start.y) / v) };
+      s.opslag = { gx: s.opslagStart.gx + (kaart.x - s.start.x) / v, gy: s.opslagStart.gy + (kaart.y - s.start.y) / v };
       this.toonOpslag();
     } else if (s.modus === 'weg') {
       // Weghalen (sinds 0.11.0): slepen schuift het beeld (de kaart volgt je duim), zodat je ook gebouwen ver
@@ -1530,7 +1548,9 @@ export class HudScene extends Phaser.Scene {
       .setText(
         s.modus === 'tent'
           ? teksten.bouwen.lappen(instellingen.lappen.perTent)
-          : teksten.bouwen.hout(s.modus === 'proviand' ? instellingen.proviand.hut.hout : instellingen.opslag.hout),
+          : teksten.bouwen.hout(
+              s.modus === 'proviand' ? instellingen.proviand.hut.hout : s.modus === 'wapenkamer' ? instellingen.wapenkamer.hout : instellingen.opslag.hout,
+            ),
       )
       .setColor(kan ? palet.gloed.hex : palet.roest.hex)
       .setPosition(boven.x, boven.y - 6)
@@ -1627,23 +1647,18 @@ export class HudScene extends Phaser.Scene {
     kop.setY(-112);
     const verder = this.knop(teksten.verder, 150, 48, 20, () => this.hervat()).setY(-58);
     const versieTekst = this.tekst(teksten.versie(versie, versieDatum), letters.typemachine, 12, palet.oudPapier.hex).setOrigin(0.5).setY(138).setAlpha(0.7);
-    const held = this.metIcoon(this.knop(teksten.held.knop(0), 150, 44, 18, () => this.openHeldBord()), 'knop-held', 150, 32).setY(-4);
+    const held = this.knop(teksten.held.knop(0), 150, 44, 18, () => this.openHeldBord()).setY(-4);
     this.pauzeHeldTekst = held.list[1] as Phaser.GameObjects.Text;
-    // Geluid aan of uit (sinds 0.13.0), onthouden op dit toestel.
-    // Sinds 0.15.1 met een icoon ervoor; staat het uit, dan is het icoon vaag.
-    const geluidKnop = this.metIcoon(this.knop(geluid.aan ? teksten.geluidAan : teksten.geluidUit, 170, 44, 18, () => {
+    // Geluid aan of uit (sinds 0.13.0), onthouden op dit toestel. Sinds 0.18.0 weer alleen tekst (zoals "Verder").
+    const geluidKnop = this.knop(geluid.aan ? teksten.geluidAan : teksten.geluidUit, 170, 44, 18, () => {
       geluid.zetAan(!geluid.aan);
       this.pasIn((geluidKnop.list[1] as Phaser.GameObjects.Text).setText(geluid.aan ? teksten.geluidAan : teksten.geluidUit));
-      geluidIcoon.setAlpha(geluid.aan ? 1 : 0.4);
-    }), 'knop-geluid', 170, 32).setY(46);
-    const geluidIcoon = (geluidKnop.list[geluidKnop.list.length - 1] as Phaser.GameObjects.Image).setAlpha(geluid.aan ? 1 : 0.4);
+    }).setY(46);
     // Muziek aan of uit (sinds 0.13.1), los van het geluid, ook onthouden.
-    const muziekKnop = this.metIcoon(this.knop(geluid.muziekAan ? teksten.muziekAan : teksten.muziekUit, 170, 44, 18, () => {
+    const muziekKnop = this.knop(geluid.muziekAan ? teksten.muziekAan : teksten.muziekUit, 170, 44, 18, () => {
       geluid.zetMuziekAan(!geluid.muziekAan);
       this.pasIn((muziekKnop.list[1] as Phaser.GameObjects.Text).setText(geluid.muziekAan ? teksten.muziekAan : teksten.muziekUit));
-      muziekIcoon.setAlpha(geluid.muziekAan ? 1 : 0.4);
-    }), 'knop-muziek', 170, 32).setY(96);
-    const muziekIcoon = (muziekKnop.list[muziekKnop.list.length - 1] as Phaser.GameObjects.Image).setAlpha(geluid.muziekAan ? 1 : 0.4);
+    }).setY(96);
     this.pauzeBord = this.add.container(0, 0, [bord, verder, held, geluidKnop, muziekKnop, versieTekst]).setDepth(97).setVisible(false);
   }
 
@@ -2071,6 +2086,10 @@ export class HudScene extends Phaser.Scene {
       wissel(
         () => (this.spel.bos.directHakken ? t.gewoonHakken : t.directHakken),
         () => (this.spel.bos.directHakken = !this.spel.bos.directHakken),
+      ),
+      wissel(
+        () => (this.spel.bouw.directBouwen ? t.gewoonBouwen : t.directBouwen),
+        () => (this.spel.bouw.directBouwen = !this.spel.bouw.directBouwen),
       ),
       enDicht(t.lichamen(lichamen), () => {
         if (!this.spel.lichamenNeerleggen(lichamen)) this.toonMelding(t.alleenOverdag);
