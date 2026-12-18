@@ -1,5 +1,11 @@
-// Geluid (sinds 0.13.0).
-// - Alle geluiden worden met code gemaakt (zie geluidMaker.ts): geen bestanden, geen rechten van anderen.
+// Geluid (sinds 0.13.0) en muziek (sinds 0.13.1).
+// - De meeste geluiden worden met code gemaakt (geluidMaker.ts). Kreunen, kampvuur en mes komen sinds 0.13.1 uit
+//   echte opnames met een vrije licentie (CC0): kleine .kgl-bestanden in public/geluid/ (geluidBestand.ts). Herkomst:
+//   docs/GELUID-HERKOMST.md. Ontbreekt een opname, dan speelt het spel gewoon door (mes: met het gemaakte geluid;
+//   kreunen en vuur: stil).
+// - Muziek: overdag een rustig stuk (mp3, public/geluid/muziek-dag.mp3); 's nachts geen muziek, alleen het vuur en de
+//   zombies (die zijn spannend genoeg). De muziek wordt gestreamd (niet helemaal uitgepakt in het geheugen) en pas
+//   geladen als de muziek aan staat. Eigen knop op het pauzebord, onthouden.
 // - iPhone: geluid mag pas na de eerste tik op het scherm. Bij elke tik kijken we of het geluid nog loopt, en
 //   anders zetten we het weer aan (ook in de app op het beginscherm, na terugkomen uit een andere app).
 // - Zuinig: geluid stopt in de pauze en als het spel op de achtergrond staat; hooguit een paar geluiden tegelijk
@@ -11,7 +17,8 @@
 
 import { instellingen } from '../config/instellingen';
 import { lees, bewaar } from './opslag';
-import { geluidNamen, maakGeluid, METINGEN, type GeluidNaam } from './geluidMaker';
+import { codeNamen, isCodeNaam, maakGeluid, METINGEN, type GeluidNaam } from './geluidMaker';
+import { laadOpname, maakNaadlozeLus } from './geluidBestand';
 
 export type { GeluidNaam } from './geluidMaker';
 
@@ -31,14 +38,21 @@ export interface Gehoord {
 type Luisteraar = (gehoord: Gehoord) => void;
 
 const SLEUTEL = 'geluid';
+const SLEUTEL_MUZIEK = 'muziek';
+/** Waar de geluidsbestanden staan (naast het spel). */
+const MAP = `${import.meta.env.BASE_URL}geluid/`;
 
 class Geluid {
   private ctx: AudioContext | null = null;
   private hoofd: GainNode | null = null;
+  /** Gemaakte geluiden (één per naam). */
   private readonly fragmenten = new Map<GeluidNaam, AudioBuffer>();
+  /** Opnames (een paar varianten per naam). Gaan voor op de gemaakte geluiden. */
+  private readonly opnames = new Map<GeluidNaam, AudioBuffer[]>();
   private readonly spelend = new Map<GeluidNaam, number>();
   private totaal = 0;
   private aanStand = lees(SLEUTEL) !== 'uit';
+  private muziekStand = lees(SLEUTEL_MUZIEK) !== 'uit';
   private gepauzeerd = false;
   private verborgen = false;
   /** Waar de speler "luistert" (de held), en of er een plek is. */
@@ -48,6 +62,13 @@ class Geluid {
   private vuurVolume: GainNode | null = null;
   private vuurGetoond = -1;
   private klaarGezet = false;
+  /** Muziek: het audio-element (gestreamd), zijn volume, en of het nu dag is (dan speelt hij). */
+  private muziek: HTMLAudioElement | null = null;
+  private muziekVolume: GainNode | null = null;
+  private dag = false;
+  private muziekStop = 0;
+  /** Het muziekbestand ontbreekt of is kapot: niet steeds opnieuw proberen. */
+  private muziekKapot = false;
 
   /** Eén keer, bij de start: luister naar de eerste (en elke volgende) tik, en naar wegklikken van het spel. */
   zetKlaar(): void {
@@ -68,12 +89,31 @@ class Geluid {
     return this.aanStand;
   }
 
-  /** De knop op het pauzebord: aan of uit, en dat onthouden. */
+  get muziekAan(): boolean {
+    return this.muziekStand;
+  }
+
+  /** De knop op het pauzebord: geluid aan of uit (ook de muziek), en dat onthouden. */
   zetAan(aan: boolean): void {
     this.aanStand = aan;
     bewaar(SLEUTEL, aan ? 'aan' : 'uit');
     if (aan) this.ontgrendel();
     this.werkStandBij();
+  }
+
+  /** De knop op het pauzebord: muziek aan of uit, en dat onthouden. Wordt aangeroepen vanuit een tik. */
+  zetMuziekAan(aan: boolean): void {
+    this.muziekStand = aan;
+    bewaar(SLEUTEL_MUZIEK, aan ? 'aan' : 'uit');
+    if (aan) this.ontgrendel();
+    this.werkStandBij();
+  }
+
+  /** Dag of nacht: overdag speelt de muziek (zacht aan), 's nachts niet (zacht uit). */
+  zetDag(dag: boolean): void {
+    if (dag === this.dag) return;
+    this.dag = dag;
+    this.werkMuziekBij();
   }
 
   /** De pauze: alles stil (de geluidskaart gaat ook echt in rust, dat scheelt batterij). */
@@ -124,6 +164,7 @@ class Geluid {
     }
     if (volume < 0.01) return;
     const fragment = this.fragment(naam);
+    if (!fragment) return;
     const bron = ctx.createBufferSource();
     bron.buffer = fragment;
     // Een klein beetje verschil in toonhoogte, zodat herhaalde geluiden (schoten, hakken) niet mechanisch klinken.
@@ -161,20 +202,25 @@ class Geluid {
       doel = g.vuurZacht + (g.vuurDichtbij - g.vuurZacht) * dichtbij * dichtbij;
     }
     doel = Math.round(doel * 100) / 100;
-    if (doel === this.vuurGetoond) return;
-    this.vuurGetoond = doel;
     const ctx = this.ctx;
     if (!ctx || !this.hoofd) return;
+    // De lus start één keer (zodra de opname er is) en loopt daarna altijd door; alleen het volume verandert.
+    // (In 0.13.0 werd de lus aan begin en eind zacht gemaakt: daardoor viel het geluid elke 3 seconden even weg.)
     if (!this.vuurBron && doel > 0) {
+      const lus = this.opnames.get('vuur')?.[0];
+      if (!lus) return;
       this.vuurVolume = ctx.createGain();
       this.vuurVolume.gain.value = 0;
       this.vuurVolume.connect(this.hoofd);
       this.vuurBron = ctx.createBufferSource();
-      this.vuurBron.buffer = this.fragment('vuur');
+      this.vuurBron.buffer = lus;
       this.vuurBron.loop = true;
       this.vuurBron.connect(this.vuurVolume);
       this.vuurBron.start();
+      this.vuurGetoond = -1;
     }
+    if (doel === this.vuurGetoond) return;
+    this.vuurGetoond = doel;
     // Rustig naar het nieuwe volume (geen sprongen).
     this.vuurVolume?.gain.setTargetAtTime(doel, ctx.currentTime, 0.25);
   }
@@ -205,13 +251,16 @@ class Geluid {
       stil.connect(this.ctx.destination);
       stil.start();
       this.maakAlles();
+      this.laadOpnames();
     }
+    // Muziek: het element moet op de iPhone de eerste keer in een tik starten; daarna mag het ook later.
+    if (this.muziekStand && !this.muziek && !this.muziekKapot) this.maakMuziek();
     this.werkStandBij();
   }
 
-  /** De geluiden vooraf uitrekenen, één per keer met een pauze ertussen (geen hapering). */
+  /** De gemaakte geluiden vooraf uitrekenen, één per keer met een pauze ertussen (geen hapering). */
   private maakAlles(): void {
-    const namen = geluidNamen.filter((n) => !this.fragmenten.has(n));
+    const namen = codeNamen.filter((n) => !this.fragmenten.has(n));
     const volgende = (): void => {
       const naam = namen.shift();
       if (!naam) return;
@@ -221,15 +270,85 @@ class Geluid {
     window.setTimeout(volgende, 30);
   }
 
-  private fragment(naam: GeluidNaam): AudioBuffer {
+  /** De opnames ophalen (klein, samen ongeveer 90 KB). Wat niet lukt, blijft weg: dan de terugval of stilte. */
+  private laadOpnames(): void {
+    const { opnames, vuurLusSeconden } = instellingen.geluid;
+    for (const [naam, bestanden] of Object.entries(opnames) as [GeluidNaam, readonly string[]][]) {
+      for (const bestand of bestanden) {
+        void laadOpname(`${MAP}${bestand}.kgl`).then((opname) => {
+          const ctx = this.ctx;
+          if (!opname || !ctx) return;
+          const metingen = naam === 'vuur' ? maakNaadlozeLus(opname, vuurLusSeconden) : opname.metingen;
+          const buffer = ctx.createBuffer(1, metingen.length, opname.rate);
+          buffer.getChannelData(0).set(metingen);
+          const lijst = this.opnames.get(naam) ?? [];
+          lijst.push(buffer);
+          this.opnames.set(naam, lijst);
+        });
+      }
+    }
+  }
+
+  /** Het fragment voor dit geluid: een opname (willekeurige variant) als die er is, anders het gemaakte geluid. */
+  private fragment(naam: GeluidNaam): AudioBuffer | null {
+    const opnames = this.opnames.get(naam);
+    if (opnames && opnames.length > 0) return opnames[Math.floor(Math.random() * opnames.length)];
+    if (!isCodeNaam(naam) || !this.ctx) return null;
     let f = this.fragmenten.get(naam);
-    if (!f && this.ctx) {
+    if (!f) {
       const metingen = maakGeluid(naam);
       f = this.ctx.createBuffer(1, metingen.length, METINGEN);
       f.getChannelData(0).set(metingen);
       this.fragmenten.set(naam, f);
     }
-    return f as AudioBuffer;
+    return f;
+  }
+
+  /** De muziek: een gestreamd mp3-bestand, via een volumeknop van de geluidskaart (zodat we zacht kunnen in- en uitfaden). */
+  private maakMuziek(): void {
+    const ctx = this.ctx;
+    if (!ctx || !this.hoofd) return;
+    const el = new Audio();
+    el.loop = true;
+    el.preload = 'auto';
+    el.src = `${MAP}${instellingen.geluid.muziek.bestand}`;
+    // Op de iPhone kan het volume van een audio-element niet omlaag; daarom gaat het door de geluidskaart.
+    try {
+      const bron = ctx.createMediaElementSource(el);
+      this.muziekVolume = ctx.createGain();
+      this.muziekVolume.gain.value = 0;
+      bron.connect(this.muziekVolume).connect(this.hoofd);
+    } catch {
+      return;
+    }
+    el.addEventListener('error', () => {
+      // Geen bestand of kapot: dan maar zonder muziek (het spel gaat gewoon door).
+      this.muziekKapot = true;
+      this.muziek = null;
+    });
+    this.muziek = el;
+    // In deze tik één keer starten (iPhone), daarna regelt werkMuziekBij of hij echt hoort te spelen.
+    void el.play().catch(() => undefined);
+    this.werkMuziekBij();
+  }
+
+  /** Muziek aan of uit, zacht in en uit: alleen overdag, met geluid en muziek aan, niet in de pauze of op de achtergrond. */
+  private werkMuziekBij(): void {
+    const ctx = this.ctx;
+    const el = this.muziek;
+    if (!ctx || !el || !this.muziekVolume) return;
+    const spelen = this.muziekStand && this.dag && this.mag;
+    const { volume, faadSeconden } = instellingen.geluid.muziek;
+    window.clearTimeout(this.muziekStop);
+    if (spelen) {
+      if (el.paused) void el.play().catch(() => undefined);
+      this.muziekVolume.gain.setTargetAtTime(volume, ctx.currentTime, faadSeconden / 3);
+    } else {
+      this.muziekVolume.gain.setTargetAtTime(0, ctx.currentTime, faadSeconden / 6);
+      // Na het uitfaden echt stoppen (scheelt batterij); in de pauze of op de achtergrond meteen.
+      const wacht = this.mag ? faadSeconden * 1000 : 0;
+      this.muziekStop = window.setTimeout(() => el.pause(), wacht);
+    }
   }
 
   private werkStandBij(): void {
@@ -240,6 +359,7 @@ class Geluid {
     } else if (ctx.state === 'running') {
       void ctx.suspend().catch(() => undefined);
     }
+    this.werkMuziekBij();
   }
 }
 

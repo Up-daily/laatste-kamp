@@ -1,4 +1,7 @@
-// De geluiden van het spel, gemaakt met code (sinds 0.13.0). Geen bestanden: elk geluid is een klein recept dat
+// De geluiden van het spel die met code gemaakt zijn (sinds 0.13.0). Sinds 0.13.1 komen het kreunen, het kampvuur en
+// het mes uit echte opnames (CC0, zie docs/GELUID-HERKOMST.md en geluidBestand.ts); het mes hier is de terugval als die
+// opname (nog) niet geladen is. Kreunen en vuur hebben geen terugval meer: het oude, gemaakte geluid klonk niet goed.
+// Geen bestanden: elk geluid is een klein recept dat
 // eenmalig (bij de eerste tik op het scherm) wordt uitgerekend tot een geluidsfragment. Zo zijn er geen rechten van
 // anderen, en kost het geen extra downloads. Bron van elk geluid: "zelf gemaakt met code, voor dit spel" (vrij).
 //
@@ -97,7 +100,7 @@ function toon(uit: Float32Array, begin: number, hz: number, duur: number, sterkt
   }
 }
 
-/** Een zombie die kreunt: een lage, schurende stem met trilling, door een dof filter. */
+/** Een lage, schurende grom die wegzakt (bij een zombie die neervalt). */
 function stem(uit: Float32Array, begin: number, duur: number, hz: number, zakt: number, sterkte: number, zaad: number): void {
   const ruis = maakRuis(zaad);
   const filter = laagdoorlaat(0.08);
@@ -108,7 +111,7 @@ function stem(uit: Float32Array, begin: number, duur: number, hz: number, zakt: 
     const t = (i - start) / METINGEN;
     const f = hz * (1 - zakt * (t / duur)) * (1 + 0.04 * Math.sin(2 * Math.PI * 5.5 * t) + 0.02 * ruis());
     fase += f / METINGEN;
-    const zaag = (fase % 1) * 2 - 1; // schurend
+    const zaag = (fase % 1) * 2 - 1;
     const omhul = Math.min(1, t / 0.15) * Math.min(1, (duur - t) / 0.35);
     uit[i] += filter(zaag + 0.35 * ruis()) * omhul * sterkte;
   }
@@ -123,7 +126,7 @@ const recepten = {
     plof(u, 0, 160, 45, 0.05, 0.9);
     stoot(u, 0.01, 0.5, 0.09, 0.12, 0.45, 12);
   },
-  /** Messlag: een korte zwiep door de lucht en een doffe tik. */
+  /** Messlag (terugval, als de opname er niet is): een korte zwiep door de lucht en een doffe tik. */
   mes: (u) => {
     const ruis = maakRuis(21);
     const hoog = hoogdoorlaat(0.3);
@@ -162,13 +165,6 @@ const recepten = {
     }
     plof(u, 0.75, 90, 35, 0.15, 0.9);
   },
-  /** Zombie kreunt (drie varianten, zodat het niet steeds hetzelfde is). */
-  kreun1: (u) => stem(u, 0, 1.1, 92, 0.15, 0.5, 61),
-  kreun2: (u) => stem(u, 0, 1.4, 78, 0.25, 0.5, 62),
-  kreun3: (u) => {
-    stem(u, 0, 0.5, 105, 0.1, 0.45, 63);
-    stem(u, 0.45, 0.8, 84, 0.3, 0.5, 64);
-  },
   /** Zombie geraakt: een korte, natte plof. */
   geraakt: (u) => {
     stoot(u, 0, 0.07, 0.012, 0.25, 0.7, 71);
@@ -179,25 +175,6 @@ const recepten = {
     stoot(u, 0, 0.12, 0.03, 0.2, 0.8, 81);
     plof(u, 0, 100, 40, 0.06, 0.6);
     stem(u, 0.03, 0.45, 70, 0.4, 0.35, 82);
-  },
-  /** Kampvuur (lus van 3 seconden): een zacht geruis met losse knispers. */
-  vuur: (u) => {
-    const ruis = maakRuis(91);
-    const dof = laagdoorlaat(0.03);
-    for (let i = 0; i < u.length; i++) u[i] += dof(ruis()) * 0.5;
-    const kans = maakRuis(92);
-    let t = 0.02;
-    while (t < 2.95) {
-      tik(u, t, [[1800 + kans() * 900, 0.002, 1], [3200, 0.001, 0.5]], 0.12 + 0.1 * Math.abs(kans()));
-      t += 0.03 + 0.12 * Math.abs(kans());
-    }
-    // Begin en eind van de lus zacht in elkaar laten overlopen (geen tik bij het herhalen).
-    const rand = Math.floor(0.05 * METINGEN);
-    for (let i = 0; i < rand; i++) {
-      const d = i / rand;
-      u[i] *= d;
-      u[u.length - 1 - i] *= d;
-    }
   },
   /** Looten klaar: ritselen in kleren en spullen. */
   looten: (u) => {
@@ -282,21 +259,21 @@ const recepten = {
   },
 } satisfies Record<string, Recept>;
 
-export type GeluidNaam = keyof typeof recepten;
+/** Geluiden die met code gemaakt worden. */
+export type CodeNaam = keyof typeof recepten;
+/** Geluiden die alleen uit een opname komen (zonder opname: stil). */
+export type OpnameNaam = 'kreun' | 'vuur';
+export type GeluidNaam = CodeNaam | OpnameNaam;
 
 /** Hoe lang elk geluid duurt (seconden). */
-const duur: Record<GeluidNaam, number> = {
+const duur: Record<CodeNaam, number> = {
   schot: 0.6,
   mes: 0.18,
   bijl: 0.25,
   hakken: 0.22,
   boomValt: 1.7,
-  kreun1: 1.15,
-  kreun2: 1.45,
-  kreun3: 1.3,
   geraakt: 0.15,
   dood: 0.5,
-  vuur: 3.0,
   looten: 0.45,
   vondst_gewoon: 0.75,
   vondst_ongewoon: 1.0,
@@ -312,10 +289,14 @@ const duur: Record<GeluidNaam, number> = {
   dag: 2.5,
 };
 
-export const geluidNamen = Object.keys(recepten) as GeluidNaam[];
+export const codeNamen = Object.keys(recepten) as CodeNaam[];
+
+export function isCodeNaam(naam: GeluidNaam): naam is CodeNaam {
+  return naam in recepten;
+}
 
 /** Reken één geluid uit. Daarna wordt het niet meer opnieuw gemaakt. */
-export function maakGeluid(naam: GeluidNaam): Float32Array {
+export function maakGeluid(naam: CodeNaam): Float32Array {
   const uit = new Float32Array(Math.ceil(duur[naam] * METINGEN));
   recepten[naam](uit);
   // Niet harder dan 0,9 (geen kraak), en eindig op stilte.
@@ -325,7 +306,7 @@ export function maakGeluid(naam: GeluidNaam): Float32Array {
   const staart = Math.min(uit.length, Math.floor(0.01 * METINGEN));
   for (let i = 0; i < uit.length; i++) {
     const v = uit.length - 1 - i < staart ? (uit.length - 1 - i) / staart : 1;
-    uit[i] *= schaal * (naam === 'vuur' ? 1 : v);
+    uit[i] *= schaal * v;
   }
   return uit;
 }
