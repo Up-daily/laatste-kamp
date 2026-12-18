@@ -223,7 +223,7 @@ Elke stap past in één werksessie en is daarna speelbaar op de telefoon. De vol
 | K10 | **Bouwen met hout en de opslag.** Loop met hout naar de bouwtekening: de held legt het vanzelf neer en het bouwwerk wordt stap voor stap echt. Het eerste bouwwerk van dag 1 is de opslag (5 à 6 hout). Daarna kun je hout in de opslag leggen (beperkte inhoud) en er weer uit halen. Zombies blijven staan bij een muur en slaan hem kapot. Klaar in 0.8.0: zie de vastgelegde keuzes bij besluit 14. | Bouw op dag 1 de opslag, leg er hout in en bouw daarna een stuk muur. Lopen zombies op de muur stuk? | Zwaar |
 | K11 | **Herstellen.** Sta met hout bij een beschadigde muur of toren: de held repareert vanzelf. Hout in het kampvuur herstelt het leven van het vuur. Staat het vuur op 0, dan is het game over. | Laat een muur beschadigen en repareer hem. Vul het vuur bij. | Middel |
 | K12 | **Voedsel.** De held eet 1 voedsel per dag uit de opslag. Voedsel vind je door te looten (blikjes) en door bessen te plukken van bessenstruiken. Geen eten (voorlopig): het leven herstelt niet en je loopt langzamer. | Eet een paar dagen, en sla een keer over. Merk je het verschil? | Middel |
-| K13 | **Poort.** In het bouwplan maak je van een stuk muur een poort. De held loopt erdoor, zombies niet. | Loop door de poort heen en terug. Slaan zombies de poort kapot? | Middel |
+| K13 | **(Klaar, 0.18.1)** **Poort.** In het bouwplan maak je van een stuk muur een poort. De held loopt erdoor, zombies niet. | Loop door de poort heen en terug. Slaan zombies de poort kapot? | Middel |
 | K14 | **Voorwerpkaarten en zeldzaamheid.** Buit kan ook een voorwerp zijn, in vier zeldzaamheden. Een nieuwe vondst toont de kaart, met een gekleurde rand. Dubbel tikken op een vakje toont de kaart. | Loot tot je een voorwerp vindt. Is de zeldzaamheid duidelijk? | Middel |
 | K15 | **Verzamelmenu.** Een menu met alle gevonden kaarten. Niet-gevonden kaarten zijn een lege plek. Gevonden kaarten blijven ook na game over. | Open het menu na een paar nachten. | Licht |
 | K16 | **Lantaarns.** Lantaarns zijn buit, van basis tot legendarisch. De held draagt er een aan zijn riem, en die geeft licht. Rond dag 3 vind je zeker een basislantaarn. | Speel tot dag 3: vind je de lantaarn? | Middel |
@@ -497,6 +497,7 @@ Hier is alleen gelezen; er is niets gerepareerd. De volledige uitleg staat in he
 - Versie 0.13.0: geluid (G1), met code gemaakt; held eet met honger meteen zijn eigen blikjes (noodvoorraad).
 - Versie 0.13.1: geluid verbeterd na de test: mes, kreunen en kampvuur uit echte opnames (CC0), vuur naadloos, muziek overdag (knop "Muziek").
 - Versie 0.13.2: scheetgeluid bij het sterven vervangen door een doodskreet (CC0), rustig openhaardvuur, muziek zachter en kleiner (ffmpeg).
+- Versie 0.18.1: de poort (K13): twee stukken muur worden een dubbele deur, overdag open en 's nachts dicht, zombies slaan hem kapot; overlevenden lopen om muren heen door een open poort; de ommuring van het testmenu heeft een poort; de wapenkamer is vast met een vrije strook voor de ingang.
 - Versie 0.18.0: aanpassingen na de test van 0.15.1 tot en met 0.17.0: knoppen zonder icoon, niet schieten tijdens looten, overlevenden komen om de paar nachten naar het vuur (wachten, vertrekken, wegrennen), het vuur is vast, testmenu "Direct bouwen", hakbijl op dag 3, de wapenkamer, muren zonder ronde palen (naden in bochten, vierkante palen op hoeken), overlevenden lopen mee over de muur en zijn zelf te sturen, gebouwen soepel plaatsen.
 - Versie 0.17.0: B8 samen de nacht door: overlevenden verdedigen 's nachts het kamp (op de muur of bij hun tent), schieten met kogels uit de gezamenlijke voorraad, halen nieuwe bij het vuur, hebben eigen leven en kunnen sterven; testknop "+2 overlevenden".
 - Versie 0.16.0: muren om op te lopen: dikker (30 breed, 8 hout en 120 leven per stuk), trappen die het spel zelf aan de binnenkant zet, op de muur lopen en vanaf de muur schieten; kogels en zicht gaan niet door muren; testknop "Ommuring rond het vuur".
@@ -786,6 +787,14 @@ laatste-kamp/
       - De hakbijl komt op dag 3 (was dag 5).
       - De wapenkamer: te bouwen met de hakbijl, 20 hout, één per kamp. De held draagt hooguit 100 kogels; de rest legt hij vanzelf in de wapenkamer, en hij vult vanzelf aan als hij erlangs loopt. Overlevenden vullen alleen nog in de wapenkamer aan, nooit uit de voorraad van de held. Zonder wapenkamer krijgen ze 12 kogels per nacht en kunnen ze niet aanvullen.
       - Op de muur lopen overlevenden vanzelf naar onrust (niet ver van hun post) en terug; of de speler stuurt er een (tik op hem, tik op de muur) en dan blijft hij daar tot de ochtend.
+    - **Gebouwd in 0.18.1 (de poort, K13), vastgelegde keuzes:**
+      - Een poort is twee stukken muur breed: het stuk waar je op tikt en het stuk ernaast, elk met één deur (samen een dubbele deur die aan de palen hangt). Eén stuk was te smal: de palen ernaast laten dan maar een kiertje over. Een muur van maar één stuk krijgt een poort van één stuk (twee kleine deuren).
+      - Plaatsen: bord "Bouwen", "Poort" (met de hakbijl, als er een muur is), dan tikken op een stuk muur (gepland of af). Slepen verschuift het beeld, zoals bij weghalen. Een stuk dat af was, wordt weer een blauwe tekening: elke deur kost `poort.hout` 10 hout (samen 20; een stuk muur kost 8) en heeft `poort.leven` 160 leven (een stuk muur 120). Een poort weghalen gaat zoals een stuk muur weghalen.
+      - Overdag staat elke poort open (de deuren liggen opengedraaid langs de binnenrand, je ziet de drempel); bij het begin van de nacht gaat hij dicht. Dicht is hij een stuk muur: niemand kan erdoor, kogels ook niet, en zombies slaan hem kapot (dan is het weer een tekening).
+      - Op een poort kun je niet lopen (het looppad op de muur stopt ervoor) en er komt geen trap bij; stond er een trap, dan schuift die twee stukken op. Naast een poort staat altijd een paal; tussen de twee deuren niet.
+      - Overlevenden op de grond: staat er een muur tussen hen en hun doel, dan zoeken ze een route over een raster (vakjes van `muur.binnenRaster`) door een open poort. Dat raster en de vrije gebieden erin worden alleen opnieuw uitgerekend als er een stuk muur af of kapot gaat of een poort open of dicht gaat; een route zoeken gebeurt alleen als hun doel verandert (en daarna hooguit twee keer per seconde). Ligt het doel in een ander gebied (geen open poort, bijvoorbeeld 's nachts), dan lopen ze voorlopig nog door de muur, zodat niemand vastloopt. Over de muur gaan ze via de trappen (zoals sinds 0.16.0).
+      - De binnenkant van de trappen rekent een poort altijd als dicht (zo klappen de trappen niet om als de poort opengaat).
+      - De wapenkamer is vast (zoals de tent en de proviand), met rechts een vrije strook van 26 vóór de deur (`wapenkamer.ingangStrook`), en draait mee. Overlevenden halen kogels in die strook. De held vult aan als hij binnen 40 van het gebouw komt (van elke kant).
     - **Gebouwd in 0.18.0, vastgelegde keuzes:**
       - Knoppen "Held" (ook onderin), "Geluid", "Muziek", de melding "Level up!" en het ervaringsbalkje op het bord "Held": alleen tekst. De icoontjes knop-held, knop-geluid, knop-muziek en knop-level worden niet meer geladen (ze staan klaar bij `LATER`). Het pauzeplankje en de vakjes bovenin blijven.
       - Looten: zolang het balkje loopt, kiest de held geen doel (hij schiet en slaat niet). Looten stopt alleen als hij wegloopt.
@@ -957,7 +966,7 @@ De eerste 2 dagen worden een speelbare uitleg: het spel laat stap voor stap zien
 
 ### Poort (idee, staat al als K13)
 
-Sinds 0.12.0 mag een dichte ommuring, dus kun je jezelf opsluiten met muren. Nu kom je eruit door overdag een stuk muur weg te halen. Later komt de poort (stap K13): de held loopt erdoor, zombies niet.
+Sinds 0.12.0 mag een dichte ommuring, dus kun je jezelf opsluiten met muren. Sinds 0.18.1 is er de poort (K13): overdag open, 's nachts dicht. Later misschien: een poort zelf open en dicht zetten, en overlevenden die 's nachts via een andere route (over de muur) naar buiten gaan.
 
 ### Handel met munten (idee, nog niet besloten)
 

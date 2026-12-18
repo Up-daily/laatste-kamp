@@ -121,6 +121,7 @@ export const teksten = {
     opslagInhoud: (hout: number, max: number) => `${hout}/${max}`,
     wapenkamerInhoud: (kogels: number) => `${kogels}`,
     wapenkamer: 'Wapenkamer',
+    poort: 'Poort',
   },
   /** Haalbaarheidstest (0.10.1): de losse testopstelling. */
   haalbaarheid: {

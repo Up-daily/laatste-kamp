@@ -193,6 +193,7 @@ export const instellingen = {
   wapenkamer: {
     hout: 20, //       zoveel hout kost hij
     vakjes: 2, //      zo groot (2 x 2 vakjes)
+    ingangStrook: 26, // sinds 0.18.1 vast, met deze vrije strook vóór de ingang (rechts in zijn eigen assenstelsel)
     meeDragen: 200, // zoveel kogels neemt de held hooguit mee voor de wapenkamer (bovenop zijn eigen voorraad)
     bereik: 40, //     zo dicht erbij legt hij kogels erin en vult hij aan
   },
@@ -528,6 +529,16 @@ export const instellingen = {
    * wordt verdeeld in gelijke stukken van ongeveer één vakje lang (elk stuk kost evenveel hout).
    * Balans in het plan: 10 hout en 150 leven per 2 vakjes, dus per stuk van 1 vakje de helft.
    */
+  /**
+   * De poort (sinds 0.18.1): twee stukken muur worden samen een poort (twee deuren). Overdag open (iedereen
+   * loopt erdoor), 's nachts dicht (zombies slaan hem kapot zoals een muur). Je loopt er niet overheen en er komt
+   * geen trap bij.
+   */
+  poort: {
+    hout: 10, //   zoveel hout kost één deur (een poort heeft er twee, samen 20 hout; een stuk muur kost 8)
+    leven: 160, // zoveel leven heeft één deur (een stuk muur: 120)
+  },
+
   muur: {
     // Sinds 0.16.0 zijn muren breed genoeg om erop te lopen (eerst 12 dik, 5 hout, 75 leven). Dikker kost meer hout
     // en is ook sterker (leven in dezelfde verhouding als het hout).

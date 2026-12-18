@@ -53,7 +53,7 @@ import {
 } from './SpelScene';
 
 /** Is deze bouwstand een gebouw (tent, opslag of proviandhut) dat je als geheel sleept en draait? */
-function isGebouw(modus: 'muur' | GebouwSoort | 'weg'): modus is GebouwSoort {
+function isGebouw(modus: 'muur' | GebouwSoort | 'weg' | 'poort'): modus is GebouwSoort {
   return modus === 'opslag' || modus === 'tent' || modus === 'proviand' || modus === 'wapenkamer';
 }
 
@@ -175,7 +175,7 @@ export class HudScene extends Phaser.Scene {
   private afbreekBord: Phaser.GameObjects.Container | null = null;
   /** De bouwstand: tekenen met één duim op een vlak over het spel (zo start de joystick niet). */
   private bouwStand: {
-    modus: 'muur' | GebouwSoort | 'weg';
+    modus: 'muur' | GebouwSoort | 'weg' | 'poort';
     vlak: Phaser.GameObjects.Rectangle;
     balk: Phaser.GameObjects.Container;
     label: Phaser.GameObjects.Text;
@@ -1267,8 +1267,8 @@ export class HudScene extends Phaser.Scene {
     const t = teksten.bouwen;
     const bouw = this.spel.bouw;
     const kop = this.tekst(t.kop, letters.marker, 30, palet.gloed.hex).setShadow(1, 2, palet.nachtzwart.hex, 0, false, true);
-    const bord = uiterlijk.bord(this, 300, 478, kop);
-    kop.setY(-208);
+    const bord = uiterlijk.bord(this, 300, 532, kop);
+    kop.setY(-235);
     const delen: Phaser.GameObjects.GameObject[] = [bord];
     // Alleen knoppen (sinds 0.12.1): geen uitleg of prijzen. Wat (nog) niet kan, is grijs.
     // Sinds 0.15.1 met het icoon van het gebouw links op de knop.
@@ -1280,15 +1280,17 @@ export class HudScene extends Phaser.Scene {
     };
     // B6: eerst de tent (van lappen). Opslag en muur zijn van hout: grijs tot je de hakbijl hebt.
     const bijl = this.spel.held.heeft('bijl');
-    rij(-154, t.tent, true, () => this.startBouwstand('tent'), 'tent');
-    rij(-100, t.opslag, bijl, () => this.startBouwstand('opslag'), 'opslag');
-    rij(-46, t.muur, bijl, () => this.startBouwstand('muur'), 'muur');
+    rij(-181, t.tent, true, () => this.startBouwstand('tent'), 'tent');
+    rij(-127, t.opslag, bijl, () => this.startBouwstand('opslag'), 'opslag');
+    rij(-73, t.muur, bijl, () => this.startBouwstand('muur'), 'muur');
+    // De poort (0.18.1): tik op een stuk muur (gepland of af) en het wordt een poort.
+    rij(-19, t.poort, bijl && bouw.lijst.some((b) => b.soort === 'muur' && !b.poort), () => this.startBouwstand('poort'), 'poort');
     // De proviandhut (0.15.0): de kist uitbouwen. Eén keer: grijs als hij er al is of al getekend staat.
-    rij(8, t.proviandhut, bijl && this.spel.proviand.soort === 'kist' && !bouw.proviandhutGepland, () => this.startBouwstand('proviand'), 'proviand');
+    rij(35, t.proviandhut, bijl && this.spel.proviand.soort === 'kist' && !bouw.proviandhutGepland, () => this.startBouwstand('proviand'), 'proviand');
     // De wapenkamer (0.18.0): één per kamp, met de hakbijl.
-    rij(62, t.wapenkamer, bijl && !bouw.wapenkamerGepland, () => this.startBouwstand('wapenkamer'), 'wapenkamer');
-    rij(116, t.weghalen, bouw.lijst.length > 0 || this.spel.tenten.lijst.some((x) => !x.eigen), () => this.startBouwstand('weg'));
-    delen.push(this.knop(t.sluiten, 140, 46, 19, () => this.sluitBouwBord()).setY(190));
+    rij(89, t.wapenkamer, bijl && !bouw.wapenkamerGepland, () => this.startBouwstand('wapenkamer'), 'wapenkamer');
+    rij(143, t.weghalen, bouw.lijst.length > 0 || this.spel.tenten.lijst.some((x) => !x.eigen), () => this.startBouwstand('weg'));
+    delen.push(this.knop(t.sluiten, 140, 46, 19, () => this.sluitBouwBord()).setY(217));
     const { breedte, hoogte } = scherm;
     this.bouwBord = this.add.container(breedte / 2, hoogte / 2, delen).setDepth(99).setScale(this.bordSchaal());
   }
@@ -1300,7 +1302,7 @@ export class HudScene extends Phaser.Scene {
   }
 
   /** De bouwstand aan: uitzoomen naar het kamp, een balk met knoppen onderin, en tekenen met één duim. */
-  private startBouwstand(modus: 'muur' | GebouwSoort | 'weg'): void {
+  private startBouwstand(modus: 'muur' | GebouwSoort | 'weg' | 'poort'): void {
     this.sluitBouwBord();
     // Een gebouw (de opslag) mag overal op de kaart; alleen bij muren is de bouwgrens zichtbaar.
     if (!this.spel.startBouwen(modus === 'muur')) return;
@@ -1410,7 +1412,7 @@ export class HudScene extends Phaser.Scene {
       const v = instellingen.kaart.vakjeGrootte;
       s.opslag = { gx: s.opslagStart.gx + (kaart.x - s.start.x) / v, gy: s.opslagStart.gy + (kaart.y - s.start.y) / v };
       this.toonOpslag();
-    } else if (s.modus === 'weg') {
+    } else if (s.modus === 'weg' || s.modus === 'poort') {
       // Weghalen (sinds 0.11.0): slepen schuift het beeld (de kaart volgt je duim), zodat je ook gebouwen ver
       // buiten de bouwgrens kunt weghalen. Een korte tik zonder slepen kiest wat je wilt weghalen.
       if (!s.sleept && Math.hypot(hier.x - s.startScherm.x, hier.y - s.startScherm.y) > 16) s.sleept = true;
@@ -1461,6 +1463,12 @@ export class HudScene extends Phaser.Scene {
       s.spoor = [];
       bouw.verbergVoorbeeld();
       s.label.setVisible(false);
+    } else if (s.modus === 'poort') {
+      // Een poort (sinds 0.18.1): een korte tik op een stuk muur maakt er een poort van.
+      const hier = this.cameras.main.getWorldPoint(p.x, p.y);
+      if (s.sleept || Math.hypot(hier.x - s.startScherm.x, hier.y - s.startScherm.y) > 16) return;
+      const ding = bouw.bij(this.opKaart(hier.x, hier.y), 26 / this.spel.zoom);
+      if (ding && bouw.maakPoort(ding)) geluid.speel('houtLeggen');
     } else if (s.modus === 'weg') {
       const hier = this.cameras.main.getWorldPoint(p.x, p.y);
       if (s.sleept || Math.hypot(hier.x - s.startScherm.x, hier.y - s.startScherm.y) > 16) return;
@@ -1584,7 +1592,7 @@ export class HudScene extends Phaser.Scene {
    */
   private schuifBijRand(dt: number): void {
     const s = this.bouwStand;
-    if (!s || s.modus === 'weg' || s.vinger === null) return;
+    if (!s || s.modus === 'weg' || s.modus === 'poort' || s.vinger === null) return;
     const p = this.input.manager.pointers.find((q) => q.id === s.vinger);
     if (!p) return;
     const hier = this.cameras.main.getWorldPoint(p.x, p.y);

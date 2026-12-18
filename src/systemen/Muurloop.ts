@@ -74,6 +74,13 @@ export class Muurloop {
   private readonly dicht = new Uint8Array(this.breed * this.hoog);
   private readonly bereikt = new Uint8Array(this.breed * this.hoog);
   private readonly rij = new Int32Array(this.breed * this.hoog);
+  // Het raster voor lopen op de grond (sinds 0.18.1): welke vakjes een muur blokkeert (een open poort niet).
+  // Alleen opnieuw gevuld als er een stuk muur af of kapot gaat, of een poort open of dicht gaat.
+  private readonly grond = new Uint8Array(this.breed * this.hoog);
+  private readonly vorige = new Int32Array(this.breed * this.hoog);
+  /** Per vakje: welk vrij gebied (samenhangende vakjes) het is; -1 = geblokkeerd. Zo zie je meteen of je er kunt komen. */
+  private readonly gebied = new Int32Array(this.breed * this.hoog);
+  private grondVuil = true;
 
   constructor(
     private readonly scene: Phaser.Scene,
@@ -86,6 +93,158 @@ export class Muurloop {
   /** Er kwamen muren bij of gingen er weg: bij de volgende stap de binnenkant opnieuw uitrekenen. */
   vormVeranderd(): void {
     this.vormVuil = true;
+    this.grondVuil = true;
+  }
+
+  /** Een poort ging open of dicht: het looprooster opnieuw (de binnenkant blijft gelijk). */
+  grondVeranderd(): void {
+    this.grondVuil = true;
+  }
+
+  /**
+   * Een route op de grond van `van` naar `naar` om muren heen (door open poorten), op het raster: vanaf het doel
+   * aflopen tot hij bij `van` is, en daarna rechte stukken waar dat kan. Geeft de punten (zonder `van`, met `naar`
+   * als laatste), of null als hij er zo niet kan komen.
+   */
+  grondRoute(van: Punt, naar: Punt): Punt[] | null {
+    const { cel, breed, hoog, grond, vorige, rij } = this;
+    if (this.grondVuil) this.vulGrond();
+    const vak = (p: Punt) => Phaser.Math.Clamp(Math.floor(p.y / cel), 0, hoog - 1) * breed + Phaser.Math.Clamp(Math.floor(p.x / cel), 0, breed - 1);
+    const begin = vak(naar);
+    const eind = vak(van);
+    // Liggen begin en eind in verschillende gebieden, dan hoeft hij niet te zoeken (zuinig: 's nachts met de poort
+    // dicht zou hij anders steeds de hele kaart aflopen).
+    const a = this.gebiedBij(begin);
+    const b = this.gebiedBij(eind);
+    if (a >= 0 && b >= 0 && a !== b) return null;
+    vorige.fill(-1);
+    vorige[begin] = begin;
+    let kop = 0;
+    let staart = 0;
+    rij[staart++] = begin;
+    let gevonden = begin === eind;
+    while (kop < staart && !gevonden) {
+      const i = rij[kop++];
+      const x = i % breed;
+      const buren = [x > 0 ? i - 1 : -1, x < breed - 1 ? i + 1 : -1, i >= breed ? i - breed : -1, i < (hoog - 1) * breed ? i + breed : -1];
+      for (const j of buren) {
+        if (j < 0 || vorige[j] >= 0) continue;
+        // Het vakje waar hij nu staat mag geblokkeerd zijn (hij staat vlak bij een muur); de rest niet.
+        if (grond[j] && j !== eind) continue;
+        vorige[j] = i;
+        if (j === eind) {
+          gevonden = true;
+          break;
+        }
+        rij[staart++] = j;
+      }
+    }
+    if (!gevonden) return null;
+    // Van "van" terug naar het doel: het midden van elk vakje.
+    const punten: Punt[] = [];
+    for (let i = vorige[eind]; i !== begin; i = vorige[i]) punten.push({ x: ((i % breed) + 0.5) * cel, y: (Math.floor(i / breed) + 0.5) * cel });
+    punten.push({ x: naar.x, y: naar.y });
+    // Rechte stukken: steeds het verste punt dat je nog kunt halen zonder dicht langs een muur te komen.
+    const route: Punt[] = [];
+    let hier = van;
+    let k = 0;
+    while (k < punten.length) {
+      let verst = k;
+      for (let m = punten.length - 1; m > k; m--) {
+        if (this.vrijeLijn(hier, punten[m])) {
+          verst = m;
+          break;
+        }
+      }
+      route.push(punten[verst]);
+      hier = punten[verst];
+      k = verst + 1;
+    }
+    return route;
+  }
+
+  /** Het gebied van vakje i, of van een vrij vakje vlak ernaast als i zelf geblokkeerd is (-1 als er geen is). */
+  private gebiedBij(i: number): number {
+    if (this.gebied[i] >= 0) return this.gebied[i];
+    const { breed, hoog } = this;
+    const x = i % breed;
+    const y = Math.floor(i / breed);
+    for (let r = 1; r <= 3; r++) {
+      for (let dy = -r; dy <= r; dy++) {
+        for (let dx = -r; dx <= r; dx++) {
+          const nx = x + dx;
+          const ny = y + dy;
+          if (nx < 0 || ny < 0 || nx >= breed || ny >= hoog) continue;
+          const g = this.gebied[ny * breed + nx];
+          if (g >= 0) return g;
+        }
+      }
+    }
+    return -1;
+  }
+
+  /** Loopt de lijn van a naar b nergens door een geblokkeerd vakje (het begin en het eind tellen niet mee)? */
+  private vrijeLijn(a: Punt, b: Punt): boolean {
+    const { cel, breed, hoog, grond } = this;
+    const lengte = Math.hypot(b.x - a.x, b.y - a.y);
+    const stappen = Math.ceil(lengte / (cel / 3));
+    for (let i = 1; i < stappen; i++) {
+      const d = (lengte * i) / stappen;
+      if (d < cel || lengte - d < cel) continue;
+      const x = Math.floor((a.x + ((b.x - a.x) * i) / stappen) / cel);
+      const y = Math.floor((a.y + ((b.y - a.y) * i) / stappen) / cel);
+      if (x < 0 || y < 0 || x >= breed || y >= hoog || grond[y * breed + x]) return false;
+    }
+    return !this.bouw.muurTussen(a.x, a.y, b.x, b.y);
+  }
+
+  /** Het looprooster vullen: vakjes binnen een halve muurdikte (plus wat ruimte) van een stuk muur dat af is. */
+  private vulGrond(): void {
+    this.grondVuil = false;
+    const { cel, breed, hoog, grond } = this;
+    grond.fill(0);
+    const r = instellingen.muur.dikte / 2 + cel * 0.6;
+    for (const b of this.bouw.lijst) {
+      if (b.soort !== 'muur' || !b.af || b.poort?.open) continue;
+      const x0 = Math.max(0, Math.floor((Math.min(b.ax, b.bx) - r) / cel));
+      const x1 = Math.min(breed - 1, Math.floor((Math.max(b.ax, b.bx) + r) / cel));
+      const y0 = Math.max(0, Math.floor((Math.min(b.ay, b.by) - r) / cel));
+      const y1 = Math.min(hoog - 1, Math.floor((Math.max(b.ay, b.by) + r) / cel));
+      const lx = b.bx - b.ax;
+      const ly = b.by - b.ay;
+      const l2 = lx * lx + ly * ly || 1;
+      for (let y = y0; y <= y1; y++) {
+        for (let x = x0; x <= x1; x++) {
+          const px = (x + 0.5) * cel;
+          const py = (y + 0.5) * cel;
+          const t = Phaser.Math.Clamp(((px - b.ax) * lx + (py - b.ay) * ly) / l2, 0, 1);
+          const ex = px - (b.ax + lx * t);
+          const ey = py - (b.ay + ly * t);
+          if (ex * ex + ey * ey <= r * r) grond[y * breed + x] = 1;
+        }
+      }
+    }
+    // De vrije gebieden nummeren (één keer per verandering).
+    const { gebied, rij } = this;
+    gebied.fill(-1);
+    let nummer = 0;
+    for (let s = 0; s < grond.length; s++) {
+      if (grond[s] || gebied[s] >= 0) continue;
+      let kop = 0;
+      let staart = 0;
+      gebied[s] = nummer;
+      rij[staart++] = s;
+      while (kop < staart) {
+        const i = rij[kop++];
+        const x = i % breed;
+        for (const j of [x > 0 ? i - 1 : -1, x < breed - 1 ? i + 1 : -1, i >= breed ? i - breed : -1, i < (hoog - 1) * breed ? i + breed : -1]) {
+          if (j < 0 || grond[j] || gebied[j] >= 0) continue;
+          gebied[j] = nummer;
+          rij[staart++] = j;
+        }
+      }
+      nummer++;
+    }
   }
 
   /** Elke stap: alleen als er iets aan de muren veranderde, de kanten van de trappen opnieuw uitrekenen. */
@@ -97,6 +256,7 @@ export class Muurloop {
 
   /** Een stuk muur is af (trap tonen) of kapot/weg (trap weg; staat de held erop, dan komt hij eraf). */
   stukStaat(b: Bouwwerk, kapot: boolean): void {
+    this.grondVuil = true;
     this.toonTrap(b);
     if (kapot) this.misschienEraf(b);
   }
