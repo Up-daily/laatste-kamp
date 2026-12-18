@@ -43,6 +43,41 @@ const STAM_DIKTE = 9;
  */
 const FIJN = 4;
 
+/**
+ * Een vast plaatje (sinds 0.19.1, zuinig): wat `teken` met een Graphics tekent, wordt één keer een plaatje (scherp:
+ * FIJN keer zo groot getekend en daarna verkleind) en daarna steeds hergebruikt. Een Graphics in beeld wordt elk beeld
+ * opnieuw opgebouwd; een plaatje niet. Het vak (x, y, breedte, hoogte) moet alles omvatten wat getekend wordt, en ook
+ * het punt (0, 0): dat is het draaipunt, net als bij de Graphics.
+ */
+function vastPlaatje(
+  scene: Phaser.Scene,
+  sleutel: string,
+  vak: { x: number; y: number; b: number; h: number },
+  teken: (g: Phaser.GameObjects.Graphics) => void,
+): Phaser.GameObjects.Image {
+  if (!scene.textures.exists(sleutel)) {
+    const g = scene.make.graphics({}, false);
+    g.setScale(FIJN);
+    g.translateCanvas(-vak.x, -vak.y);
+    teken(g);
+    g.generateTexture(sleutel, Math.ceil(vak.b * FIJN), Math.ceil(vak.h * FIJN));
+    g.destroy();
+  }
+  return scene.add.image(0, 0, sleutel).setOrigin(-vak.x / vak.b, -vak.y / vak.h).setScale(1 / FIJN);
+}
+
+/** Een klein wit vlakje (één keer gemaakt), om te tinten en uit te rekken: vullingen van balkjes. */
+function witVlak(scene: Phaser.Scene): string {
+  const sleutel = 'vormen-wit-vlak';
+  if (!scene.textures.exists(sleutel)) {
+    const g = scene.make.graphics({}, false);
+    g.fillStyle(palet.wit.getal, 1).fillRect(0, 0, 4, 4);
+    g.generateTexture(sleutel, 4, 4);
+    g.destroy();
+  }
+  return sleutel;
+}
+
 /** Eenmalig een stukje gras (128 × 128) dat over de hele kaart herhaald wordt: één vlak, dus snel. */
 function grasTextuur(scene: Phaser.Scene): string {
   if (scene.textures.exists(GRAS)) return GRAS;
@@ -1224,13 +1259,14 @@ export const vormen: Uiterlijk = {
   },
 
   lichaam(scene, kleur) {
-    // Plat op de grond: een donkere plas, het lijf grauw en uitgestrekt, de armen opzij.
-    const g = scene.add.graphics();
+    // Plat op de grond: een donkere plas, het lijf grauw en uitgestrekt, de armen opzij. Eén vast plaatje per kleur.
+    const g = vastPlaatje(scene, `vormen-lichaam-${kleur.hex}`, { x: -20, y: -17, b: 38, h: 34 }, (g) => {
     g.fillStyle(palet.roest.getal, 0.35).fillEllipse(-2, 3, 34, 24);
     g.fillStyle(kleur.getal, 0.75).fillRect(-4, -15, 5, 12).fillRect(-4, 3, 5, 12);
     g.fillStyle(kleur.getal, 0.75).fillEllipse(0, 0, 26, 18);
     g.lineStyle(1.5, palet.mosgrauw.getal, 0.9).strokeEllipse(0, 0, 26, 18);
     g.fillStyle(palet.mosgrauw.getal, 0.9).fillCircle(11, 0, 5);
+    });
     return scene.add.container(0, 0, [g]);
   },
 
@@ -1331,7 +1367,7 @@ export const vormen: Uiterlijk = {
   },
 
   hongerTeken(scene) {
-    const g = scene.add.graphics();
+    const g = vastPlaatje(scene, 'vormen-hongerteken', { x: -12, y: -12, b: 24, h: 24 }, (g) => {
     g.fillStyle(palet.nachtzwart.getal, 0.7).fillCircle(0, 0, 10);
     g.lineStyle(2, palet.roest.getal, 1).strokeCircle(0, 0, 10);
     // Een leeg, open blikje (geen etiket meer, deksel open).
@@ -1339,23 +1375,33 @@ export const vormen: Uiterlijk = {
     g.fillStyle(palet.nachtzwart.getal, 0.8).fillEllipse(0, -3, 8, 3);
     g.lineStyle(1, palet.oudPapier.getal, 0.9).strokeEllipse(0, -3, 8, 3);
     g.lineStyle(1.2, palet.oudPapier.getal, 0.9).lineBetween(3, -4, 6, -8);
+    });
     return scene.add.container(0, 0, [g]);
   },
 
   heldBalk(scene) {
+    // Sinds 0.19.1 twee vaste plaatjes (de rand, en een witte vulling die getint en uitgerekt wordt), en alleen
+    // bijwerken als het zichtbaar verandert. Eerst Graphics die elk beeld opnieuw getekend werden (ook bij elke
+    // overlevende).
     const breedte = 30;
     const hoogte = 5;
-    const rand = scene.add.graphics();
-    rand.fillStyle(palet.nachtzwart.getal, 0.75).fillRect(-breedte / 2 - 2, -hoogte / 2 - 2, breedte + 4, hoogte + 4);
-    rand.lineStyle(1, palet.aarde.getal, 1).strokeRect(-breedte / 2 - 2, -hoogte / 2 - 2, breedte + 4, hoogte + 4);
-    const vulling = scene.add.graphics();
+    const rand = vastPlaatje(scene, 'vormen-heldbalk-rand', { x: -breedte / 2 - 3, y: -hoogte / 2 - 3, b: breedte + 6, h: hoogte + 6 }, (g) => {
+      g.fillStyle(palet.nachtzwart.getal, 0.75).fillRect(-breedte / 2 - 2, -hoogte / 2 - 2, breedte + 4, hoogte + 4);
+      g.lineStyle(1, palet.aarde.getal, 1).strokeRect(-breedte / 2 - 2, -hoogte / 2 - 2, breedte + 4, hoogte + 4);
+    });
+    const vulling = scene.add.image(-breedte / 2, 0, witVlak(scene)).setOrigin(0, 0.5).setDisplaySize(breedte, hoogte);
     const beeld = scene.add.container(0, 0, [rand, vulling]);
+    let getoond = -1;
     return {
       beeld,
       zet(deel) {
         const d = Phaser.Math.Clamp(deel, 0, 1);
-        vulling.clear();
-        vulling.fillStyle((d < 0.3 ? palet.roest : palet.bot).getal, 1).fillRect(-breedte / 2, -hoogte / 2, breedte * d, hoogte);
+        // Op halve beeldpunten nauwkeurig, met de kleur erbij (onder 30% roest).
+        const stap = Math.round(d * breedte * 2) + (d < 0.3 ? 1000 : 0);
+        if (stap === getoond) return;
+        getoond = stap;
+        vulling.setVisible(d > 0).setDisplaySize(Math.max(0.01, breedte * d), hoogte);
+        vulling.setTint((d < 0.3 ? palet.roest : palet.bot).getal);
       },
     };
   },
@@ -1364,17 +1410,18 @@ export const vormen: Uiterlijk = {
     // Een klein balkje in gloed, met een donkere rand: zo lang duurt het doorzoeken nog.
     const breedte = 34;
     const hoogte = 6;
-    const rand = scene.add.graphics();
-    rand.fillStyle(palet.nachtzwart.getal, 0.8).fillRect(-breedte / 2 - 2, -hoogte / 2 - 2, breedte + 4, hoogte + 4);
-    rand.lineStyle(1, palet.hout.getal, 1).strokeRect(-breedte / 2 - 2, -hoogte / 2 - 2, breedte + 4, hoogte + 4);
-    const vulling = scene.add.graphics();
+    // Sinds 0.19.1 vaste plaatjes (zoals heldBalk).
+    const rand = vastPlaatje(scene, 'vormen-lootbalk-rand', { x: -breedte / 2 - 3, y: -hoogte / 2 - 3, b: breedte + 6, h: hoogte + 6 }, (g) => {
+      g.fillStyle(palet.nachtzwart.getal, 0.8).fillRect(-breedte / 2 - 2, -hoogte / 2 - 2, breedte + 4, hoogte + 4);
+      g.lineStyle(1, palet.hout.getal, 1).strokeRect(-breedte / 2 - 2, -hoogte / 2 - 2, breedte + 4, hoogte + 4);
+    });
+    const vulling = scene.add.image(-breedte / 2, 0, witVlak(scene)).setOrigin(0, 0.5).setDisplaySize(breedte, hoogte).setTint(palet.gloed.getal);
     const beeld = scene.add.container(0, 0, [rand, vulling]);
     return {
       beeld,
       zet(deel) {
         const d = Phaser.Math.Clamp(deel, 0, 1);
-        vulling.clear();
-        vulling.fillStyle(palet.gloed.getal, 1).fillRect(-breedte / 2, -hoogte / 2, breedte * d, hoogte);
+        vulling.setVisible(d > 0).setDisplaySize(Math.max(0.01, breedte * d), hoogte);
       },
     };
   },
@@ -1630,47 +1677,63 @@ export const vormen: Uiterlijk = {
   },
 
   held(scene, x, y) {
-    const g = scene.add.graphics();
-    // Schaduw iets naar rechtsonder: een eerste hint van hoogte.
-    g.fillStyle(palet.nachtzwart.getal, 0.45).fillRect(-11, -11, 26, 26);
+    // Sinds 0.19.1 zijn alle delen vaste plaatjes (eerst Graphics, die elk beeld opnieuw werden opgebouwd).
+    const g = vastPlaatje(scene, 'vormen-held-lijf', { x: -14, y: -14, b: 30, h: 30 }, (g) => {
+      // Schaduw iets naar rechtsonder: een eerste hint van hoogte.
+      g.fillStyle(palet.nachtzwart.getal, 0.45).fillRect(-11, -11, 26, 26);
+      // Lijf.
+      g.fillStyle(palet.bot.getal, 1).fillRect(-13, -13, 26, 26);
+      g.lineStyle(2, palet.nachtzwart.getal, 1).strokeRect(-13, -13, 26, 26);
+      // Driehoekje aan de voorkant: zo zie je waar hij heen kijkt.
+      g.fillStyle(palet.nachtzwart.getal, 1).fillTriangle(10, 0, 1, -6, 1, 6);
+    });
     // Loop (voorkant) apart, zodat hij weg kan als de held zijn mes pakt.
     const loop = scene.add.rectangle(16, 0, 12, 6, palet.beton.getal);
-    // Lijf.
-    g.fillStyle(palet.bot.getal, 1).fillRect(-13, -13, 26, 26);
-    g.lineStyle(2, palet.nachtzwart.getal, 1).strokeRect(-13, -13, 26, 26);
-    // Driehoekje aan de voorkant: zo zie je waar hij heen kijkt.
-    g.fillStyle(palet.nachtzwart.getal, 1).fillTriangle(10, 0, 1, -6, 1, 6);
 
     // Licht op in roest als een zombie hem slaat.
     const oplicht = scene.add.rectangle(0, 0, 28, 28, palet.roest.getal).setAlpha(0).setVisible(false);
     // Vuurflits aan het eind van de loop.
-    const flits = scene.add.graphics();
-    flits.fillStyle(palet.gloed.getal, 1).fillTriangle(0, -6, 0, 6, 14, 0);
-    flits.fillStyle(palet.kampvuur.getal, 1).fillCircle(2, 0, 4);
+    const flits = vastPlaatje(scene, 'vormen-held-flits', { x: -3, y: -7, b: 18, h: 14 }, (g) => {
+      g.fillStyle(palet.gloed.getal, 1).fillTriangle(0, -6, 0, 6, 14, 0);
+      g.fillStyle(palet.kampvuur.getal, 1).fillCircle(2, 0, 4);
+    });
     flits.setPosition(22, 0).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0).setVisible(false);
 
     // Neergevallen: een donkere plas eronder, het lijf plat en grauw.
     const plas = scene.add.ellipse(-4, 4, 40, 30, palet.roest.getal, 0.45).setVisible(false);
     // Het mes: een lemmet van oud papier aan een houten heft. Normaal weggestopt.
-    const mes = scene.add.graphics();
-    mes.fillStyle(palet.hout.getal, 1).fillRect(12, -2, 7, 4);
-    mes.fillStyle(palet.oudPapier.getal, 1).fillTriangle(19, -3, 19, 3, 33, 0);
-    mes.lineStyle(1, palet.nachtzwart.getal, 0.8).strokeTriangle(19, -3, 19, 3, 33, 0);
+    const mes = vastPlaatje(scene, 'vormen-held-mes', { x: -1, y: -5, b: 36, h: 10 }, (g) => {
+      g.fillStyle(palet.hout.getal, 1).fillRect(12, -2, 7, 4);
+      g.fillStyle(palet.oudPapier.getal, 1).fillTriangle(19, -3, 19, 3, 33, 0);
+      g.lineStyle(1, palet.nachtzwart.getal, 0.8).strokeTriangle(19, -3, 19, 3, 33, 0);
+    });
     mes.setVisible(false);
     // De hakbijl: een langere houten steel met een grijze kop. Normaal weggestopt.
-    const bijl = scene.add.graphics();
-    bijl.fillStyle(palet.hout.getal, 1).fillRect(10, -2, 26, 4);
-    bijl.fillStyle(palet.beton.getal, 1).fillRect(30, -10, 8, 9);
-    bijl.fillStyle(palet.oudPapier.getal, 1).fillRect(30, -12, 8, 3);
-    bijl.lineStyle(1, palet.nachtzwart.getal, 0.9).strokeRect(30, -12, 8, 11);
+    const bijl = vastPlaatje(scene, 'vormen-held-bijl', { x: -1, y: -14, b: 41, h: 18 }, (g) => {
+      g.fillStyle(palet.hout.getal, 1).fillRect(10, -2, 26, 4);
+      g.fillStyle(palet.beton.getal, 1).fillRect(30, -10, 8, 9);
+      g.fillStyle(palet.oudPapier.getal, 1).fillRect(30, -12, 8, 3);
+      g.lineStyle(1, palet.nachtzwart.getal, 0.9).strokeRect(30, -12, 8, 11);
+    });
     bijl.setVisible(false);
     // Het spoor van een zwaai: een vage boog voor de held (bij de bijl groter en voller).
-    const spoor = scene.add.graphics();
+    // Twee vaste plaatjes (mes en bijl), die alleen wisselen als hij iets anders pakt.
+    const spoorPlaatje = (straal: number, dikte: number) =>
+      vastPlaatje(scene, `vormen-held-spoor-${straal}`, { x: -1, y: -straal - dikte, b: straal + dikte + 2, h: (straal + dikte) * 2 }, (g) => {
+        g.lineStyle(dikte, palet.oudPapier.getal, 0.55).beginPath().arc(0, 0, straal, -1.1, 1.1).strokePath();
+      });
+    const spoorBijl = spoorPlaatje(40, 7);
+    const spoorBijlSleutel = spoorBijl.texture.key;
+    const spoorBijlOrigin = { x: spoorBijl.originX, y: spoorBijl.originY };
+    spoorBijl.destroy();
+    const spoor = spoorPlaatje(28, 4);
+    const spoorMesSleutel = spoor.texture.key;
+    const spoorMesOrigin = { x: spoor.originX, y: spoor.originY };
     let inHandNu: Voorwerp = 'pistool';
-    const tekenSpoor = (straal: number, dikte: number) => {
-      spoor.clear().lineStyle(dikte, palet.oudPapier.getal, 0.55).beginPath().arc(0, 0, straal, -1.1, 1.1).strokePath();
+    const tekenSpoor = (straal: number) => {
+      if (straal === 40) spoor.setTexture(spoorBijlSleutel).setOrigin(spoorBijlOrigin.x, spoorBijlOrigin.y);
+      else spoor.setTexture(spoorMesSleutel).setOrigin(spoorMesOrigin.x, spoorMesOrigin.y);
     };
-    tekenSpoor(28, 4);
     spoor.setAlpha(0).setVisible(false);
 
     const figuur = scene.add.container(0, 0, [loop, g, oplicht]);
@@ -1695,8 +1758,7 @@ export const vormen: Uiterlijk = {
       inHand(voorwerp) {
         inHandNu = voorwerp;
         loop.setVisible(voorwerp === 'pistool');
-        if (voorwerp === 'bijl') tekenSpoor(40, 7);
-        else tekenSpoor(28, 4);
+        tekenSpoor(voorwerp === 'bijl' ? 40 : 28);
       },
       zwaai(seconden) {
         // Van links naar rechts langs de voorkant, snel en duidelijk.
