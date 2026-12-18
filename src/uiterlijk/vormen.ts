@@ -2,9 +2,10 @@
 
 import Phaser from 'phaser';
 import { palet, doorzichtig, meng, type Kleur } from '../stijl/palet';
-import { icoon as maakIcoon, proviandBlikjeTextuur } from './iconen';
+import { icoon as maakIcoon, icoonTextuur } from './iconen';
 import { flakker } from '../stijl/gevoel';
 import { instellingen } from '../config/instellingen';
+import { scherm } from '../scherm';
 import type { ProviandBeeld, TentBeeld, Uiterlijk, Voorwerp } from './uiterlijk';
 
 const GLOED = 'vormen-gloed';
@@ -942,7 +943,8 @@ export const vormen: Uiterlijk = {
         // De blikjes worden pas gemaakt als ze nodig zijn, en daarna alleen nog aan- of uitgezet.
         while (blikjes.length < Math.min(aantal, plekken.length)) {
           const [x, y] = plekken[blikjes.length];
-          const blik = scene.add.image(x, y, proviandBlikjeTextuur(scene)).setDisplaySize(maat, maat * (18 / 14));
+          // Sinds 0.15.1 het eten-icoon van de eigenaar (twee blikjes), klein; één keer verkleind en hergebruikt.
+          const blik = scene.add.image(x, y, icoonTextuur(scene, 'eten', 48)).setDisplaySize(maat * 1.2, maat * 1.2);
           blikjes.push(blik);
           beeld.add(blik);
         }
@@ -1148,7 +1150,7 @@ export const vormen: Uiterlijk = {
     };
   },
 
-  vakje(scene, maat, getal) {
+  vakje(scene, maat, getal, vergroting = 1) {
     const half = maat / 2;
     const achter = scene.add.graphics();
     achter.fillStyle(palet.nachtzwart.getal, 0.6).fillRect(-half + 3, -half + 4, maat, maat);
@@ -1156,7 +1158,11 @@ export const vormen: Uiterlijk = {
     const rand = scene.add.graphics();
     // Het plaatje zit in een eigen laagje dat kan "draaien" (omklappen zoals een rol).
     const plaatje = scene.add.graphics();
-    const rol = scene.add.container(0, 0, [plaatje]);
+    // Mes en hakbijl (sinds 0.15.1): de icoontjes van de eigenaar. Ze worden pas gemaakt als ze nodig zijn, scherp
+    // op de maat waarop ze getoond worden (bij een vondst groter: `vergroting`). Het pistool blijft getekend.
+    const foto = scene.add.image(0, 0, '__DEFAULT').setVisible(false);
+    const rol = scene.add.container(0, 0, [plaatje, foto]);
+    const fotoMaat = maat * 0.86;
     const delen: Phaser.GameObjects.GameObject[] = [achter, rand, rol];
     if (getal) {
       getal.setOrigin(1, 1).setPosition(half - 3, half - 1).setVisible(false);
@@ -1181,23 +1187,15 @@ export const vormen: Uiterlijk = {
 
     const tekenPlaatje = (voorwerp: Voorwerp | null) => {
       plaatje.clear().setAngle(0);
-      if (voorwerp === 'pistool') {
+      foto.setVisible(false);
+      if (voorwerp === 'mes' || voorwerp === 'bijl') {
+        const naam = voorwerp === 'mes' ? 'mes' : 'hakbijl';
+        foto.setTexture(icoonTextuur(scene, naam, fotoMaat * vergroting * scherm.scherpte)).setDisplaySize(fotoMaat, fotoMaat).setVisible(true);
+      } else if (voorwerp === 'pistool') {
         plaatje.fillStyle(palet.beton.getal, 1).fillRect(-13, -9, 24, 7).fillRect(-13, -2, 9, 3);
         plaatje.fillStyle(palet.hout.getal, 1).fillRect(-13, 0, 8, 12);
         plaatje.lineStyle(1.5, palet.nachtzwart.getal, 1).strokeRect(-13, -9, 24, 7).strokeRect(-13, 0, 8, 12);
         plaatje.lineStyle(1.5, palet.beton.getal, 1).strokeRect(-4, -1, 5, 5);
-      } else if (voorwerp === 'mes') {
-        plaatje.fillStyle(palet.hout.getal, 1).fillRect(-14, -2, 11, 5);
-        plaatje.fillStyle(palet.oudPapier.getal, 1).fillTriangle(-3, -4, -3, 4, 15, 0);
-        plaatje.lineStyle(1, palet.nachtzwart.getal, 0.9).strokeTriangle(-3, -4, -3, 4, 15, 0);
-        plaatje.setAngle(-35);
-      } else if (voorwerp === 'bijl') {
-        // Een hakbijl: lange houten steel, een grijze kop met een lichte snede.
-        plaatje.fillStyle(palet.hout.getal, 1).fillRect(-3, -14, 5, 28);
-        plaatje.fillStyle(palet.beton.getal, 1).fillRect(2, -14, 9, 10);
-        plaatje.fillStyle(palet.oudPapier.getal, 1).fillRect(10, -14, 3, 10);
-        plaatje.lineStyle(1.5, palet.nachtzwart.getal, 1).strokeRect(2, -14, 11, 10).strokeRect(-3, -14, 5, 28);
-        plaatje.setAngle(20);
       } else {
         // Leeg: twee dichtgetimmerde planken.
         plaatje.lineStyle(4, palet.hout.getal, 0.7).lineBetween(-14, -10, 14, 10).lineBetween(-14, 10, 14, -10);

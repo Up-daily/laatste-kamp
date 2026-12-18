@@ -15,7 +15,7 @@ import { palet, zeldzaamheidKleur } from '../stijl/palet';
 import { letters } from '../stijl/letters';
 import { teksten } from '../teksten/nl';
 import { uiterlijk, type KleineBalk, type Levensbalk, type MuntenTeller, type Teller, type Vakje } from '../uiterlijk/uiterlijk';
-import { icoon } from '../uiterlijk/iconen';
+import { icoon, type IcoonNaam } from '../uiterlijk/iconen';
 import { isErEenNieuweVersie, laadNieuweVersie, versie, versieDatum } from '../systemen/versie';
 import { wapens, zeldzaamheden, type WapenNaam, type Zeldzaamheid } from '../config/wapens';
 import { verbeteringen, type Verbetering } from '../systemen/Ervaring';
@@ -124,6 +124,7 @@ export class HudScene extends Phaser.Scene {
   private gebaarTikken: number[] = [];
   private melding!: Phaser.GameObjects.Container;
   private meldingTekst!: Phaser.GameObjects.Text;
+  private meldingIcoon!: Phaser.GameObjects.Image;
   private dagKnoppen!: Phaser.GameObjects.Container;
   private pauzeKnop!: Phaser.GameObjects.Container;
   private pauzeLaag!: Phaser.GameObjects.Rectangle;
@@ -244,7 +245,8 @@ export class HudScene extends Phaser.Scene {
     this.vasthoudRing.beeld.setDepth(41).setVisible(false);
     this.maakGeheimGebaar();
     this.maakBalkTikken();
-    this.pauzeKnop = this.knop(teksten.pauzeKnop, 42, 38, 16, () => this.pauzeer()).setDepth(40);
+    // Sinds 0.15.1 het plaatje van de eigenaar (een houten pauzeknop); de tikplek is ruimer dan het plaatje.
+    this.pauzeKnop = this.plaatjeKnop('knop-pauze', 42, 52, () => this.pauzeer()).setDepth(40);
     this.maakVakjes();
 
     this.maakAftelling();
@@ -422,7 +424,7 @@ export class HudScene extends Phaser.Scene {
           kleur: (n) => (n > 0 ? palet.oudPapier.hex : palet.roest.hex),
         },
         // Eten (0.15.0): bij je, en in de proviand (het bordje toont dan een kistje in plaats van een tentje).
-        { teller: etenTeller, getoond: () => spel().held.eten, verdeling: () => ({ bijJe: spel().held.eten, inKamp: spel().proviand.eten }), kamp: 'proviand' },
+        { teller: etenTeller, getoond: () => spel().held.etenBijJe, verdeling: () => ({ bijJe: spel().held.etenBijJe, inKamp: spel().proviand.eten }), kamp: 'proviand' },
         { teller: houtTeller, getoond: () => spel().bouw.houtInOpslag, verdeling: () => ({ bijJe: houtBijJe(), inKamp: spel().bouw.houtInOpslag }) },
         { teller: { beeld: this.teller.beeld, icoon: this.teller.blikje, getal: this.teller.getal } },
         { teller: lappenTeller, getoond: () => spel().held.lappen },
@@ -681,7 +683,7 @@ export class HudScene extends Phaser.Scene {
     const maat = instellingen.vakjes.maat;
     const kleur = zeldzaamheidKleur[zeldzaamheid];
     const gloed = uiterlijk.vondstGloed(this, kleur, v.gloedMaat);
-    const vak = uiterlijk.vakje(this, maat, null);
+    const vak = uiterlijk.vakje(this, maat, null, v.groot * this.bordSchaal() * 1.08);
     vak.zetInhoud(voorwerp, false);
     vak.zetGekozen(false);
     vak.beeld.setAlpha(1).setScale(v.groot);
@@ -768,7 +770,7 @@ export class HudScene extends Phaser.Scene {
   /** Bij een nieuw verbeterpunt de korte melding "Level up!". (Sinds 0.9.0 geen zwevende "+10 XP" meer bij de zombie.) */
   private toonXp(_x: number, _y: number, _aantal: number, nieuwePunten: number): void {
     if (nieuwePunten <= 0) return;
-    this.toonMelding(teksten.verbeterpunt);
+    this.toonMelding(teksten.verbeterpunt, true);
     geluid.speel('levelUp');
   }
 
@@ -800,7 +802,9 @@ export class HudScene extends Phaser.Scene {
     // Het ervaringsbalkje (sinds 0.12.1 hier, niet meer op het scherm): zo ver ben je naar het volgende punt.
     const xp = uiterlijk.ervaringsBalk(this, 200);
     xp.zet(ervaring.voortgang);
-    xp.beeld.setY(-95);
+    xp.beeld.setPosition(5, -95);
+    // Sinds 0.15.1 het icoon "level" ervoor, zoals het blikje voor de hongerbalk.
+    const xpIcoon = icoon(this, 'knop-level', 24).setPosition(-112, -95);
     // De hongerbalk van de held (sinds 0.15.0, hier altijd zichtbaar): een blikje en de balk.
     const honger = this.spel.heldHonger.balk;
     const hongerBlik = icoon(this, 'eten');
@@ -809,7 +813,7 @@ export class HudScene extends Phaser.Scene {
     hongerBalk.fillStyle(palet.nachtzwart.getal, 1).fillRect(-96, -76, 202, 12);
     hongerBalk.lineStyle(1, palet.hout.getal, 1).strokeRect(-96, -76, 202, 12);
     hongerBalk.fillStyle((honger < 0.25 ? palet.roest : palet.gloed).getal, 1).fillRect(-94, -74, 198 * honger, 8);
-    const delen: Phaser.GameObjects.GameObject[] = [bord, punten, xp.beeld, hongerBlik, hongerBalk];
+    const delen: Phaser.GameObjects.GameObject[] = [bord, punten, xp.beeld, xpIcoon, hongerBlik, hongerBalk];
     const waarde: Record<Verbetering, string> = {
       leven: t.leven(instellingen.held.leven + ervaring.extraLeven),
       snelheid: t.snelheid(Math.round((ervaring.snelheidKeer - 1) * 100)),
@@ -1164,11 +1168,15 @@ export class HudScene extends Phaser.Scene {
   private maakMelding(): void {
     this.meldingTekst = this.tekst('', letters.stencil, 18, palet.gloed.hex).setShadow(1, 1, palet.nachtzwart.hex, 0, false, true);
     this.melding = uiterlijk.bord(this, 230, 54, this.meldingTekst).setDepth(95).setVisible(false);
+    // Een icoon links op het bordje (sinds 0.15.1 bij "Level up!"); bij andere meldingen niet.
+    this.meldingIcoon = icoon(this, 'knop-level', 38).setX(-90).setVisible(false);
+    this.melding.add(this.meldingIcoon);
   }
 
-  /** Kort een houten bordje met een tekst, dat vanzelf weer verdwijnt. */
-  private toonMelding(tekst: string): void {
-    this.meldingTekst.setText(tekst);
+  /** Kort een houten bordje met een tekst (en eventueel een icoon ervoor), dat vanzelf weer verdwijnt. */
+  private toonMelding(tekst: string, metIcoon = false): void {
+    this.meldingTekst.setText(tekst).setX(metIcoon ? 20 : 0);
+    this.meldingIcoon.setVisible(metIcoon);
     this.tweens.killTweensOf(this.melding);
     this.melding.setVisible(true).setAlpha(0).setScale(0.8);
     this.tweens.add({ targets: this.melding, alpha: 1, scale: 1, duration: 250, ease: 'Back.easeOut' });
@@ -1186,7 +1194,7 @@ export class HudScene extends Phaser.Scene {
   /** Overdag onderin: "Held" (verbeterpunten besteden) en "Start de nacht". */
   private maakDag(): void {
     // Drie knoppen naast elkaar: Held, Bouwen en Start de nacht (samen DAG_RIJ breed).
-    const held = this.knop(teksten.held.knop(0), 100, 52, 18, () => this.openHeldBord()).setX(-136);
+    const held = this.metIcoon(this.knop(teksten.held.knop(0), 100, 52, 18, () => this.openHeldBord()), 'knop-held', 100, 34).setX(-136);
     this.heldKnopTekst = held.list[1] as Phaser.GameObjects.Text;
     const bouwen = this.knop(teksten.bouwen.knop, 110, 52, 18, () => this.openBouwBord()).setX(-23);
     const start = this.knop(teksten.startNacht, 150, 52, 18, () => this.spel.startNacht()).setX(111);
@@ -1247,18 +1255,20 @@ export class HudScene extends Phaser.Scene {
     kop.setY(-181);
     const delen: Phaser.GameObjects.GameObject[] = [bord];
     // Alleen knoppen (sinds 0.12.1): geen uitleg of prijzen. Wat (nog) niet kan, is grijs.
-    const rij = (y: number, naam: string, kan: boolean, actie: () => void) => {
+    // Sinds 0.15.1 met het icoon van het gebouw links op de knop.
+    const rij = (y: number, naam: string, kan: boolean, actie: () => void, plaatje?: IcoonNaam) => {
       const knop = this.knop(naam, 200, 46, 19, actie).setPosition(0, y);
+      if (plaatje) this.metIcoon(knop, plaatje, 200, 40);
       if (!kan) knop.setAlpha(0.35).disableInteractive();
       delen.push(knop);
     };
     // B6: eerst de tent (van lappen). Opslag en muur zijn van hout: grijs tot je de hakbijl hebt.
     const bijl = this.spel.held.heeft('bijl');
-    rij(-127, t.tent, true, () => this.startBouwstand('tent'));
-    rij(-73, t.opslag, bijl, () => this.startBouwstand('opslag'));
-    rij(-19, t.muur, bijl, () => this.startBouwstand('muur'));
+    rij(-127, t.tent, true, () => this.startBouwstand('tent'), 'tent');
+    rij(-73, t.opslag, bijl, () => this.startBouwstand('opslag'), 'opslag');
+    rij(-19, t.muur, bijl, () => this.startBouwstand('muur'), 'muur');
     // De proviandhut (0.15.0): de kist uitbouwen. Eén keer: grijs als hij er al is of al getekend staat.
-    rij(35, t.proviandhut, bijl && this.spel.proviand.soort === 'kist' && !bouw.proviandhutGepland, () => this.startBouwstand('proviand'));
+    rij(35, t.proviandhut, bijl && this.spel.proviand.soort === 'kist' && !bouw.proviandhutGepland, () => this.startBouwstand('proviand'), 'proviand');
     rij(89, t.weghalen, bouw.lijst.length > 0 || this.spel.tenten.lijst.some((x) => !x.eigen), () => this.startBouwstand('weg'));
     delen.push(this.knop(t.sluiten, 140, 46, 19, () => this.sluitBouwBord()).setY(163));
     const { breedte, hoogte } = scherm;
@@ -1602,18 +1612,23 @@ export class HudScene extends Phaser.Scene {
     kop.setY(-112);
     const verder = this.knop(teksten.verder, 150, 48, 20, () => this.hervat()).setY(-58);
     const versieTekst = this.tekst(teksten.versie(versie, versieDatum), letters.typemachine, 12, palet.oudPapier.hex).setOrigin(0.5).setY(138).setAlpha(0.7);
-    const held = this.knop(teksten.held.knop(0), 150, 44, 18, () => this.openHeldBord()).setY(-4);
+    const held = this.metIcoon(this.knop(teksten.held.knop(0), 150, 44, 18, () => this.openHeldBord()), 'knop-held', 150, 32).setY(-4);
     this.pauzeHeldTekst = held.list[1] as Phaser.GameObjects.Text;
     // Geluid aan of uit (sinds 0.13.0), onthouden op dit toestel.
-    const geluidKnop = this.knop(geluid.aan ? teksten.geluidAan : teksten.geluidUit, 150, 44, 18, () => {
+    // Sinds 0.15.1 met een icoon ervoor; staat het uit, dan is het icoon vaag.
+    const geluidKnop = this.metIcoon(this.knop(geluid.aan ? teksten.geluidAan : teksten.geluidUit, 170, 44, 18, () => {
       geluid.zetAan(!geluid.aan);
       this.pasIn((geluidKnop.list[1] as Phaser.GameObjects.Text).setText(geluid.aan ? teksten.geluidAan : teksten.geluidUit));
-    }).setY(46);
+      geluidIcoon.setAlpha(geluid.aan ? 1 : 0.4);
+    }), 'knop-geluid', 170, 32).setY(46);
+    const geluidIcoon = (geluidKnop.list[geluidKnop.list.length - 1] as Phaser.GameObjects.Image).setAlpha(geluid.aan ? 1 : 0.4);
     // Muziek aan of uit (sinds 0.13.1), los van het geluid, ook onthouden.
-    const muziekKnop = this.knop(geluid.muziekAan ? teksten.muziekAan : teksten.muziekUit, 150, 44, 18, () => {
+    const muziekKnop = this.metIcoon(this.knop(geluid.muziekAan ? teksten.muziekAan : teksten.muziekUit, 170, 44, 18, () => {
       geluid.zetMuziekAan(!geluid.muziekAan);
       this.pasIn((muziekKnop.list[1] as Phaser.GameObjects.Text).setText(geluid.muziekAan ? teksten.muziekAan : teksten.muziekUit));
-    }).setY(96);
+      muziekIcoon.setAlpha(geluid.muziekAan ? 1 : 0.4);
+    }), 'knop-muziek', 170, 32).setY(96);
+    const muziekIcoon = (muziekKnop.list[muziekKnop.list.length - 1] as Phaser.GameObjects.Image).setAlpha(geluid.muziekAan ? 1 : 0.4);
     this.pauzeBord = this.add.container(0, 0, [bord, verder, held, geluidKnop, muziekKnop, versieTekst]).setDepth(97).setVisible(false);
   }
 
@@ -1756,7 +1771,33 @@ export class HudScene extends Phaser.Scene {
   /** Een knop die even inveert als je hem indrukt, en pas bij loslaten iets doet. */
   private knop(inhoud: string, breedte: number, hoogte: number, grootte: number, actie: () => void): Phaser.GameObjects.Container {
     const tekst = this.pasIn(this.tekst(inhoud, letters.stencil, grootte, palet.nachtzwart.hex), breedte - 14);
-    const knop = uiterlijk.knop(this, breedte, hoogte, tekst);
+    return this.drukbaar(uiterlijk.knop(this, breedte, hoogte, tekst), actie);
+  }
+
+  /**
+   * Een knop die alleen een plaatje is (sinds 0.15.1, de pauzeknop): `maat` groot, met een ruimere tikplek
+   * (`tikMaat`), zodat hij met een duim goed te raken is.
+   */
+  private plaatjeKnop(naam: IcoonNaam, maat: number, tikMaat: number, actie: () => void): Phaser.GameObjects.Container {
+    const knop = this.add.container(0, 0, [icoon(this, naam, maat)]);
+    knop.setSize(tikMaat, tikMaat);
+    return this.drukbaar(knop, actie);
+  }
+
+  /**
+   * Een icoon links op een knop (sinds 0.15.1); de tekst schuift op en past zich aan de overgebleven ruimte aan.
+   * Het icoon komt achteraan in de knop (list[1] blijft de tekst).
+   */
+  private metIcoon(knop: Phaser.GameObjects.Container, naam: IcoonNaam, breedte: number, maat: number): Phaser.GameObjects.Container {
+    const tekst = knop.list[1] as Phaser.GameObjects.Text;
+    const ruimte = breedte - 14 - maat - 4;
+    this.pasIn(tekst.setX((maat + 4) / 2), ruimte);
+    knop.add(icoon(this, naam, maat).setX(-breedte / 2 + 6 + maat / 2));
+    return knop;
+  }
+
+  /** Indrukken: even kleiner; pas bij loslaten (nog op de knop) gebeurt er iets. */
+  private drukbaar(knop: Phaser.GameObjects.Container, actie: () => void): Phaser.GameObjects.Container {
     knop.setInteractive({ useHandCursor: true });
     let ingedrukt = false;
     knop.on(Phaser.Input.Events.GAMEOBJECT_POINTER_DOWN, () => {

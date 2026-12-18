@@ -167,14 +167,24 @@ export class Held {
     return erbij;
   }
 
-  /** Zoveel eten (blikjes) draagt hij mee (B3); hij legt het vanzelf in de proviand (sinds 0.15.0). */
+  /**
+   * Zijn eigen voorraad blikjes (sinds 0.15.1, hooguit instellingen.eten.dragen): daar eet hij uit als hij honger
+   * heeft, zodat hij niet steeds naar de proviand hoeft. Bij de proviand vult hij hem vanzelf aan.
+   */
   eten = 0;
+  /** Buit-eten dat hij meeneemt voor de proviand (wat niet meer in zijn eigen voorraad past; hooguit eten.meeDragen). */
+  etenMee = 0;
   /** Zoveel lappen draagt hij mee (B5): alles wat hij vindt (ze zijn licht). Hij legt ze vanzelf bij een tent-tekening. */
   lappen = 0;
 
-  /** Kan hij nog eten dragen? */
+  /** Kan hij nog eten dragen (in zijn eigen voorraad of mee voor de proviand)? */
   get etenVol(): boolean {
-    return this.eten >= instellingen.eten.dragen;
+    return this.eten >= instellingen.eten.dragen && this.etenMee >= instellingen.eten.meeDragen;
+  }
+
+  /** Al het eten dat hij bij zich heeft. */
+  get etenBijJe(): number {
+    return this.eten + this.etenMee;
   }
 
   /** Kan hij nog kogels dragen? */
@@ -236,6 +246,7 @@ export class Held {
     this.vorige = null;
     this.draagt = 0;
     this.eten = 0;
+    this.etenMee = 0;
     this.lappen = 0;
     this.zetHonger(false);
     this.zetVerbeteringen(0, 1);
