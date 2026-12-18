@@ -13,10 +13,14 @@ interface Kogel {
   y: number;
   hoek: number;
   afgelegd: number;
+  /** Afgevuurd vanaf de muur (sinds 0.16.0): dan gaat hij over muren heen. */
+  overMuur: boolean;
 }
 
 export class Kogels {
   private readonly lijst: Kogel[] = [];
+  /** Muren (sinds 0.16.0): een kogel van de grond gaat er niet doorheen. */
+  muren: { muurTussen(ax: number, ay: number, bx: number, by: number): boolean } | null = null;
 
   constructor(
     private readonly scene: Phaser.Scene,
@@ -24,14 +28,14 @@ export class Kogels {
   ) {}
 
   /** Vuur een kogel af vanaf (x, y) in richting hoek. */
-  vuur(x: number, y: number, hoek: number): void {
+  vuur(x: number, y: number, hoek: number, overMuur = false): void {
     let kogel = this.lijst.find((k) => !k.actief);
     if (!kogel) {
       if (this.lijst.length >= instellingen.kogels.maxTegelijk) return;
-      kogel = { beeld: uiterlijk.kogel(this.scene).setDepth(this.diepte), actief: false, x: 0, y: 0, hoek: 0, afgelegd: 0 };
+      kogel = { beeld: uiterlijk.kogel(this.scene).setDepth(this.diepte), actief: false, x: 0, y: 0, hoek: 0, afgelegd: 0, overMuur: false };
       this.lijst.push(kogel);
     }
-    Object.assign(kogel, { actief: true, x, y, hoek, afgelegd: 0 });
+    Object.assign(kogel, { actief: true, x, y, hoek, afgelegd: 0, overMuur });
     kogel.beeld.setPosition(x, y).setRotation(hoek).setVisible(true).setActive(true);
   }
 
@@ -70,6 +74,13 @@ export class Kogels {
         }
       }
 
+      // Een muur in de weg (en niet vanaf de muur geschoten)? Dan blijft de kogel erin steken.
+      const muren = k.overMuur ? null : this.muren;
+      const tot = getroffen ? dichtst : stap;
+      if (muren && muren.muurTussen(k.x, k.y, k.x + dx * tot, k.y + dy * tot)) {
+        this.weg(k);
+        continue;
+      }
       if (getroffen) {
         geraakt(getroffen, k.hoek);
         this.weg(k);

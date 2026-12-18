@@ -9,7 +9,7 @@ import type { Kampvuur } from '../figuren/Kampvuur';
 import type { Held } from '../figuren/Held';
 import type { Bos } from './Bos';
 import type { Kamp, VerschijnVerbod } from './Kamp';
-import type { Bouwwerken } from './Bouwwerken';
+import type { Bouwwerk, Bouwwerken } from './Bouwwerken';
 import type { Tenten } from './Tenten';
 
 interface Punt {
@@ -45,6 +45,8 @@ export class Zombies {
   kamp: Kamp | null = null;
   /** Muren: zombies kunnen er niet door en slaan ze kapot. */
   muren: Bouwwerken | null = null;
+  /** Het stuk muur onder de held als hij op de muur staat (sinds 0.16.0): daar slaan zombies op in plaats van op hem. */
+  stukOnderHeld: () => Bouwwerk | null = () => null;
   /** De tenten: zombies lopen er omheen (sinds 0.11.0) en vallen ze (nog) niet aan. */
   tenten: Tenten | null = null;
   /** Waar geen zombie mag verschijnen: de bouwgrens van het kamp, en later gebouwen en muren. */
@@ -165,6 +167,10 @@ export class Zombies {
     const jaagAfstand = held.wapen.geluid;
     const vuurRing = instellingen.kampvuur.botsStraal + straal;
     const heldRing = held.straal + straal;
+    // Op de muur raken ze hem niet; ze slaan op het stuk onder hem. Op de grond zien ze hem niet door een muur.
+    const heldBoven = held.opMuur;
+    const onderHeld = heldBoven ? this.stukOnderHeld() : null;
+    const { zichtSeconden } = instellingen.zombies;
     // Dezelfde lijst elk beeld hergebruiken (geen nieuw lijstje per beeld: dat geeft opruimpieken).
     const actief = this.actief;
     actief.length = 0;
@@ -191,7 +197,15 @@ export class Zombies {
         z.slaat = false;
         continue;
       }
-      const naarHeld = held.levend && (held.x - z.x) ** 2 + (held.y - z.y) ** 2 < jaagAfstand * jaagAfstand;
+      let naarHeld = held.levend && (held.x - z.x) ** 2 + (held.y - z.y) ** 2 < jaagAfstand * jaagAfstand;
+      if (naarHeld && !heldBoven && this.muren) {
+        z.zichtKlok -= dt;
+        if (z.zichtKlok <= 0) {
+          z.zichtKlok += zichtSeconden;
+          z.zietHeld = !this.muren.muurTussen(z.x, z.y, held.x, held.y);
+        }
+        naarHeld = z.zietHeld;
+      }
       z.doel = naarHeld ? 'held' : 'vuur';
       const doel: Punt = naarHeld ? held : vuur;
       const ring = naarHeld ? heldRing : vuurRing;
@@ -249,7 +263,7 @@ export class Zombies {
     }
 
     // 3. Niet door de held heen (een neergevallen held ligt op de grond: daar lopen ze overheen).
-    if (held.levend) {
+    if (held.levend && !heldBoven) {
       for (const z of actief) {
         const dx = z.x - held.x;
         const dy = z.y - held.y;
@@ -287,6 +301,8 @@ export class Zombies {
       z.y = Phaser.Math.Clamp(z.y, straal, kaartMaat.hoogte - straal);
       // Niet door een muur: blijft ervoor staan en slaat erop (slim eromheen lopen komt later, K16).
       z.muur = this.muren?.duwWeg(z, straal) ?? null;
+      // Bij de held op de muur: ze slaan op het stuk onder hem.
+      if (onderHeld && z.slaat && z.doel === 'held') z.muur ??= onderHeld;
       if (z.muur && !z.vluchtend) {
         z.slaat = true;
         z.hoek = Math.atan2(z.muur.y - z.y, z.muur.x - z.x);
@@ -312,7 +328,7 @@ export class Zombies {
       if (z.muur) {
         this.muren?.raak(z.muur, z.schade);
       } else if (z.doel === 'held') {
-        if (held.raak(z.schade)) uitkomst.heldDood = true;
+        if (!heldBoven && held.raak(z.schade)) uitkomst.heldDood = true;
       } else if (vuur.raak(z.schade)) {
         uitkomst.vuurGedoofd = true;
       }

@@ -210,6 +210,7 @@ export const teksten = {
     directHakken: 'Direct hakken',
     gewoonHakken: 'Gewoon hakken',
     verschijnplekken: 'Toon verschijnplekken',
+    ommuring: 'Ommuring rond het vuur',
     alleenOverdag: 'Alleen overdag',
     testmodusUit: 'Testmodus uit',
     sluiten: 'Sluiten',

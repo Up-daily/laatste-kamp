@@ -28,6 +28,8 @@ const BOUW = 'vormen-bouw';
 /** Een stuk muur in het plaatje: één vakje lang, met aan beide kanten een halve paal erbij. */
 const MUUR_LENGTE = instellingen.kaart.vakjeGrootte;
 const MUUR_DIKTE = instellingen.muur.dikte;
+/** Zoveel langer dan het stuk zelf is het plaatje van een stuk muur (de palen op de knikken dekken de rest). */
+export const MUUR_OVERLAP = 4;
 const OPSLAG_MAAT = instellingen.kaart.vakjeGrootte * instellingen.opslag.vakjes;
 /** Een stam is zo lang en zo dik (in de wereld). */
 const STAM_LENGTE = 30;
@@ -132,7 +134,8 @@ function bouwTextuur(scene: Phaser.Scene, soort: 'muur' | 'opslag' | 'tent' | 'p
   const tentB = soort === 'proviand' ? instellingen.proviand.hut.breedte : instellingen.tent.breedte;
   const tentH = soort === 'proviand' ? instellingen.proviand.hut.hoogte : instellingen.tent.hoogte;
   const ingangStrook = soort === 'proviand' ? instellingen.proviand.ingangStrook : instellingen.tent.ingangStrook;
-  const lang = soort === 'muur' ? MUUR_LENGTE + MUUR_DIKTE : metStrook ? tentB + ingangStrook : OPSLAG_MAAT + 8;
+  // Een stuk muur is sinds 0.16.0 precies zo lang als het stuk (plus een klein beetje): op elke knik staat een paal.
+  const lang = soort === 'muur' ? MUUR_LENGTE + MUUR_OVERLAP : metStrook ? tentB + ingangStrook : OPSLAG_MAAT + 8;
   const hoog = soort === 'muur' ? MUUR_DIKTE : metStrook ? tentH : OPSLAG_MAAT + 8;
   const doek = scene.textures.createCanvas(sleutel, (lang + marge * 2) * FIJN, (hoog + marge * 2) * FIJN);
   if (!doek) return sleutel;
@@ -200,9 +203,25 @@ function bouwTextuur(scene: Phaser.Scene, soort: 'muur' | 'opslag' | 'tent' | 'p
     ctx.strokeRect(tentB + 1, 1, ingangStrook - 2, tentH - 2);
     ctx.setLineDash([]);
   } else if (soort === 'muur') {
+    // Sinds 0.16.0 een muur om op te lopen: een loopbrug van dwarse planken, met aan beide kanten een donkere balk
+    // (de rand waar je achter staat) en palen aan de uiteinden.
+    const rand = Math.max(4, Math.round(hoog * 0.17));
     plankenRij(0, 0, lang, hoog, true);
-    paal(MUUR_DIKTE / 2, MUUR_DIKTE / 2, MUUR_DIKTE);
-    paal(lang - MUUR_DIKTE / 2, MUUR_DIKTE / 2, MUUR_DIKTE);
+    if (stijl === 'hout') {
+      for (const y of [0, hoog - rand]) {
+        ctx.fillStyle = palet.aarde.hex;
+        ctx.fillRect(0, y, lang, rand);
+        ctx.fillStyle = doorzichtig(palet.oudPapier, 0.12);
+        ctx.fillRect(0, y, lang, 1);
+        ctx.strokeStyle = doorzichtig(palet.nachtzwart, 0.7);
+        ctx.lineWidth = 1;
+        ctx.strokeRect(0, y, lang, rand);
+      }
+    } else {
+      ctx.strokeStyle = doorzichtig(stijl === 'plan' ? palet.blauwdruk : palet.roest, 0.8);
+      ctx.lineWidth = 1;
+      for (const y of [rand, hoog - rand]) ctx.beginPath(), ctx.moveTo(2, y), ctx.lineTo(lang - 2, y), ctx.stroke();
+    }
   } else {
     // Een laag hekje rondom; binnen een beetje aangestampte grond.
     const m = OPSLAG_MAAT + 8;
@@ -666,6 +685,44 @@ export const vormen: Uiterlijk = {
         ctx.beginPath();
         ctx.arc(1 + maat / 2, 1 + maat / 2, maat * 0.16, 0, Math.PI * 2);
         ctx.stroke();
+        doek.refresh();
+      }
+    }
+    return scene.add.image(0, 0, sleutel).setScale(1 / FIJN);
+  },
+
+  trap(scene, lengte, breedte) {
+    const sleutel = `vormen-trap-${lengte}x${breedte}`;
+    if (!scene.textures.exists(sleutel)) {
+      const marge = 2;
+      const doek = scene.textures.createCanvas(sleutel, (lengte + marge * 2) * FIJN, (breedte + marge * 2) * FIJN);
+      const ctx = doek?.getContext();
+      if (doek && ctx) {
+        ctx.scale(FIJN, FIJN);
+        ctx.translate(marge, marge);
+        // Schaduw op de grond, iets breder naar de voet toe.
+        ctx.fillStyle = doorzichtig(palet.nachtzwart, 0.45);
+        ctx.fillRect(1.5, 2, lengte, breedte);
+        // Twee zijbalken (langs de muur en aan de buitenkant), met losse treden ertussen: donker bij de voet (laag),
+        // lichter naar boven (dichter bij de muur en de camera). Tussen de treden een donkere kier.
+        const balk = 3;
+        ctx.fillStyle = doorzichtig(palet.nachtzwart, 0.6);
+        ctx.fillRect(0, balk, lengte, breedte - 2 * balk);
+        const treden = Math.max(4, Math.round(lengte / 8));
+        const t = lengte / treden;
+        for (let i = 0; i < treden; i++) {
+          const x = i * t + 1;
+          ctx.fillStyle = meng(palet.aarde, palet.hout, 0.3 + (0.7 * i) / (treden - 1));
+          ctx.fillRect(x, balk, t - 2.2, breedte - 2 * balk);
+          ctx.fillStyle = doorzichtig(palet.oudPapier, 0.1 + (0.18 * i) / treden);
+          ctx.fillRect(x, balk, t - 2.2, 1.2);
+        }
+        ctx.fillStyle = palet.aarde.hex;
+        ctx.fillRect(0, 0, lengte, balk);
+        ctx.fillRect(0, breedte - balk, lengte, balk);
+        ctx.strokeStyle = doorzichtig(palet.nachtzwart, 0.75);
+        ctx.lineWidth = 1;
+        ctx.strokeRect(0, 0, lengte, breedte);
         doek.refresh();
       }
     }

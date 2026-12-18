@@ -22,10 +22,14 @@
 //   (een echte tent: vast, met slaapplekken en plek voor eten). Vóór de ingang blijft een strook vrij.
 // - De opslag is een laag hekje: je loopt eroverheen. Is hij af, dan kun je er hout in leggen en weer uit halen.
 // - Bouwwerken tellen mee voor de regel dat zombies niet vlak naast bouwwerken verschijnen (VerschijnVerbod).
+// - Sinds 0.16.0 zijn muren breed genoeg om erop te lopen. Bij elke getrokken muur zet het spel om de zoveel
+//   beeldpunten een trap (instellingen.muur.trapAfstand, minstens één). Welke kant de trap op staat en het lopen op
+//   de muur staan in Muurloop.ts; hier staan alleen de trap-gegevens per stuk en de meldingen als er iets verandert.
 
 import Phaser from 'phaser';
 import { instellingen } from '../config/instellingen';
 import { uiterlijk } from '../uiterlijk/uiterlijk';
+import { MUUR_OVERLAP } from '../uiterlijk/vormen';
 import { letters } from '../stijl/letters';
 import { palet } from '../stijl/palet';
 import { teksten } from '../teksten/nl';
@@ -81,6 +85,11 @@ export interface Bouwwerk extends Vorm {
   vanB?: boolean;
   /** Gebouw (tent, opslag): het draaipunt, de hoek en de rechthoek in zijn eigen assenstelsel (sinds 0.14.0). */
   draai?: Gedraaid;
+  /**
+   * Muur (sinds 0.16.0): dit stuk heeft een trap. `kant` is de kant (+1 of -1, links of rechts van a naar b) die
+   * het spel uitrekende; `hand` de kant die de speler koos door erop te tikken (of null); `beeld` het plaatje.
+   */
+  trap?: { kant: 1 | -1; hand: 1 | -1 | null; beeld: Phaser.GameObjects.Image | null };
   /** Opslag: het getal "12/30" en de stammen die erin liggen. */
   bordje?: Phaser.GameObjects.Text;
   stapel?: Phaser.GameObjects.Image[];
@@ -231,6 +240,10 @@ export class Bouwwerken implements VerschijnVerbod {
   magProviandhut: () => boolean = () => true;
   /** Lappen die terugkomen (een tent-tekening weghalen): terug in de handen van de held. */
   lappenTerug: (aantal: number) => void = () => {};
+  /** Er kwamen muren bij of gingen er weg (sinds 0.16.0): de binnenkant en de trappen opnieuw uitrekenen. */
+  muurVorm: () => void = () => {};
+  /** Een stuk muur is af, of kapot (sinds 0.16.0): trappen tonen of weghalen, en wie erop staat. */
+  muurStaat: (b: Bouwwerk, kapot: boolean) => void = () => {};
   /** Omtrek van alle stukken muur die af zijn (om snel te weten of iemand er ver vandaan is). */
   private muurVak = new Phaser.Geom.Rectangle();
   /**
@@ -603,8 +616,52 @@ export class Bouwwerken implements VerschijnVerbod {
       b.groep = nieuw;
       nieuw.push(b);
     });
+    this.zetTrappen(nieuw);
     this.werkKnopenBij();
+    this.muurVorm();
     return nieuw;
+  }
+
+  /**
+   * Trappen voor een net getrokken muur (sinds 0.16.0): om de instellingen.muur.trapAfstand beeldpunten een trap,
+   * gelijk verdeeld, en minstens één. Een trap hoort bij één stuk (in het midden ervan); de kant rekent Muurloop uit.
+   */
+  private zetTrappen(stukken: readonly Bouwwerk[]): void {
+    const m = stukken.length;
+    if (m === 0) return;
+    const lengte = stukken.reduce((som, b) => som + Math.hypot(b.bx - b.ax, b.by - b.ay), 0);
+    const aantal = Math.max(1, Math.round(lengte / instellingen.muur.trapAfstand));
+    for (let j = 0; j < aantal; j++) {
+      const i = Phaser.Math.Clamp(Math.floor(((j + 0.5) * m) / aantal), 0, m - 1);
+      stukken[i].trap ??= { kant: 1, hand: null, beeld: null };
+    }
+  }
+
+  /**
+   * Testmenu (sinds 0.16.0): een kleine, dichte ommuring rond (cx, cy), meteen af, met trappen. Zonder de gewone
+   * regels (bomen, tenten), zodat hij altijd dicht is.
+   */
+  testRing(cx: number, cy: number, straal: number): void {
+    const n = Math.max(8, Math.round((Math.PI * 2 * straal) / this.vakje));
+    const punten = Array.from({ length: n }, (_, i) => {
+      const h = (i / n) * Math.PI * 2;
+      return { x: Math.round(cx + Math.cos(h) * straal), y: Math.round(cy + Math.sin(h) * straal) };
+    });
+    const nieuw: Bouwwerk[] = [];
+    punten.forEach((p, i) => {
+      const q = punten[(i + 1) % n];
+      const b = this.maak('muur', { ax: p.x, ay: p.y, bx: q.x, by: q.y }, instellingen.muur.houtPerStuk, instellingen.muur.leven);
+      b.groep = nieuw;
+      b.hout = b.nodig;
+      b.af = true;
+      this.toonVoortgang(b);
+      nieuw.push(b);
+    });
+    this.zetTrappen(nieuw);
+    this.werkMuurVakBij();
+    this.werkKnopenBij();
+    this.muurVorm();
+    for (const b of nieuw) this.muurStaat(b, false);
   }
 
   /** De opslag als bouwtekening neerzetten. Geeft hem, of null als het hier niet kan. */
@@ -686,10 +743,11 @@ export class Bouwwerken implements VerschijnVerbod {
     const y = (v.ay + v.by) / 2;
     beeld.setPosition(x, y);
     if (soort === 'muur' && beeld.texture.key.includes('-muur-')) {
-      const dikte = instellingen.muur.dikte;
       const lengte = Math.hypot(v.bx - v.ax, v.by - v.ay);
-      const basis = 1 / (beeld.width / (this.vakje + dikte + 6));
-      beeld.setRotation(Math.atan2(v.by - v.ay, v.bx - v.ax)).setScale((basis * (lengte + dikte + 6)) / (this.vakje + dikte + 6), basis);
+      // Het plaatje is zo lang als één vakje plus MUUR_OVERLAP (en 2 x 3 rand): rekken tot de lengte van dit stuk.
+      const plaatje = this.vakje + MUUR_OVERLAP + 6;
+      const basis = 1 / (beeld.width / plaatje);
+      beeld.setRotation(Math.atan2(v.by - v.ay, v.bx - v.ax)).setScale((basis * (lengte + MUUR_OVERLAP + 6)) / plaatje, basis);
     }
   }
 
@@ -848,6 +906,7 @@ export class Bouwwerken implements VerschijnVerbod {
         b.leven = b.max;
         this.werkMuurVakBij();
         geluid.speel('stukAf', doel);
+        if (b.soort === 'muur') this.muurStaat(b, false);
       }
       this.toonVoortgang(b);
     });
@@ -953,7 +1012,11 @@ export class Bouwwerken implements VerschijnVerbod {
     const terug = (b.af ? Math.floor(b.nodig * instellingen.bouwen.afbreekTerug) : b.hout) + b.inhoud;
     this.verwijderBeeld(b);
     if (b.af) this.werkMuurVakBij();
-    if (b.soort === 'muur') this.werkKnopenBij();
+    if (b.soort === 'muur') {
+      if (b.af) this.muurStaat(b, true);
+      this.werkKnopenBij();
+      this.muurVorm();
+    }
     const stammen = Math.floor(terug / instellingen.dragen.houtPerStam);
     if (stammen > 0) this.legStammen(b.x, b.y, stammen);
   }
@@ -962,6 +1025,10 @@ export class Bouwwerken implements VerschijnVerbod {
     this.scene.tweens.killTweensOf(b.echt);
     b.plan.destroy();
     b.echt.destroy();
+    if (b.trap) {
+      b.trap.beeld?.destroy();
+      b.trap.beeld = null;
+    }
     b.bordje?.destroy();
     for (const s of b.stapel ?? []) s.destroy();
   }
@@ -972,6 +1039,7 @@ export class Bouwwerken implements VerschijnVerbod {
     this.lijst.length = 0;
     this.werkMuurVakBij();
     this.werkKnopenBij();
+    this.muurVorm();
     this.verbergVoorbeeld();
     this.toonGrens(false);
   }
@@ -1001,8 +1069,8 @@ export class Bouwwerken implements VerschijnVerbod {
           p.t = true;
         }
       }
-      const tweeMuren = p.stukken.length === 2 && p.stukken[0].groep !== p.stukken[1].groep;
-      if (!p.t && p.stukken.length < 3 && !tweeMuren) continue;
+      // Sinds 0.16.0 (dikke muren) een paal op elk uiteinde en elke knik, ook midden in één getrokken muur: zo sluiten
+      // de stukken in een bocht netjes op elkaar aan (zonder uitstekende hoeken).
       // Hoe scherper de hoek tussen de muren, hoe dikker de paal (anders zie je de planken over elkaar).
       let scherpst = Math.PI;
       const hoeken = p.stukken.flatMap((b) => {
@@ -1013,7 +1081,9 @@ export class Bouwwerken implements VerschijnVerbod {
       });
       for (let i = 0; i < hoeken.length; i++) for (let j = i + 1; j < hoeken.length; j++) scherpst = Math.min(scherpst, Math.abs(Phaser.Math.Angle.Wrap(hoeken[i] - hoeken[j])));
       const dikte = instellingen.muur.dikte;
-      const maat = scherpst < Phaser.Math.DegToRad(50) ? dikte + 10 : dikte + 4;
+      // Een knik midden in één getrokken muur: een kleinere paal; een uiteinde of waar muren samenkomen: een grote.
+      const knik = p.stukken.length === 2 && !p.t && p.stukken[0].groep === p.stukken[1].groep;
+      const maat = scherpst < Phaser.Math.DegToRad(50) ? dikte + 10 : knik ? dikte - 6 : dikte + 2;
       const beeld = uiterlijk.muurPaal(this.scene, maat).setPosition(p.x, p.y).setDepth(this.diepte + 0.1);
       this.knopen.push({ beeld, stukken: p.stukken });
     }
@@ -1112,7 +1182,50 @@ export class Bouwwerken implements VerschijnVerbod {
     b.leven = b.max;
     this.toonVoortgang(b);
     this.werkMuurVakBij();
+    this.muurStaat(b, true);
     return true;
+  }
+
+  /** Het dichtstbijzijnde stuk muur dat af is, met zijn middellijn binnen `marge` van p (sinds 0.16.0); anders null. */
+  stukOnder(p: Punt, marge: number): Bouwwerk | null {
+    if (!this.muurVak.contains(p.x, p.y)) return null;
+    const v = this.vakje;
+    const bakje = this.muurBakjes.get(Math.floor(p.y / v) * 4096 + Math.floor(p.x / v)) ?? Bouwwerken.GEEN;
+    let beste: Bouwwerk | null = null;
+    let afstand = marge;
+    for (const b of bakje) {
+      const d = totLijn(p.x, p.y, b.ax, b.ay, b.bx, b.by).d;
+      if (d <= afstand) {
+        afstand = d;
+        beste = b;
+      }
+    }
+    return beste;
+  }
+
+  /**
+   * Staat er een stuk muur (af) tussen a en b (sinds 0.16.0)? Voor kogels en zicht: kogels gaan niet door muren,
+   * en zombies zien en ruiken niet door muren heen. Kijkt alleen in de vakjes langs de lijn.
+   */
+  muurTussen(ax: number, ay: number, bx: number, by: number): boolean {
+    const r = this.muurVak;
+    if (r.width === 0 || Math.max(ax, bx) < r.x || Math.min(ax, bx) > r.right || Math.max(ay, by) < r.y || Math.min(ay, by) > r.bottom) return false;
+    const v = this.vakje;
+    const lijn: Vorm = { ax, ay, bx, by };
+    const lengte = Math.hypot(bx - ax, by - ay);
+    const stappen = Math.max(1, Math.ceil(lengte / (v / 2)));
+    let vorige = -1;
+    for (let i = 0; i <= stappen; i++) {
+      const x = ax + ((bx - ax) * i) / stappen;
+      const y = ay + ((by - ay) * i) / stappen;
+      const sleutel = Math.floor(y / v) * 4096 + Math.floor(x / v);
+      if (sleutel === vorige) continue;
+      vorige = sleutel;
+      const bakje = this.muurBakjes.get(sleutel);
+      if (!bakje) continue;
+      for (const b of bakje) if (snijden(lijn, b)) return true;
+    }
+    return false;
   }
 
   // ---------------------------------------------------------------- regels
@@ -1129,6 +1242,11 @@ export class Bouwwerken implements VerschijnVerbod {
   }
 
   /** Hoeveel stukken muur (af) er zijn: voor de meting. */
+  /** Staat er minstens één stuk muur dat af is? (Snel: zonder de lijst door te lopen.) */
+  get erZijnMuren(): boolean {
+    return this.muurVak.width > 0;
+  }
+
   get murenAf(): number {
     return this.lijst.filter((b) => b.soort === 'muur' && b.af).length;
   }

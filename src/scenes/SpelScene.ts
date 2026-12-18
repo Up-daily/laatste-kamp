@@ -29,6 +29,7 @@ import { Bouwwerken, type Bouwwerk } from '../systemen/Bouwwerken';
 import { Tenten, type Tent } from '../systemen/Tenten';
 import { Overlevenden, type Overlevende } from '../systemen/Overlevenden';
 import { Proviand } from '../systemen/Proviand';
+import { Muurloop } from '../systemen/Muurloop';
 import { type Hongerbalk, volleBalk, zakHonger, eet, heeftHonger, bijnaLeeg } from '../systemen/honger';
 import { icoonTextuur, laadIconen, type IcoonNaam } from '../uiterlijk/iconen';
 import { geluid } from '../systemen/Geluid';
@@ -106,6 +107,8 @@ export class SpelScene extends Phaser.Scene {
   private snippers!: Snippers;
   private munten!: Munten;
   lichamen!: Lichamen;
+  /** Op de muur lopen, trappen en de binnenkant van ommuringen (sinds 0.16.0). */
+  muurloop!: Muurloop;
   bos!: Bos;
   kamp!: Kamp;
   stammen!: Stammen;
@@ -229,6 +232,19 @@ export class SpelScene extends Phaser.Scene {
     this.proviand = new Proviand(this, DIEPTE.bouw, this.vuur.x + pp.dx, this.vuur.y + pp.dy);
     this.tenten.ook = () => this.proviand.vast;
     this.bouw.extraBezet = () => [...this.tenten.vlakken, this.proviand.draai];
+    // Op de muur lopen (sinds 0.16.0). Eigen gebouwen bepalen de kant van een trap bij een open muur.
+    this.muurloop = new Muurloop(this, this.bouw, () => [
+      this.vuur,
+      ...this.tenten.lijst,
+      this.proviand.midden,
+      ...this.bouw.lijst.filter((b) => b.soort !== 'muur'),
+    ], DIEPTE.bouw);
+    this.muurloop.held = this.held;
+    this.held.klim = this.muurloop;
+    this.bouw.muurVorm = () => this.muurloop.vormVeranderd();
+    this.bouw.muurStaat = (b, kapot) => this.muurloop.stukStaat(b, kapot);
+    this.zombies.stukOnderHeld = () => this.muurloop.stukOnderHeld;
+    this.kogels.muren = this.bouw;
     this.bouw.proviandAf = (x, y, hoek) => this.proviand.wordtHut(x, y, hoek);
     this.bouw.magProviandhut = () => this.proviand.soort === 'kist';
     // B6: een tent van lappen die af is, wordt een echte tent; een weggehaalde tent-tekening geeft de lappen terug.
@@ -280,7 +296,7 @@ export class SpelScene extends Phaser.Scene {
     const slag = nood ? wapens[nood] : wapen;
     if (actie === 'schiet') {
       const loop = this.held.loopPunt();
-      this.kogels.vuur(loop.x, loop.y, this.held.hoek);
+      this.kogels.vuur(loop.x, loop.y, this.held.hoek, this.held.opMuur);
       geluid.speel('schot', this.held);
     } else if (actie === 'slag' && doel) {
       geluid.speel(slag === wapens.bijl ? 'bijl' : 'mes', this.held);
@@ -289,6 +305,7 @@ export class SpelScene extends Phaser.Scene {
       this.hak(boom);
     }
     this.bos.update(dt);
+    this.muurloop.werkBij();
 
     // Kogels die al vliegen, doen de schade van het vuurwapen (ook als de held intussen zijn mes heeft).
     this.kogels.update(dt, this.zombies.lijst, vuurwapen.bereik, (zombie, hoek) => {
@@ -348,6 +365,17 @@ export class SpelScene extends Phaser.Scene {
    */
   private kiesDoel(): { doel: Zombie | null; nood: WapenNaam | null } {
     const { x, y } = this.held;
+    // Op de grond schiet of slaat hij niet over of door een muur; op de muur wel (sinds 0.16.0).
+    if (!this.held.opMuur && this.bouw.erZijnMuren) {
+      const vrij = (z: Zombie) => !this.bouw.muurTussen(x, y, z.x, z.y);
+      if (this.bos.onderKruin(x, y)) return { doel: this.zombies.dichtstbij(x, y, this.held.wapen.bereik, vrij), nood: null };
+      const slagwapen = this.held.slagwapen;
+      const vlakbij = this.zombies.dichtstbij(x, y, wapens[slagwapen].bereik, vrij);
+      if (vlakbij && this.bos.onderKruin(vlakbij.x, vlakbij.y)) {
+        return { doel: vlakbij, nood: this.held.wapen.soort === 'slag' ? null : slagwapen };
+      }
+      return { doel: this.zombies.dichtstbij(x, y, this.held.wapen.bereik, (z) => !this.bos.onderKruin(z.x, z.y) && vrij(z)), nood: null };
+    }
     if (this.bos.onderKruin(x, y)) return { doel: this.zombies.dichtstbij(x, y, this.held.wapen.bereik), nood: null };
     const slagwapen = this.held.slagwapen;
     const vlakbij = this.zombies.dichtstbij(x, y, wapens[slagwapen].bereik);
@@ -1001,6 +1029,11 @@ export class SpelScene extends Phaser.Scene {
     this.held.pakKogels(aantal);
   }
 
+  /** Testmenu (sinds 0.16.0): een kleine, dichte ommuring rond het vuur, meteen af, met trappen aan de binnenkant. */
+  ommuringRondVuur(): void {
+    this.bouw.testRing(this.vuur.x, this.vuur.y, instellingen.testmenu.ringStraal);
+  }
+
   /** Game over en "Opnieuw": alles terug naar nacht 1 met de startmunten en startkogels. */
   opnieuw(): void {
     this.over = false;
@@ -1018,6 +1051,7 @@ export class SpelScene extends Phaser.Scene {
     // Alle bouwwerken en bouwtekeningen weg.
     this.stopBouwen();
     this.bouw.ruimOp();
+    this.muurloop.ruimOp();
     // De eigen tent blijft staan, en de proviandkist ook, leeg (besluit 15). Overlevenden zijn weg.
     this.overlevenden.ruimOp();
     this.tenten.ruimOp();
