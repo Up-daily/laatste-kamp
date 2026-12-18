@@ -1,12 +1,13 @@
 // Bouwwerken (K9 en K10): de opslag en muren van hout.
 // - Je plaatst eerst een bouwtekening (doorschijnend blauw) op het raster, binnen de bouwgrens van het kamp.
 //   Niet op bomen, niet op of vlak naast het vuur, niet op andere bouwwerken. Waar het niet kan, is de tekening rood.
-// - Een muur bestaat uit stukken: elk stuk loopt van een rasterpunt naar het volgende (recht of schuin).
+// - Een muur volgt de lijn die je met je duim trekt (sinds 0.8.1), licht gladgestreken, en bestaat uit gelijke
+//   stukken van ongeveer één vakje lang. Begin of eindig je vlak bij het uiteinde van een muur, dan sluit hij daar aan.
 // - De held brengt hout (stammen). Het bouwwerk wordt stap voor stap echt (van blauw naar hout): het houten plaatje
 //   groeit mee met het hout dat er al ligt. Pas als een stuk muur af is, houdt het iemand tegen.
 // - Muren houden zombies en de held tegen. Zombies slaan een muur kapot; een kapot stuk wordt weer een lege tekening.
 // - Een gesloten ring van muren kan niet zolang er geen poort is (K13): zo sluit de speler zichzelf nooit op.
-//   Muren die elkaar kruisen kunnen ook niet (dan zou een ring zonder gedeeld rasterpunt toch dicht kunnen zijn).
+//   Muren die elkaar kruisen of raken kunnen ook niet (ook niet met zichzelf): alleen aansluiten op een uiteinde.
 // - De opslag is een laag hekje: je loopt eroverheen. Is hij af, dan kun je er hout in leggen en weer uit halen.
 // - Bouwwerken tellen mee voor de regel dat zombies niet vlak naast bouwwerken verschijnen (VerschijnVerbod).
 
@@ -27,7 +28,7 @@ interface Punt {
   y: number;
 }
 
-/** Een stuk muur (van rasterpunt a naar rasterpunt b), of de opslag (a = linksboven, b = rechtsonder). */
+/** Een stuk muur (van punt a naar punt b), of de opslag (a = linksboven, b = rechtsonder). */
 export interface Vorm {
   ax: number;
   ay: number;
@@ -64,28 +65,115 @@ function totLijn(px: number, py: number, ax: number, ay: number, bx: number, by:
   const t = lengte > 0 ? Phaser.Math.Clamp(((px - ax) * dx + (py - ay) * dy) / lengte, 0, 1) : 0;
   const x = ax + dx * t;
   const y = ay + dy * t;
-  return { d: Math.hypot(px - x, py - y), x, y };
+  const ex = px - x;
+  const ey = py - y;
+  return { d: Math.sqrt(ex * ex + ey * ey), x, y };
+}
+
+/** Snijden de lijnstukken a-b en c-d elkaar? */
+function snijden(a: Vorm, c: Vorm): boolean {
+  const kant = (px: number, py: number, qx: number, qy: number, rx: number, ry: number) => (qx - px) * (ry - py) - (qy - py) * (rx - px);
+  const d1 = kant(c.ax, c.ay, c.bx, c.by, a.ax, a.ay);
+  const d2 = kant(c.ax, c.ay, c.bx, c.by, a.bx, a.by);
+  const d3 = kant(a.ax, a.ay, a.bx, a.by, c.ax, c.ay);
+  const d4 = kant(a.ax, a.ay, a.bx, a.by, c.bx, c.by);
+  return ((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0));
+}
+
+/** Kleinste afstand tussen de lijnstukken a en c (0 als ze elkaar snijden). */
+function lijnTotLijn(a: Vorm, c: Vorm): number {
+  if (snijden(a, c)) return 0;
+  return Math.min(
+    totLijn(a.ax, a.ay, c.ax, c.ay, c.bx, c.by).d,
+    totLijn(a.bx, a.by, c.ax, c.ay, c.bx, c.by).d,
+    totLijn(c.ax, c.ay, a.ax, a.ay, a.bx, a.by).d,
+    totLijn(c.bx, c.by, a.ax, a.ay, a.bx, a.by).d,
+  );
+}
+
+/** Kleinste afstand tussen het lijnstuk s en de rechthoek v (0 als het erdoor gaat). */
+function lijnTotVlak(s: Vorm, v: Vorm): number {
+  if (totVlak(s.ax, s.ay, v) === 0 || totVlak(s.bx, s.by, v) === 0) return 0;
+  const zijden: Vorm[] = [
+    { ax: v.ax, ay: v.ay, bx: v.bx, by: v.ay },
+    { ax: v.bx, ay: v.ay, bx: v.bx, by: v.by },
+    { ax: v.bx, ay: v.by, bx: v.ax, by: v.by },
+    { ax: v.ax, ay: v.by, bx: v.ax, by: v.ay },
+  ];
+  return Math.min(...zijden.map((z) => lijnTotLijn(s, z)));
+}
+
+/** Een sleutel voor een punt: twee punten met dezelfde sleutel zijn hetzelfde punt (een aansluiting). */
+function puntSleutel(x: number, y: number): string {
+  return `${Math.round(x * 10)},${Math.round(y * 10)}`;
+}
+
+/** Lengte van een lijn door punten. */
+function lengteVan(punten: readonly Punt[]): number {
+  let lengte = 0;
+  for (let i = 1; i < punten.length; i++) lengte += Math.sqrt((punten[i].x - punten[i - 1].x) ** 2 + (punten[i].y - punten[i - 1].y) ** 2);
+  return lengte;
+}
+
+/** Punten om de `stap` beeldpunten langs de lijn (begin en eind blijven precies op hun plek). */
+function opGelijkeAfstand(punten: readonly Punt[], stap: number, totLengte = Infinity): Punt[] {
+  const uit: Punt[] = [{ ...punten[0] }];
+  let gelopen = 0;
+  let volgende = stap;
+  for (let i = 1; i < punten.length; i++) {
+    const a = punten[i - 1];
+    const b = punten[i];
+    const stuk = Math.sqrt((b.x - a.x) ** 2 + (b.y - a.y) ** 2);
+    while (stuk > 0 && volgende <= gelopen + stuk && volgende <= totLengte) {
+      const t = (volgende - gelopen) / stuk;
+      uit.push({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
+      volgende += stap;
+    }
+    gelopen += stuk;
+    if (gelopen >= totLengte) break;
+  }
+  const laatste = punten[punten.length - 1];
+  const eind = uit[uit.length - 1];
+  if (totLengte === Infinity && (eind.x !== laatste.x || eind.y !== laatste.y)) uit.push({ ...laatste });
+  return uit;
 }
 
 /** Afstand van p tot een rechthoek (0 als p erin ligt). */
 function totVlak(px: number, py: number, v: Vorm): number {
   const dx = Math.max(v.ax - px, 0, px - v.bx);
   const dy = Math.max(v.ay - py, 0, py - v.by);
-  return Math.hypot(dx, dy);
+  return Math.sqrt(dx * dx + dy * dy);
 }
 
 /** Hooguit zoveel stammen te zien in de opslag (twee rijtjes). */
-const STAPEL = 8;
+/** De stapels in de opslag: waar ze staan (vanaf het midden), hoeveel stammen per laag en hoeveel lagen. */
+const STAPEL_PLEKKEN = [
+  { x: -38, y: -25 },
+  { x: 0, y: -25 },
+  { x: 38, y: -25 },
+  { x: -19, y: 28 },
+  { x: 19, y: 28 },
+];
+const STAPEL_RIJ = 5;
+const STAPEL_LAGEN = 2;
+/** Zo ver liggen twee stammen naast elkaar uit elkaar (de dikte van een stam). */
+const STAPEL_DIKTE = 9;
 
 export class Bouwwerken implements VerschijnVerbod {
   readonly lijst: Bouwwerk[] = [];
   /** Plaatjes voor de tekening die je nu trekt (worden hergebruikt). */
   private readonly voorbeeld: Phaser.GameObjects.Image[] = [];
   private opslagVoorbeeld: { plan: Phaser.GameObjects.Image; fout: Phaser.GameObjects.Image } | null = null;
-  private grens: Phaser.GameObjects.Graphics | null = null;
+  private grens: Phaser.GameObjects.Image | null = null;
   private grensStraal = 0;
   /** Omtrek van alle stukken muur die af zijn (om snel te weten of iemand er ver vandaan is). */
   private muurVak = new Phaser.Geom.Rectangle();
+  /**
+   * De stukken muur die af zijn, per vakje van de kaart (een stuk staat in elk vakje dat het raakt, met wat marge).
+   * Zo bekijkt iemand die botst alleen de stukken bij hem in de buurt, niet alle stukken (sinds 0.8.1).
+   */
+  private readonly muurBakjes = new Map<number, Bouwwerk[]>();
+  private static readonly GEEN: readonly Bouwwerk[] = [];
   private readonly vakje = instellingen.kaart.vakjeGrootte;
 
   constructor(
@@ -111,37 +199,109 @@ export class Bouwwerken implements VerschijnVerbod {
 
   // ---------------------------------------------------------------- tekenen (plannen)
 
+  /** De uiteinden van alle muren (gepland of af): punten waar maar één stuk muur aan vastzit. */
+  uiteinden(): Punt[] {
+    const tel = new Map<string, { x: number; y: number; n: number }>();
+    for (const b of this.lijst) {
+      if (b.soort !== 'muur') continue;
+      for (const [x, y] of [[b.ax, b.ay], [b.bx, b.by]]) {
+        const k = puntSleutel(x, y);
+        const p = tel.get(k) ?? { x, y, n: 0 };
+        p.n++;
+        tel.set(k, p);
+      }
+    }
+    return [...tel.values()].filter((p) => p.n === 1).map(({ x, y }) => ({ x, y }));
+  }
+
+  /** Het uiteinde van een muur binnen `bereik` van p (het dichtstbijzijnde), of null. */
+  private uiteindeBij(uiteinden: readonly Punt[], p: Punt, bereik: number, behalve?: Punt): Punt | null {
+    let beste: Punt | null = null;
+    let afstand = bereik;
+    for (const u of uiteinden) {
+      if (behalve && u.x === behalve.x && u.y === behalve.y) continue;
+      const d = Math.sqrt((u.x - p.x) ** 2 + (u.y - p.y) ** 2);
+      if (d <= afstand) {
+        afstand = d;
+        beste = u;
+      }
+    }
+    return beste;
+  }
+
   /**
-   * Een muur trekken van `van` naar `naar` (plekken op de kaart): vastgeklikt aan het raster, recht of schuin
-   * onder 45 graden, hooguit instellingen.muur.maxStukken stukken. Geeft de stukken (misschien geen).
+   * Een vloeiende muur uit het spoor van je duim (plekken op de kaart):
+   * 1. Begint of eindigt het spoor vlak bij (`aansluiten` beeldpunten op de kaart) het uiteinde van een muur, dan
+   *    begint of eindigt de muur precies daar.
+   * 2. Het spoor wordt uitgemiddeld over instellingen.muur.gladStraal: geen bibberlijn en geen scherpe hoekjes.
+   * 3. Daarna in gelijke stukken verdeeld van ongeveer één vakje (hooguit instellingen.muur.maxStukken).
+   * Geeft de stukken (misschien geen, als het spoor te kort is).
    */
-  muurStukken(van: Punt, naar: Punt): Vorm[] {
-    const v = this.vakje;
-    const ax = Math.round(van.x / v);
-    const ay = Math.round(van.y / v);
-    let dx = Math.round(naar.x / v) - ax;
-    let dy = Math.round(naar.y / v) - ay;
-    // Recht of schuin: kies de richting die het dichtst bij je duim ligt.
-    if (Math.abs(dx) > 2 * Math.abs(dy)) dy = 0;
-    else if (Math.abs(dy) > 2 * Math.abs(dx)) dx = 0;
-    else {
-      const n = Math.round((Math.abs(dx) + Math.abs(dy)) / 2);
-      dx = Math.sign(dx) * n;
-      dy = Math.sign(dy) * n;
+  muurUitSpoor(spoor: readonly Punt[], aansluiten: number): Vorm[] {
+    if (spoor.length < 2) return [];
+    const { gladStraal, maxStukken } = instellingen.muur;
+    const punten = spoor.map((p) => ({ ...p }));
+    const uiteinden = this.uiteinden();
+    const begin = this.uiteindeBij(uiteinden, punten[0], aansluiten);
+    if (begin) punten[0] = { ...begin };
+    const eind = this.uiteindeBij(uiteinden, punten[punten.length - 1], aansluiten, begin ?? undefined);
+    if (eind) punten[punten.length - 1] = { ...eind };
+    // Gladstrijken: eerst punten op gelijke afstand, dan elk punt het gemiddelde van zijn buren. Bij het begin en
+    // eind wordt het venster kleiner, zodat de uiteinden op hun plek blijven.
+    const STAP = 8;
+    let lijn = opGelijkeAfstand(punten, STAP);
+    const venster = Math.max(1, Math.round(gladStraal / STAP));
+    for (let ronde = 0; ronde < 2; ronde++) {
+      const glad = lijn.map((p) => ({ ...p }));
+      for (let i = 1; i < lijn.length - 1; i++) {
+        const w = Math.min(venster, i, lijn.length - 1 - i);
+        let sx = 0;
+        let sy = 0;
+        for (let j = i - w; j <= i + w; j++) {
+          sx += lijn[j].x;
+          sy += lijn[j].y;
+        }
+        glad[i] = { x: sx / (2 * w + 1), y: sy / (2 * w + 1) };
+      }
+      lijn = glad;
     }
-    const stukken = Math.min(Math.max(Math.abs(dx), Math.abs(dy)), instellingen.muur.maxStukken);
-    const sx = Math.sign(dx);
-    const sy = Math.sign(dy);
+    // In gelijke stukken van ongeveer één vakje verdelen (niet langer dan het maximum).
+    let lengte = lengteVan(lijn);
+    let stukken = Math.round(lengte / this.vakje);
+    if (stukken === 0 && lengte >= this.vakje * 0.5) stukken = 1;
+    if (stukken === 0) return [];
+    if (stukken > maxStukken) {
+      lijn = opGelijkeAfstand(lijn, STAP / 2, maxStukken * this.vakje);
+      lengte = lengteVan(lijn);
+      stukken = maxStukken;
+    }
+    const hoeken = opGelijkeAfstand(lijn, lengte / stukken).slice(0, stukken + 1);
+    hoeken[stukken] = { ...lijn[lijn.length - 1] };
+    // Geen scherpe hoekjes: knikt de muur ergens meer dan instellingen.muur.maxKnik, schuif dat hoekpunt dan een
+    // stukje naar het midden van zijn buren (een paar rondes). Begin en eind blijven op hun plek.
+    const maxKnik = Phaser.Math.DegToRad(instellingen.muur.maxKnik);
+    for (let ronde = 0; ronde < 40; ronde++) {
+      let scherp = false;
+      for (let i = 1; i < stukken; i++) {
+        const a = hoeken[i - 1];
+        const p = hoeken[i];
+        const c = hoeken[i + 1];
+        const knik = Math.abs(Phaser.Math.Angle.Wrap(Math.atan2(c.y - p.y, c.x - p.x) - Math.atan2(p.y - a.y, p.x - a.x)));
+        if (knik <= maxKnik) continue;
+        scherp = true;
+        p.x += ((a.x + c.x) / 2 - p.x) * 0.3;
+        p.y += ((a.y + c.y) / 2 - p.y) * 0.3;
+      }
+      if (!scherp) break;
+    }
     const lijst: Vorm[] = [];
-    for (let i = 0; i < stukken; i++) {
-      lijst.push({ ax: (ax + sx * i) * v, ay: (ay + sy * i) * v, bx: (ax + sx * (i + 1)) * v, by: (ay + sy * (i + 1)) * v });
-    }
+    for (let i = 0; i < stukken; i++) lijst.push({ ax: hoeken[i].x, ay: hoeken[i].y, bx: hoeken[i + 1].x, by: hoeken[i + 1].y });
     return lijst;
   }
 
   /** Kan elk van deze stukken muur hier? (In volgorde: een stuk dat een ring zou sluiten, kan niet.) */
   kanMuren(stukken: readonly Vorm[]): boolean[] {
-    // Welke rasterpunten al met elkaar verbonden zijn (door muren en tekeningen van muren).
+    // Welke punten al met elkaar verbonden zijn (door muren en tekeningen van muren).
     const ouder = new Map<string, string>();
     const zoek = (k: string): string => {
       let p = ouder.get(k) ?? k;
@@ -149,7 +309,7 @@ export class Bouwwerken implements VerschijnVerbod {
       ouder.set(k, p);
       return p;
     };
-    const sleutel = (x: number, y: number) => `${Math.round(x)},${Math.round(y)}`;
+    const sleutel = puntSleutel;
     const verbind = (a: string, b: string) => ouder.set(zoek(a), zoek(b));
     for (const b of this.lijst) if (b.soort === 'muur') verbind(sleutel(b.ax, b.ay), sleutel(b.bx, b.by));
     const nieuw: Vorm[] = [];
@@ -165,28 +325,46 @@ export class Bouwwerken implements VerschijnVerbod {
     });
   }
 
-  /** Past dit stuk muur hier (binnen de bouwgrens, niet op een boom, het vuur of een ander bouwwerk)? */
+  /**
+   * Past dit stuk muur hier? Binnen de bouwgrens, niet op een boom, het vuur of de opslag, en niet door of tegen een
+   * andere muur (ook niet een eerder stuk van dezelfde muur). Alleen precies aansluiten op een uiteinde mag, als de
+   * twee stukken daar niet scherp op elkaar terugvouwen.
+   */
   private muurPast(s: Vorm, ookNieuw: readonly Vorm[]): boolean {
     const { vuurAfstand } = instellingen.bouwen;
-    const half = instellingen.muur.dikte / 2;
+    const { dikte, minHoek } = instellingen.muur;
+    const half = dikte / 2;
     if (!this.kamp.binnenBouwgrens(s.ax, s.ay) || !this.kamp.binnenBouwgrens(s.bx, s.by)) return false;
     if (totLijn(this.vuur.x, this.vuur.y, s.ax, s.ay, s.bx, s.by).d < instellingen.kampvuur.botsStraal + vuurAfstand + half) return false;
     if (this.opBoom((x, y) => totLijn(x, y, s.ax, s.ay, s.bx, s.by).d, half, s)) return false;
-    const mx = (s.ax + s.bx) / 2;
-    const my = (s.ay + s.by) / 2;
-    const zelfde = (o: Vorm) =>
-      (o.ax === s.ax && o.ay === s.ay && o.bx === s.bx && o.by === s.by) || (o.ax === s.bx && o.ay === s.by && o.bx === s.ax && o.by === s.ay);
-    // Twee schuine stukken in hetzelfde vakje kruisen elkaar (hun middens vallen samen).
-    const kruist = (o: Vorm) => (o.ax + o.bx) / 2 === mx && (o.ay + o.by) / 2 === my;
-    for (const o of [...this.lijst, ...ookNieuw]) {
-      if ('soort' in o && o.soort === 'opslag') {
+    const sa = puntSleutel(s.ax, s.ay);
+    const sb = puntSleutel(s.bx, s.by);
+    const ruimte = (s2: Vorm) => Math.min(s2.ax, s2.bx) - dikte;
+    const passen = (o: Vorm): boolean => {
+      // Snel overslaan als ze ver uit elkaar liggen.
+      if (Math.max(o.ax, o.bx) < ruimte(s) || Math.max(s.ax, s.bx) < ruimte(o)) return true;
+      if (Math.max(o.ay, o.by) < Math.min(s.ay, s.by) - dikte || Math.max(s.ay, s.by) < Math.min(o.ay, o.by) - dikte) return true;
+      const oa = puntSleutel(o.ax, o.ay);
+      const ob = puntSleutel(o.bx, o.by);
+      const gedeeld = sa === oa || sa === ob ? sa : sb === oa || sb === ob ? sb : null;
+      if (gedeeld === null) return lijnTotLijn(s, o) >= dikte;
+      if ((sa === oa && sb === ob) || (sa === ob && sb === oa)) return false;
+      // Aangesloten: de hoek tussen de twee stukken, gemeten vanaf het gedeelde punt.
+      const [px, py] = gedeeld === sa ? [s.ax, s.ay] : [s.bx, s.by];
+      const [sx, sy] = gedeeld === sa ? [s.bx, s.by] : [s.ax, s.ay];
+      const [ox, oy] = gedeeld === oa ? [o.bx, o.by] : [o.ax, o.ay];
+      const hoek = Math.abs(Phaser.Math.Angle.Wrap(Math.atan2(sy - py, sx - px) - Math.atan2(oy - py, ox - px)));
+      return hoek >= Phaser.Math.DegToRad(minHoek);
+    };
+    for (const o of this.lijst) {
+      if (o.soort === 'opslag') {
         // Niet door of tegen de opslag aan.
-        const binnen = (x: number, y: number) => totVlak(x, y, o) < 1;
-        if (binnen(s.ax, s.ay) || binnen(s.bx, s.by) || binnen(mx, my)) return false;
+        if (lijnTotVlak(s, o) < half + 2) return false;
         continue;
       }
-      if (zelfde(o) || kruist(o)) return false;
+      if (!passen(o)) return false;
     }
+    for (const o of ookNieuw) if (!passen(o)) return false;
     return true;
   }
 
@@ -197,11 +375,16 @@ export class Bouwwerken implements VerschijnVerbod {
     const rechts = Math.max(vak.ax, vak.bx) + grens;
     const boven = Math.min(vak.ay, vak.by) - grens;
     const onder = Math.max(vak.ay, vak.by) + grens;
-    for (const boom of this.bos.bomen) {
-      if (boom.staat === 'weg' || boom.x < links || boom.x > rechts || boom.y < boven || boom.y > onder) continue;
-      if (afstand(boom.x, boom.y) < grens) return true;
-    }
-    return false;
+    // Alleen de bomen in de buurt bekijken (de bakjes van het bos), niet alle bomen van de kaart.
+    let raak = false;
+    const mx = (links + rechts) / 2;
+    const my = (boven + onder) / 2;
+    this.bos.rondom(mx, my, Math.max(rechts - links, onder - boven) / 2, (boom) => {
+      if (boom.staat === 'weg' || boom.x < links || boom.x > rechts || boom.y < boven || boom.y > onder) return;
+      if (afstand(boom.x, boom.y) < grens) raak = true;
+      return raak;
+    });
+    return raak;
   }
 
   /** De opslag als vlak, met rasterpunt (gx, gy) in het midden. */
@@ -219,10 +402,7 @@ export class Bouwwerken implements VerschijnVerbod {
     for (const [x, y] of [[v.ax, v.ay], [v.bx, v.ay], [v.ax, v.by], [v.bx, v.by]]) if (!this.kamp.binnenBouwgrens(x, y)) return false;
     if (totVlak(this.vuur.x, this.vuur.y, v) < instellingen.kampvuur.botsStraal + instellingen.bouwen.vuurAfstand) return false;
     if (this.opBoom((x, y) => totVlak(x, y, v), 0, v)) return false;
-    for (const o of this.lijst) {
-      const binnen = (x: number, y: number) => totVlak(x, y, v) < 1;
-      if (binnen(o.ax, o.ay) || binnen(o.bx, o.by) || binnen((o.ax + o.bx) / 2, (o.ay + o.by) / 2)) return false;
-    }
+    for (const o of this.lijst) if (lijnTotVlak(o, v) < instellingen.muur.dikte / 2 + 2) return false;
     return true;
   }
 
@@ -305,17 +485,23 @@ export class Bouwwerken implements VerschijnVerbod {
     }
   }
 
-  /** In de opslag: een paar stammen naast elkaar, meer als er meer hout in ligt. */
+  /**
+   * In de opslag ligt elke stam apart, netjes gestapeld (sinds 0.8.1): 5 stapels, elk 2 lagen van 5 stammen strak
+   * naast elkaar. Eerst de onderste laag van een stapel, dan de laag erop, dan de volgende stapel. Zo zie je aan de
+   * stapels precies hoeveel erin ligt, tot en met 50.
+   */
   private toonStapel(b: Bouwwerk): void {
     const stapel = b.stapel ?? [];
-    const zichtbaar = b.af ? Math.min(STAPEL, Math.ceil((b.inhoud / instellingen.opslag.inhoud) * STAPEL)) : 0;
+    const zichtbaar = b.af ? Math.min(STAPEL_PLEKKEN.length * STAPEL_LAGEN * STAPEL_RIJ, b.inhoud) : 0;
     while (stapel.length < zichtbaar) {
       const i = stapel.length;
+      const plek = STAPEL_PLEKKEN[Math.floor(i / (STAPEL_LAGEN * STAPEL_RIJ))];
+      const laag = Math.floor(i / STAPEL_RIJ) % STAPEL_LAGEN;
+      const rij = i % STAPEL_RIJ;
       const stam = uiterlijk
         .stam(this.scene)
-        .setDepth(this.diepte + 0.5)
-        .setPosition(b.x + (i % 2 === 0 ? -20 : 20), b.y - 33 + Math.floor(i / 2) * 20)
-        .setRotation((((i * 37) % 9) - 4) / 60);
+        .setDepth(this.diepte + 0.5 + laag * 0.1)
+        .setPosition(b.x + plek.x + laag, b.y + plek.y + (rij - (STAPEL_RIJ - 1) / 2) * STAPEL_DIKTE - laag * 4);
       stapel.push(stam);
     }
     stapel.forEach((s, i) => s.setVisible(i < zichtbaar));
@@ -520,6 +706,20 @@ export class Bouwwerken implements VerschijnVerbod {
     }
     if (links === Infinity) this.muurVak.setTo(0, 0, 0, 0);
     else this.muurVak.setTo(links - half, boven - half, rechts - links + 2 * half, onder - boven + 2 * half);
+    // De bakjes opnieuw vullen (alleen als er iets af of kapot gaat, niet elk beeld).
+    this.muurBakjes.clear();
+    const v = this.vakje;
+    for (const b of this.lijst) {
+      if (b.soort !== 'muur' || !b.af) continue;
+      for (let vy = Math.floor((Math.min(b.ay, b.by) - half) / v); vy <= Math.floor((Math.max(b.ay, b.by) + half) / v); vy++) {
+        for (let vx = Math.floor((Math.min(b.ax, b.bx) - half) / v); vx <= Math.floor((Math.max(b.ax, b.bx) + half) / v); vx++) {
+          const sleutel = vy * 4096 + vx;
+          const bakje = this.muurBakjes.get(sleutel);
+          if (bakje) bakje.push(b);
+          else this.muurBakjes.set(sleutel, [b]);
+        }
+      }
+    }
   }
 
   /**
@@ -530,8 +730,9 @@ export class Bouwwerken implements VerschijnVerbod {
     if (!this.muurVak.contains(p.x, p.y)) return null;
     const half = instellingen.muur.dikte / 2;
     let geraakt: Bouwwerk | null = null;
-    for (const b of this.lijst) {
-      if (b.soort !== 'muur' || !b.af) continue;
+    const v = this.vakje;
+    const bakje = this.muurBakjes.get(Math.floor(p.y / v) * 4096 + Math.floor(p.x / v)) ?? Bouwwerken.GEEN;
+    for (const b of bakje) {
       const minimaal = straal + half;
       if (p.x < Math.min(b.ax, b.bx) - minimaal || p.x > Math.max(b.ax, b.bx) + minimaal) continue;
       if (p.y < Math.min(b.ay, b.by) - minimaal || p.y > Math.max(b.ay, b.by) + minimaal) continue;

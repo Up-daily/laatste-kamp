@@ -22,9 +22,15 @@ export interface ZombieUitkomst {
   heldDood: boolean;
 }
 
+/** Van links naar rechts (voor het opzij duwen). */
+const vanLinks = (a: Zombie, b: Zombie): number => a.x - b.x;
+
 export class Zombies {
   /** Alle zombies, ook de slapende (voor hergebruik). */
   readonly lijst: Zombie[] = [];
+  /** Hulplijsten die elk beeld opnieuw gevuld worden (niet elk beeld nieuwe lijsten maken). */
+  private readonly actief: Zombie[] = [];
+  private readonly opVolgorde: Zombie[] = [];
   /** Hoeveel zombies van de golf nog moeten komen. */
   private nogTeGaan = 0;
   private golfKlok = 0;
@@ -156,7 +162,10 @@ export class Zombies {
     const jaagAfstand = held.wapen.geluid;
     const vuurRing = instellingen.kampvuur.botsStraal + straal;
     const heldRing = held.straal + straal;
-    const actief = this.lijst.filter((z) => z.actief);
+    // Dezelfde lijst elk beeld hergebruiken (geen nieuw lijstje per beeld: dat geeft opruimpieken).
+    const actief = this.actief;
+    actief.length = 0;
+    for (const z of this.lijst) if (z.actief) actief.push(z);
     const uitkomst: ZombieUitkomst = { vuurGedoofd: false, heldDood: false };
 
     const bos = this.bos;
@@ -170,7 +179,7 @@ export class Zombies {
         // Weg van het kamp, recht naar de rand.
         const wx = z.x - vuur.x;
         const wy = z.y - vuur.y;
-        const lengte = Math.hypot(wx, wy) || 1;
+        const lengte = Math.sqrt(wx * wx + wy * wy) || 1;
         const richting = { x: wx / lengte, y: wy / lengte };
         const stap = z.snelheid * instellingen.zombies.vluchtSnelheid * dt;
         z.x += richting.x * stap;
@@ -185,7 +194,7 @@ export class Zombies {
       const ring = naarHeld ? heldRing : vuurRing;
       const dx = doel.x - z.x;
       const dy = doel.y - z.y;
-      const afstand = Math.hypot(dx, dy);
+      const afstand = Math.sqrt(dx * dx + dy * dy);
       z.slaat = afstand <= ring + 1.5;
       if (!z.slaat && afstand > 0.01) {
         const stap = Math.min(z.snelheid * dt, afstand - ring);
@@ -197,15 +206,23 @@ export class Zombies {
     }
 
     // 2. Elkaar licht opzij duwen, zodat ze niet door elkaar heen lopen.
+    // Gesorteerd van links naar rechts: dan hoeft elke zombie alleen de
+    // buren rechts van hem te bekijken die minder dan twee keer de straal verder staan. Vroeger werden alle paren
+    // bekeken; als 200 zombies samenklonterden gaf dat pieken.
     const minimaal = straal * 2;
-    for (let i = 0; i < actief.length; i++) {
-      const a = actief[i];
-      for (let j = i + 1; j < actief.length; j++) {
-        const b = actief[j];
+    const rij = this.opVolgorde;
+    rij.length = 0;
+    for (const z of actief) rij.push(z);
+    rij.sort(vanLinks);
+    for (let i = 0; i < rij.length; i++) {
+      const a = rij[i];
+      for (let j = i + 1; j < rij.length; j++) {
+        const b = rij[j];
         const dx = b.x - a.x;
+        if (dx >= minimaal) break;
         const dy = b.y - a.y;
-        if (Math.abs(dx) >= minimaal || Math.abs(dy) >= minimaal) continue;
-        const afstand = Math.hypot(dx, dy);
+        if (dy >= minimaal || dy <= -minimaal) continue;
+        const afstand = Math.sqrt(dx * dx + dy * dy);
         if (afstand >= minimaal) continue;
         const nx = afstand > 0.001 ? dx / afstand : Math.cos(i);
         const ny = afstand > 0.001 ? dy / afstand : Math.sin(i);
@@ -222,7 +239,7 @@ export class Zombies {
       for (const z of actief) {
         const dx = z.x - held.x;
         const dy = z.y - held.y;
-        const afstand = Math.hypot(dx, dy);
+        const afstand = Math.sqrt(dx * dx + dy * dy);
         if (afstand >= heldRing) continue;
         const nx = afstand > 0.001 ? dx / afstand : 1;
         const ny = afstand > 0.001 ? dy / afstand : 0;
@@ -244,7 +261,7 @@ export class Zombies {
       bos?.duwWeg(z);
       const dx = z.x - vuur.x;
       const dy = z.y - vuur.y;
-      const afstand = Math.hypot(dx, dy);
+      const afstand = Math.sqrt(dx * dx + dy * dy);
       if (afstand < vuurRing) {
         const nx = afstand > 0.001 ? dx / afstand : 1;
         const ny = afstand > 0.001 ? dy / afstand : 0;

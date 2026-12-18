@@ -146,7 +146,8 @@ export class Bos {
   }
 
   /** Alle bomen die binnen `bereik` van (x, y) kunnen liggen. Roept `doe` aan per boom; stopt als `doe` true geeft. */
-  private rondom(x: number, y: number, bereik: number, doe: (boom: Boom) => boolean | void): void {
+  /** Alle bomen in de bakjes rond (x, y) binnen `bereik` (plus de grootste kruin). Stopt als `doe` true geeft. */
+  rondom(x: number, y: number, bereik: number, doe: (boom: Boom) => boolean | void): void {
     const ver = bereik + this.grootste;
     const x0 = Math.max(0, Math.floor((x - ver) / this.vakje));
     const x1 = Math.min(this.breed - 1, Math.floor((x + ver) / this.vakje));
@@ -170,7 +171,7 @@ export class Bos {
       const dx = p.x - boom.x;
       const dy = p.y - boom.y;
       if (Math.abs(dx) >= stam || Math.abs(dy) >= stam) return;
-      const afstand = Math.hypot(dx, dy);
+      const afstand = Math.sqrt(dx * dx + dy * dy);
       if (afstand >= stam) return;
       const nx = afstand > 0.001 ? dx / afstand : 1;
       const ny = afstand > 0.001 ? dy / afstand : 0;

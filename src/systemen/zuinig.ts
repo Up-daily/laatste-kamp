@@ -1,6 +1,11 @@
 // Zuinig met batterij en warmte (harde eis, sinds 0.7.1).
 // - Het spel tekent hooguit instellingen.zuinig.beeldenPerSeconde beelden per seconde, ook op telefoons met een
-//   scherm van 90 of 120 Hz. Meer is voor dit rustige spel niet nodig en kost alleen batterij.
+//   scherm van 90 of 120 Hz. Meer is voor dit spel niet nodig en kost alleen batterij.
+// - Gelijkmatig (sinds 0.8.1): de grens van Phaser telt tijd op en tekent pas als die "vol" is. Op een scherm van
+//   60 of 120 Hz komt de opgetelde tijd door kleine afrondingen net te kort, en dan valt er steeds een extra beeld
+//   weg (30 werd zo 20 tot 24, met haperingen). Daarom een eigen stap: we schatten hoe vaak het scherm ververst en
+//   tekenen precies elk n-de beeld van het scherm (60 op 120 Hz: elk tweede beeld; op 60 Hz: elk beeld; op 90 Hz:
+//   elk tweede beeld, dus 45). Zo is de tijd tussen twee beelden altijd gelijk.
 // - Staat het spel stil (pauze, een bord open, game over), dan zakt het naar rustBeelden per seconde. Raak je het
 //   scherm aan, dan is het even weer vlot (zodat knoppen meteen reageren), en daarna weer rustig.
 // - Op de achtergrond (andere app, scherm uit) stopt Phaser zelf helemaal met tekenen.
@@ -17,10 +22,44 @@ let rust = false;
 /** Tot wanneer het na een aanraking even vlot blijft (ms, performance.now). */
 let wakkerTot = 0;
 
+type Klok = Phaser.Core.TimeStep & { _limitRate: number };
+
+/** Hoe vaak het scherm ververst (ms tussen twee beelden van het scherm): het midden van de laatste metingen. */
+let verversing = 1000 / 60;
+const laatste: number[] = [];
+const gesorteerd: number[] = [];
+let vorigeSchermBeeld = 0;
+let opgespaard = 0;
+
+function meetVerversing(ruw: number): void {
+  // Heel lange pauzes (achtergrond, een haperend beeld van de browser) tellen niet mee.
+  if (ruw <= 2 || ruw > 50) return;
+  laatste.push(ruw);
+  if (laatste.length > 21) laatste.shift();
+  gesorteerd.length = 0;
+  for (const d of laatste) gesorteerd.push(d);
+  gesorteerd.sort((a, b) => a - b);
+  verversing = gesorteerd[gesorteerd.length >> 1];
+}
+
+// Vervangt de grens van Phaser. Moet gebeuren voordat het spel start (Phaser koppelt de stap bij het starten).
+Phaser.Core.TimeStep.prototype.stepLimitFPS = function (this: Klok, tijd: number): void {
+  const ruw = vorigeSchermBeeld ? Math.max(0, tijd - vorigeSchermBeeld) : verversing;
+  vorigeSchermBeeld = tijd;
+  meetVerversing(ruw);
+  opgespaard += ruw;
+  // Elk n-de beeld van het scherm, zodat het nooit sneller gaat dan de grens. De marge van 0,15 vangt kleine
+  // meetfouten op (een 60 Hz-scherm dat net iets sneller lijkt, telt nog als 60).
+  const n = Math.max(1, Math.ceil(this._limitRate / verversing - 0.15));
+  if (opgespaard + verversing * 0.5 < n * verversing) return;
+  opgespaard = 0;
+  this.step(tijd);
+};
+
 /** Zet het aantal beelden per seconde van de spelklok (werkt omdat het spel met een grens is gestart). */
 function zetGrens(beelden: number): void {
   if (!spel) return;
-  const klok = spel.loop as Phaser.Core.TimeStep & { _limitRate: number };
+  const klok = spel.loop as Klok;
   if (klok.fpsLimit === beelden) return;
   klok.fpsLimit = beelden;
   klok._limitRate = 1000 / beelden;

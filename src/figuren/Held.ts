@@ -283,7 +283,7 @@ export class Held {
     // Niet door het kampvuur: duw hem terug naar de rand ervan (zo glijdt hij er langs).
     const dx = this.x - this.vuur.x;
     const dy = this.y - this.vuur.y;
-    const afstand = Math.hypot(dx, dy);
+    const afstand = Math.sqrt(dx * dx + dy * dy);
     const minimaal = instellingen.kampvuur.botsStraal + straal;
     if (afstand < minimaal) {
       const nx = afstand > 0 ? dx / afstand : 1;
