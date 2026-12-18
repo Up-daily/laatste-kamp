@@ -2,9 +2,10 @@
 // - Je begint met een kleine, gratis proviandkist bij het vuur. Later bouw je (met hout) een proviandhut met meer
 //   ruimte: je plaatst hem als bouwtekening (zoals een tent), en als hij af is verhuist het eten erheen en verdwijnt de
 //   kist. Er is altijd precies één proviand.
-// - Draagt de held eten en komt hij langs de proviand, dan legt hij het er vanzelf in (hij houdt niets achter: zijn
-//   eigen blikjes op zak zijn alleen wat hij nog niet heeft weggebracht). Is zijn hongerbalk onder de helft, dan eet
-//   hij er ook uit.
+// - De held houdt een eigen voorraad blikjes op zak (sinds 0.15.1, hooguit 2): daar eet hij uit als hij honger heeft.
+//   Buit-eten dat daar niet meer in past, neemt hij mee en legt hij vanzelf in de proviand als hij erlangs komt. Heeft
+//   hij daar minder dan 2 eigen blikjes, dan pakt hij er vanzelf bij. Heeft hij niets, honger, en staat hij erbij, dan
+//   eet hij eruit.
 // - Overlevenden lopen elke ochtend naar de proviand, eten daar, en gaan terug naar hun tent (Overlevenden.ts).
 // - De proviand is vast (je loopt eromheen), met een vrije strook vóór de ingang (rechts in zijn eigen assenstelsel),
 //   en kan in elke hoek staan (zoals de andere gebouwen). Wegduwen en omlopen gaan via de tenten (vastVlak.ts).

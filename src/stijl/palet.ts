@@ -51,8 +51,8 @@ export function doorzichtig(k: Kleur, alpha: number): string {
 }
 
 /**
- * Twee paletkleuren gemengd (t = 0: alleen a, t = 1: alleen b), als CSS-tekst. Voor geschilderde tussentinten in de
- * iconen (sinds 0.15.0): zo blijft alles uit het palet afgeleid.
+ * Twee paletkleuren gemengd (t = 0: alleen a, t = 1: alleen b), als CSS-tekst. Voor tussentinten (bijvoorbeeld in de
+ * proviand): zo blijft alles uit het palet afgeleid.
  */
 export function meng(a: Kleur, b: Kleur, t: number, alpha = 1): string {
   const kanaal = (k: Kleur, schuif: number) => (k.getal >> schuif) & 255;
@@ -60,9 +60,3 @@ export function meng(a: Kleur, b: Kleur, t: number, alpha = 1): string {
   return `rgba(${m(16)}, ${m(8)}, ${m(0)}, ${alpha})`;
 }
 
-/** Twee paletkleuren gemengd, als kleur (met getal en tekst), om verder mee te mengen (sinds 0.15.0). */
-export function mengKleur(a: Kleur, b: Kleur, t: number): Kleur {
-  const m = (schuif: number) => Math.round(((a.getal >> schuif) & 255) * (1 - t) + ((b.getal >> schuif) & 255) * t);
-  const getal = (m(16) << 16) | (m(8) << 8) | m(0);
-  return { hex: `#${getal.toString(16).padStart(6, '0')}`, getal } as unknown as Kleur;
-}

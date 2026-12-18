@@ -230,7 +230,6 @@ export const instellingen = {
    */
   honger: {
     balkSeconden: 420, //    zo lang duurt het van een volle balk tot honger (een dag is 300, een nacht 75 tot 120, plus de ochtend)
-    etenOnder: 0.5, //       de held eet uit de proviand als hij erlangs komt en zijn balk onder dit deel is
     toonOnder: 0.5, //       het balkje boven het hoofd verschijnt onder dit deel
     heldZwakSeconden: 110, // zo lang na het begin van de honger is de held op zijn zwakst
     sterfSeconden: 450, //   zo lang na het begin van de honger is een overlevende dood (rond de volgende ochtend)
@@ -269,7 +268,8 @@ export const instellingen = {
     perPersoon: 2.25,
     spreiding: 1,
     testKans: 0.3, //      testmenu "lichamen neerleggen": kans op een blikje per lichaam
-    dragen: 2, //          zoveel eten draagt de held hooguit mee (de rest blijft in het lichaam)
+    dragen: 2, //          zijn eigen voorraad: zoveel blikjes houdt de held op zak om zelf van te eten (sinds 0.15.1)
+    meeDragen: 4, //       en zoveel buit-eten neemt hij daarnaast mee voor de proviand (de rest blijft in het lichaam)
   },
 
   /**

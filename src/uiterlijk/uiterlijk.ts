@@ -191,7 +191,8 @@ export interface Uiterlijk {
   /** Een klein balkje boven een lichaam dat volloopt tijdens het looten. */
   lootBalk(scene: Phaser.Scene): KleineBalk;
   /** Een vakje met een voorwerp; `getal` staat in de hoek als er een pistool in staat (de kogels). */
-  vakje(scene: Phaser.Scene, maat: number, getal: Phaser.GameObjects.Text | null): Vakje;
+  /** Een vakje met een voorwerp. `vergroting`: hoeveel groter het nog getoond wordt (dan blijft het icoon scherp). */
+  vakje(scene: Phaser.Scene, maat: number, getal: Phaser.GameObjects.Text | null, vergroting?: number): Vakje;
   /**
    * De gloed achter een gevonden voorwerp (B2): een zachte gloed met langzaam draaiende stralen, in de kleur van de
    * zeldzaamheid. Twee vaste plaatjes (eenmalig getekend) die alleen een tint krijgen: zuinig.

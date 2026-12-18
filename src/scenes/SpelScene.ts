@@ -30,7 +30,7 @@ import { Tenten, type Tent } from '../systemen/Tenten';
 import { Overlevenden, type Overlevende } from '../systemen/Overlevenden';
 import { Proviand } from '../systemen/Proviand';
 import { type Hongerbalk, volleBalk, zakHonger, eet, heeftHonger, bijnaLeeg } from '../systemen/honger';
-import { icoonTextuur, type IcoonSoort } from '../uiterlijk/iconen';
+import { icoonTextuur, laadIconen, type IcoonNaam } from '../uiterlijk/iconen';
 import { geluid } from '../systemen/Geluid';
 import type { Stam } from '../systemen/Stammen';
 import { besturing } from '../systemen/invoer';
@@ -189,6 +189,11 @@ export class SpelScene extends Phaser.Scene {
     super('spel');
   }
 
+  /** De icoontjes (sinds 0.15.1 plaatjes in public/iconen/) één keer laden, voordat het spel en de HUD beginnen. */
+  preload(): void {
+    laadIconen(this);
+  }
+
   create(): void {
     const { breedte, hoogte } = kaartMaat;
     geluid.zetKlaar();
@@ -255,7 +260,7 @@ export class SpelScene extends Phaser.Scene {
     this.beginNacht(1, true);
     this.scene.launch('hud');
     // Alleen in testmodus: het spel bereikbaar maken voor testen in de browser (window.laatsteKamp).
-    if (isTestmodus()) Object.assign(window, { laatsteKamp: this, laatsteKampGeluid: geluid, laatsteKampIcoon: (soort: IcoonSoort) => icoonTextuur(this, soort) });
+    if (isTestmodus()) Object.assign(window, { laatsteKamp: this, laatsteKampGeluid: geluid, laatsteKampIcoon: (naam: IcoonNaam, px = 96) => icoonTextuur(this, naam, px) });
   }
 
   update(_tijd: number, delta: number): void {
@@ -668,9 +673,13 @@ export class SpelScene extends Phaser.Scene {
     const { x, y } = lichaam;
     const kogels = this.held.pakKogels(lichaam.kogels);
     lichaam.kogels -= kogels;
-    // Eten: hooguit instellingen.eten.dragen in zijn handen; de rest blijft in het lichaam (besluit 15).
-    const eten = Math.min(lichaam.eten, instellingen.eten.dragen - this.held.eten);
-    this.held.eten += eten;
+    // Eten (sinds 0.15.1): eerst zijn eigen voorraad aanvullen (hooguit eten.dragen), daarna mee voor de proviand
+    // (hooguit eten.meeDragen). Wat dan nog over is, blijft in het lichaam (besluit 15).
+    const eigen = Math.min(lichaam.eten, instellingen.eten.dragen - this.held.eten);
+    this.held.eten += eigen;
+    const mee = Math.min(lichaam.eten - eigen, instellingen.eten.meeDragen - this.held.etenMee);
+    this.held.etenMee += mee;
+    const eten = eigen + mee;
     lichaam.eten -= eten;
     // Lappen (B5): altijd allemaal mee, ze zijn licht.
     const lappen = lichaam.lappen;
@@ -762,40 +771,47 @@ export class SpelScene extends Phaser.Scene {
   }
 
   /**
-   * Eten (sinds 0.15.0 met de proviand en de hongerbalk):
-   * - De hongerbalk van de held zakt; is hij leeg, dan heeft hij honger (zwak, steeds iets zwakker, tot hij eet).
-   * - Draagt de held eten en komt hij langs de proviand, dan legt hij het erin.
-   * - Komt hij langs de proviand met zijn balk onder de helft (instellingen.honger.etenOnder), dan eet hij eruit.
-   * - Heeft hij honger en eten bij zich, dan eet hij dat meteen op (zijn eigen blikjes zijn zijn noodvoorraad).
+   * Eten (sinds 0.15.0 met de proviand en de hongerbalk; de eigen voorraad sinds 0.15.1):
+   * - De hongerbalk van de held zakt. Is hij leeg en heeft de held eigen blikjes, dan eet hij er meteen een op.
+   *   Heeft hij niets, dan heeft hij honger (zwak, steeds iets zwakker, tot hij eet).
+   * - Bij de proviand legt hij het buit-eten dat hij meeneemt (etenMee) erin.
+   * - Heeft hij niets bij zich, honger, en staat hij bij de proviand, dan eet hij daaruit.
+   * - Heeft hij bij de proviand minder dan eten.dragen eigen blikjes, dan pakt hij er vanzelf bij (als er genoeg ligt).
+   * - Krijgt hij eten terwijl hij honger heeft (buit), dan eet hij meteen.
    */
   private werkEtenBij(dt: number): void {
     const h = this.held;
     if (this.over) return;
     const hb = this.heldHonger;
-    if (zakHonger(hb, dt)) {
+    const netLeeg = zakHonger(hb, dt);
+    // Nog geen honger gehad maar de balk is net leeg en hij heeft eigen blikjes: dan eet hij er stil een op (hieronder).
+    if (netLeeg && !(h.levend && h.eten > 0)) {
       h.zetHonger(true);
       this.events.emit(NIET_GEGETEN);
     }
-    if (heeftHonger(hb)) h.zetHongerDeel(hb.leeg / instellingen.honger.heldZwakSeconden);
+    if (heeftHonger(hb) && !netLeeg) h.zetHongerDeel(hb.leeg / instellingen.honger.heldZwakSeconden);
     h.zetHongerBalk(hb.balk);
     if (!h.levend) return;
     const bijProviand = this.proviand.bij(h);
-    if (h.eten > 0 && bijProviand) {
-      const erin = this.proviand.leg(h.eten);
-      if (erin > 0) {
-        h.eten -= erin;
-        const m = this.proviand.midden;
-        this.events.emit(ETEN_GELEGD, m.x, m.y, erin);
-      }
-    }
     let plek: { x: number; y: number } | null = null;
-    if (bijProviand && hb.balk < instellingen.honger.etenOnder && this.proviand.pak()) plek = this.proviand.midden;
-    else if (heeftHonger(hb) && h.eten > 0) {
+    if (bijProviand) {
+      const m = this.proviand.midden;
+      if (h.etenMee > 0) {
+        const erin = this.proviand.leg(h.etenMee);
+        if (erin > 0) {
+          h.etenMee -= erin;
+          this.events.emit(ETEN_GELEGD, m.x, m.y, erin);
+        }
+      }
+      if (heeftHonger(hb) && h.eten === 0 && this.proviand.pak()) plek = m;
+      while (h.eten < instellingen.eten.dragen && this.proviand.pak()) h.eten++;
+    }
+    if (!plek && heeftHonger(hb) && h.eten > 0) {
       h.eten--;
       plek = h;
     }
     if (!plek) return;
-    const hadHonger = heeftHonger(hb);
+    const hadHonger = h.honger;
     eet(hb);
     h.zetHongerBalk(1);
     this.events.emit(GEGETEN, plek.x, plek.y);
@@ -806,7 +822,7 @@ export class SpelScene extends Phaser.Scene {
     }
   }
 
-  /** Testmenu: eten erbij, eerst in de handen van de held, wat daar niet past in de proviand. */
+  /** Testmenu: eten erbij, eerst in de eigen voorraad van de held, wat daar niet past in de proviand. */
   etenErbij(aantal: number): void {
     const inHanden = Math.min(aantal, instellingen.eten.dragen - this.held.eten);
     this.held.eten += inHanden;
@@ -840,13 +856,14 @@ export class SpelScene extends Phaser.Scene {
   etenWeg(): void {
     this.proviand.leeg();
     this.held.eten = 0;
+    this.held.etenMee = 0;
     bijnaLeeg(this.heldHonger);
     this.overlevenden.alleHonger((x) => bijnaLeeg(x));
   }
 
-  /** Alles eten dat er is: in de proviand en in de handen van de held. */
+  /** Alles eten dat er is: in de proviand en bij de held. */
   get etenTotaal(): number {
-    return this.proviand.eten + this.held.eten;
+    return this.proviand.eten + this.held.etenBijJe;
   }
 
   /** Ervaringspunten erbij (de HUD toont "+XP" op die plek, en een melding bij een nieuw verbeterpunt). */
