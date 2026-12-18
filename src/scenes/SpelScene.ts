@@ -551,6 +551,8 @@ export class SpelScene extends Phaser.Scene {
   /** Een zombie raken (kogel of slag): geraakt of dood, met het geluid erbij. */
   private raakZombie(zombie: Zombie, schade: number, hoek: number): void {
     if (zombie.raak(schade, hoek)) {
+      // Een natte klap (zoals bij raken) en de doodskreet (opname).
+      geluid.speel('geraakt', zombie);
       geluid.speel('dood', zombie);
       this.zombieDood(zombie, hoek);
     } else {

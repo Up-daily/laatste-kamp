@@ -1,8 +1,9 @@
 // Geluid (sinds 0.13.0) en muziek (sinds 0.13.1).
 // - De meeste geluiden worden met code gemaakt (geluidMaker.ts). Kreunen, kampvuur en mes komen sinds 0.13.1 uit
-//   echte opnames met een vrije licentie (CC0): kleine .kgl-bestanden in public/geluid/ (geluidBestand.ts). Herkomst:
-//   docs/GELUID-HERKOMST.md. Ontbreekt een opname, dan speelt het spel gewoon door (mes: met het gemaakte geluid;
-//   kreunen en vuur: stil).
+//   echte opnames, en sinds 0.13.2 ook het sterven van een zombie. Allemaal uit
+//   opnames met een vrije licentie (CC0): kleine .kgl-bestanden in public/geluid/ (geluidBestand.ts). Herkomst:
+//   docs/GELUID-HERKOMST.md. Ontbreekt een opname, dan speelt het spel gewoon door (mes en sterven: met het gemaakte
+//   geluid; kreunen en vuur: stil).
 // - Muziek: overdag een rustig stuk (mp3, public/geluid/muziek-dag.mp3); 's nachts geen muziek, alleen het vuur en de
 //   zombies (die zijn spannend genoeg). De muziek wordt gestreamd (niet helemaal uitgepakt in het geheugen) en pas
 //   geladen als de muziek aan staat. Eigen knop op het pauzebord, onthouden.
@@ -18,7 +19,7 @@
 import { instellingen } from '../config/instellingen';
 import { lees, bewaar } from './opslag';
 import { codeNamen, isCodeNaam, maakGeluid, METINGEN, type GeluidNaam } from './geluidMaker';
-import { laadOpname, maakNaadlozeLus } from './geluidBestand';
+import { laadOpname, maakLus } from './geluidBestand';
 
 export type { GeluidNaam } from './geluidMaker';
 
@@ -272,13 +273,13 @@ class Geluid {
 
   /** De opnames ophalen (klein, samen ongeveer 90 KB). Wat niet lukt, blijft weg: dan de terugval of stilte. */
   private laadOpnames(): void {
-    const { opnames, vuurLusSeconden } = instellingen.geluid;
+    const { opnames, vuurOverloop } = instellingen.geluid;
     for (const [naam, bestanden] of Object.entries(opnames) as [GeluidNaam, readonly string[]][]) {
       for (const bestand of bestanden) {
         void laadOpname(`${MAP}${bestand}.kgl`).then((opname) => {
           const ctx = this.ctx;
           if (!opname || !ctx) return;
-          const metingen = naam === 'vuur' ? maakNaadlozeLus(opname, vuurLusSeconden) : opname.metingen;
+          const metingen = naam === 'vuur' ? maakLus(opname, vuurOverloop) : opname.metingen;
           const buffer = ctx.createBuffer(1, metingen.length, opname.rate);
           buffer.getChannelData(0).set(metingen);
           const lijst = this.opnames.get(naam) ?? [];

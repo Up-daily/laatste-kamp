@@ -1,6 +1,10 @@
 // Zet een WAV-opname om naar het kleine geluidsformaat van het spel (sinds 0.13.1).
 //
-// Gebruik:  node scripts/geluid-omzetten.mjs <invoer.wav> <uitvoer.kgl> [begin-seconden] [eind-seconden]
+// Gebruik:  node scripts/geluid-omzetten.mjs <invoer.wav> <uitvoer.kgl> [begin-seconden] [eind-seconden] [metingen-per-seconde]
+//   (begin en eind: '-' = vanzelf inkorten tot het stuk waar geluid zit; metingen per seconde: standaard 22050)
+//
+// Tip (sinds 0.13.2): reken eerst met ffmpeg om naar mono 16-bit WAV op de goede snelheid, dat klinkt beter dan het
+// eenvoudige omrekenen hieronder, bijvoorbeeld:  ffmpeg -i in.wav -ac 1 -ar 22050 -c:a pcm_s16le tussen.wav
 //
 // Wat het doet: naar mono, naar 22050 metingen per seconde, inkorten tot het stuk waar geluid zit (of tot begin en
 // eind), zacht in- en uitfaden, op dezelfde sterkte zetten, en inpakken met IMA-ADPCM (4 bits per meting: 4 keer zo
@@ -12,7 +16,7 @@
 import fs from 'node:fs';
 import { adpcmInpakken } from './adpcm.mjs';
 
-const DOEL = 22050;
+const DOEL = Number(process.argv[6] ?? 22050);
 
 function leesWav(pad) {
   const b = fs.readFileSync(pad);
@@ -81,9 +85,9 @@ let piek = 0;
 for (const x of s) piek = Math.max(piek, Math.abs(x));
 let a;
 let e;
-if (beginTekst !== undefined) {
+if (beginTekst !== undefined && beginTekst !== '-') {
   a = Math.floor(Number(beginTekst) * DOEL);
-  e = eindTekst !== undefined ? Math.floor(Number(eindTekst) * DOEL) : s.length;
+  e = eindTekst !== undefined && eindTekst !== '-' ? Math.floor(Number(eindTekst) * DOEL) : s.length;
 } else {
   a = 0;
   e = s.length - 1;
