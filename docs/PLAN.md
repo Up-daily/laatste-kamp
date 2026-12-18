@@ -232,6 +232,7 @@ Elke stap past in één werksessie en is daarna speelbaar op de telefoon. De vol
 | K19 | **Zombies zoeken hun weg.** Zombies zoeken een route om muren, rivier en bergen heen. Is er geen route, dan slaan ze zich door de zwakste muur. | Bouw een kamp met één poort. Gaan zombies naar de poort? | Zwaar |
 | K20 | **Steen.** Rotsen bij de bergen leveren steen. Stenen muren zijn sterker. | Bouw een stuk stenen muur. Houdt het langer stand? | Middel |
 | K21 | **Afwerking en balans.** Samen spelen we nachten 1 tot 10 en stellen we de waarden bij. | Speel 10 nachten. Is het spannend maar haalbaar? | Middel |
+| G1 | **(Klaar, 0.13.0)** **Geluid.** Basisgeluiden (schot, mes, bijl, hakken, vallende boom, kreunen, geraakt, sterven, knisperend vuur, looten, vondst per zeldzaamheid, bouwen, eten, "Level up!", dag en nacht), allemaal met code gemaakt. Knop "Geluid" op het pauzebord. | Zet het geluid aan, speel een dag en een nacht. Klopt de sfeer? | Zwaar |
 | K22 | **Tutorial.** De eerste 2 dagen worden een speelbare uitleg die stap voor stap laat zien wat je moet doen (bijvoorbeeld: hak een boom, bouw de opslag, loot een zombie). Details volgen later. | Begin een nieuw spel. Snap je zonder uitleg van buiten wat je moet doen? | Middel |
 
 **Later (niet in fase 1):**
@@ -493,6 +494,7 @@ Hier is alleen gelezen; er is niets gerepareerd. De volledige uitleg staat in he
 - Versie 0.9.0: B1 en B2 van het nieuwe begin (geen zwevende "+10 XP", hakken 8 slagen, hakbijl pas op dag 5, "Dragen" verborgen tot de hakbijl, testmenu "Direct hakken", "Geef de hakbijl" en "Toon alle gloeden"; een vondst groot in beeld met een gloed in 5 zeldzaamheden) en een donkerdere nacht.
 - Versie 0.12.0: B5 lappen en B6 tent maken; vrije tentingang, T-splitsing in elke hoek met palen op de knooppunten, dichte ommuring mag, honger zakt geleidelijk, meetfout "Hoogste" opgelost.
 - Versie 0.12.1: reparaties na de test van 0.11.0: tellers passen (3 cijfers, hout 4), eten per nacht groeit mee met het aantal mensen (verborgen), held draagt 2 blikjes en eet ook uit zijn handen, muurhout naar het dichtstbijzijnde stuk, bouwbord zonder uitleg, meer opslagplaatsen, tent weghalen, dag van 5 minuten, nieuwe bovenkant (vakjes, vuurbalk alleen bij schade, ervaringsbalk op het bord "Held").
+- Versie 0.13.0: geluid (G1), met code gemaakt; held eet met honger meteen zijn eigen blikjes (noodvoorraad).
 - Versie 0.11.0: B4 honger van de held; tent is vast, herkenbaar blikje, beeld verschuiven in alle bouwstanden, tellers in één rij met hout, muren zonder lengtegrens, T-splitsing, bouwen van de uiteinden naar het midden.
 - Versie 0.10.1: haalbaarheidstest (losse testscène via het testmenu, drie standen, meter en samenvatting na 60 seconden).
 - Versie 0.10.0: B3 (eigen tent naast het vuur, eten looten, dragen en in de tent leggen, één keer per dag eten, eten-teller, testmenu "+3 eten"); reparaties: geen woord voor de zeldzaamheid bij een vondst, blauwer "zeldzaam", gebouwen overal op de kaart (alleen muren binnen de bouwgrens), knoppen in de bouwstand "Terug", "Ongedaan" en "Plaats".
@@ -769,6 +771,16 @@ laatste-kamp/
       - Eten zit in 40% van de lichamen in nacht 1, daarna in 30%. De held draagt hooguit 3 eten; wat niet past blijft in het lichaam en verdwijnt bij het begin van de nacht. Je ziet het eten niet op de held; de eten-teller telt alles (tenten en handen).
       - Eten: overdag eet de held één keer uit een tent, zodra daar eten ligt (dus ook later op de dag, als hij net eten heeft gebracht). Hij eet niet uit zijn handen: eten moet eerst in een tent. Is de dag om zonder eten, dan verschijnt "Vandaag niets gegeten"; de gevolgen (honger) komen in B4.
       - De eten-teller staat rechts onder de kogels en munten, op de regel van de dagklok.
+    - **Gebouwd in 0.13.0 (geluid, en eten als noodvoorraad), vastgelegde keuzes:**
+      - Eten: heeft de held honger en eten bij zich, dan eet hij dat meteen op, ook als er ergens anders nog eten in een tent ligt. Komt hij langs een tent met eten, dan eet hij eerst daaruit (en legt hij zijn eigen blikjes er eerst in als er ruimte is).
+      - Geluid: alle 24 geluiden zijn met code gemaakt (`src/systemen/geluidMaker.ts`): geen bestanden, geen rechten van anderen. Ze worden bij de eerste tik op het scherm uitgerekend (samen ongeveer 60 ms op de testcomputer, in 24 losse stukjes met een pauze ertussen).
+      - Stijl: lage, droge, doffe klanken en mineurtonen; geen vrolijke piepjes. Geen achtergrondmuziek (niet verplicht); wel een zacht knisperend kampvuur dat harder wordt als je dichtbij bent.
+      - Afstand: wat verder dan 900 beeldpunten van de held gebeurt, hoor je niet (`geluid.hoorBereik`). Dichterbij steeds harder, en een beetje links of rechts.
+      - Zuinig: hooguit 12 geluiden tegelijk, en per soort een eigen maximum (bijvoorbeeld 4 schoten, 1 kreun). In de pauze, met geluid uit en als het spel op de achtergrond staat, gaat de geluidskaart in rust. Phaser maakt zelf geen geluid (`audio.noAudio`).
+      - Kreunen: 's nachts om de 2,5 tot 6 seconden kreunt de dichtstbijzijnde zombie (`geluid.kreunElke`).
+      - iPhone: de geluidskaart wordt pas bij de eerste tik aangemaakt. Bij elke tik kijken we of hij nog loopt (na een telefoontje of een andere app zet de iPhone hem soms stil).
+      - Knop "Geluid: aan / uit" op het pauzebord, onthouden op het toestel.
+      - Voor later: elk geluid in de wereld heeft een "luidheid" (`geluid.soorten.*.luidheid`, schot 700 beeldpunten). Met `geluid.luister` kan een spelregel horen waar een geluid was (zombies lokken); `demping` maakt een geluid zachter en kleiner van luidheid (geluiddemper). Dat werkt los van aan of uit. Die spelregels zijn nog niet gebouwd.
     - **Gebouwd in 0.12.1 (reparaties na de test van 0.11.0), vastgelegde keuzes:**
       - Eten per nacht (verborgen, nergens uitgelegd): mensen × 2,25 plus een willekeurig deel tot 1, naar beneden afgerond (`eten.perPersoon`, `eten.spreiding`). Alleen: 2 of 3 blikjes, met z'n drieën 6 of 7. Het eten wordt eerlijk over de zombies van die nacht verdeeld: wie de helft verslaat, vindt ongeveer de helft. "Mensen" is nu altijd 1 (de held); overlevenden tellen mee vanaf B7.
       - De held draagt standaard 2 blikjes (`eten.dragen`, was 3). Hij eet uit een tent als hij er langs komt (binnen `tent.legBereik`), niet meer uit een tent ver weg. Heeft hij honger en ligt er in geen enkele tent eten, dan eet hij wat hij bij zich heeft. (Ligt er wel eten in een tent ver weg, dan moet hij daarheen.)

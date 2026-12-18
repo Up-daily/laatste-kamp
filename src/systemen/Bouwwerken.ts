@@ -30,6 +30,7 @@ import { letters } from '../stijl/letters';
 import { palet } from '../stijl/palet';
 import { teksten } from '../teksten/nl';
 import { scherm } from '../scherm';
+import { geluid } from './Geluid';
 import type { Bos } from './Bos';
 import type { Kamp, VerschijnVerbod } from './Kamp';
 
@@ -769,10 +770,12 @@ export class Bouwwerken implements VerschijnVerbod {
     const doel = b.soort === 'muur' ? totLijn(van.x, van.y, b.ax, b.ay, b.bx, b.by) : { x: b.x, y: b.y };
     this.vlieg(van, doel, () => {
       if (!this.lijst.includes(b)) return;
+      geluid.speel('houtLeggen', doel);
       if (b.hout >= b.nodig && !b.af) {
         b.af = true;
         b.leven = b.max;
         this.werkMuurVakBij();
+        geluid.speel('stukAf', doel);
       }
       this.toonVoortgang(b);
     });
@@ -796,7 +799,9 @@ export class Bouwwerken implements VerschijnVerbod {
         lap.destroy();
         if (!this.lijst.includes(b)) return;
         this.toonVoortgang(b);
+        geluid.speel('lap', b);
         if (b.hout < b.nodig) return;
+        geluid.speel('stukAf', b);
         // Af: de echte tent komt ervoor in de plaats.
         this.lijst.splice(this.lijst.indexOf(b), 1);
         this.verwijderBeeld(b);
@@ -808,7 +813,10 @@ export class Bouwwerken implements VerschijnVerbod {
   /** Eén stam in de opslag leggen. */
   legInOpslag(b: Bouwwerk, van: Punt): void {
     b.inhoud = Math.min(instellingen.opslag.inhoud, b.inhoud + instellingen.dragen.houtPerStam);
-    this.vlieg(van, { x: b.x, y: b.y }, () => this.toonVoortgang(b));
+    this.vlieg(van, { x: b.x, y: b.y }, () => {
+      this.toonVoortgang(b);
+      geluid.speel('houtLeggen', b);
+    });
   }
 
   /** Eén stam uit de opslag halen. Geeft false als er niet genoeg in ligt. */

@@ -22,6 +22,7 @@ import { meetgegevens } from '../systemen/meten';
 import { Joystick } from '../menu/Joystick';
 import { Knijpen } from '../menu/Knijpen';
 import { Voorraden, VOORRADEN_SCHIK } from '../menu/Voorraden';
+import { geluid } from '../systemen/Geluid';
 import { meting, zetRust } from '../systemen/zuinig';
 import type { Bouwwerk, GebouwSoort, Vorm } from '../systemen/Bouwwerken';
 import { scherm, isDwars, SCHERM_VERANDERD } from '../scherm';
@@ -613,6 +614,7 @@ export class HudScene extends Phaser.Scene {
    */
   private toonVondst(voorwerp: WapenNaam, zeldzaamheid: Zeldzaamheid, naarVakje: boolean): void {
     this.vondst?.weg(true);
+    geluid.speel(`vondst_${zeldzaamheid}`);
     const v = instellingen.vondst;
     const maat = instellingen.vakjes.maat;
     const kleur = zeldzaamheidKleur[zeldzaamheid];
@@ -705,6 +707,7 @@ export class HudScene extends Phaser.Scene {
   private toonXp(_x: number, _y: number, _aantal: number, nieuwePunten: number): void {
     if (nieuwePunten <= 0) return;
     this.toonMelding(teksten.verbeterpunt);
+    geluid.speel('levelUp');
   }
 
   /**
@@ -1373,19 +1376,25 @@ export class HudScene extends Phaser.Scene {
     this.pauzeLaag = this.add.rectangle(0, 0, 10, 10, palet.nachtzwart.getal, 0.55).setOrigin(0).setDepth(96).setVisible(false);
     this.pauzeLaag.setInteractive();
     const kop = this.tekst(teksten.pauze, letters.marker, 32, palet.oudPapier.hex).setShadow(1, 2, palet.nachtzwart.hex, 0, false, true);
-    const bord = uiterlijk.bord(this, 260, 220, kop);
-    kop.setY(-62);
-    const verder = this.knop(teksten.verder, 150, 48, 20, () => this.hervat()).setY(-8);
-    const versieTekst = this.tekst(teksten.versie(versie, versieDatum), letters.typemachine, 12, palet.oudPapier.hex).setOrigin(0.5).setY(88).setAlpha(0.7);
-    const held = this.knop(teksten.held.knop(0), 150, 44, 18, () => this.openHeldBord()).setY(46);
+    const bord = uiterlijk.bord(this, 260, 270, kop);
+    kop.setY(-87);
+    const verder = this.knop(teksten.verder, 150, 48, 20, () => this.hervat()).setY(-33);
+    const versieTekst = this.tekst(teksten.versie(versie, versieDatum), letters.typemachine, 12, palet.oudPapier.hex).setOrigin(0.5).setY(113).setAlpha(0.7);
+    const held = this.knop(teksten.held.knop(0), 150, 44, 18, () => this.openHeldBord()).setY(21);
     this.pauzeHeldTekst = held.list[1] as Phaser.GameObjects.Text;
-    this.pauzeBord = this.add.container(0, 0, [bord, verder, held, versieTekst]).setDepth(97).setVisible(false);
+    // Geluid aan of uit (sinds 0.13.0), onthouden op dit toestel.
+    const geluidKnop = this.knop(geluid.aan ? teksten.geluidAan : teksten.geluidUit, 150, 44, 18, () => {
+      geluid.zetAan(!geluid.aan);
+      this.pasIn((geluidKnop.list[1] as Phaser.GameObjects.Text).setText(geluid.aan ? teksten.geluidAan : teksten.geluidUit));
+    }).setY(71);
+    this.pauzeBord = this.add.container(0, 0, [bord, verder, held, geluidKnop, versieTekst]).setDepth(97).setVisible(false);
   }
 
   /** Alles staat stil. Ook vanzelf als de speler naar een andere app gaat of het scherm uitzet. */
   private pauzeer(): void {
     if (this.gepauzeerd || this.spel.isOver) return;
     this.gepauzeerd = true;
+    geluid.zetPauze(true);
     this.laatVakjeLos();
     this.joystick.loslaten();
     this.sluitTestmenu();
@@ -1419,12 +1428,13 @@ export class HudScene extends Phaser.Scene {
 
   /** Net boven het pauzebord, in het midden. */
   private plaatsMeetBlok(): void {
-    this.meetBlok?.setPosition(scherm.breedte / 2, this.pauzeBord.y - 110 - 12);
+    this.meetBlok?.setPosition(scherm.breedte / 2, this.pauzeBord.y - 135 - 12);
   }
 
   private hervat(): void {
     if (!this.gepauzeerd) return;
     this.gepauzeerd = false;
+    geluid.zetPauze(false);
     this.scene.resume('spel');
     this.pauzeLaag.setVisible(false);
     // Het bord "Held" mag alleen open blijven als het dag is.

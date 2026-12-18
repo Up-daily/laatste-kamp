@@ -26,6 +26,7 @@ import { bewaar, lees } from '../systemen/opslag';
 import { wapens, type WapenNaam } from '../config/wapens';
 import { Bouwwerken, type Bouwwerk } from '../systemen/Bouwwerken';
 import { Tenten, type Tent } from '../systemen/Tenten';
+import { geluid, type GeluidNaam } from '../systemen/Geluid';
 import type { Stam } from '../systemen/Stammen';
 import { besturing } from '../systemen/invoer';
 
@@ -113,6 +114,8 @@ export class SpelScene extends Phaser.Scene {
   private legtInOpslag = false;
   /** Net hout in de opslag gelegd: pas weer oppakken als de held eerst wegloopt (sinds 0.12.1). */
   private netGelegd = false;
+  /** Over zoveel seconden kreunt er weer een zombie (geluid, 's nachts). */
+  private kreunKlok = 2;
   /** Bukt hij voor looten of voor oppakken? */
   private lootBukt = false;
   private houtBukt = false;
@@ -163,6 +166,7 @@ export class SpelScene extends Phaser.Scene {
 
   create(): void {
     const { breedte, hoogte } = kaartMaat;
+    geluid.zetKlaar();
 
     uiterlijk.grond(this, breedte, hoogte, instellingen.kaart.vakjeGrootte);
     // Het bos (K6): bomen op de vaste kaart. In het donker zwak te zien, net als zombies (het nachtvel ligt erover).
@@ -215,7 +219,7 @@ export class SpelScene extends Phaser.Scene {
     this.beginNacht(1, true);
     this.scene.launch('hud');
     // Alleen in testmodus: het spel bereikbaar maken voor testen in de browser (window.laatsteKamp).
-    if (isTestmodus()) Object.assign(window, { laatsteKamp: this });
+    if (isTestmodus()) Object.assign(window, { laatsteKamp: this, laatsteKampGeluid: geluid });
   }
 
   update(_tijd: number, delta: number): void {
@@ -236,8 +240,10 @@ export class SpelScene extends Phaser.Scene {
     if (actie === 'schiet') {
       const loop = this.held.loopPunt();
       this.kogels.vuur(loop.x, loop.y, this.held.hoek);
-    } else if (actie === 'slag' && doel && doel.raak(slag.schade, this.held.hoek)) {
-      this.zombieDood(doel, this.held.hoek);
+      geluid.speel('schot', this.held);
+    } else if (actie === 'slag' && doel) {
+      geluid.speel(slag === wapens.bijl ? 'bijl' : 'mes', this.held);
+      this.raakZombie(doel, slag.schade, this.held.hoek);
     } else if (actie === 'slag' && boom) {
       this.hak(boom);
     }
@@ -245,8 +251,9 @@ export class SpelScene extends Phaser.Scene {
 
     // Kogels die al vliegen, doen de schade van het vuurwapen (ook als de held intussen zijn mes heeft).
     this.kogels.update(dt, this.zombies.lijst, vuurwapen.bereik, (zombie, hoek) => {
-      if (zombie.raak(vuurwapen.schade, hoek)) this.zombieDood(zombie, hoek);
+      this.raakZombie(zombie, vuurwapen.schade, hoek);
     });
+    this.werkGeluidBij(dt);
 
     if (this.fase === 'nacht') this.munten.update(dt, this.held, this.muntGepakt);
     this.werkLootenBij(dt);
@@ -330,7 +337,9 @@ export class SpelScene extends Phaser.Scene {
       blijven: snippersBlijvenSeconden,
       vervagen: snippersVervaagSeconden,
     });
+    geluid.speel('hakken', boom);
     if (!this.bos.hak(boom, hoek)) return;
+    geluid.speel('boomValt', boom);
     const [minst, meest] = instellingen.bos.stammen;
     this.stammen.leg(boom.x, boom.y, hoek, Phaser.Math.Between(minst, meest));
   }
@@ -539,6 +548,34 @@ export class SpelScene extends Phaser.Scene {
     return Math.max(0, Math.round(gemiddeld * (1 - kogelSpreiding + Math.random() * 2 * kogelSpreiding)));
   }
 
+  /** Een zombie raken (kogel of slag): geraakt of dood, met het geluid erbij. */
+  private raakZombie(zombie: Zombie, schade: number, hoek: number): void {
+    if (zombie.raak(schade, hoek)) {
+      geluid.speel('dood', zombie);
+      this.zombieDood(zombie, hoek);
+    } else {
+      geluid.speel('geraakt', zombie);
+    }
+  }
+
+  /**
+   * Geluid dat steeds doorloopt (sinds 0.13.0): de held is het oor, het vuur knispert (harder dichtbij), en 's nachts
+   * kreunt af en toe een zombie in de buurt (niet constant).
+   */
+  private werkGeluidBij(dt: number): void {
+    geluid.zetOor(this.held);
+    geluid.zetVuur(this.vuur.brandt && !this.over ? this.vuur : null);
+    if (this.fase !== 'nacht') return;
+    this.kreunKlok -= dt;
+    if (this.kreunKlok > 0) return;
+    const [minst, meest] = instellingen.geluid.kreunElke;
+    this.kreunKlok = minst + Math.random() * (meest - minst);
+    const z = this.zombies.dichtstbij(this.held.x, this.held.y, instellingen.geluid.hoorBereik);
+    if (!z) return;
+    const kreunen: GeluidNaam[] = ['kreun1', 'kreun2', 'kreun3'];
+    geluid.speel(kreunen[Math.floor(Math.random() * kreunen.length)], z);
+  }
+
   /** Een zombie is dood: uiteenvallen in snippers, en zijn lichaam blijft liggen tot de dag. Geen munten meer. */
   private zombieDood(zombie: Zombie, hoek: number): void {
     const { snippersPerZombie, snippersBlijvenSeconden, snippersVervaagSeconden } = instellingen.raakgevoel;
@@ -608,6 +645,7 @@ export class SpelScene extends Phaser.Scene {
     this.lootBalk.beeld.setVisible(false);
     this.lootBukt = false;
     this.events.emit(BUIT, x, y, kogels, munten, lichaam.kogels > 0, eten, lichaam.eten > 0, lappen);
+    geluid.speel('looten', this.held);
     // Het eerste lichaam dat je op dag 5 (of later) loot, heeft gegarandeerd een hakbijl (besluit 15).
     if (this.fase !== 'nacht' && this.nacht >= instellingen.held.bijlOpDag) this.geefBijl();
     this.eersteKeer('looten');
@@ -651,19 +689,20 @@ export class SpelScene extends Phaser.Scene {
     }
     // Eten: overdag één keer. Met honger (B4) eet de held meteen als er eten in een tent ligt, ook 's nachts
     // (dat telt dan voor de dag ervoor: de volgende dag eet hij gewoon weer).
-    // Sinds 0.12.1: komt hij langs een tent met eten, dan eet hij daaruit. Heeft hij honger en ligt er nergens eten
-    // in een tent, dan eet hij wat hij bij zich heeft.
+    // Komt hij langs een tent met eten, dan eet hij daaruit. Heeft hij honger en eten bij zich, dan eet hij dat meteen
+    // op, ook als er ergens anders nog eten in een tent ligt (sinds 0.13.0): zijn eigen blikjes zijn zijn noodvoorraad.
     const etenNu = (this.fase === 'dag' && !this.gegeten) || h.honger;
     if (etenNu && !this.over && h.levend) {
       const tent = this.tenten.pakBij(h);
       let plek: { x: number; y: number } | null = tent;
-      if (!tent && h.honger && this.tenten.eten === 0 && h.eten > 0) {
+      if (!tent && h.honger && h.eten > 0) {
         h.eten--;
         plek = h;
       }
       if (plek) {
         if (this.fase === 'dag') this.gegeten = true;
         this.events.emit(GEGETEN, plek.x, plek.y);
+        geluid.speel('eten');
         if (h.honger) {
           h.zetHonger(false);
           this.events.emit(HONGER_OVER);
@@ -953,6 +992,7 @@ export class SpelScene extends Phaser.Scene {
     this.etenOver = Math.floor(this.mensen * perPersoon + Math.random() * spreiding);
     this.zombiesOver = nachtVan(nummer).aantal;
     this.events.emit(NACHT_BEGONNEN, nummer);
+    geluid.speel('nacht');
   }
 
   /**
@@ -968,6 +1008,7 @@ export class SpelScene extends Phaser.Scene {
     this.munten.allesNaarTeller(this.muntGepakt);
     const verslag: NachtVerslag = { nacht: this.nacht, verslagen: this.verslagen, gevlucht };
     this.events.emit(ZON_OP, verslag);
+    geluid.speel('dag');
   }
 
   /** Een munt is bij de held (of bij zonsopgang bij de teller). */
