@@ -213,10 +213,21 @@ export const instellingen = {
   },
 
   /** Eten (B3): loot je van zombies (blikjes). Iedereen eet één keer per dag uit een tent. */
+  /** De voorraden bovenin (sinds 0.12.1). */
+  voorraden: {
+    verdelingSeconden: 3, //    tik op een vakje: zo lang staat de verdeling "bij je / in het kamp" er
+    vuurBalkSeconden: 3, //     de vuurbalk verdwijnt zoveel seconden nadat het vuur weer vol is (of niet meer wordt aangevallen)
+  },
+
   eten: {
-    kansNacht1: 0.4, //    kans op een blikje per lichaam in nacht 1 (de eten-nacht)
-    kans: 0.3, //          en daarna
-    dragen: 3, //          zoveel eten draagt de held hooguit mee (de rest blijft in het lichaam)
+    // Verborgen (sinds 0.12.1, nergens uitgelegd): hoeveel blikjes er in een nacht te vinden zijn, groeit mee met het
+    // aantal mensen in het kamp. Per nacht: mensen × perPersoon, plus een willekeurig deel tot `spreiding`, naar
+    // beneden afgerond. Alleen: 2 of 3. Met z'n drieën: 6 of 7. Het eten is verdeeld over de zombies van die nacht;
+    // wie niet alle zombies verslaat, vindt minder. Zo blijft het altijd een beetje krap.
+    perPersoon: 2.25,
+    spreiding: 1,
+    testKans: 0.3, //      testmenu "lichamen neerleggen": kans op een blikje per lichaam
+    dragen: 2, //          zoveel eten draagt de held hooguit mee (de rest blijft in het lichaam)
   },
 
   /**
@@ -355,7 +366,7 @@ export const instellingen = {
     dagGloed: 0.16, //         hoe warm en licht de dag is (een vleugje gloed over alles)
     vuurLicht: 300, //         straal van het licht rond het kampvuur (bij een vol vuur)
     heldLicht: 0, //           de held geeft zelf geen licht (K2); later geeft een lantaarn licht (K16)
-    dagSeconden: 150, //       zo lang duurt een dag; daarna begint de nacht vanzelf ("Start de nacht" kan eerder)
+    dagSeconden: 300, //       zo lang duurt een dag (5 minuten, sinds 0.12.1; was 150); daarna begint de nacht vanzelf ("Start de nacht" kan eerder)
     ochtendSeconden: 8, //     zo lang staat het bord "De zon komt op" er, als je niet zelf op "Naar de dag" drukt
   },
 

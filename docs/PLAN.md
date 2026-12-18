@@ -127,7 +127,7 @@ Versla je in de eerste nachten te weinig zombies, dan heb je te weinig lappen (e
 | B6 | **(Klaar, 0.12.0)** **Tent maken.** Op het bord "Bouwen" staat nu als eerste de **Tent** (12 lappen). Opslag en muur staan erop, maar op slot tot je de hakbijl hebt ("hakbijl nodig"). Een tent plaats je zoals nu de opslag (blauwe tekening slepen, "Plaats"). De held legt vanzelf lappen neer en de tent wordt stap voor stap echt. Een tent heeft 2 slaapplekken en 2 plekken voor eten. Bij game over verdwijnt alles behalve je eigen tent. | Testmenu "+10 lappen" (twee keer). Plaats een tent en breng de lappen. Ligt er eten in als je erlangs loopt? | Middel |
 | B7 | **Overlevenden rekruteren.** Is er een tent met vrije slaapplekken, dan staat op de ochtend van dag 4 (of later) per vrije slaapplek één overlevende (een tent heeft 2 plekken, dus meestal 2) ergens aan de rand van het bos (een pijltje aan de schermrand wijst ze aan). Loop erheen en sta stil: er loopt een balkje vol (zoals looten). Daarna lopen ze mee naar het kamp. Ze slapen in de tent en eten 1 keer per dag mee. Overdag staan of zitten ze bij hun tent (werk geven komt in fase 2). | Testmenu: "Spring naar dag 4" met een tent. Vind je ze? Lopen ze mee? Gaat er 's ochtends 3 eten af? | Zwaar |
 | B8 | **Samen de nacht door.** 's Nachts verdedigen de overlevenden het kamp. Ze blijven bij het vuur en de tenten en schieten op de dichtstbijzijnde zombie binnen bereik, met kogels uit de gezamenlijke voorraad (besluit 15). Elke overlevende draagt een eigen voorraadje kogels; is dat op, dan moet hij het aanvullen. Zolang er nog geen wapenkamer is, vult hij aan bij het vuur. Zombies vallen ook hen aan. Een overlevende heeft eigen leven, herstelt overdag, en kan doodgaan (dan komt zijn slaapplek vrij). Zuinig: één gedeelde manier van doel kiezen, en overlevenden buiten beeld minder vaak bijwerken. | Testmenu: "+2 overlevenden". Speel een nacht: schieten ze mee? Laat er een sterven (testmenu "Zombie-schade aan"). Meet de zware test met 2 overlevenden. | Zwaar |
-| B9 | **Dag 5 en de balans van de eerste vijf dagen.** De hakbijl op dag 5 met de witte gloed (B2). Daarna gaat het verder zoals nu: hakken, dragen, opslag en muren. De nachten 1 tot en met 5 krijgen de nieuwe aantallen (zie de balans hieronder). We spelen samen de eerste vijf dagen en stellen bij. | Begin een nieuw spel zonder testmenu en speel tot en met dag 5. Voelt elke dag anders? Is het spannend maar haalbaar? | Middel |
+| B9 | **Dag 5 en de balans van de eerste vijf dagen.** De hakbijl op dag 5 met de witte gloed (B2). Daarna gaat het verder zoals nu: hakken, dragen, opslag en muren. De nachten 1 tot en met 5 krijgen de nieuwe aantallen (zie de balans hieronder). We spelen samen de eerste vijf dagen en stellen bij. **Open vraag voor B9 (0.12.1):** de hakbijl op dag 5 is misschien te laat (dagen 1 tot en met 4 zonder hakken, en sinds 0.12.1 duurt een dag 5 minuten). Bij het testen van B9 beslissen we of hij eerder komt. | Begin een nieuw spel zonder testmenu en speel tot en met dag 5. Voelt elke dag anders? Is het spannend maar haalbaar? | Middel |
 
 Daarna gaan de K-stappen verder met K11 (Herstellen). K12 (Voedsel) is grotendeels vervangen door B3 en B4; de bessenstruiken blijven daar wel bij, als losse stap na K11.
 
@@ -196,7 +196,7 @@ _De antwoorden staan in hoofdstuk 8 bij besluit 15. Waar ze botsen met de stappe
 
 | Risico | Wat we eraan doen |
 |---|---|
-| Dag 1 tot en met 4 voelen leeg zonder hakken en bouwen | Elke dag een eigen doel (eten, lappen, tent, mensen), en de dag duurt 150 seconden: kort genoeg. Testen in B9. Eventueel de eerste dagen korter maken. |
+| Dag 1 tot en met 4 voelen leeg zonder hakken en bouwen | Elke dag een eigen doel (eten, lappen, tent, mensen). De dag duurde 150 seconden; sinds 0.12.1 is dat 5 minuten (op verzoek), dus dit risico is groter. Zie ook de open vraag bij B9 (hakbijl eerder?). Testen in B9. Eventueel de eerste dagen korter maken. |
 | Overlevenden maken het spel zwaar voor de telefoon (meer figuren die schieten en geraakt worden) | Eén gedeelde manier van doelen zoeken, overlevenden buiten beeld minder vaak bijwerken, meten met de zware test in B8. |
 | Honger voelt oneerlijk of als straf | Honger begint pas 's nachts en je hebt de hele ochtend om te redden. Een duidelijk teken boven het hoofd. Testen in B4. |
 | Te veel nieuwe tellers bovenin (kogels, munten, eten, lappen, XP) | In B3 en B5 de tellers samen netjes indelen; munten eventueel kleiner of in het pauzebord. |
@@ -390,7 +390,7 @@ Alle getallen komen in `instellingen.ts` en de voorwerpkaarten. Het is een begin
 | Toren van hout | 30 hout, 300 leven, 2 posten |
 | Posten op muren | 1 post per 4 stukken muur (ongeveer 8 vakjes) |
 | Muur van steen (K17) | 10 steen per stuk, 400 leven |
-| Dag | 150 seconden. Met de knop "Start de nacht" kun je eerder beginnen. |
+| Dag | 5 minuten (300 seconden, sinds 0.12.1; was 150). Met de knop "Start de nacht" kun je eerder beginnen. |
 | Nacht | 75 tot 120 seconden; klaar als de tijd om is. Wie dan nog leeft, vlucht naar de rand (geen lichaam, geen buit) |
 | Looten | 3 seconden per lichaam (sinds 0.7.1; eerst 2,5). Lootsnelheid is later te verbeteren (bijvoorbeeld met een verbetering of voorwerp). |
 | Hakken | ongeveer 5,5 seconden per boom (sinds 0.9.0; eerst 3) |
@@ -405,7 +405,7 @@ Alle getallen komen in `instellingen.ts` en de voorwerpkaarten. Het is een begin
 - Een rondje bos → stapel kost ongeveer 8 seconden, met 2 stammen per keer.
 - Een stuk muur (10 hout) kost dus 5 rondjes, ongeveer 40 seconden, plus het hakken.
 - Daarnaast loot je de lichamen: 12 × 3 seconden = 36 seconden.
-- In een dag van 150 seconden bouw je zo 2 tot 3 stukken muur.
+- In een dag van 150 seconden bouwde je zo 2 tot 3 stukken muur (sinds 0.12.1 duurt een dag 5 minuten: ongeveer het dubbele).
 
 Dat voelt krap, en dat is de bedoeling: je moet kiezen tussen looten en bouwen. Is het te krap, dan draaien we eerst aan de dagduur en het aantal stammen per keer.
 
@@ -492,6 +492,7 @@ Hier is alleen gelezen; er is niets gerepareerd. De volledige uitleg staat in he
 - Versie 0.8.1: soepeler (hooguit 60 beelden per seconde, gelijkmatig; nachtdonker op de grafische chip; minder pieken), opslag 50 hout in nette stapels, sneller oppakken (1,2 seconde), vloeiende en ronde muren.
 - Versie 0.9.0: B1 en B2 van het nieuwe begin (geen zwevende "+10 XP", hakken 8 slagen, hakbijl pas op dag 5, "Dragen" verborgen tot de hakbijl, testmenu "Direct hakken", "Geef de hakbijl" en "Toon alle gloeden"; een vondst groot in beeld met een gloed in 5 zeldzaamheden) en een donkerdere nacht.
 - Versie 0.12.0: B5 lappen en B6 tent maken; vrije tentingang, T-splitsing in elke hoek met palen op de knooppunten, dichte ommuring mag, honger zakt geleidelijk, meetfout "Hoogste" opgelost.
+- Versie 0.12.1: reparaties na de test van 0.11.0: tellers passen (3 cijfers, hout 4), eten per nacht groeit mee met het aantal mensen (verborgen), held draagt 2 blikjes en eet ook uit zijn handen, muurhout naar het dichtstbijzijnde stuk, bouwbord zonder uitleg, meer opslagplaatsen, tent weghalen, dag van 5 minuten, nieuwe bovenkant (vakjes, vuurbalk alleen bij schade, ervaringsbalk op het bord "Held").
 - Versie 0.11.0: B4 honger van de held; tent is vast, herkenbaar blikje, beeld verschuiven in alle bouwstanden, tellers in één rij met hout, muren zonder lengtegrens, T-splitsing, bouwen van de uiteinden naar het midden.
 - Versie 0.10.1: haalbaarheidstest (losse testscène via het testmenu, drie standen, meter en samenvatting na 60 seconden).
 - Versie 0.10.0: B3 (eigen tent naast het vuur, eten looten, dragen en in de tent leggen, één keer per dag eten, eten-teller, testmenu "+3 eten"); reparaties: geen woord voor de zeldzaamheid bij een vondst, blauwer "zeldzaam", gebouwen overal op de kaart (alleen muren binnen de bouwgrens), knoppen in de bouwstand "Terug", "Ongedaan" en "Plaats".
@@ -768,6 +769,17 @@ laatste-kamp/
       - Eten zit in 40% van de lichamen in nacht 1, daarna in 30%. De held draagt hooguit 3 eten; wat niet past blijft in het lichaam en verdwijnt bij het begin van de nacht. Je ziet het eten niet op de held; de eten-teller telt alles (tenten en handen).
       - Eten: overdag eet de held één keer uit een tent, zodra daar eten ligt (dus ook later op de dag, als hij net eten heeft gebracht). Hij eet niet uit zijn handen: eten moet eerst in een tent. Is de dag om zonder eten, dan verschijnt "Vandaag niets gegeten"; de gevolgen (honger) komen in B4.
       - De eten-teller staat rechts onder de kogels en munten, op de regel van de dagklok.
+    - **Gebouwd in 0.12.1 (reparaties na de test van 0.11.0), vastgelegde keuzes:**
+      - Eten per nacht (verborgen, nergens uitgelegd): mensen × 2,25 plus een willekeurig deel tot 1, naar beneden afgerond (`eten.perPersoon`, `eten.spreiding`). Alleen: 2 of 3 blikjes, met z'n drieën 6 of 7. Het eten wordt eerlijk over de zombies van die nacht verdeeld: wie de helft verslaat, vindt ongeveer de helft. "Mensen" is nu altijd 1 (de held); overlevenden tellen mee vanaf B7.
+      - De held draagt standaard 2 blikjes (`eten.dragen`, was 3). Hij eet uit een tent als hij er langs komt (binnen `tent.legBereik`), niet meer uit een tent ver weg. Heeft hij honger en ligt er in geen enkele tent eten, dan eet hij wat hij bij zich heeft. (Ligt er wel eten in een tent ver weg, dan moet hij daarheen.)
+      - Muur bouwen: het hout gaat naar het stuk muur het dichtst bij de held; het stuk groeit vanaf de kant waar hij staat. Elk stuk blijft blauw (tekening boven het hout) tot het af is. "Om en om, laatste gat in het midden" (0.11.0) is weg.
+      - Bord "Bouwen": alleen knoppen (Tent, Opslag, Muur, Weghalen). Geen prijzen of uitleg meer; wat niet kan, is grijs (opslag en muur zonder hakbijl, weghalen als er niets is).
+      - Opslag: zoveel als je wilt. De houtteller telt alle opslagplaatsen samen; de held legt hout in en haalt het uit de dichtstbijzijnde. Na neerleggen pakt hij pas weer op als hij eerst wegloopt (anders legde hij het neer en pakte het meteen weer op). "+20 hout" verdeelt over de opslagplaatsen tot ze vol zijn.
+      - Een tent die af is, mag weg ("Weghalen", met het bord "Afbreken?"): de helft van de lappen terug (6 van 12). Eten dat erin lag, gaat naar een andere tent met ruimte, anders in de handen (wat niet past, is weg). De eigen starttent kan niet weg.
+      - De dag duurt 5 minuten (`dagNacht.dagSeconden` 300, was 150). Gecontroleerd: honger loopt met de nachtklok (niet met de dag) en klopt nog; een omgehakte boom groeit nu in ongeveer één dag terug (`bos.teruggroeiSeconden` 300 is speeltijd); de nachten zijn niet veranderd; overlevenden (B7) moeten nog gebouwd worden en volgen dan de dag zoals die is.
+      - Bovenkant van het scherm: bovenste regel links dag of nacht met de klok eronder, rechts de pauzeknop. Daaronder één rij van 5 compacte vakjes: kogels, eten, hout, munten, lappen (`src/menu/Voorraden.ts`). Kogels en eten = bij je, hout = in het kamp (alle opslagplaatsen), munten en lappen = wat je hebt. Elk getal past in zijn vakje (wordt zo nodig iets kleiner). Tik op kogels, eten of hout: een bordje met een poppetje (bij je) en een tentje (in het kamp), zonder woorden; weg na 3 seconden of nog een tik (`voorraden.verdelingSeconden`). Vanaf de zesde voorraad komt er een knopje met een pijltje voor een tweede rij (nu nog niet nodig).
+      - De vuurbalk staat onder de vakjes en is alleen zichtbaar als het vuur schade heeft of wordt aangevallen, en nog 3 seconden nadat hij weer vol is (`voorraden.vuurBalkSeconden`). Snel tikken op de vuurbalk (testmenu) kan dus alleen als hij zichtbaar is; de TEST-knop werkt altijd.
+      - Het ervaringsbalkje staat op het bord "Held" (onder "Verbeterpunten"), niet meer op het scherm. De melding "Level up!" blijft.
     - **Gebouwd in 0.12.0 (B5, B6 en reparaties), vastgelegde keuzes:**
       - Lappen (B5): vanaf nacht 2 heeft een lichaam 50% kans op 1 lap (`lappen.vanafNacht`, `lappen.kans`). De held neemt bij het looten altijd alle lappen mee en draagt ze zonder grens. Teller "lappen" in de rij bovenin (tussen eten en hout). Testmenu "+10 lappen".
       - Tent maken (B6): bord "Bouwen" heeft vier rijen: Tent (12 lappen, `lappen.perTent`), Opslag en Muur (op slot tot de hakbijl: "hakbijl nodig"), Weghalen. Een tent-tekening plaats je zoals de opslag (slepen, "Terug" of "Plaats"), overal op de kaart. De held legt de lappen er overdag vanzelf bij (één per 0,12 seconde, `lappen.legSeconden`) en het doek groeit van links naar rechts; de blauwe tekening ligt eronder. Is hij af, dan wordt het een echte tent (vast, 2 slaapplekken, 2 plekken voor eten). Een tent-tekening weghalen geeft de lappen terug. Een af tent kun je (nog) niet weghalen. Bij game over verdwijnen alle tenten en tekeningen, behalve je eigen tent.
@@ -825,6 +837,10 @@ De eerste 2 dagen worden een speelbare uitleg: het spel laat stap voor stap zien
 
 - **Wapenkamer:** een gebouw om wapens in op te slaan en uit te delen aan overlevenden (fase 2).
 - **Draaglimiet:** de held draagt niet alles tegelijk, bijvoorbeeld 2 wapens + mes + hakbijl. De rest ligt in de wapenkamer.
+
+### Poort (idee, staat al als K13)
+
+Sinds 0.12.0 mag een dichte ommuring, dus kun je jezelf opsluiten met muren. Nu kom je eruit door overdag een stuk muur weg te halen. Later komt de poort (stap K13): de held loopt erdoor, zombies niet.
 
 ### Handel met munten (idee, nog niet besloten)
 

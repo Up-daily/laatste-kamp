@@ -14,8 +14,9 @@
 //   twee muren staat een paal, zodat het er netjes uitziet. Trek je over een muur heen, dan stopt de nieuwe muur
 //   precies op die muur (een T-splitsing).
 // - Een muur heeft geen lengtegrens (sinds 0.11.0): het is een tekening, hout gaat er pas af bij het bouwen.
-// - Een muur wordt gebouwd van beide uiteinden naar het midden toe (sinds 0.11.0): het laatste gat zit altijd
-//   in het midden, en een stuk dat nog niet af is, ligt boven het hout (altijd zichtbaar).
+// - Hout voor een muur gaat naar het stuk het dichtst bij de held (sinds 0.12.1; van 0.11.0 tot 0.12.0 werd om en
+//   om van de uiteinden naar het midden gebouwd). Een stuk dat nog niet af is, blijft blauw: de tekening ligt boven
+//   het hout, zodat je altijd ziet wat nog niet klaar is.
 // - Een tent (B6) is een gebouw van lappen: je plaatst een tekening zoals de opslag, de held legt er vanzelf lappen
 //   in (hij draagt ze bij zich), en de tent wordt stap voor stap echt. Is hij af, dan verhuist hij naar Tenten
 //   (een echte tent: vast, met slaapplekken en plek voor eten). Vóór de ingang blijft een strook vrij.
@@ -72,7 +73,7 @@ export interface Bouwwerk extends Vorm {
   inhoud: number;
   plan: Phaser.GameObjects.Image;
   echt: Phaser.GameObjects.Image;
-  /** Muur: alle stukken van de muur die in één keer getrokken is, in volgorde (om van de uiteinden naar het midden te bouwen). */
+  /** Muur: alle stukken van de muur die in één keer getrokken is, in volgorde (om te zien waar twee verschillende muren op elkaar aansluiten: daar komt een paal). */
   groep?: Bouwwerk[];
   /** Muur: het hout groeit vanaf punt b (in plaats van a), omdat het stuk vanaf die kant gebouwd wordt. */
   vanB?: boolean;
@@ -239,15 +240,30 @@ export class Bouwwerken implements VerschijnVerbod {
     private readonly legStammen: (x: number, y: number, aantal: number) => void,
   ) {}
 
-  /** De opslag (gepland of af), als die er is. */
-  get opslag(): Bouwwerk | undefined {
-    return this.lijst.find((b) => b.soort === 'opslag');
+  /** Alle opslagplaatsen die af zijn (sinds 0.12.1 mag je er zoveel bouwen als je wilt). */
+  get opslagen(): Bouwwerk[] {
+    return this.lijst.filter((b) => b.soort === 'opslag' && b.af);
   }
 
-  /** De opslag, maar alleen als hij af is. */
-  get opslagAf(): Bouwwerk | undefined {
-    const o = this.opslag;
-    return o?.af ? o : undefined;
+  /** Al het hout in alle opslagplaatsen samen. */
+  get houtInOpslag(): number {
+    let n = 0;
+    for (const b of this.lijst) if (b.soort === 'opslag' && b.af) n += b.inhoud;
+    return n;
+  }
+
+  /** De dichtstbijzijnde opslag die af is, binnen `bereik` van p; anders null. */
+  opslagBij(p: Punt, bereik: number): Bouwwerk | null {
+    let beste: Bouwwerk | null = null;
+    let afstand = bereik;
+    for (const b of this.opslagen) {
+      const d = totVlak(p.x, p.y, b);
+      if (d <= afstand) {
+        afstand = d;
+        beste = b;
+      }
+    }
+    return beste;
   }
 
   // ---------------------------------------------------------------- tekenen (plannen)
@@ -503,14 +519,13 @@ export class Bouwwerken implements VerschijnVerbod {
     return { ax: x - half, ay: y - half, bx: x + half, by: y + half };
   }
 
-  /** Kan de opslag hier (midden op rasterpunt gx, gy)? Er is maar één opslag. */
+  /** Kan een opslag hier (midden op rasterpunt gx, gy)? */
   kanOpslag(gx: number, gy: number): boolean {
     return this.kanGebouw('opslag', gx, gy);
   }
 
-  /** Kan dit gebouw hier (rasterpunt gx, gy)? Er is maar één opslag; tenten zoveel je wilt. */
+  /** Kan dit gebouw hier (rasterpunt gx, gy)? Opslagplaatsen en tenten zoveel je wilt (sinds 0.12.1). */
   kanGebouw(soort: GebouwSoort, gx: number, gy: number): boolean {
-    if (soort === 'opslag' && this.opslag) return false;
     const v = this.gebouwVorm(soort, gx, gy);
     // Sinds 0.10.0 mag een gebouw overal op de kaart (niet alleen binnen de bouwgrens), maar wel helemaal op de kaart.
     const kaartRand = instellingen.kaart.vakjeGrootte;
@@ -745,41 +760,11 @@ export class Bouwwerken implements VerschijnVerbod {
     return beste;
   }
 
-  /**
-   * Een muur wordt van beide uiteinden naar het midden gebouwd (sinds 0.11.0): hout voor een stuk muur gaat naar het
-   * eerste stuk vanaf het begin of het eerste stuk vanaf het eind dat nog niet af is: om en om (de kant waar het
-   * minst af is), en bij gelijk het stuk dat al half is, anders het dichtst bij de held. Zo zit het laatste gat altijd
-   * in het midden.
-   */
-  private volgendeInGroep(b: Bouwwerk, van: Punt): Bouwwerk {
-    const groep = b.groep?.filter((s) => this.lijst.includes(s));
-    if (!groep || groep.length < 2) return b;
-    const open = (s: Bouwwerk) => !s.af && s.hout < s.nodig;
-    const vooraan = groep.find(open);
-    const achteraan = [...groep].reverse().find(open);
-    if (!vooraan || !achteraan) return b;
-    if (vooraan === achteraan) return vooraan;
-    // Om en om: de kant waar het minst af is, eerst (zo blijft het laatste gat in het midden).
-    const voorAf = groep.indexOf(vooraan);
-    const achterAf = groep.length - 1 - groep.indexOf(achteraan);
-    if (voorAf !== achterAf) return voorAf < achterAf ? vooraan : achteraan;
-    if (vooraan.hout > 0 && achteraan.hout === 0) return vooraan;
-    if (achteraan.hout > 0 && vooraan.hout === 0) return achteraan;
-    const d1 = totLijn(van.x, van.y, vooraan.ax, vooraan.ay, vooraan.bx, vooraan.by).d;
-    const d2 = totLijn(van.x, van.y, achteraan.ax, achteraan.ay, achteraan.bx, achteraan.by).d;
-    return d1 <= d2 ? vooraan : achteraan;
-  }
-
   /** Eén stam hout naar een bouwtekening: hij vliegt van de held erheen, en het bouwwerk groeit. */
   legHout(gekozen: Bouwwerk, van: Punt): void {
-    const b = gekozen.soort === 'muur' ? this.volgendeInGroep(gekozen, van) : gekozen;
-    if (b.soort === 'muur' && b.hout === 0 && b.groep) {
-      // Groeit vanaf de kant van het stuk ervoor dat al af is (of vanaf het eind van de muur).
-      const groep = b.groep;
-      const i = groep.indexOf(b);
-      const ervoor = groep[i - 1];
-      b.vanB = !(ervoor ? ervoor.af : true) && (groep[i + 1]?.af ?? true);
-    }
+    const b = gekozen;
+    // Een stuk muur groeit vanaf de kant waar de held staat.
+    if (b.soort === 'muur' && b.hout === 0) b.vanB = Math.hypot(van.x - b.bx, van.y - b.by) < Math.hypot(van.x - b.ax, van.y - b.ay);
     b.hout = Math.min(b.nodig, b.hout + instellingen.dragen.houtPerStam);
     const doel = b.soort === 'muur' ? totLijn(van.x, van.y, b.ax, b.ay, b.bx, b.by) : { x: b.x, y: b.y };
     this.vlieg(van, doel, () => {

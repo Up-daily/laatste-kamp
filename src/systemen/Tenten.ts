@@ -101,6 +101,14 @@ export class Tenten {
     return null;
   }
 
+  /** Eén eten uit een tent vlak bij p halen om op te eten (sinds 0.12.1). Geeft de tent, of null. */
+  pakBij(p: { x: number; y: number }): Tent | null {
+    const t = this.lijst.find((x) => x.eten > 0 && totVlak(p.x, p.y, x) <= instellingen.tent.legBereik);
+    if (!t) return null;
+    this.zet(t, t.eten - 1);
+    return t;
+  }
+
   /** Eén eten uit een tent halen om op te eten (eerst uit de eigen tent). Geeft de tent, of null als er niets is. */
   pakEen(): Tent | null {
     const t = this.lijst.find((x) => x.eten > 0);
@@ -180,6 +188,19 @@ export class Tenten {
     const tent = this.maak(x, y, false);
     this.lijst.push(tent);
     return tent;
+  }
+
+  /** Een tent die je kunt weghalen (niet de eigen tent) binnen `bereik` van p, of null. */
+  bij(p: { x: number; y: number }, bereik: number): Tent | null {
+    return this.lijst.find((t) => !t.eigen && totVlak(p.x, p.y, t) <= bereik) ?? null;
+  }
+
+  /** Een tent weghalen (niet de eigen tent). Geeft het eten dat erin lag. */
+  weg(t: Tent): number {
+    if (t.eigen || !this.lijst.includes(t)) return 0;
+    t.beeld.beeld.destroy();
+    this.lijst.splice(this.lijst.indexOf(t), 1);
+    return t.eten;
   }
 
   /** Testmenu: eten in de tenten leggen. Geeft hoeveel er niet meer in paste. */
