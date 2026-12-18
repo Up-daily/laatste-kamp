@@ -104,6 +104,51 @@ export const teksten = {
     afbrekenNee: 'Nee',
     opslagInhoud: (hout: number, max: number) => `${hout}/${max}`,
   },
+  /** Haalbaarheidstest (0.10.1): de losse testopstelling. */
+  haalbaarheid: {
+    licht: 'Licht',
+    middel: 'Middel',
+    zwaar: 'Zwaar',
+    zoom: (keer: number) => `Zoom ${keer}`,
+    terug: 'Terug naar het spel',
+    opnieuw: 'Opnieuw',
+    kop: 'Samenvatting',
+    meter: (m: { bps: number; ms: number; p99: number; z: number; o: number; r: number; t: number }) =>
+      `${Math.round(m.bps)} b/s   ${m.ms.toFixed(1)} ms (99%: ${m.p99.toFixed(1)})\nzombies ${m.z.toFixed(2)}  overlevenden ${m.o.toFixed(2)}\nroutekaart ${m.r.toFixed(2)}  tekenen ${m.t.toFixed(2)} ms`,
+    aantallen: (stand: string, zombies: number, overlevenden: number, muren: number, seconden: number) =>
+      `${stand}, ${seconden} s\n${zombies} zombies, ${overlevenden} overlevenden, ${muren} muren heel`,
+    samenvatting: (s: {
+      stand: string;
+      zombies: number;
+      overlevenden: number;
+      muren: number;
+      bps: number;
+      bpsLaagst: number;
+      ms: number;
+      p99: number;
+      hoogste: number;
+      z: number;
+      o: number;
+      r: number;
+      t: number;
+      routes: number;
+      routeMs: number;
+      zoom: number;
+    }) =>
+      [
+        `Stand: ${s.stand} (zoom ${s.zoom})`,
+        `${s.zombies} zombies, ${s.overlevenden} overlevenden, ${s.muren} muren`,
+        `Beelden per seconde: ${s.bps.toFixed(1)} (laagste seconde ${s.bpsLaagst})`,
+        `Rekentijd per beeld: ${s.ms.toFixed(2)} ms`,
+        `99% van de beelden onder: ${s.p99.toFixed(1)} ms`,
+        `Hoogste: ${s.hoogste.toFixed(1)} ms`,
+        `Zombies: ${s.z.toFixed(2)} ms`,
+        `Overlevenden: ${s.o.toFixed(2)} ms`,
+        `Routekaart: ${s.r.toFixed(2)} ms`,
+        `  (${s.routes} keer opnieuw, ${s.routeMs.toFixed(1)} ms per keer)`,
+        `Tekenen: ${s.t.toFixed(2)} ms`,
+      ].join('\n'),
+  },
   /** Testmodus: de snelheidsmeter. ms = rekentijd per beeld (gemiddeld, hoogste). */
   meter: (beelden: number, ms: string, hoogste: string) => `${beelden} b/s  ${ms} ms (max ${hoogste})`,
   /** Meetblok op het pauzebord (alleen testmodus), voor het onderzoek naar de wazige bovenkant. */
@@ -138,6 +183,7 @@ export const teksten = {
     zwareTest: (aantal: number) => `Zware test (${aantal})`,
     houtErbij: (aantal: number) => `+${aantal} hout`,
     geefBijl: 'Geef de hakbijl',
+    haalbaarheid: 'Haalbaarheidstest',
     etenErbij: (aantal: number) => `+${aantal} eten`,
     alleGloeden: 'Toon alle gloeden',
     directHakken: 'Direct hakken',

@@ -631,6 +631,17 @@ export class HudScene extends Phaser.Scene {
     this.vondst = { beeld, wacht, weg };
   }
 
+  /**
+   * Testmenu: de haalbaarheidstest (0.10.1), een losse testopstelling. Het spel en de HUD slapen zolang (ze gaan
+   * daarna verder waar ze waren); de test zelf staat in HaalbaarheidScene.
+   */
+  private startHaalbaarheid(): void {
+    this.joystick.loslaten();
+    this.scene.sleep('spel');
+    this.scene.sleep();
+    this.scene.launch('haalbaarheid');
+  }
+
   /** Testmenu: de vijf zeldzaamheden na elkaar, met de hakbijl als voorbeeld. */
   private toonAlleGloeden(): void {
     for (const t of this.gloedRij) t.remove();
@@ -1660,6 +1671,7 @@ export class HudScene extends Phaser.Scene {
       k(t.houtErbij(instellingen.testmenu.extraHout), () => this.spel.houtErbij(instellingen.testmenu.extraHout)),
       k(t.xpErbij(extraXp), () => this.spel.xpErbij(extraXp)),
       enDicht(t.geefBijl, () => this.spel.geefBijl()),
+      enDicht(t.haalbaarheid, () => this.startHaalbaarheid()),
       k(t.etenErbij(instellingen.testmenu.extraEten), () => this.spel.etenErbij(instellingen.testmenu.extraEten)),
       enDicht(t.alleGloeden, () => this.toonAlleGloeden()),
       wissel(
