@@ -26,7 +26,7 @@ import { bewaar, lees } from '../systemen/opslag';
 import { wapens, type WapenNaam } from '../config/wapens';
 import { Bouwwerken, type Bouwwerk } from '../systemen/Bouwwerken';
 import { Tenten, type Tent } from '../systemen/Tenten';
-import { geluid, type GeluidNaam } from '../systemen/Geluid';
+import { geluid } from '../systemen/Geluid';
 import type { Stam } from '../systemen/Stammen';
 import { besturing } from '../systemen/invoer';
 
@@ -565,6 +565,8 @@ export class SpelScene extends Phaser.Scene {
   private werkGeluidBij(dt: number): void {
     geluid.zetOor(this.held);
     geluid.zetVuur(this.vuur.brandt && !this.over ? this.vuur : null);
+    // Muziek (sinds 0.13.1): alleen overdag (en niet na game over).
+    geluid.zetDag(this.fase === 'dag' && !this.over);
     if (this.fase !== 'nacht') return;
     this.kreunKlok -= dt;
     if (this.kreunKlok > 0) return;
@@ -572,8 +574,7 @@ export class SpelScene extends Phaser.Scene {
     this.kreunKlok = minst + Math.random() * (meest - minst);
     const z = this.zombies.dichtstbij(this.held.x, this.held.y, instellingen.geluid.hoorBereik);
     if (!z) return;
-    const kreunen: GeluidNaam[] = ['kreun1', 'kreun2', 'kreun3'];
-    geluid.speel(kreunen[Math.floor(Math.random() * kreunen.length)], z);
+    geluid.speel('kreun', z);
   }
 
   /** Een zombie is dood: uiteenvallen in snippers, en zijn lichaam blijft liggen tot de dag. Geen munten meer. */

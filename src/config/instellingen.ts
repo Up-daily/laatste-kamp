@@ -488,7 +488,8 @@ export const instellingen = {
     muntmagneet: { bereikProcent: 50 },
   },
   /**
-   * Geluid (sinds 0.13.0). Alle geluiden zijn met code gemaakt (src/systemen/geluidMaker.ts).
+   * Geluid (sinds 0.13.0). De meeste geluiden zijn met code gemaakt (src/systemen/geluidMaker.ts); sinds 0.13.1
+   * komen kreunen, vuur en mes uit opnames (CC0, public/geluid/, herkomst in docs/GELUID-HERKOMST.md).
    * Per soort: volume (0 tot 1), hooguit zoveel tegelijk, een beetje verschil in toonhoogte (variatie), en de
    * luidheid: hoe ver het geluid in de wereld reikt (beeldpunten). De luidheid doet nu nog niets; later kan een schot
    * zombies in de buurt lokken (en een geluiddemper de luidheid kleiner maken). 0 = geen geluid in de wereld (borden).
@@ -502,16 +503,27 @@ export const instellingen = {
     vuurZacht: 0.05, //       het knisperende vuur, ver weg (op de achtergrond)
     vuurDichtbij: 0.32, //    en vlak bij het vuur
     vuurBereik: 700, //       vanaf deze afstand is het vuur op zijn zachtst
-    kreunElke: [2.5, 6], //   's nachts kreunt er zo vaak (seconden, willekeurig) een zombie in de buurt
+    kreunElke: [3, 7], //     's nachts kreunt er zo vaak (seconden, willekeurig) een zombie in de buurt
+    /** Opnames per geluid (bestandsnamen zonder .kgl in public/geluid/); bij meer dan één kiest het spel er willekeurig een. */
+    opnames: {
+      kreun: ['kreun-16', 'kreun-17', 'kreun-18', 'kreun-21'],
+      vuur: ['vuur'],
+      mes: ['mes-1', 'mes-2'],
+    } as Partial<Record<GeluidNaam, readonly string[]>>,
+    vuurLusSeconden: 20, //   van de korte vuuropname maakt het spel een naadloze lus van zo lang (geen herhaling te horen)
+    /** Muziek: overdag een rustig stuk, 's nachts geen muziek (alleen vuur en zombies). Pas geladen als de muziek aan staat. */
+    muziek: {
+      bestand: 'muziek-dag.mp3',
+      volume: 0.35, //        zacht, op de achtergrond
+      faadSeconden: 4, //     zo lang duurt het zacht in- en uitgaan bij dag en nacht
+    },
     soorten: {
       schot: { volume: 0.7, maxTegelijk: 4, variatie: 0.05, luidheid: 700 },
-      mes: { volume: 0.5, maxTegelijk: 2, variatie: 0.08, luidheid: 60 },
+      mes: { volume: 0.55, maxTegelijk: 2, variatie: 0.08, luidheid: 60 },
       bijl: { volume: 0.6, maxTegelijk: 2, variatie: 0.06, luidheid: 120 },
       hakken: { volume: 0.6, maxTegelijk: 2, variatie: 0.06, luidheid: 250 },
       boomValt: { volume: 0.7, maxTegelijk: 2, variatie: 0.04, luidheid: 400 },
-      kreun1: { volume: 0.45, maxTegelijk: 1, variatie: 0.1, luidheid: 0 },
-      kreun2: { volume: 0.45, maxTegelijk: 1, variatie: 0.1, luidheid: 0 },
-      kreun3: { volume: 0.45, maxTegelijk: 1, variatie: 0.1, luidheid: 0 },
+      kreun: { volume: 0.5, maxTegelijk: 1, variatie: 0.08, luidheid: 0 },
       geraakt: { volume: 0.45, maxTegelijk: 4, variatie: 0.12, luidheid: 0 },
       dood: { volume: 0.5, maxTegelijk: 3, variatie: 0.1, luidheid: 0 },
       vuur: { volume: 1, maxTegelijk: 1, variatie: 0, luidheid: 0 },

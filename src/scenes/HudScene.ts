@@ -1376,18 +1376,23 @@ export class HudScene extends Phaser.Scene {
     this.pauzeLaag = this.add.rectangle(0, 0, 10, 10, palet.nachtzwart.getal, 0.55).setOrigin(0).setDepth(96).setVisible(false);
     this.pauzeLaag.setInteractive();
     const kop = this.tekst(teksten.pauze, letters.marker, 32, palet.oudPapier.hex).setShadow(1, 2, palet.nachtzwart.hex, 0, false, true);
-    const bord = uiterlijk.bord(this, 260, 270, kop);
-    kop.setY(-87);
-    const verder = this.knop(teksten.verder, 150, 48, 20, () => this.hervat()).setY(-33);
-    const versieTekst = this.tekst(teksten.versie(versie, versieDatum), letters.typemachine, 12, palet.oudPapier.hex).setOrigin(0.5).setY(113).setAlpha(0.7);
-    const held = this.knop(teksten.held.knop(0), 150, 44, 18, () => this.openHeldBord()).setY(21);
+    const bord = uiterlijk.bord(this, 260, 320, kop);
+    kop.setY(-112);
+    const verder = this.knop(teksten.verder, 150, 48, 20, () => this.hervat()).setY(-58);
+    const versieTekst = this.tekst(teksten.versie(versie, versieDatum), letters.typemachine, 12, palet.oudPapier.hex).setOrigin(0.5).setY(138).setAlpha(0.7);
+    const held = this.knop(teksten.held.knop(0), 150, 44, 18, () => this.openHeldBord()).setY(-4);
     this.pauzeHeldTekst = held.list[1] as Phaser.GameObjects.Text;
     // Geluid aan of uit (sinds 0.13.0), onthouden op dit toestel.
     const geluidKnop = this.knop(geluid.aan ? teksten.geluidAan : teksten.geluidUit, 150, 44, 18, () => {
       geluid.zetAan(!geluid.aan);
       this.pasIn((geluidKnop.list[1] as Phaser.GameObjects.Text).setText(geluid.aan ? teksten.geluidAan : teksten.geluidUit));
-    }).setY(71);
-    this.pauzeBord = this.add.container(0, 0, [bord, verder, held, geluidKnop, versieTekst]).setDepth(97).setVisible(false);
+    }).setY(46);
+    // Muziek aan of uit (sinds 0.13.1), los van het geluid, ook onthouden.
+    const muziekKnop = this.knop(geluid.muziekAan ? teksten.muziekAan : teksten.muziekUit, 150, 44, 18, () => {
+      geluid.zetMuziekAan(!geluid.muziekAan);
+      this.pasIn((muziekKnop.list[1] as Phaser.GameObjects.Text).setText(geluid.muziekAan ? teksten.muziekAan : teksten.muziekUit));
+    }).setY(96);
+    this.pauzeBord = this.add.container(0, 0, [bord, verder, held, geluidKnop, muziekKnop, versieTekst]).setDepth(97).setVisible(false);
   }
 
   /** Alles staat stil. Ook vanzelf als de speler naar een andere app gaat of het scherm uitzet. */
@@ -1428,7 +1433,7 @@ export class HudScene extends Phaser.Scene {
 
   /** Net boven het pauzebord, in het midden. */
   private plaatsMeetBlok(): void {
-    this.meetBlok?.setPosition(scherm.breedte / 2, this.pauzeBord.y - 135 - 12);
+    this.meetBlok?.setPosition(scherm.breedte / 2, this.pauzeBord.y - 160 - 12);
   }
 
   private hervat(): void {
