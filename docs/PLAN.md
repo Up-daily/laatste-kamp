@@ -497,6 +497,7 @@ Hier is alleen gelezen; er is niets gerepareerd. De volledige uitleg staat in he
 - Versie 0.13.0: geluid (G1), met code gemaakt; held eet met honger meteen zijn eigen blikjes (noodvoorraad).
 - Versie 0.13.1: geluid verbeterd na de test: mes, kreunen en kampvuur uit echte opnames (CC0), vuur naadloos, muziek overdag (knop "Muziek").
 - Versie 0.13.2: scheetgeluid bij het sterven vervangen door een doodskreet (CC0), rustig openhaardvuur, muziek zachter en kleiner (ffmpeg).
+- Versie 0.19.1 (deel A): meer muurfakkels: `fakkel.muurAfstand` is nu in beeldpunten, 230 (eerst 3,5 trapafstanden, ongeveer 900). De testring van 23 stukken krijgt er 6.
 - Versie 0.19.0: fakkels. Losse fakkels (bord Bouwen, 1 hout en 1 lap) en fakkels die het spel zelf op muren zet; 's nachts licht; verborgen: licht lokt domme zombies (losse fakkels slaan ze kapot). Elk stuk muur kost nu ook 1 lap.
 - Versie 0.18.2: bouwstand verbeterd: twee vingers is altijd draaien; bij muren schuift het beeld niet mee aan de rand; de tekening van een gebouw blijft staan als je het beeld schuift; bij het begin van de nacht een vraag "Plaatsen" of "Weggooien"; "Terug" na "Direct bouwen" laat geen stammen achter; geen pijl naar overlevenden bij het vuur.
 - Versie 0.18.1: de poort (K13): twee stukken muur worden een dubbele deur, overdag open en 's nachts dicht, zombies slaan hem kapot; overlevenden lopen om muren heen door een open poort; de ommuring van het testmenu heeft een poort; de wapenkamer is vast met een vrije strook voor de ingang.
