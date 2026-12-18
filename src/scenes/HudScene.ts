@@ -13,7 +13,7 @@ import Phaser from 'phaser';
 import { instellingen } from '../config/instellingen';
 import { palet, zeldzaamheidKleur } from '../stijl/palet';
 import { letters } from '../stijl/letters';
-import { teksten } from '../teksten/nl';
+import { teksten, taal, vasteParen, zetTaal } from '../teksten/taal';
 import { uiterlijk, type KleineBalk, type Levensbalk, type MuntenTeller, type Teller, type Vakje } from '../uiterlijk/uiterlijk';
 import { icoon, type IcoonNaam } from '../uiterlijk/iconen';
 import { isErEenNieuweVersie, laadNieuweVersie, versie, versieDatum } from '../systemen/versie';
@@ -1684,23 +1684,53 @@ export class HudScene extends Phaser.Scene {
     this.pauzeLaag = this.add.rectangle(0, 0, 10, 10, palet.nachtzwart.getal, 0.55).setOrigin(0).setDepth(96).setVisible(false);
     this.pauzeLaag.setInteractive();
     const kop = this.tekst(teksten.pauze, letters.marker, 32, palet.oudPapier.hex).setShadow(1, 2, palet.nachtzwart.hex, 0, false, true);
-    const bord = uiterlijk.bord(this, 260, 320, kop);
-    kop.setY(-112);
-    const verder = this.knop(teksten.verder, 150, 48, 20, () => this.hervat()).setY(-58);
-    const versieTekst = this.tekst(teksten.versie(versie, versieDatum), letters.typemachine, 12, palet.oudPapier.hex).setOrigin(0.5).setY(138).setAlpha(0.7);
-    const held = this.knop(teksten.held.knop(0), 150, 44, 18, () => this.openHeldBord()).setY(-4);
+    // Sinds 0.19.1 iets hoger, voor de taalknop.
+    const bord = uiterlijk.bord(this, 260, 376, kop);
+    kop.setY(-140);
+    const verder = this.knop(teksten.verder, 150, 48, 20, () => this.hervat()).setY(-86);
+    const versieTekst = this.tekst(teksten.versie(versie, versieDatum), letters.typemachine, 12, palet.oudPapier.hex).setOrigin(0.5).setY(166).setAlpha(0.7);
+    const held = this.knop(teksten.held.knop(0), 150, 44, 18, () => this.openHeldBord()).setY(-32);
     this.pauzeHeldTekst = held.list[1] as Phaser.GameObjects.Text;
     // Geluid aan of uit (sinds 0.13.0), onthouden op dit toestel. Sinds 0.18.0 weer alleen tekst (zoals "Verder").
     const geluidKnop = this.knop(geluid.aan ? teksten.geluidAan : teksten.geluidUit, 170, 44, 18, () => {
       geluid.zetAan(!geluid.aan);
       this.pasIn((geluidKnop.list[1] as Phaser.GameObjects.Text).setText(geluid.aan ? teksten.geluidAan : teksten.geluidUit));
-    }).setY(46);
+    }).setY(18);
     // Muziek aan of uit (sinds 0.13.1), los van het geluid, ook onthouden.
     const muziekKnop = this.knop(geluid.muziekAan ? teksten.muziekAan : teksten.muziekUit, 170, 44, 18, () => {
       geluid.zetMuziekAan(!geluid.muziekAan);
       this.pasIn((muziekKnop.list[1] as Phaser.GameObjects.Text).setText(geluid.muziekAan ? teksten.muziekAan : teksten.muziekUit));
-    }).setY(96);
-    this.pauzeBord = this.add.container(0, 0, [bord, verder, held, geluidKnop, muziekKnop, versieTekst]).setDepth(97).setVisible(false);
+    }).setY(68);
+    // De taal (sinds 0.19.1): Nederlands of Engels, onthouden. De knop noemt de taal die nu aan staat.
+    const taalKnop = this.knop(teksten.taal, 210, 44, 18, () => this.wisselTaal()).setY(118);
+    this.pauzeBord = this.add.container(0, 0, [bord, verder, held, geluidKnop, muziekKnop, taalKnop, versieTekst]).setDepth(97).setVisible(false);
+  }
+
+  /**
+   * Een andere taal (sinds 0.19.1). Midden in het spel: niets begint opnieuw. Alle vaste teksten die al op het scherm
+   * staan (ook in verborgen borden) worden omgezet; teksten met een getal erin worden opnieuw gezet. Borden die bij
+   * het openen gemaakt worden (Held, Bouwen, testmenu), krijgen vanzelf de nieuwe taal.
+   */
+  private wisselTaal(): void {
+    const van = taal();
+    const naar = van === 'nl' ? 'en' : 'nl';
+    const paren = vasteParen(van, naar);
+    zetTaal(naar);
+    const zetOm = (lijst: readonly Phaser.GameObjects.GameObject[]): void => {
+      for (const ding of lijst) {
+        if (ding instanceof Phaser.GameObjects.Text) {
+          const nieuw = paren.get(ding.text);
+          if (nieuw !== undefined) this.pasIn(ding.setText(nieuw));
+        } else if (ding instanceof Phaser.GameObjects.Container) zetOm(ding.list);
+      }
+    };
+    zetOm(this.children.list);
+    // Teksten met een getal: opnieuw.
+    this.nachtTekst.setText(this.spel.fase === 'dag' ? teksten.dag(this.spel.nacht) : teksten.nacht(this.spel.nacht));
+    this.heldPuntenGetoond = -1;
+    this.klokGetoond = -1;
+    this.werkKlokBij();
+    this.werkErvaringBij();
   }
 
   /** Alles staat stil. Ook vanzelf als de speler naar een andere app gaat of het scherm uitzet. */

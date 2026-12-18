@@ -499,6 +499,7 @@ Hier is alleen gelezen; er is niets gerepareerd. De volledige uitleg staat in he
 - Versie 0.13.0: geluid (G1), met code gemaakt; held eet met honger meteen zijn eigen blikjes (noodvoorraad).
 - Versie 0.13.1: geluid verbeterd na de test: mes, kreunen en kampvuur uit echte opnames (CC0), vuur naadloos, muziek overdag (knop "Muziek").
 - Versie 0.13.2: scheetgeluid bij het sterven vervangen door een doodskreet (CC0), rustig openhaardvuur, muziek zachter en kleiner (ffmpeg).
+- Versie 0.19.1 (deel E): Engelse vertaling. Alle teksten staan nu ook in `src/teksten/en.ts` (lappen = Rags); de code haalt ze uit `src/teksten/taal.ts`. Op het pauzebord de knop "Taal: Nederlands / Language: English", onthouden op het toestel, Nederlands is standaard. Wisselen kan midden in het spel: niets begint opnieuw, alles wat op het scherm staat wordt meteen omgezet. Een nieuwe tekst zet je in beide bestanden.
 - Versie 0.19.1 (deel D): zuiniger tekenen. De held (lijf, mes, bijl, vuurflits, zwaaispoor), de lichamen, het hongerteken en de levens- en lootbalkjes zijn vaste plaatjes (één keer gemaakt) in plaats van Graphics die elk beeld opnieuw werden opgebouwd. Balkjes werken alleen bij als ze zichtbaar veranderen. Er ziet niets anders uit.
 - Versie 0.19.1 (deel C): automatische tests (`npm run test`, Vitest, het echte spel zonder scherm, map `tests/`).
 - Versie 0.19.1 (deel A): meer muurfakkels: `fakkel.muurAfstand` is nu in beeldpunten, 230 (eerst 3,5 trapafstanden, ongeveer 900). De testring van 23 stukken krijgt er 6.
@@ -999,7 +1000,7 @@ Munten vind je als buit. Wat je ermee doet, besluiten we later. Een idee: af en 
 - **Overlevenden op de muur** met een geloot wapen (bijvoorbeeld een sniper: veel schade, lange herlaadtijd). Per persoon stel je in op welke zombies hij schiet: de sterkste, de snelste of die met het minste leven.
 - **Zombiesoorten** en een **bazenronde** met een enorme zombie.
 - **Seizoenen en winter** (in de winter geen bessen).
-- **Het spel ook in het Engels** (alle teksten staan al in `src/teksten/nl.ts`, dus er komt een `en.ts` naast).
+- **Het spel ook in het Engels**: gebouwd in 0.19.1 (`src/teksten/en.ts`, taalknop op het pauzebord).
 - **Slaaphut:** een tent upgraden naar een houten hut, of met hout direct een hut plaatsen. Gebouwen passen zich aan de omgeving aan.
 
 ### Fase 2: het kamp

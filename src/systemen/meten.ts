@@ -3,7 +3,7 @@
 
 import type Phaser from 'phaser';
 import { scherm } from '../scherm';
-import { teksten } from '../teksten/nl';
+import { teksten } from '../teksten/taal';
 
 /** Een getal kort: hele getallen zonder komma, anders twee cijfers achter de komma. */
 function kort(n: number): string {

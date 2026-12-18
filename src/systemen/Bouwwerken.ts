@@ -32,7 +32,7 @@ import { uiterlijk } from '../uiterlijk/uiterlijk';
 import { MUUR_OVERLAP, NAAD_LENGTE } from '../uiterlijk/vormen';
 import { letters } from '../stijl/letters';
 import { palet } from '../stijl/palet';
-import { teksten } from '../teksten/nl';
+import { teksten } from '../teksten/taal';
 import { scherm } from '../scherm';
 import { geluid } from './Geluid';
 import type { Bos } from './Bos';
