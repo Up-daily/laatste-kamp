@@ -421,6 +421,53 @@ export const vormen: Uiterlijk = {
     return scene.add.image(0, 0, bouwTextuur(scene, soort, stijl)).setScale(1 / FIJN);
   },
 
+  vondstGloed(scene, kleur, maat) {
+    const GLOED = 'vormen-vondst-gloed';
+    const STRALEN = 'vormen-vondst-stralen';
+    const M = 256;
+    if (!scene.textures.exists(GLOED)) {
+      // Wit getekend; de kleur komt er later als tint overheen.
+      const doek = scene.textures.createCanvas(GLOED, M, M);
+      const ctx = doek?.getContext();
+      if (doek && ctx) {
+        const verloop = ctx.createRadialGradient(M / 2, M / 2, 0, M / 2, M / 2, M / 2);
+        verloop.addColorStop(0, doorzichtig(palet.wit, 1));
+        verloop.addColorStop(0.3, doorzichtig(palet.wit, 0.55));
+        verloop.addColorStop(1, doorzichtig(palet.wit, 0));
+        ctx.fillStyle = verloop;
+        ctx.fillRect(0, 0, M, M);
+        doek.refresh();
+      }
+      const doek2 = scene.textures.createCanvas(STRALEN, M, M);
+      const ctx2 = doek2?.getContext();
+      if (doek2 && ctx2) {
+        const verloop = ctx2.createRadialGradient(M / 2, M / 2, 0, M / 2, M / 2, M / 2);
+        verloop.addColorStop(0, doorzichtig(palet.wit, 0.7));
+        verloop.addColorStop(1, doorzichtig(palet.wit, 0));
+        ctx2.fillStyle = verloop;
+        const stralen = 12;
+        for (let i = 0; i < stralen; i++) {
+          const hoek = (i / stralen) * Math.PI * 2;
+          const breed = 0.11;
+          ctx2.beginPath();
+          ctx2.moveTo(M / 2, M / 2);
+          ctx2.arc(M / 2, M / 2, M / 2, hoek - breed, hoek + breed);
+          ctx2.closePath();
+          ctx2.fill();
+        }
+        doek2.refresh();
+      }
+    }
+    const stralen = scene.add.image(0, 0, STRALEN).setTint(kleur.getal).setDisplaySize(maat, maat).setBlendMode(Phaser.BlendModes.ADD);
+    const gloed = scene.add.image(0, 0, GLOED).setTint(kleur.getal).setDisplaySize(maat * 0.8, maat * 0.8).setBlendMode(Phaser.BlendModes.ADD);
+    const beeld = scene.add.container(0, 0, [stralen, gloed]);
+    // De stralen draaien langzaam en de gloed ademt; bij het opruimen stoppen ook die bewegingen.
+    scene.tweens.add({ targets: stralen, angle: 360, duration: 9000, repeat: -1 });
+    scene.tweens.add({ targets: gloed, scale: gloed.scale * 1.12, duration: 700, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    beeld.once(Phaser.GameObjects.Events.DESTROY, () => scene.tweens.killTweensOf([stralen, gloed]));
+    return beeld;
+  },
+
   bouwGrens(scene, straal) {
     // Een stippellijn in blauwdruk: hier mag je bouwen.
     // Zuinig (sinds 0.8.1): één keer op een plaatje getekend. Als losse lijnstukjes (Graphics) werd hij elk beeld

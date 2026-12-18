@@ -49,6 +49,14 @@ export const teksten = {
   },
   /** Bij zonsopgang na nacht 1. */
   bijlGevonden: 'Hakbijl gevonden!',
+  /** De zeldzaamheid onder een gevonden voorwerp. */
+  zeldzaamheid: {
+    gewoon: 'Gewoon',
+    ongewoon: 'Ongewoon',
+    zeldzaam: 'Zeldzaam',
+    episch: 'Episch',
+    legendarisch: 'Legendarisch',
+  },
   xp: (aantal: number) => `+${aantal} XP`,
   verbeterpunt: 'Level up!',
   /** Het bord "Held": verbeterpunten besteden. */
@@ -122,6 +130,10 @@ export const teksten = {
     bomenGewoonGroeien: 'Bomen gewoon laten groeien',
     zwareTest: (aantal: number) => `Zware test (${aantal})`,
     houtErbij: (aantal: number) => `+${aantal} hout`,
+    geefBijl: 'Geef de hakbijl',
+    alleGloeden: 'Toon alle gloeden',
+    directHakken: 'Direct hakken',
+    gewoonHakken: 'Gewoon hakken',
     verschijnplekken: 'Toon verschijnplekken',
     alleenOverdag: 'Alleen overdag',
     testmodusUit: 'Testmodus uit',

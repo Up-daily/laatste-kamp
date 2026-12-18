@@ -63,6 +63,8 @@ export class Bos {
   private readonly grootste = instellingen.bos.kruinStraal[1];
   /** Testmenu: zoveel keer zo snel groeien bomen terug. */
   groeiKeer = 1;
+  /** Testmenu "Direct hakken": een boom valt bij de eerste slag. */
+  directHakken = false;
   /** Teruggroeien hoeft niet elk beeld: zo vaak kijken we (seconden). */
   private groeiKlok = 0;
 
@@ -240,7 +242,7 @@ export class Bos {
     const beeld = boom.beeld;
     this.scene.tweens.killTweensOf(beeld);
     beeld.setPosition(boom.x, boom.y).setAngle(beeld.angle);
-    if (boom.slagen < instellingen.bos.hakSlagen) {
+    if (boom.slagen < (this.directHakken ? 1 : instellingen.bos.hakSlagen)) {
       // Schudden: even een stukje heen en weer, de kant op van de klap.
       this.scene.tweens.add({
         targets: beeld,

@@ -543,8 +543,8 @@ export class SpelScene extends Phaser.Scene {
     this.lootBalk.beeld.setVisible(false);
     this.lootBukt = false;
     this.events.emit(BUIT, x, y, kogels, munten, lichaam.kogels > 0);
-    // De eerste zombie die je loot, heeft gegarandeerd een hakbijl.
-    this.geefBijl();
+    // Het eerste lichaam dat je op dag 5 (of later) loot, heeft gegarandeerd een hakbijl (besluit 15).
+    if (this.fase !== 'nacht' && this.nacht >= instellingen.held.bijlOpDag) this.geefBijl();
     this.eersteKeer('looten');
   }
 
@@ -577,8 +577,8 @@ export class SpelScene extends Phaser.Scene {
     this.geefXp(aantal, this.held.x, this.held.y);
   }
 
-  /** De hakbijl krijgen (bij het eerste lichaam dat je loot), als hij hem nog niet heeft. */
-  private geefBijl(): void {
+  /** De hakbijl krijgen (bij het eerste lichaam dat je op dag 5 loot, of via het testmenu), als hij hem nog niet heeft. */
+  geefBijl(): void {
     if (this.held.krijg('bijl')) this.events.emit(GEREEDSCHAP, 'bijl');
   }
 

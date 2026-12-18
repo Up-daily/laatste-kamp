@@ -24,10 +24,22 @@ export const palet = {
   zombiegroen: kleur('#7A8B4C'), // zombies
   roest: kleur('#8E3B25'), //      schade, gevaar, levensbalk
   bot: kleur('#B9B29E'), //        de held (fase 1)
-  blauwdruk: kleur('#5E8FB8'), //  bouwtekeningen (doorschijnend), de bouwgrens tijdens het bouwen
+  blauwdruk: kleur('#5E8FB8'), //  bouwtekeningen (doorschijnend), de bouwgrens tijdens het bouwen; zeldzaamheid "zeldzaam"
+  wit: kleur('#F4F1E8'), //        zeldzaamheid "gewoon" (sinds 0.9.0)
+  bladgroen: kleur('#6DBA4F'), //  zeldzaamheid "ongewoon" (sinds 0.9.0; zombiegroen blijft van de zombies)
+  paars: kleur('#9B5FC0'), //      zeldzaamheid "episch" (sinds 0.9.0)
 } as const;
 
 export type Kleur = (typeof palet)[keyof typeof palet];
+
+/** De kleur van elke zeldzaamheid (de gloed bij een vondst, later de rand van een voorwerpkaart). */
+export const zeldzaamheidKleur = {
+  gewoon: palet.wit,
+  ongewoon: palet.bladgroen,
+  zeldzaam: palet.blauwdruk,
+  episch: palet.paars,
+  legendarisch: palet.kampvuur,
+} as const;
 
 /** Een paletkleur met doorzichtigheid, als CSS-tekst (voor kleurverlopen in gloed). */
 export function doorzichtig(k: Kleur, alpha: number): string {
