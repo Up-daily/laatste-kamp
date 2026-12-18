@@ -500,21 +500,22 @@ export const instellingen = {
     hoorBereik: 900, //       verder weg dan dit (beeldpunten van de held) hoor je niets meer
     panBreedte: 600, //       zo ver opzij klinkt een geluid helemaal links of rechts (tot panMax)
     panMax: 0.6,
-    vuurZacht: 0.05, //       het knisperende vuur, ver weg (op de achtergrond)
-    vuurDichtbij: 0.32, //    en vlak bij het vuur
+    vuurZacht: 0.04, //       het rustig brandende vuur, ver weg (op de achtergrond)
+    vuurDichtbij: 0.25, //    en vlak bij het vuur (niet hard)
     vuurBereik: 700, //       vanaf deze afstand is het vuur op zijn zachtst
     kreunElke: [3, 7], //     's nachts kreunt er zo vaak (seconden, willekeurig) een zombie in de buurt
     /** Opnames per geluid (bestandsnamen zonder .kgl in public/geluid/); bij meer dan één kiest het spel er willekeurig een. */
     opnames: {
       kreun: ['kreun-16', 'kreun-17', 'kreun-18', 'kreun-21'],
+      dood: ['dood-5', 'dood-11', 'dood-24'], // sinds 0.13.2 (het gemaakte stervensgeluid klonk als een scheet)
       vuur: ['vuur'],
       mes: ['mes-1', 'mes-2'],
     } as Partial<Record<GeluidNaam, readonly string[]>>,
-    vuurLusSeconden: 20, //   van de korte vuuropname maakt het spel een naadloze lus van zo lang (geen herhaling te horen)
+    vuurOverloop: 0.5, //     het eind van de vuuropname loopt in zoveel seconden zacht over in het begin (naadloze lus)
     /** Muziek: overdag een rustig stuk, 's nachts geen muziek (alleen vuur en zombies). Pas geladen als de muziek aan staat. */
     muziek: {
       bestand: 'muziek-dag.mp3',
-      volume: 0.35, //        zacht, op de achtergrond
+      volume: 0.15, //        heel zacht, op de achtergrond (0.13.1: 0,35, te hard)
       faadSeconden: 4, //     zo lang duurt het zacht in- en uitgaan bij dag en nacht
     },
     soorten: {
@@ -525,7 +526,7 @@ export const instellingen = {
       boomValt: { volume: 0.7, maxTegelijk: 2, variatie: 0.04, luidheid: 400 },
       kreun: { volume: 0.5, maxTegelijk: 1, variatie: 0.08, luidheid: 0 },
       geraakt: { volume: 0.45, maxTegelijk: 4, variatie: 0.12, luidheid: 0 },
-      dood: { volume: 0.5, maxTegelijk: 3, variatie: 0.1, luidheid: 0 },
+      dood: { volume: 0.45, maxTegelijk: 2, variatie: 0.08, luidheid: 0 },
       vuur: { volume: 1, maxTegelijk: 1, variatie: 0, luidheid: 0 },
       looten: { volume: 0.5, maxTegelijk: 1, variatie: 0.08, luidheid: 0 },
       vondst_gewoon: { volume: 0.6, maxTegelijk: 1, variatie: 0, luidheid: 0 },

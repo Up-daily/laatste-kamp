@@ -60,42 +60,18 @@ export async function laadOpname(pad: string): Promise<Opname | null> {
 }
 
 /**
- * Van een korte opname een lange, naadloze lus maken (`seconden` lang): stukjes van `stuk` seconden uit willekeurige
- * plekken, elk zacht in het volgende overlopend (gelijke sterkte), en het eind zacht over in het begin.
+ * Van een opname een naadloze lus maken (sinds 0.13.2): het laatste stuk (`overloop` seconden) loopt zacht over in het
+ * begin, met gelijke sterkte. De lus is daardoor iets korter dan de opname, en het eind sluit precies aan op het begin.
+ * (0.13.1 knipte een korte opname in stukjes; dat klonk onrustig. Een lange, rustige opname hoeft dat niet.)
  */
-export function maakNaadlozeLus(bron: Opname, seconden: number, stuk: [number, number] = [0.5, 0.9], overloop = 0.08): Float32Array {
+export function maakLus(bron: Opname, overloop = 0.5): Float32Array {
   const { metingen, rate } = bron;
-  const n = Math.floor(seconden * rate);
-  const ol = Math.floor(overloop * rate);
-  // Eén stukje extra aan het eind, dat straks over het begin heen valt.
-  const uit = new Float32Array(n + ol);
-  let plek = 0;
-  let zaad = 12345;
-  const kans = (): number => {
-    zaad = (zaad * 1103515245 + 12345) & 0x7fffffff;
-    return zaad / 0x7fffffff;
-  };
-  while (plek < n) {
-    // Het eerste stukje begint vol (het overlopen naar het begin regelt de lus zelf); het laatste loopt vol door tot
-    // voorbij het eind, zodat er bij het overlopen naar het begin geen dipje is.
-    const eerste = plek === 0;
-    let lengte = Math.floor((stuk[0] + kans() * (stuk[1] - stuk[0])) * rate);
-    const laatste = plek + lengte >= n;
-    if (laatste) lengte = uit.length - plek;
-    const van = Math.floor(kans() * Math.max(1, metingen.length - lengte - ol));
-    for (let i = 0; i < lengte + ol && plek + i < uit.length; i++) {
-      // Gelijke sterkte bij het overlopen: in met sinus, uit met cosinus.
-      const inDeel = !eerste && i < ol ? Math.sin((Math.PI / 2) * (i / ol)) : 1;
-      const uitDeel = !laatste && i >= lengte ? Math.cos((Math.PI / 2) * ((i - lengte) / ol)) : 1;
-      uit[plek + i] += metingen[(van + i) % metingen.length] * inDeel * uitDeel;
-    }
-    plek += lengte;
-  }
-  // Het stuk na n valt over het begin: zo loopt het eind naadloos door in het begin.
-  const lus = uit.slice(0, n);
+  const ol = Math.min(Math.floor(overloop * rate), Math.floor(metingen.length / 3));
+  const n = metingen.length - ol;
+  const lus = metingen.slice(0, n);
   for (let i = 0; i < ol; i++) {
     const t = i / ol;
-    lus[i] = lus[i] * Math.sin((Math.PI / 2) * t) + uit[n + i] * Math.cos((Math.PI / 2) * t);
+    lus[i] = metingen[i] * Math.sin((Math.PI / 2) * t) + metingen[n + i] * Math.cos((Math.PI / 2) * t);
   }
   return lus;
 }

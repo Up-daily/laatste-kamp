@@ -100,23 +100,6 @@ function toon(uit: Float32Array, begin: number, hz: number, duur: number, sterkt
   }
 }
 
-/** Een lage, schurende grom die wegzakt (bij een zombie die neervalt). */
-function stem(uit: Float32Array, begin: number, duur: number, hz: number, zakt: number, sterkte: number, zaad: number): void {
-  const ruis = maakRuis(zaad);
-  const filter = laagdoorlaat(0.08);
-  const start = Math.floor(begin * METINGEN);
-  const eind = Math.min(uit.length, start + Math.floor(duur * METINGEN));
-  let fase = 0;
-  for (let i = start; i < eind; i++) {
-    const t = (i - start) / METINGEN;
-    const f = hz * (1 - zakt * (t / duur)) * (1 + 0.04 * Math.sin(2 * Math.PI * 5.5 * t) + 0.02 * ruis());
-    fase += f / METINGEN;
-    const zaag = (fase % 1) * 2 - 1;
-    const omhul = Math.min(1, t / 0.15) * Math.min(1, (duur - t) / 0.35);
-    uit[i] += filter(zaag + 0.35 * ruis()) * omhul * sterkte;
-  }
-}
-
 // ---------------------------------------------------------------- de recepten
 
 const recepten = {
@@ -170,11 +153,13 @@ const recepten = {
     stoot(u, 0, 0.07, 0.012, 0.25, 0.7, 71);
     plof(u, 0, 110, 70, 0.03, 0.5);
   },
-  /** Zombie valt neer: een natte klap en een laatste, wegzakkende grom. */
+  /**
+   * Zombie valt neer (terugval, als de opname er niet is): alleen een natte klap. De wegzakkende grom die hier tot
+   * 0.13.1 bij zat (een lage zoemtoon door een dof filter) klonk als een scheet en is weg.
+   */
   dood: (u) => {
     stoot(u, 0, 0.12, 0.03, 0.2, 0.8, 81);
     plof(u, 0, 100, 40, 0.06, 0.6);
-    stem(u, 0.03, 0.45, 70, 0.4, 0.35, 82);
   },
   /** Looten klaar: ritselen in kleren en spullen. */
   looten: (u) => {
@@ -273,7 +258,7 @@ const duur: Record<CodeNaam, number> = {
   hakken: 0.22,
   boomValt: 1.7,
   geraakt: 0.15,
-  dood: 0.5,
+  dood: 0.25,
   looten: 0.45,
   vondst_gewoon: 0.75,
   vondst_ongewoon: 1.0,
