@@ -7,6 +7,8 @@
 // Ervaringspunten maken hem sterker: meer leven en sneller lopen (zie Ervaring.ts).
 // Overdag kan hij bukken om een lichaam te doorzoeken (looten).
 // Wordt hij een tijdje niet geslagen, dan vult zijn leven vanzelf langzaam aan.
+// Honger (B4): heeft hij een dag niet gegeten, dan is hij zwak tot hij eet: minder leven, langzamer, geen vanzelf
+// herstel, en een teken boven zijn hoofd. Hij sterft niet aan honger (besluit 15).
 // Hij kan niet van de kaart af en niet door het kampvuur. Onder boomkruinen loopt hij door (een stam geeft een klein duwtje).
 
 import Phaser from 'phaser';
@@ -39,6 +41,8 @@ export class Held {
   bos: Bos | null = null;
   /** Muren: hij kan er niet doorheen (een poort komt later, K13). */
   muren: { duwWeg(p: Punt, straal: number): unknown } | null = null;
+  /** Tenten: hij loopt er omheen, niet doorheen (sinds 0.11.0). */
+  tenten: { duwWeg(p: Punt, straal: number): void } | null = null;
   /** Stammen die hij op zijn rug draagt (K8). */
   private gedragen = 0;
   private readonly rug: Phaser.GameObjects.Image[] = [];
@@ -60,6 +64,10 @@ export class Held {
   /** Seconden tot hij terugkomt (alleen als hij dood is). */
   private terugKlok = 0;
 
+  /** Honger (B4): zwak tot hij eet. */
+  private hongerig = false;
+  private readonly hongerBeeld: Phaser.GameObjects.Container;
+
   constructor(
     private readonly scene: Phaser.Scene,
     private readonly vuur: Punt,
@@ -70,15 +78,39 @@ export class Held {
     this.beeld = this.delen.beeld;
     this.balk = uiterlijk.heldBalk(scene);
     this.balk.zet(1);
+    this.hongerBeeld = uiterlijk.hongerTeken(scene).setVisible(false);
+    // Het teken klopt zachtjes, zodat je het ziet (één beweging, geen werk per beeld).
+    scene.tweens.add({ targets: this.hongerBeeld, scale: 1.15, duration: 600, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+  }
+
+  /** Heeft hij honger (B4)? */
+  get honger(): boolean {
+    return this.hongerig;
+  }
+
+  /**
+   * Honger aan (een dag niet gegeten) of uit (gegeten). Met honger is zijn hoogste leven lager; wat hij te veel had,
+   * is weg. Na het eten mag het leven weer tot het gewone hoogste aangroeien (vanzelf, langzaam).
+   */
+  zetHonger(aan: boolean): void {
+    if (this.hongerig === aan) return;
+    this.hongerig = aan;
+    this.zetLeven(this.leven);
+    this.hongerBeeld.setVisible(aan && this.levend);
   }
 
   get levend(): boolean {
     return this.leven > 0;
   }
 
-  /** Zijn hoogste leven (meer door ervaringspunten). */
-  get max(): number {
+  /** Zijn gewone hoogste leven (meer door ervaringspunten). */
+  private get volMax(): number {
     return instellingen.held.leven + this.extraLeven;
+  }
+
+  /** Zijn hoogste leven nu (met honger minder). */
+  get max(): number {
+    return this.volMax * (this.hongerig ? instellingen.honger.heldLeven : 1);
   }
 
   /** Het wapen waar hij nu mee vecht: wat hij vasthoudt. */
@@ -166,6 +198,7 @@ export class Held {
     this.vorige = null;
     this.draagt = 0;
     this.eten = 0;
+    this.zetHonger(false);
     this.zetVerbeteringen(0, 1);
   }
 
@@ -175,7 +208,7 @@ export class Held {
     this.extraLeven = extraLeven;
     this.snelheidKeer = snelheidKeer;
     if (this.levend) this.zetLeven(this.leven + erbij);
-    else this.balk.zet(this.leven / this.max);
+    else this.balk.zet(this.leven / this.volMax);
   }
 
   /** Bukken om een lichaam te doorzoeken, of weer rechtop. */
@@ -198,6 +231,7 @@ export class Held {
     this.diepte = { staand, liggend };
     this.beeld.setDepth(this.levend ? staand : liggend);
     this.balk.beeld.setDepth(balk);
+    this.hongerBeeld.setDepth(balk);
   }
 
   /** Terug naar het begin: naast het kampvuur, vol leven, kijkend naar rechts. */
@@ -213,13 +247,15 @@ export class Held {
     this.delen.neer(false);
     this.beeld.setDepth(this.diepte.staand);
     this.balk.beeld.setVisible(true);
+    this.hongerBeeld.setVisible(this.hongerig);
     this.teken();
   }
 
   /** Leven direct op een waarde zetten (testmenu). */
   zetLeven(leven: number): void {
     this.leven = Phaser.Math.Clamp(leven, 0, this.max);
-    this.balk.zet(this.leven / this.max);
+    // Het balkje toont het leven tegen zijn gewone hoogste: met honger zie je dat het niet meer vol kan.
+    this.balk.zet(this.leven / this.volMax);
   }
 
   /** Een zombie slaat hem. Geeft true als hij hierdoor doodgaat. */
@@ -235,6 +271,7 @@ export class Held {
     this.delen.neer(true);
     this.beeld.setDepth(this.diepte.liggend);
     this.balk.beeld.setVisible(false);
+    this.hongerBeeld.setVisible(false);
     return true;
   }
 
@@ -260,7 +297,8 @@ export class Held {
     // Een tijdje niet geslagen: het leven vult langzaam aan.
     this.rustKlok += dt;
     const { herstelNaSeconden, herstelPerSeconde } = instellingen.held;
-    if (this.leven < this.max && this.rustKlok >= herstelNaSeconden) this.zetLeven(this.leven + herstelPerSeconde * dt);
+    // Met honger herstelt hij niet vanzelf (B4).
+    if (!this.hongerig && this.leven < this.max && this.rustKlok >= herstelNaSeconden) this.zetLeven(this.leven + herstelPerSeconde * dt);
 
     // Kogels op terwijl hij schiet? Dan pakt hij vanzelf zijn reservewapen (het mes).
     if (this.wapen.soort === 'schiet' && this.kogels <= 0) this.kies(instellingen.held.reserve);
@@ -274,7 +312,7 @@ export class Held {
     }
 
     const { straal, draaiSnelheid, richtHoek } = instellingen.held;
-    const snelheid = instellingen.held.snelheid * this.snelheidKeer;
+    const snelheid = instellingen.held.snelheid * this.snelheidKeer * (this.hongerig ? instellingen.honger.heldSnelheid : 1);
     const vx = besturing.x * snelheid;
     const vy = besturing.y * snelheid;
     this.x += vx * dt;
@@ -288,6 +326,8 @@ export class Held {
     this.bos?.duwWeg(this);
     // Niet door een muur.
     this.muren?.duwWeg(this, straal);
+    // Niet door een tent.
+    this.tenten?.duwWeg(this, straal);
 
     // Niet door het kampvuur: duw hem terug naar de rand ervan (zo glijdt hij er langs).
     const dx = this.x - this.vuur.x;
@@ -328,5 +368,6 @@ export class Held {
   private teken(): void {
     this.beeld.setPosition(this.x, this.y).setRotation(this.hoek);
     this.balk.beeld.setPosition(this.x, this.y - this.straal - 14);
+    if (this.hongerig) this.hongerBeeld.setPosition(this.x, this.y - this.straal - 32);
   }
 }

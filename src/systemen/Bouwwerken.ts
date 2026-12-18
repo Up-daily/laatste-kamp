@@ -7,7 +7,11 @@
 //   groeit mee met het hout dat er al ligt. Pas als een stuk muur af is, houdt het iemand tegen.
 // - Muren houden zombies en de held tegen. Zombies slaan een muur kapot; een kapot stuk wordt weer een lege tekening.
 // - Een gesloten ring van muren kan niet zolang er geen poort is (K13): zo sluit de speler zichzelf nooit op.
-//   Muren die elkaar kruisen of raken kunnen ook niet (ook niet met zichzelf): alleen aansluiten op een uiteinde.
+//   Muren die elkaar kruisen of raken kunnen ook niet (ook niet met zichzelf): alleen aansluiten op een uiteinde,
+//   of (sinds 0.11.0) met een T-splitsing tegen het midden van een muur.
+// - Een muur heeft geen lengtegrens (sinds 0.11.0): het is een tekening, hout gaat er pas af bij het bouwen.
+// - Een muur wordt gebouwd van beide uiteinden naar het midden toe (sinds 0.11.0): het laatste gat zit altijd
+//   in het midden, en een stuk dat nog niet af is, ligt boven het hout (altijd zichtbaar).
 // - De opslag is een laag hekje: je loopt eroverheen. Is hij af, dan kun je er hout in leggen en weer uit halen.
 // - Bouwwerken tellen mee voor de regel dat zombies niet vlak naast bouwwerken verschijnen (VerschijnVerbod).
 
@@ -52,6 +56,10 @@ export interface Bouwwerk extends Vorm {
   inhoud: number;
   plan: Phaser.GameObjects.Image;
   echt: Phaser.GameObjects.Image;
+  /** Muur: alle stukken van de muur die in één keer getrokken is, in volgorde (om van de uiteinden naar het midden te bouwen). */
+  groep?: Bouwwerk[];
+  /** Muur: het hout groeit vanaf punt b (in plaats van a), omdat het stuk vanaf die kant gebouwd wordt. */
+  vanB?: boolean;
   /** Opslag: het getal "12/30" en de stammen die erin liggen. */
   bordje?: Phaser.GameObjects.Text;
   stapel?: Phaser.GameObjects.Image[];
@@ -101,6 +109,13 @@ function lijnTotVlak(s: Vorm, v: Vorm): number {
     { ax: v.ax, ay: v.by, bx: v.ax, by: v.ay },
   ];
   return Math.min(...zijden.map((z) => lijnTotLijn(s, z)));
+}
+
+/** Ligt punt (x, y) op het lijnstuk o, maar niet op een van zijn uiteinden? (Een T-splitsing.) */
+function opMidden(x: number, y: number, o: Vorm): boolean {
+  const k = puntSleutel(x, y);
+  if (k === puntSleutel(o.ax, o.ay) || k === puntSleutel(o.bx, o.by)) return false;
+  return totLijn(x, y, o.ax, o.ay, o.bx, o.by).d < 0.5;
 }
 
 /** Een sleutel voor een punt: twee punten met dezelfde sleutel zijn hetzelfde punt (een aansluiting). */
@@ -232,21 +247,47 @@ export class Bouwwerken implements VerschijnVerbod {
   }
 
   /**
+   * T-splitsing (sinds 0.11.0): het punt op een bestaande muur (gepland of af) het dichtst bij p, binnen `bereik`.
+   * Ligt dat punt vlak bij de knik tussen twee stukken, dan precies op die knik (zo sluit hij daar netjes aan).
+   */
+  private opMuurBij(p: Punt, bereik: number): Punt | null {
+    let beste: Punt | null = null;
+    let afstand = bereik;
+    let stuk: Bouwwerk | null = null;
+    for (const b of this.lijst) {
+      if (b.soort !== 'muur') continue;
+      const t = totLijn(p.x, p.y, b.ax, b.ay, b.bx, b.by);
+      if (t.d <= afstand) {
+        afstand = t.d;
+        beste = { x: t.x, y: t.y };
+        stuk = b;
+      }
+    }
+    if (!beste || !stuk) return null;
+    const dikte = instellingen.muur.dikte;
+    if (Math.hypot(beste.x - stuk.ax, beste.y - stuk.ay) < dikte) return { x: stuk.ax, y: stuk.ay };
+    if (Math.hypot(beste.x - stuk.bx, beste.y - stuk.by) < dikte) return { x: stuk.bx, y: stuk.by };
+    return beste;
+  }
+
+  /**
    * Een vloeiende muur uit het spoor van je duim (plekken op de kaart):
    * 1. Begint of eindigt het spoor vlak bij (`aansluiten` beeldpunten op de kaart) het uiteinde van een muur, dan
    *    begint of eindigt de muur precies daar.
    * 2. Het spoor wordt uitgemiddeld over instellingen.muur.gladStraal: geen bibberlijn en geen scherpe hoekjes.
-   * 3. Daarna in gelijke stukken verdeeld van ongeveer één vakje (hooguit instellingen.muur.maxStukken).
+   * 3. Daarna in gelijke stukken verdeeld van ongeveer één vakje (zonder lengtegrens).
+   * Begint of eindigt het spoor niet bij een uiteinde maar wel vlak bij een muur, dan sluit hij met een T-splitsing
+   * tegen die muur aan.
    * Geeft de stukken (misschien geen, als het spoor te kort is).
    */
   muurUitSpoor(spoor: readonly Punt[], aansluiten: number): Vorm[] {
     if (spoor.length < 2) return [];
-    const { gladStraal, maxStukken } = instellingen.muur;
+    const { gladStraal } = instellingen.muur;
     const punten = spoor.map((p) => ({ ...p }));
     const uiteinden = this.uiteinden();
-    const begin = this.uiteindeBij(uiteinden, punten[0], aansluiten);
+    const begin = this.uiteindeBij(uiteinden, punten[0], aansluiten) ?? this.opMuurBij(punten[0], aansluiten);
     if (begin) punten[0] = { ...begin };
-    const eind = this.uiteindeBij(uiteinden, punten[punten.length - 1], aansluiten, begin ?? undefined);
+    const eind = this.uiteindeBij(uiteinden, punten[punten.length - 1], aansluiten, begin ?? undefined) ?? this.opMuurBij(punten[punten.length - 1], aansluiten);
     if (eind) punten[punten.length - 1] = { ...eind };
     // Gladstrijken: eerst punten op gelijke afstand, dan elk punt het gemiddelde van zijn buren. Bij het begin en
     // eind wordt het venster kleiner, zodat de uiteinden op hun plek blijven.
@@ -267,16 +308,12 @@ export class Bouwwerken implements VerschijnVerbod {
       }
       lijn = glad;
     }
-    // In gelijke stukken van ongeveer één vakje verdelen (niet langer dan het maximum).
-    let lengte = lengteVan(lijn);
+    // In gelijke stukken van ongeveer één vakje verdelen. Geen lengtegrens (sinds 0.11.0): het is nog maar een
+    // tekening; hout gaat er pas af bij het bouwen.
+    const lengte = lengteVan(lijn);
     let stukken = Math.round(lengte / this.vakje);
     if (stukken === 0 && lengte >= this.vakje * 0.5) stukken = 1;
     if (stukken === 0) return [];
-    if (stukken > maxStukken) {
-      lijn = opGelijkeAfstand(lijn, STAP / 2, maxStukken * this.vakje);
-      lengte = lengteVan(lijn);
-      stukken = maxStukken;
-    }
     const hoeken = opGelijkeAfstand(lijn, lengte / stukken).slice(0, stukken + 1);
     hoeken[stukken] = { ...lijn[lijn.length - 1] };
     // Geen scherpe hoekjes: knikt de muur ergens meer dan instellingen.muur.maxKnik, schuif dat hoekpunt dan een
@@ -313,11 +350,23 @@ export class Bouwwerken implements VerschijnVerbod {
     };
     const sleutel = puntSleutel;
     const verbind = (a: string, b: string) => ouder.set(zoek(a), zoek(b));
-    for (const b of this.lijst) if (b.soort === 'muur') verbind(sleutel(b.ax, b.ay), sleutel(b.bx, b.by));
     const nieuw: Vorm[] = [];
+    // Een uiteinde tegen het midden van een muur (T-splitsing) is ook met die muur verbonden.
+    const muren = this.lijst.filter((b) => b.soort === 'muur') as Vorm[];
+    const verbindT = (x: number, y: number, k: string) => {
+      for (const o of muren) if (opMidden(x, y, o)) verbind(k, sleutel(o.ax, o.ay));
+      for (const o of nieuw) if (opMidden(x, y, o)) verbind(k, sleutel(o.ax, o.ay));
+    };
+    for (const b of muren) {
+      verbind(sleutel(b.ax, b.ay), sleutel(b.bx, b.by));
+      verbindT(b.ax, b.ay, sleutel(b.ax, b.ay));
+      verbindT(b.bx, b.by, sleutel(b.bx, b.by));
+    }
     return stukken.map((s) => {
       const a = sleutel(s.ax, s.ay);
       const b = sleutel(s.bx, s.by);
+      verbindT(s.ax, s.ay, a);
+      verbindT(s.bx, s.by, b);
       const kan = this.muurPast(s, nieuw) && zoek(a) !== zoek(b);
       if (kan) {
         verbind(a, b);
@@ -349,7 +398,18 @@ export class Bouwwerken implements VerschijnVerbod {
       const oa = puntSleutel(o.ax, o.ay);
       const ob = puntSleutel(o.bx, o.by);
       const gedeeld = sa === oa || sa === ob ? sa : sb === oa || sb === ob ? sb : null;
-      if (gedeeld === null) return lijnTotLijn(s, o) >= dikte;
+      if (gedeeld === null) {
+        // T-splitsing: een uiteinde van s ligt precies op het midden van o. Dat mag, als s er niet te schuin
+        // tegenaan komt (dan zouden ze half over elkaar liggen).
+        const t = opMidden(s.ax, s.ay, o) ? 'a' : opMidden(s.bx, s.by, o) ? 'b' : null;
+        if (t === null) return lijnTotLijn(s, o) >= dikte;
+        const [px, py, qx, qy] = t === 'a' ? [s.ax, s.ay, s.bx, s.by] : [s.bx, s.by, s.ax, s.ay];
+        const hoekS = Math.atan2(qy - py, qx - px);
+        const hoekO = Math.atan2(o.by - o.ay, o.bx - o.ax);
+        const verschil = Math.abs(Phaser.Math.Angle.Wrap(hoekS - hoekO));
+        const scherp = Math.min(verschil, Math.PI - verschil);
+        return scherp >= Phaser.Math.DegToRad(minHoek);
+      }
       if ((sa === oa && sb === ob) || (sa === ob && sb === oa)) return false;
       // Aangesloten: de hoek tussen de twee stukken, gemeten vanaf het gedeelde punt.
       const [px, py] = gedeeld === sa ? [s.ax, s.ay] : [s.bx, s.by];
@@ -439,6 +499,7 @@ export class Bouwwerken implements VerschijnVerbod {
       if (!kan[i]) return;
       const { houtPerStuk, leven } = instellingen.muur;
       const b = this.maak('muur', s, houtPerStuk, leven);
+      b.groep = nieuw;
       nieuw.push(b);
     });
     return nieuw;
@@ -460,7 +521,9 @@ export class Bouwwerken implements VerschijnVerbod {
   }
 
   private maak(soort: BouwSoort, v: Vorm, nodig: number, leven: number): Bouwwerk {
-    const plan = uiterlijk.bouwStuk(this.scene, soort, 'plan').setDepth(this.diepte);
+    // De tekening ligt boven al het hout (sinds 0.11.0): een stuk dat nog niet af is, zie je altijd, ook als het
+    // tussen twee stukken zit die al af zijn.
+    const plan = uiterlijk.bouwStuk(this.scene, soort, 'plan').setDepth(this.diepte + 0.2);
     const echt = uiterlijk.bouwStuk(this.scene, soort, 'hout').setDepth(this.diepte);
     const b: Bouwwerk = { soort, ...v, x: (v.ax + v.bx) / 2, y: (v.ay + v.by) / 2, nodig, hout: 0, af: false, leven, max: leven, inhoud: 0, plan, echt };
     for (const beeld of [plan, echt]) this.zetNeer(beeld, b);
@@ -485,7 +548,8 @@ export class Bouwwerken implements VerschijnVerbod {
   /** Het houten plaatje groeit mee met het hout dat er al ligt; is het af, dan verdwijnt de tekening. */
   private toonVoortgang(b: Bouwwerk): void {
     const deel = b.af ? 1 : b.hout / b.nodig;
-    b.echt.setVisible(deel > 0).setCrop(0, 0, b.echt.width * deel, b.echt.height);
+    const w = b.echt.width;
+    b.echt.setVisible(deel > 0).setCrop(b.vanB ? w * (1 - deel) : 0, 0, w * deel, b.echt.height);
     b.plan.setVisible(!b.af);
     b.echt.clearTint();
     if (b.soort === 'opslag' && b.bordje) {
@@ -602,8 +666,41 @@ export class Bouwwerken implements VerschijnVerbod {
     return beste;
   }
 
+  /**
+   * Een muur wordt van beide uiteinden naar het midden gebouwd (sinds 0.11.0): hout voor een stuk muur gaat naar het
+   * eerste stuk vanaf het begin of het eerste stuk vanaf het eind dat nog niet af is: om en om (de kant waar het
+   * minst af is), en bij gelijk het stuk dat al half is, anders het dichtst bij de held. Zo zit het laatste gat altijd
+   * in het midden.
+   */
+  private volgendeInGroep(b: Bouwwerk, van: Punt): Bouwwerk {
+    const groep = b.groep?.filter((s) => this.lijst.includes(s));
+    if (!groep || groep.length < 2) return b;
+    const open = (s: Bouwwerk) => !s.af && s.hout < s.nodig;
+    const vooraan = groep.find(open);
+    const achteraan = [...groep].reverse().find(open);
+    if (!vooraan || !achteraan) return b;
+    if (vooraan === achteraan) return vooraan;
+    // Om en om: de kant waar het minst af is, eerst (zo blijft het laatste gat in het midden).
+    const voorAf = groep.indexOf(vooraan);
+    const achterAf = groep.length - 1 - groep.indexOf(achteraan);
+    if (voorAf !== achterAf) return voorAf < achterAf ? vooraan : achteraan;
+    if (vooraan.hout > 0 && achteraan.hout === 0) return vooraan;
+    if (achteraan.hout > 0 && vooraan.hout === 0) return achteraan;
+    const d1 = totLijn(van.x, van.y, vooraan.ax, vooraan.ay, vooraan.bx, vooraan.by).d;
+    const d2 = totLijn(van.x, van.y, achteraan.ax, achteraan.ay, achteraan.bx, achteraan.by).d;
+    return d1 <= d2 ? vooraan : achteraan;
+  }
+
   /** Eén stam hout naar een bouwtekening: hij vliegt van de held erheen, en het bouwwerk groeit. */
-  legHout(b: Bouwwerk, van: Punt): void {
+  legHout(gekozen: Bouwwerk, van: Punt): void {
+    const b = gekozen.soort === 'muur' ? this.volgendeInGroep(gekozen, van) : gekozen;
+    if (b.soort === 'muur' && b.hout === 0 && b.groep) {
+      // Groeit vanaf de kant van het stuk ervoor dat al af is (of vanaf het eind van de muur).
+      const groep = b.groep;
+      const i = groep.indexOf(b);
+      const ervoor = groep[i - 1];
+      b.vanB = !(ervoor ? ervoor.af : true) && (groep[i + 1]?.af ?? true);
+    }
     b.hout = Math.min(b.nodig, b.hout + instellingen.dragen.houtPerStam);
     const doel = b.soort === 'muur' ? totLijn(van.x, van.y, b.ax, b.ay, b.bx, b.by) : { x: b.x, y: b.y };
     this.vlieg(van, doel, () => {

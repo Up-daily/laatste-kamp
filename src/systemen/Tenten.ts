@@ -3,6 +3,7 @@
 // In elke tent passen een paar blikjes eten (instellingen.tent.eten). Draagt de held eten en loopt hij langs een tent
 // met ruimte, dan legt hij het er vanzelf in. Iedereen eet één keer per dag uit een tent.
 // Later (B6) maak je zelf tenten van lappen; die komen dan ook in deze lijst.
+// Een tent is vast (sinds 0.11.0): de held en zombies lopen er omheen, niet doorheen. Zombies vallen hem (nog) niet aan.
 
 import Phaser from 'phaser';
 import { instellingen } from '../config/instellingen';
@@ -21,6 +22,32 @@ export interface Tent extends Vorm {
   /** De eigen tent van de held (blijft altijd staan). */
   eigen: boolean;
   beeld: TentBeeld;
+}
+
+/** Gaat het lijnstuk (x1, y1)-(x2, y2) door de rechthoek? */
+function lijnDoorVlak(x1: number, y1: number, x2: number, y2: number, links: number, boven: number, rechts: number, onder: number): boolean {
+  // Liang-Barsky: het stuk van de lijn dat binnen de rechthoek valt.
+  let t0 = 0;
+  let t1 = 1;
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  const randen: [number, number][] = [
+    [-dx, x1 - links],
+    [dx, rechts - x1],
+    [-dy, y1 - boven],
+    [dy, onder - y1],
+  ];
+  for (const [p, q] of randen) {
+    if (p === 0) {
+      if (q < 0) return false;
+      continue;
+    }
+    const r = q / p;
+    if (p < 0) t0 = Math.max(t0, r);
+    else t1 = Math.min(t1, r);
+    if (t0 > t1) return false;
+  }
+  return true;
 }
 
 /** Afstand van punt p tot een rechthoek (0 als p erin ligt). */
@@ -78,6 +105,72 @@ export class Tenten {
     return t;
   }
 
+  /**
+   * Niemand loopt door een tent: staat p (met straal `straal`) erin, dan schuift hij naar de dichtstbijzijnde rand.
+   * Zo glijdt de held er langs als hij er schuin tegenaan loopt.
+   */
+  duwWeg(p: { x: number; y: number }, straal: number): void {
+    for (const t of this.lijst) {
+      const links = t.ax - straal;
+      const rechts = t.bx + straal;
+      const boven = t.ay - straal;
+      const onder = t.by + straal;
+      if (p.x <= links || p.x >= rechts || p.y <= boven || p.y >= onder) continue;
+      const naarLinks = p.x - links;
+      const naarRechts = rechts - p.x;
+      const naarBoven = p.y - boven;
+      const naarOnder = onder - p.y;
+      const kleinste = Math.min(naarLinks, naarRechts, naarBoven, naarOnder);
+      if (kleinste === naarLinks) p.x = links;
+      else if (kleinste === naarRechts) p.x = rechts;
+      else if (kleinste === naarBoven) p.y = boven;
+      else p.y = onder;
+    }
+  }
+
+  /**
+   * Een zombie op weg naar `doel`: staat er een tent tussen (dichtbij), dan loopt hij eerst naar de hoek van de tent
+   * die het minst omloopt. Geeft het punt om naartoe te lopen (het doel zelf als er niets in de weg staat).
+   */
+  omweg(p: { x: number; y: number }, doel: { x: number; y: number }, straal: number): { x: number; y: number } {
+    const marge = straal + 6;
+    for (const t of this.lijst) {
+      const links = t.ax - marge;
+      const rechts = t.bx + marge;
+      const boven = t.ay - marge;
+      const onder = t.by + marge;
+      // Alleen als hij er vlakbij is en de rechte weg door de tent gaat.
+      if (p.x < links - 80 || p.x > rechts + 80 || p.y < boven - 80 || p.y > onder + 80) continue;
+      // (Een paar beeldpunten speling: wie langs de rand of over een hoek gaat, telt niet als "door de tent".)
+      if (!lijnDoorVlak(p.x, p.y, doel.x, doel.y, links + 6, boven + 6, rechts - 6, onder - 6)) continue;
+      // De hoeken rondom (in volgorde, zodat buren naast elkaar liggen). Via één hoek, of via twee naast elkaar.
+      const hoeken: [number, number][] = [[links, boven], [rechts, boven], [rechts, onder], [links, onder]];
+      const door = (x1: number, y1: number, x2: number, y2: number) => lijnDoorVlak(x1, y1, x2, y2, links + 6, boven + 6, rechts - 6, onder - 6);
+      let beste = doel;
+      let besteWeg = Infinity;
+      hoeken.forEach(([hx, hy], i) => {
+        // De hoek waar hij nu al staat telt niet (dan gaat hij door naar de volgende), en een hoek waar je vanaf
+        // hier niet bij kunt zonder door de tent te gaan ook niet.
+        if (Math.hypot(hx - p.x, hy - p.y) < 8 || door(p.x, p.y, hx, hy)) return;
+        let weg = Infinity;
+        if (!door(hx, hy, doel.x, doel.y)) weg = Math.hypot(hx - p.x, hy - p.y) + Math.hypot(doel.x - hx, doel.y - hy);
+        else {
+          for (const j of [(i + 1) % 4, (i + 3) % 4]) {
+            const [jx, jy] = hoeken[j];
+            if (door(jx, jy, doel.x, doel.y)) continue;
+            weg = Math.min(weg, Math.hypot(hx - p.x, hy - p.y) + Math.hypot(jx - hx, jy - hy) + Math.hypot(doel.x - jx, doel.y - jy));
+          }
+        }
+        if (weg < besteWeg) {
+          besteWeg = weg;
+          beste = { x: hx, y: hy };
+        }
+      });
+      return beste;
+    }
+    return doel;
+  }
+
   /** Testmenu: eten in de tenten leggen. Geeft hoeveel er niet meer in paste. */
   vul(aantal: number): number {
     let over = aantal;
@@ -87,6 +180,11 @@ export class Tenten {
       over -= erin;
     }
     return over;
+  }
+
+  /** Testmenu (B4): alle tenten leeg. */
+  leeg(): void {
+    for (const t of this.lijst) this.zet(t, 0);
   }
 
   /** Game over: de eigen tent blijft staan (leeg), andere tenten verdwijnen. */
