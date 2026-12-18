@@ -13,6 +13,9 @@ export const teksten = {
   startNacht: 'Start de nacht',
   pauze: 'Pauze',
   verder: 'Verder',
+  /** De knop op het pauzebord (sinds 0.13.0). */
+  geluidAan: 'Geluid: aan',
+  geluidUit: 'Geluid: uit',
   pauzeKnop: 'II',
   testmodusAan: 'Testmodus aan',
   /** Op het pauzebord, bijvoorbeeld "v0.2.0 · 17 dec". */

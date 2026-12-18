@@ -17,6 +17,8 @@ function startSpel(): void {
     backgroundColor: palet.nachtzwart.hex,
     scale: beginMaat(),
     input: { activePointers: 3 },
+    // Phaser maakt zelf geen geluid: dat doet src/systemen/Geluid.ts (één geluidskaart, zuinig).
+    audio: { noAudio: true },
     // Zuinig: hooguit zoveel beelden per seconde (zie src/systemen/zuinig.ts en instellingen.zuinig).
     fps: klokInstelling(),
     scene: [SpelScene, HudScene, HaalbaarheidScene],

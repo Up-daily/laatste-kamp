@@ -10,6 +10,7 @@
 
 import type { WapenNaam } from './wapens';
 import type { ZombieNaam } from './zombies';
+import type { GeluidNaam } from '../systemen/geluidMaker';
 
 /** Eén soort in de golf van een nacht. */
 export interface GolfDeel {
@@ -485,6 +486,49 @@ export const instellingen = {
     betereTorens: { schadeProcent: 20 },
     taaieHeld: { sneller: 1, extraLeven: 20 }, // 1 seconde sneller terug
     muntmagneet: { bereikProcent: 50 },
+  },
+  /**
+   * Geluid (sinds 0.13.0). Alle geluiden zijn met code gemaakt (src/systemen/geluidMaker.ts).
+   * Per soort: volume (0 tot 1), hooguit zoveel tegelijk, een beetje verschil in toonhoogte (variatie), en de
+   * luidheid: hoe ver het geluid in de wereld reikt (beeldpunten). De luidheid doet nu nog niets; later kan een schot
+   * zombies in de buurt lokken (en een geluiddemper de luidheid kleiner maken). 0 = geen geluid in de wereld (borden).
+   */
+  geluid: {
+    volume: 0.8, //          alles samen
+    maxTegelijk: 12, //       hooguit zoveel geluiden tegelijk (bij veel zombies vallen de rest weg)
+    hoorBereik: 900, //       verder weg dan dit (beeldpunten van de held) hoor je niets meer
+    panBreedte: 600, //       zo ver opzij klinkt een geluid helemaal links of rechts (tot panMax)
+    panMax: 0.6,
+    vuurZacht: 0.05, //       het knisperende vuur, ver weg (op de achtergrond)
+    vuurDichtbij: 0.32, //    en vlak bij het vuur
+    vuurBereik: 700, //       vanaf deze afstand is het vuur op zijn zachtst
+    kreunElke: [2.5, 6], //   's nachts kreunt er zo vaak (seconden, willekeurig) een zombie in de buurt
+    soorten: {
+      schot: { volume: 0.7, maxTegelijk: 4, variatie: 0.05, luidheid: 700 },
+      mes: { volume: 0.5, maxTegelijk: 2, variatie: 0.08, luidheid: 60 },
+      bijl: { volume: 0.6, maxTegelijk: 2, variatie: 0.06, luidheid: 120 },
+      hakken: { volume: 0.6, maxTegelijk: 2, variatie: 0.06, luidheid: 250 },
+      boomValt: { volume: 0.7, maxTegelijk: 2, variatie: 0.04, luidheid: 400 },
+      kreun1: { volume: 0.45, maxTegelijk: 1, variatie: 0.1, luidheid: 0 },
+      kreun2: { volume: 0.45, maxTegelijk: 1, variatie: 0.1, luidheid: 0 },
+      kreun3: { volume: 0.45, maxTegelijk: 1, variatie: 0.1, luidheid: 0 },
+      geraakt: { volume: 0.45, maxTegelijk: 4, variatie: 0.12, luidheid: 0 },
+      dood: { volume: 0.5, maxTegelijk: 3, variatie: 0.1, luidheid: 0 },
+      vuur: { volume: 1, maxTegelijk: 1, variatie: 0, luidheid: 0 },
+      looten: { volume: 0.5, maxTegelijk: 1, variatie: 0.08, luidheid: 0 },
+      vondst_gewoon: { volume: 0.6, maxTegelijk: 1, variatie: 0, luidheid: 0 },
+      vondst_ongewoon: { volume: 0.6, maxTegelijk: 1, variatie: 0, luidheid: 0 },
+      vondst_zeldzaam: { volume: 0.6, maxTegelijk: 1, variatie: 0, luidheid: 0 },
+      vondst_episch: { volume: 0.65, maxTegelijk: 1, variatie: 0, luidheid: 0 },
+      vondst_legendarisch: { volume: 0.7, maxTegelijk: 1, variatie: 0, luidheid: 0 },
+      houtLeggen: { volume: 0.5, maxTegelijk: 2, variatie: 0.1, luidheid: 0 },
+      stukAf: { volume: 0.55, maxTegelijk: 2, variatie: 0.05, luidheid: 0 },
+      lap: { volume: 0.4, maxTegelijk: 2, variatie: 0.1, luidheid: 0 },
+      eten: { volume: 0.5, maxTegelijk: 1, variatie: 0.05, luidheid: 0 },
+      levelUp: { volume: 0.55, maxTegelijk: 1, variatie: 0, luidheid: 0 },
+      nacht: { volume: 0.6, maxTegelijk: 1, variatie: 0, luidheid: 0 },
+      dag: { volume: 0.55, maxTegelijk: 1, variatie: 0, luidheid: 0 },
+    } satisfies Record<GeluidNaam, { volume: number; maxTegelijk: number; variatie: number; luidheid: number }>,
   },
 } as const;
 
