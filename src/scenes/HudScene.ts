@@ -1420,6 +1420,20 @@ export class HudScene extends Phaser.Scene {
     s.vinger = null;
     this.stopBouwLuisteren();
     const bouw = this.spel.bouw;
+    // Een korte tik op een trap (bij muren trekken of weghalen) klapt hem naar de andere kant van de muur (sinds 0.16.0).
+    if (s.modus === 'muur' || s.modus === 'weg') {
+      const hier = this.cameras.main.getWorldPoint(p.x, p.y);
+      if (Math.hypot(hier.x - s.startScherm.x, hier.y - s.startScherm.y) <= 16) {
+        const bereik = Math.max(instellingen.muur.trapLengte / 2, 22 / this.spel.zoom);
+        if (this.spel.muurloop.klapTrapBij(this.opKaart(hier.x, hier.y), bereik)) {
+          s.stukken = [];
+          s.spoor = [];
+          bouw.verbergVoorbeeld();
+          s.label.setVisible(false);
+          return;
+        }
+      }
+    }
     if (s.modus === 'muur') {
       if (s.muurVuil) this.werkMuurBij();
       // Alleen neerzetten als het hele stuk kan; anders gebeurt er niets (de rode tekening verdwijnt).
@@ -2033,6 +2047,7 @@ export class HudScene extends Phaser.Scene {
       k(t.zombiesErbij(extraZombies), () => this.spel.extraZombies(extraZombies)),
       enDicht(t.zwareTest(instellingen.testmenu.zwareTest), () => this.spel.extraZombies(instellingen.testmenu.zwareTest, true)),
       enDicht(t.verschijnplekken, () => this.spel.toonVerschijnplekken()),
+      enDicht(t.ommuring, () => this.spel.ommuringRondVuur()),
       k(t.vuurBijnaOp, () => this.spel.vuurBijnaOp(vuurBijnaOpProcent)),
       k(t.heldBijnaDood, () => this.spel.heldBijnaDood(heldBijnaDoodProcent)),
       wissel(

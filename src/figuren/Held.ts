@@ -43,6 +43,11 @@ export class Held {
   bos: Bos | null = null;
   /** Muren: hij kan er niet doorheen (een poort komt later, K13). */
   muren: { duwWeg(p: Punt, straal: number): unknown } | null = null;
+  /**
+   * Op de muur lopen (sinds 0.16.0): na het lopen kijkt Muurloop of hij een trap op of af gaat. Staat hij boven,
+   * dan houden muren, tenten, bomen en het vuur hem niet tegen.
+   */
+  klim: { houdBij(h: Held): boolean; readonly boven: boolean } | null = null;
   /** Tenten: hij loopt er omheen, niet doorheen (sinds 0.11.0). */
   tenten: { duwWeg(p: Punt, straal: number): void } | null = null;
   /** Stammen die hij op zijn rug draagt (K8). */
@@ -375,24 +380,8 @@ export class Held {
     this.x = Phaser.Math.Clamp(this.x, straal, kaartMaat.breedte - straal);
     this.y = Phaser.Math.Clamp(this.y, straal, kaartMaat.hoogte - straal);
 
-    // Vlak tegen een stam: een klein duwtje opzij, daarna loopt hij gewoon verder.
-    this.bos?.duwWeg(this);
-    // Niet door een muur.
-    this.muren?.duwWeg(this, straal);
-    // Niet door een tent.
-    this.tenten?.duwWeg(this, straal);
-
-    // Niet door het kampvuur: duw hem terug naar de rand ervan (zo glijdt hij er langs).
-    const dx = this.x - this.vuur.x;
-    const dy = this.y - this.vuur.y;
-    const afstand = Math.sqrt(dx * dx + dy * dy);
-    const minimaal = instellingen.kampvuur.botsStraal + straal;
-    if (afstand < minimaal) {
-      const nx = afstand > 0 ? dx / afstand : 1;
-      const ny = afstand > 0 ? dy / afstand : 0;
-      this.x = this.vuur.x + nx * minimaal;
-      this.y = this.vuur.y + ny * minimaal;
-    }
+    // Op de muur (of net een trap op)? Dan houdt niets op de grond hem tegen (sinds 0.16.0).
+    if (!this.klim?.houdBij(this)) this.bots(straal);
 
     // Draai soepel naar zijn doel; zonder doel naar de looprichting.
     let gewenst: number | null = null;
@@ -416,6 +405,39 @@ export class Held {
 
     this.teken();
     return actie;
+  }
+
+  /** Op de grond: niet door stammen, muren, tenten of het vuur. */
+  private bots(straal: number): void {
+    // Vlak tegen een stam: een klein duwtje opzij, daarna loopt hij gewoon verder.
+    this.bos?.duwWeg(this);
+    // Niet door een muur.
+    this.muren?.duwWeg(this, straal);
+    // Niet door een tent.
+    this.tenten?.duwWeg(this, straal);
+
+    // Niet door het kampvuur: duw hem terug naar de rand ervan (zo glijdt hij er langs).
+    const dx = this.x - this.vuur.x;
+    const dy = this.y - this.vuur.y;
+    const afstand = Math.sqrt(dx * dx + dy * dy);
+    const minimaal = instellingen.kampvuur.botsStraal + straal;
+    if (afstand < minimaal) {
+      const nx = afstand > 0 ? dx / afstand : 1;
+      const ny = afstand > 0 ? dy / afstand : 0;
+      this.x = this.vuur.x + nx * minimaal;
+      this.y = this.vuur.y + ny * minimaal;
+    }
+  }
+
+  /** Hoe hoog hij staat (0 = op de grond, 1 = boven op de muur): boven ziet hij er iets groter uit (sinds 0.16.0). */
+  zetHoogte(deel: number): void {
+    const schaal = 1 + (instellingen.muur.opMuurSchaal - 1) * deel;
+    if (this.beeld.scale !== schaal) this.beeld.setScale(schaal);
+  }
+
+  /** Staat hij boven op een muur (of een trap)? */
+  get opMuur(): boolean {
+    return this.klim?.boven ?? false;
   }
 
   private teken(): void {

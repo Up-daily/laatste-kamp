@@ -145,6 +145,12 @@ export interface Uiterlijk {
   bouwStuk(scene: Phaser.Scene, soort: 'muur' | 'opslag' | 'tent' | 'proviand', stijl: 'hout' | 'plan' | 'fout'): Phaser.GameObjects.Image;
   /** Een paal op een knooppunt van muren (sinds 0.12.0), van boven gezien, `maat` beeldpunten breed. Midden in (0, 0). */
   muurPaal(scene: Phaser.Scene, maat: number): Phaser.GameObjects.Image;
+  /**
+   * Een trap tegen een muur (sinds 0.16.0), van boven gezien: `lengte` langs de muur, `breedte` uit de muur.
+   * In het plaatje loopt x van de voet (0, op de grond) naar boven (lengte, bij de bovenkant van de muur); y = 0 ligt
+   * tegen de muur.
+   */
+  trap(scene: Phaser.Scene, lengte: number, breedte: number): Phaser.GameObjects.Image;
   /** De bouwgrens: een cirkel (midden in (0, 0)), alleen te zien tijdens het bouwen. */
   bouwGrens(scene: Phaser.Scene, straal: number): Phaser.GameObjects.Image;
   /** Een houtsnipper bij het hakken (nummer = welke soort). */

@@ -380,6 +380,7 @@ export const instellingen = {
     straal: 12, //              hoe groot een zombie is bij botsen
     maxTegelijk: 80, //         nooit meer zombies tegelijk op de kaart (voor oude telefoons)
     duwKracht: 0.5, //          hoe hard zombies elkaar opzij duwen (0 = niet, 1 = meteen helemaal)
+    zichtSeconden: 0.25, //     zo vaak kijkt een zombie of er een muur tussen hem en de held staat (sinds 0.16.0)
     verschijnSeconden: 0.4, //  zo lang duurt het verschijnen van een nieuwe zombie
     maxLichamen: 200, //        nooit meer lichamen tegelijk op de grond (de oudste verdwijnt dan)
     /**
@@ -481,6 +482,7 @@ export const instellingen = {
     tijdVersnelling: 3,
     zwareTest: 200, //              knop "Zware test": zoveel zombies tegelijk (boven het gewone maximum)
     verschijnplekken: 40, //        knop "Toon verschijnplekken": zoveel plekken laten zien
+    ringStraal: 230, //             knop "Ommuring rond het vuur" (sinds 0.16.0): zo ver van het vuur staat de ring
     verschijnplekkenSeconden: 5, // en zo lang
     verschijnplekkenZoom: 0.15, //  zo ver uitgezoomd (verder dan normaal), zodat je ze ziet
     alleGloedenSeconden: 1.6, //    knop "Toon alle gloeden": zo lang staat elke zeldzaamheid in beeld
@@ -498,9 +500,17 @@ export const instellingen = {
    * Balans in het plan: 10 hout en 150 leven per 2 vakjes, dus per stuk van 1 vakje de helft.
    */
   muur: {
-    houtPerStuk: 5,
-    leven: 75,
-    dikte: 12, //             zo dik (voor botsen)
+    // Sinds 0.16.0 zijn muren breed genoeg om erop te lopen (eerst 12 dik, 5 hout, 75 leven). Dikker kost meer hout
+    // en is ook sterker (leven in dezelfde verhouding als het hout).
+    houtPerStuk: 8,
+    leven: 120,
+    dikte: 30, //             zo dik (voor botsen en om op te lopen)
+    opMuurMarge: 3, //        op de muur blijft het midden van de held zoveel binnen de rand
+    trapAfstand: 256, //      om de zoveel beeldpunten langs een muur maakt het spel een trap (minstens één per getrokken muur)
+    trapLengte: 46, //        zo lang is een trap langs de muur (van de grond tot boven op de muur)
+    trapBreedte: 18, //       zo ver steekt een trap uit de muur
+    binnenRaster: 16, //      de binnenkant van een ommuring wordt uitgerekend op vakjes van deze maat (alleen als er iets aan de muren verandert)
+    opMuurSchaal: 1.15, //    zo veel groter ziet de held eruit als hij op de muur staat (hoger, dichter bij de camera)
     gladStraal: 40, //        zo ver (beeldpunten op de kaart) wordt je duimspoor uitgemiddeld: geen bibberlijn, geen scherpe hoekjes
     aansluitBeeldpunten: 28, // begin of eind je zo dicht (op het scherm) bij het uiteinde van een muur, dan sluit hij daar aan
     maxKnik: 40, //           tussen twee stukken van één muur knikt hij hooguit zoveel graden (scherper wordt rond gemaakt)
