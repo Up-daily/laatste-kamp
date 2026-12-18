@@ -14,6 +14,8 @@ export interface Lichaam {
   soort: ZombieNaam;
   /** Zoveel kogels zitten er nog in. */
   kogels: number;
+  /** Zoveel eten (blikjes) zit er nog in (B3). */
+  eten: number;
   /** Al doorzocht (munten en voorwerpen zijn eruit; er zitten alleen nog kogels in, want de held was vol). */
   doorzocht: boolean;
   beeld: Phaser.GameObjects.Container;
@@ -50,16 +52,17 @@ export class Lichamen {
   }
 
   /** Een zombie valt dood neer op (x, y); hij viel in richting `hoek`. */
-  leg(x: number, y: number, hoek: number, soort: ZombieNaam, kogels: number): void {
+  leg(x: number, y: number, hoek: number, soort: ZombieNaam, kogels: number, eten = 0): void {
     if (this.lijst.length >= instellingen.zombies.maxLichamen) this.weg(this.lijst[0]);
     const hergebruik = this.vrij.findIndex((l) => l.soort === soort);
     let lichaam = hergebruik >= 0 ? this.vrij.splice(hergebruik, 1)[0] : undefined;
     if (!lichaam) {
-      lichaam = { x, y, soort, kogels, doorzocht: false, beeld: uiterlijk.lichaam(this.scene, zombieSoorten[soort].kleur).setDepth(this.diepte) };
+      lichaam = { x, y, soort, kogels, eten, doorzocht: false, beeld: uiterlijk.lichaam(this.scene, zombieSoorten[soort].kleur).setDepth(this.diepte) };
     }
     lichaam.x = x;
     lichaam.y = y;
     lichaam.kogels = kogels;
+    lichaam.eten = eten;
     lichaam.doorzocht = false;
     // Neervallen: even doorschuiven in de richting van de klap, en dan stil liggen.
     lichaam.beeld.setPosition(x, y).setRotation(hoek).setVisible(true).setAlpha(0).setScale(1.15);

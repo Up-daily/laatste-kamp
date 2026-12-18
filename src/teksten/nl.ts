@@ -23,10 +23,16 @@ export const teksten = {
     later: 'Later',
   },
   /** De held kan niet meer kogels dragen: de rest blijft in het lichaam. */
-  kogelsVol: 'Vol: de rest blijft liggen',
+  kogelsVol: 'Vol: de rest blijft liggen',
+  /** Eten (B3). */
+  etenVol: 'Handen vol eten: de rest blijft liggen',
+  etenGelegd: (aantal: number) => `+${aantal} eten in de tent`,
+  gegeten: 'Gegeten',
+  nietGegeten: 'Vandaag niets gegeten',
   /** Wat je vond bij het looten, bijvoorbeeld "+3 kogels, +1 munt". */
-  buit: (kogels: number, munten: number) => {
+  buit: (kogels: number, munten: number, eten = 0) => {
     const delen: string[] = [];
+    if (eten > 0) delen.push(`+${eten} eten`);
     if (kogels > 0) delen.push(`+${kogels} ${kogels === 1 ? 'kogel' : 'kogels'}`);
     if (munten > 0) delen.push(`+${munten} ${munten === 1 ? 'munt' : 'munten'}`);
     return delen.length > 0 ? delen.join(', ') : 'Niets gevonden';
@@ -90,6 +96,7 @@ export const teksten = {
     weghalenUitleg: 'tik op iets',
     plaats: 'Plaats',
     terug: 'Terug',
+    ongedaan: 'Ongedaan',
     klaar: 'Klaar',
     hout: (hout: number) => `${hout} hout`,
     afbreken: 'Afbreken?',
@@ -131,6 +138,7 @@ export const teksten = {
     zwareTest: (aantal: number) => `Zware test (${aantal})`,
     houtErbij: (aantal: number) => `+${aantal} hout`,
     geefBijl: 'Geef de hakbijl',
+    etenErbij: (aantal: number) => `+${aantal} eten`,
     alleGloeden: 'Toon alle gloeden',
     directHakken: 'Direct hakken',
     gewoonHakken: 'Gewoon hakken',

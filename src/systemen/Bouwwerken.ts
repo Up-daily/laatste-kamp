@@ -166,6 +166,8 @@ export class Bouwwerken implements VerschijnVerbod {
   private opslagVoorbeeld: { plan: Phaser.GameObjects.Image; fout: Phaser.GameObjects.Image } | null = null;
   private grens: Phaser.GameObjects.Image | null = null;
   private grensStraal = 0;
+  /** Andere dingen waar niets op gebouwd mag worden (de tenten, B3). */
+  extraBezet: () => readonly Vorm[] = () => [];
   /** Omtrek van alle stukken muur die af zijn (om snel te weten of iemand er ver vandaan is). */
   private muurVak = new Phaser.Geom.Rectangle();
   /**
@@ -365,6 +367,7 @@ export class Bouwwerken implements VerschijnVerbod {
       if (!passen(o)) return false;
     }
     for (const o of ookNieuw) if (!passen(o)) return false;
+    for (const v of this.extraBezet()) if (lijnTotVlak(s, v) < half + 2) return false;
     return true;
   }
 
@@ -399,10 +402,16 @@ export class Bouwwerken implements VerschijnVerbod {
   kanOpslag(gx: number, gy: number): boolean {
     if (this.opslag) return false;
     const v = this.opslagVorm(gx, gy);
-    for (const [x, y] of [[v.ax, v.ay], [v.bx, v.ay], [v.ax, v.by], [v.bx, v.by]]) if (!this.kamp.binnenBouwgrens(x, y)) return false;
+    // Sinds 0.10.0 mag een gebouw overal op de kaart (niet alleen binnen de bouwgrens), maar wel helemaal op de kaart.
+    const kaartRand = instellingen.kaart.vakjeGrootte;
+    const kaartB = instellingen.kaart.vakjesBreed * this.vakje;
+    const kaartH = instellingen.kaart.vakjesHoog * this.vakje;
+    if (v.ax < kaartRand || v.ay < kaartRand || v.bx > kaartB - kaartRand || v.by > kaartH - kaartRand) return false;
     if (totVlak(this.vuur.x, this.vuur.y, v) < instellingen.kampvuur.botsStraal + instellingen.bouwen.vuurAfstand) return false;
     if (this.opBoom((x, y) => totVlak(x, y, v), 0, v)) return false;
     for (const o of this.lijst) if (lijnTotVlak(o, v) < instellingen.muur.dikte / 2 + 2) return false;
+    // Niet over een tent heen (met een klein beetje ruimte ertussen).
+    for (const t of this.extraBezet()) if (v.ax < t.bx + 4 && t.ax < v.bx + 4 && v.ay < t.by + 4 && t.ay < v.by + 4) return false;
     return true;
   }
 

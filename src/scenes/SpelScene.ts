@@ -25,6 +25,7 @@ import { Stammen } from '../systemen/Stammen';
 import { bewaar, lees } from '../systemen/opslag';
 import { wapens, type WapenNaam } from '../config/wapens';
 import { Bouwwerken, type Bouwwerk } from '../systemen/Bouwwerken';
+import { Tenten } from '../systemen/Tenten';
 import type { Stam } from '../systemen/Stammen';
 import { besturing } from '../systemen/invoer';
 
@@ -42,6 +43,12 @@ export const BUIT = 'buit';
 export const EERSTE_KEER = 'eerste-keer';
 /** Ervaringspunten verdiend op (x, y): aantal, en hoeveel nieuwe verbeterpunten dat opleverde. */
 export const XP = 'xp';
+/** Eten (B3): de held legde `aantal` eten in een tent op (x, y). */
+export const ETEN_GELEGD = 'eten-gelegd';
+/** Eten (B3): er is gegeten uit de tent op (x, y). */
+export const GEGETEN = 'gegeten';
+/** Eten (B3): de dag is om en er is niet gegeten. */
+export const NIET_GEGETEN = 'niet-gegeten';
 /** Iets nieuws gevonden om vast te houden (bijvoorbeeld 'bijl'). */
 export const GEREEDSCHAP = 'gereedschap';
 
@@ -87,6 +94,8 @@ export class SpelScene extends Phaser.Scene {
   private houtsnippers!: Snippers;
   /** Bouwwerken en bouwtekeningen (K9 en K10). */
   bouw!: Bouwwerken;
+  /** De tenten (B3): slaapplekken en eten. */
+  tenten!: Tenten;
   /** In de bouwstand: de camera kijkt uitgezoomd naar het kamp, de held staat stil. */
   bouwt = false;
   private zoomVoorBouwen = 1;
@@ -103,6 +112,8 @@ export class SpelScene extends Phaser.Scene {
   /** Bukt hij voor looten of voor oppakken? */
   private lootBukt = false;
   private houtBukt = false;
+  /** Is er vandaag al gegeten (B3)? Elke dag eet iedereen één keer, zodra er eten in een tent ligt. */
+  gegeten = false;
   /** Hoe snel de tijd gaat (testmenu). */
   tijdSchaal = 1;
   /** Doen zombies schade (testmenu)? */
@@ -171,6 +182,8 @@ export class SpelScene extends Phaser.Scene {
     this.zombies.verboden.push(this.bouw);
     this.held.muren = this.bouw;
     this.bos.bezet = (x, y) => this.bouw.bezet(x, y, instellingen.bouwen.boomAfstand + 10);
+    this.tenten = new Tenten(this, DIEPTE.bouw, this.vuur.x + instellingen.tent.eigenPlek.dx, this.vuur.y + instellingen.tent.eigenPlek.dy);
+    this.bouw.extraBezet = () => this.tenten.vlakken;
     this.houtBalk = uiterlijk.lootBalk(this);
     this.houtBalk.beeld.setDepth(DIEPTE.lootBalk).setVisible(false);
     this.lootBalk = uiterlijk.lootBalk(this);
@@ -225,6 +238,7 @@ export class SpelScene extends Phaser.Scene {
     if (this.fase === 'nacht') this.munten.update(dt, this.held, this.muntGepakt);
     this.werkLootenBij(dt);
     this.werkHoutBij(dt);
+    this.werkEtenBij();
     this.held.buk(this.lootBukt || this.houtBukt);
 
     const levenVoor = this.held.leven;
@@ -443,7 +457,7 @@ export class SpelScene extends Phaser.Scene {
    * De bouwstand aan: de camera zoomt uit en kijkt naar het kamp, de bouwgrens is te zien.
    * Alleen overdag. Geeft false als het niet kan. De dagklok loopt gewoon door.
    */
-  startBouwen(): boolean {
+  startBouwen(metGrens = true): boolean {
     if (!this.magWerken || this.bouwt) return false;
     this.bouwt = true;
     this.zoomVoorBouwen = this.zoom;
@@ -453,7 +467,7 @@ export class SpelScene extends Phaser.Scene {
     camera.stopFollow();
     this.volgtHeld = false;
     camera.centerOn(this.vuur.x, this.vuur.y);
-    this.bouw.toonGrens(true);
+    this.bouw.toonGrens(metGrens);
     this.eersteKeer('bouwstand');
     return true;
   }
@@ -492,7 +506,7 @@ export class SpelScene extends Phaser.Scene {
       blijven: snippersBlijvenSeconden,
       vervagen: snippersVervaagSeconden,
     });
-    this.lichamen.leg(zombie.x, zombie.y, hoek, zombie.soort, this.kogelsInLichaam(zombie.volLeven));
+    this.lichamen.leg(zombie.x, zombie.y, hoek, zombie.soort, this.kogelsInLichaam(zombie.volLeven), this.etenInLichaam());
     this.verslagen++;
     this.geefXp(instellingen.ervaring.perZombie, zombie.x, zombie.y);
     zombie.slaap();
@@ -505,7 +519,9 @@ export class SpelScene extends Phaser.Scene {
   private werkLootenBij(dt: number): void {
     const { bereik, seconden } = instellingen.looten;
     // Een al doorzocht lichaam (met alleen nog kogels) doet pas weer mee als de held kogels kwijt is.
-    const lichaam = this.magWerken ? this.lichamen.dichtstbij(this.held.x, this.held.y, bereik, (l) => !l.doorzocht || !this.held.kogelsVol) : null;
+    // Net zo met eten: een lichaam met alleen nog eten doet weer mee als de held eten kwijt is.
+    const nogIets = (l: Lichaam) => !l.doorzocht || (l.kogels > 0 && !this.held.kogelsVol) || (l.eten > 0 && !this.held.etenVol);
+    const lichaam = this.magWerken ? this.lichamen.dichtstbij(this.held.x, this.held.y, bereik, nogIets) : null;
     if (lichaam !== this.lootDoel) {
       this.lootDoel = lichaam;
       this.lootDeel = 0;
@@ -535,17 +551,61 @@ export class SpelScene extends Phaser.Scene {
     const { x, y } = lichaam;
     const kogels = this.held.pakKogels(lichaam.kogels);
     lichaam.kogels -= kogels;
+    // Eten: hooguit instellingen.eten.dragen in zijn handen; de rest blijft in het lichaam (besluit 15).
+    const eten = Math.min(lichaam.eten, instellingen.eten.dragen - this.held.eten);
+    this.held.eten += eten;
+    lichaam.eten -= eten;
     lichaam.doorzocht = true;
     for (let i = 0; i < munten; i++) this.muntGepakt(x, y);
-    if (lichaam.kogels <= 0) this.lichamen.weg(lichaam);
+    if (lichaam.kogels <= 0 && lichaam.eten <= 0) this.lichamen.weg(lichaam);
     this.lootDoel = null;
     this.lootDeel = 0;
     this.lootBalk.beeld.setVisible(false);
     this.lootBukt = false;
-    this.events.emit(BUIT, x, y, kogels, munten, lichaam.kogels > 0);
+    this.events.emit(BUIT, x, y, kogels, munten, lichaam.kogels > 0, eten, lichaam.eten > 0);
     // Het eerste lichaam dat je op dag 5 (of later) loot, heeft gegarandeerd een hakbijl (besluit 15).
     if (this.fase !== 'nacht' && this.nacht >= instellingen.held.bijlOpDag) this.geefBijl();
     this.eersteKeer('looten');
+  }
+
+  /** Zit er eten in het lichaam van een zombie die nu doodgaat? In nacht 1 vaker (de eten-nacht). */
+  private etenInLichaam(): number {
+    const kans = this.nacht <= 1 ? instellingen.eten.kansNacht1 : instellingen.eten.kans;
+    return Math.random() < kans ? 1 : 0;
+  }
+
+  /**
+   * Eten (B3): draagt de held eten en staat hij bij een tent met ruimte, dan legt hij het erin.
+   * Overdag eet iedereen (nu alleen de held) één keer, zodra er eten in een tent ligt.
+   */
+  private werkEtenBij(): void {
+    const h = this.held;
+    if (h.eten > 0 && h.levend && !this.over) {
+      const gelegd = this.tenten.legNeer(h, h.eten);
+      if (gelegd) {
+        h.eten -= gelegd.aantal;
+        this.events.emit(ETEN_GELEGD, gelegd.tent.x, gelegd.tent.y, gelegd.aantal);
+      }
+    }
+    if (this.fase === 'dag' && !this.gegeten && !this.over) {
+      const tent = this.tenten.pakEen();
+      if (tent) {
+        this.gegeten = true;
+        this.events.emit(GEGETEN, tent.x, tent.y);
+      }
+    }
+  }
+
+  /** Testmenu: eten erbij, eerst in de handen van de held, wat daar niet past in een tent. */
+  etenErbij(aantal: number): void {
+    const inHanden = Math.min(aantal, instellingen.eten.dragen - this.held.eten);
+    this.held.eten += inHanden;
+    this.tenten.vul(aantal - inHanden);
+  }
+
+  /** Alles eten dat er is: in de tenten en in de handen van de held. */
+  get etenTotaal(): number {
+    return this.tenten.eten + this.held.eten;
   }
 
   /** Ervaringspunten erbij (de HUD toont "+XP" op die plek, en een melding bij een nieuw verbeterpunt). */
@@ -639,6 +699,7 @@ export class SpelScene extends Phaser.Scene {
     if (this.fase !== 'ochtend' || this.over) return;
     this.fase = 'dag';
     this.dagKlok = 0;
+    this.gegeten = false;
     if (!this.held.levend) this.held.zetTerug();
     // Wie nog aan het vluchten is, vervaagt.
     this.zombies.laatVluchtersGaan();
@@ -650,6 +711,8 @@ export class SpelScene extends Phaser.Scene {
   /** "Start de nacht" (of de dag is om): het wordt donker en de volgende golf komt. De held blijft waar hij is. */
   startNacht(): void {
     if (this.fase !== 'dag' || this.over) return;
+    // Niet gegeten vandaag? Voorlopig alleen een melding; honger komt in B4.
+    if (!this.gegeten) this.events.emit(NIET_GEGETEN);
     this.beginNacht(this.nacht + 1, false);
   }
 
@@ -667,7 +730,7 @@ export class SpelScene extends Phaser.Scene {
       const afstand = Phaser.Math.Between(70, 220);
       const x = Phaser.Math.Clamp(this.held.x + Math.cos(hoek) * afstand, 40, breedte - 40);
       const y = Phaser.Math.Clamp(this.held.y + Math.sin(hoek) * afstand, 40, hoogte - 40);
-      this.lichamen.leg(x, y, Math.random() * Math.PI * 2, 'loper', this.kogelsInLichaam(instellingen.nachten[0].golf[0].leven));
+      this.lichamen.leg(x, y, Math.random() * Math.PI * 2, 'loper', this.kogelsInLichaam(instellingen.nachten[0].golf[0].leven), this.etenInLichaam());
     }
     return true;
   }
@@ -694,6 +757,9 @@ export class SpelScene extends Phaser.Scene {
     // Alle bouwwerken en bouwtekeningen weg.
     this.stopBouwen();
     this.bouw.ruimOp();
+    // De eigen tent blijft staan, maar leeg (besluit 15).
+    this.tenten.ruimOp();
+    this.gegeten = false;
     this.stopOppakken();
     this.beginNacht(1, true);
     this.events.emit(OPNIEUW_BEGONNEN);

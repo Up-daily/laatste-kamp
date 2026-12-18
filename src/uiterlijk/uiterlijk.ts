@@ -97,6 +97,13 @@ export interface Teller {
   getal: Phaser.GameObjects.Text;
 }
 
+/** Een tent (B3), met de blikjes eten die erin bewaard worden (vóór de ingang). */
+export interface TentBeeld {
+  beeld: Phaser.GameObjects.Container;
+  /** Zoveel eten ligt erin (van de `plekken` plekken). */
+  zetEten(aantal: number, plekken: number): void;
+}
+
 /** Een lichtplek in de nacht (wereldpunten). */
 export interface Lichtje {
   x: number;
@@ -149,6 +156,10 @@ export interface Uiterlijk {
   muntenTeller(scene: Phaser.Scene, getal: Phaser.GameObjects.Text): MuntenTeller;
   /** De kogelteller; `getal` is de tekst met het aantal. */
   kogelTeller(scene: Phaser.Scene, getal: Phaser.GameObjects.Text): Teller;
+  /** De eten-teller (B3): een blikje met een etiket. */
+  etenTeller(scene: Phaser.Scene, getal: Phaser.GameObjects.Text): Teller;
+  /** Een tent van boven gezien (B3), `breedte` x `hoogte` beeldpunten. Eenmalig getekend, daarna een vast plaatje. */
+  tent(scene: Phaser.Scene, breedte: number, hoogte: number): TentBeeld;
   /** Een dode zombie die op de grond ligt, in de kleur van zijn soort, met het hoofd naar rechts. */
   lichaam(scene: Phaser.Scene, kleur: Kleur): Phaser.GameObjects.Container;
   /** Een klein balkje boven een lichaam dat volloopt tijdens het looten. */

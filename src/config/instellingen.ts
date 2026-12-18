@@ -176,6 +176,8 @@ export const instellingen = {
     afbreekTerug: 0.5, //     een af bouwwerk afbreken: dit deel van het hout komt terug (als stammen op de grond)
     opWegHoek: 45, //         loopt de held binnen deze hoek naar een bouwtekening die hout nodig heeft, dan legt hij niets in de opslag
     opWegAfstand: 700, //     (alleen tekeningen binnen deze afstand tellen)
+    schuifRand: 56, //        sleep je een gebouw tot zo dicht bij de rand van het scherm, dan schuift het beeld mee
+    schuifSnelheid: 520, //   zo snel (beeldpunten op het scherm per seconde)
   },
 
   /** Opslag (K9 en K10): een vierkant hekje. Pas als hij af is, kun je er hout in leggen en weer uit halen. */
@@ -186,6 +188,26 @@ export const instellingen = {
   },
 
   /** Looten: overdag een lichaam doorzoeken. 's Nachts kan het niet. */
+  /**
+   * Tenten (B3): slaapplekken en de plek waar eten bewaard wordt. Je begint met je eigen tentje naast het vuur.
+   * Later (B6) maak je tenten van lappen.
+   */
+  tent: {
+    breedte: 84, //        zo groot is een tent (beeldpunten, van boven gezien)
+    hoogte: 62,
+    eigenPlek: { dx: -130, dy: -20 }, // waar je eigen tent staat, gezien vanaf het kampvuur
+    eten: 2, //            zoveel eten past in een tent (ook in de eigen tent)
+    slaapplekken: 2, //    zoveel overlevenden slapen in een nieuwe tent (de eigen tent: alleen de held)
+    legBereik: 34, //      zo dicht bij een tent legt de held vanzelf eten neer
+  },
+
+  /** Eten (B3): loot je van zombies (blikjes). Iedereen eet één keer per dag uit een tent. */
+  eten: {
+    kansNacht1: 0.4, //    kans op een blikje per lichaam in nacht 1 (de eten-nacht)
+    kans: 0.3, //          en daarna
+    dragen: 3, //          zoveel eten draagt de held hooguit mee (de rest blijft in het lichaam)
+  },
+
   looten: {
     seconden: 3, //                 zo lang duurt doorzoeken (het balkje loopt vol); later te verbeteren
     bereik: 34, //                  zo dicht moet de held bij het lichaam staan (midden tot midden)
@@ -357,6 +379,7 @@ export const instellingen = {
     verschijnplekkenSeconden: 5, // en zo lang
     verschijnplekkenZoom: 0.15, //  zo ver uitgezoomd (verder dan normaal), zodat je ze ziet
     alleGloedenSeconden: 1.6, //    knop "Toon alle gloeden": zo lang staat elke zeldzaamheid in beeld
+    extraEten: 3, //               knop "+3 eten" (in de handen van de held, wat niet past in een tent)
     extraHout: 20, //               knop "+20 hout" (in de opslag, of in de handen als er nog geen opslag is)
     groeiKeer: 30, //               knop "Bomen sneller laten groeien": zoveel keer zo snel
     extraZombies: 10,
