@@ -4,7 +4,7 @@
 
 import Phaser from 'phaser';
 import { instellingen, kaartMaat, type GolfDeel, type Nacht } from '../config/instellingen';
-import { Zombie } from '../figuren/Zombie';
+import { Zombie, type Prooi } from '../figuren/Zombie';
 import type { Kampvuur } from '../figuren/Kampvuur';
 import type { Held } from '../figuren/Held';
 import type { Bos } from './Bos';
@@ -47,6 +47,9 @@ export class Zombies {
   muren: Bouwwerken | null = null;
   /** Het stuk muur onder de held als hij op de muur staat (sinds 0.16.0): daar slaan zombies op in plaats van op hem. */
   stukOnderHeld: () => Bouwwerk | null = () => null;
+  /** De overlevenden (sinds 0.17.0): op de grond gaan zombies ook op hen af en slaan ze hen. */
+  mensen: () => readonly Prooi[] = () => [];
+  raakMens: (wie: Prooi, schade: number) => void = () => {};
   /** De tenten: zombies lopen er omheen (sinds 0.11.0) en vallen ze (nog) niet aan. */
   tenten: Tenten | null = null;
   /** Waar geen zombie mag verschijnen: de bouwgrens van het kamp, en later gebouwen en muren. */
@@ -171,6 +174,9 @@ export class Zombies {
     const heldBoven = held.opMuur;
     const onderHeld = heldBoven ? this.stukOnderHeld() : null;
     const { zichtSeconden } = instellingen.zombies;
+    const mensen = this.mensen();
+    const mensAfstand = instellingen.overlevenden.lokAfstand;
+    const mensRing = instellingen.overlevenden.straal + straal;
     // Dezelfde lijst elk beeld hergebruiken (geen nieuw lijstje per beeld: dat geeft opruimpieken).
     const actief = this.actief;
     actief.length = 0;
@@ -198,17 +204,19 @@ export class Zombies {
         continue;
       }
       let naarHeld = held.levend && (held.x - z.x) ** 2 + (held.y - z.y) ** 2 < jaagAfstand * jaagAfstand;
-      if (naarHeld && !heldBoven && this.muren) {
-        z.zichtKlok -= dt;
-        if (z.zichtKlok <= 0) {
-          z.zichtKlok += zichtSeconden;
-          z.zietHeld = !this.muren.muurTussen(z.x, z.y, held.x, held.y);
-        }
-        naarHeld = z.zietHeld;
+      // Een paar keer per seconde (niet elk beeld): ziet hij de held, of staat er een muur tussen? En is er een
+      // overlevende op de grond vlakbij die hij ziet?
+      z.zichtKlok -= dt;
+      if (z.zichtKlok <= 0) {
+        z.zichtKlok += zichtSeconden;
+        z.zietHeld = !naarHeld || heldBoven || !this.muren || !this.muren.muurTussen(z.x, z.y, held.x, held.y);
+        z.prooi = mensen.length > 0 ? this.zoekProoi(z, mensen, mensAfstand) : null;
       }
-      z.doel = naarHeld ? 'held' : 'vuur';
-      const doel: Punt = naarHeld ? held : vuur;
-      const ring = naarHeld ? heldRing : vuurRing;
+      naarHeld = naarHeld && z.zietHeld;
+      const prooi = !naarHeld && z.prooi && z.prooi.leven > 0 && !z.prooi.opMuur ? z.prooi : null;
+      z.doel = naarHeld ? 'held' : prooi ? 'mens' : 'vuur';
+      const doel: Punt = naarHeld ? held : prooi ?? vuur;
+      const ring = naarHeld ? heldRing : prooi ? mensRing : vuurRing;
       const dx = doel.x - z.x;
       const dy = doel.y - z.y;
       const afstand = Math.sqrt(dx * dx + dy * dy);
@@ -329,12 +337,29 @@ export class Zombies {
         this.muren?.raak(z.muur, z.schade);
       } else if (z.doel === 'held') {
         if (!heldBoven && held.raak(z.schade)) uitkomst.heldDood = true;
+      } else if (z.doel === 'mens' && z.prooi) {
+        this.raakMens(z.prooi, z.schade);
       } else if (vuur.raak(z.schade)) {
         uitkomst.vuurGedoofd = true;
       }
     }
 
     return uitkomst;
+  }
+
+  /** De dichtstbijzijnde overlevende op de grond binnen `bereik` die hij ziet (geen muur ertussen), of null. */
+  private zoekProoi(z: Zombie, mensen: readonly Prooi[], bereik: number): Prooi | null {
+    let beste: Prooi | null = null;
+    let afstand = bereik * bereik;
+    for (const m of mensen) {
+      if (m.leven <= 0 || m.opMuur) continue;
+      const d = (m.x - z.x) ** 2 + (m.y - z.y) ** 2;
+      if (d < afstand && !this.muren?.muurTussen(z.x, z.y, m.x, m.y)) {
+        afstand = d;
+        beste = m;
+      }
+    }
+    return beste;
   }
 
   /** De golf: één voor één een nieuwe zombie. */

@@ -242,7 +242,10 @@ export class SpelScene extends Phaser.Scene {
     this.muurloop.held = this.held;
     this.held.klim = this.muurloop;
     this.bouw.muurVorm = () => this.muurloop.vormVeranderd();
-    this.bouw.muurStaat = (b, kapot) => this.muurloop.stukStaat(b, kapot);
+    this.bouw.muurStaat = (b, kapot) => {
+      this.muurloop.stukStaat(b, kapot);
+      if (kapot) this.overlevenden.stukKapot(b);
+    };
     this.zombies.stukOnderHeld = () => this.muurloop.stukOnderHeld;
     this.kogels.muren = this.bouw;
     this.bouw.proviandAf = (x, y, hoek) => this.proviand.wordtHut(x, y, hoek);
@@ -256,6 +259,25 @@ export class SpelScene extends Phaser.Scene {
     // Overlevenden (B7): onder de held, boven de zombies.
     this.overlevenden = new Overlevenden(this, this.tenten, this.proviand, DIEPTE.zombies + 1);
     this.overlevenden.bos = this.bos;
+    // Samen de nacht door (B8): de muur op, schieten met kogels uit de gezamenlijke voorraad, en zombies vallen hen aan.
+    const ov = this.overlevenden;
+    ov.muurloop = this.muurloop;
+    ov.vuur = this.vuur;
+    ov.zoekZombie = (x, y, bereik, boven) => this.zombieInZicht(x, y, bereik, boven);
+    ov.neemKogels = (aantal) => {
+      const n = Math.max(0, Math.min(aantal, this.held.kogels));
+      this.held.kogels -= n;
+      return n;
+    };
+    ov.verschijnPlek = () => this.zombies.verschijnPlek();
+    ov.schiet = (o, z) => {
+      const hoek = Math.atan2(z.y - o.y, z.x - o.x);
+      const w = instellingen.overlevenden.wapen;
+      this.kogels.vuur(o.x + Math.cos(hoek) * 12, o.y + Math.sin(hoek) * 12, hoek, o.opMuur, w.schade, w.bereik);
+      geluid.speel('schot', o, instellingen.overlevenden.schotVolume);
+    };
+    this.zombies.mensen = () => ov.lijst;
+    this.zombies.raakMens = (wie, schade) => ov.raak(wie as Overlevende, schade);
     this.rekruteerBalk = uiterlijk.lootBalk(this);
     this.rekruteerBalk.beeld.setDepth(DIEPTE.lootBalk).setVisible(false);
     this.houtBalk = uiterlijk.lootBalk(this);
@@ -296,7 +318,7 @@ export class SpelScene extends Phaser.Scene {
     const slag = nood ? wapens[nood] : wapen;
     if (actie === 'schiet') {
       const loop = this.held.loopPunt();
-      this.kogels.vuur(loop.x, loop.y, this.held.hoek, this.held.opMuur);
+      this.kogels.vuur(loop.x, loop.y, this.held.hoek, this.held.opMuur, vuurwapen.schade, vuurwapen.bereik);
       geluid.speel('schot', this.held);
     } else if (actie === 'slag' && doel) {
       geluid.speel(slag === wapens.bijl ? 'bijl' : 'mes', this.held);
@@ -307,10 +329,9 @@ export class SpelScene extends Phaser.Scene {
     this.bos.update(dt);
     this.muurloop.werkBij();
 
-    // Kogels die al vliegen, doen de schade van het vuurwapen (ook als de held intussen zijn mes heeft).
-    this.kogels.update(dt, this.zombies.lijst, vuurwapen.bereik, (zombie, hoek) => {
-      this.raakZombie(zombie, vuurwapen.schade, hoek);
-    });
+    // Kogels die al vliegen, doen de schade van het wapen waarmee ze zijn afgevuurd (ook als de held intussen zijn mes
+    // heeft, of als een overlevende schoot).
+    this.kogels.update(dt, this.zombies.lijst, (zombie, hoek, schade) => this.raakZombie(zombie, schade, hoek));
     this.werkGeluidBij(dt);
 
     if (this.fase === 'nacht') this.munten.update(dt, this.held, this.muntGepakt);
@@ -770,7 +791,8 @@ export class SpelScene extends Phaser.Scene {
       this.events.emit(GEGETEN, x.x, x.y);
       geluid.speel('eten', x);
     }
-    for (const x of uit.dood) this.events.emit(OVERLEVENDE_DOOD, x.x, x.y);
+    for (const x of uit.dood) this.events.emit(OVERLEVENDE_DOOD, x.x, x.y, false);
+    for (const x of uit.gedood) this.events.emit(OVERLEVENDE_DOOD, x.x, x.y, true);
   }
 
   /** Rekruteren (B7): staat de held overdag bij een wachtende overlevende, dan loopt het balkje vol. */
@@ -1027,6 +1049,39 @@ export class SpelScene extends Phaser.Scene {
   /** Testmenu: kogels erbij. */
   kogelsErbij(aantal: number): void {
     this.held.pakKogels(aantal);
+  }
+
+  /**
+   * De gedeelde manier van doel kiezen voor overlevenden (B8): de dichtstbijzijnde zombie binnen bereik. Op de grond
+   * niet over of door een muur (dezelfde regel als de held); op de muur wel.
+   */
+  zombieInZicht(x: number, y: number, bereik: number, boven: boolean): Zombie | null {
+    if (boven || !this.bouw.erZijnMuren) return this.zombies.dichtstbij(x, y, bereik);
+    return this.zombies.dichtstbij(x, y, bereik, (z) => !this.bouw.muurTussen(x, y, z.x, z.y));
+  }
+
+  /**
+   * Testmenu (sinds 0.17.0): een tent met twee overlevenden erbij, op een vrije plek rond het vuur (niet op een
+   * boom, een bouwwerk of een andere tent). Geeft false als er geen plek meer is.
+   */
+  overlevendenErbij(): boolean {
+    const v = this.vuur;
+    for (let straal = 130; straal < 700; straal += 45) {
+      const stappen = Math.round((Math.PI * 2 * straal) / 90);
+      for (let i = 0; i < stappen; i++) {
+        const hoek = (i / stappen) * Math.PI * 2 + straal;
+        const x = v.x + Math.cos(hoek) * straal;
+        const y = v.y + Math.sin(hoek) * straal;
+        if (this.bos.boomBij(x, y, 70) || this.bouw.bezet(x, y, 70)) continue;
+        if (this.tenten.lijst.some((t) => Math.hypot(t.x - x, t.y - y) < 110)) continue;
+        const p = this.proviand.midden;
+        if (Math.hypot(p.x - x, p.y - y) < 90) continue;
+        const tent = this.tenten.nieuw(x, y, hoek + Math.PI);
+        this.overlevenden.testErbij(tent);
+        return true;
+      }
+    }
+    return false;
   }
 
   /** Testmenu (sinds 0.16.0): een kleine, dichte ommuring rond het vuur, meteen af, met trappen aan de binnenkant. */

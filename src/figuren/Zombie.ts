@@ -10,6 +10,14 @@ import { zombieSoorten, type ZombieNaam } from '../config/zombies';
 import type { GolfDeel } from '../config/instellingen';
 import type { Bouwwerk } from '../systemen/Bouwwerken';
 
+/** Een overlevende waar een zombie op af kan gaan (sinds 0.17.0). */
+export interface Prooi {
+  x: number;
+  y: number;
+  leven: number;
+  opMuur: boolean;
+}
+
 export class Zombie {
   beeld: Phaser.GameObjects.Container;
   private oplicht: Laagje;
@@ -35,7 +43,9 @@ export class Zombie {
   /** Het stuk muur waar hij tegenaan staat (en op slaat), of null. */
   muur: Bouwwerk | null = null;
   /** Waar hij heen gaat: het vuur, of de held als die dichtbij is. */
-  doel: 'vuur' | 'held' = 'vuur';
+  doel: 'vuur' | 'held' | 'mens' = 'vuur';
+  /** De overlevende op wie hij afgaat (alleen bij doel 'mens', sinds 0.17.0). */
+  prooi: Prooi | null = null;
   /** Ziet (of ruikt) hij de held, of staat er een muur tussen (sinds 0.16.0)? Niet elk beeld opnieuw bekeken. */
   zietHeld = true;
   zichtKlok = 0;
@@ -81,6 +91,7 @@ export class Zombie {
     this.vluchtend = false;
     this.doel = 'vuur';
     this.zietHeld = true;
+    this.prooi = null;
     this.zichtKlok = Math.random() * instellingen.zombies.zichtSeconden;
     this.duwX = 0;
     this.duwY = 0;

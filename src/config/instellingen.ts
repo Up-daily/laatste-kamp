@@ -258,6 +258,17 @@ export const instellingen = {
     snelheid: 95, //           zo snel loopt hij naar zijn tent (de held: 160)
     beslisSeconden: 0.5, //    zo vaak beslist hij iets als hij in beeld is (zuinig: niet elk beeld)
     verBeslisSeconden: 2, //   en zo vaak buiten beeld
+    // Samen de nacht door (B8, sinds 0.17.0).
+    straal: 10, //             hoe groot een overlevende is (voor zombies die hem slaan)
+    leven: 60, //              zijn leven (de held: 100)
+    herstelPerSeconde: 1, //   overdag komt er zoveel leven per seconde bij
+    wapen: { schade: 8, aanvallenPerSeconde: 1.2, bereik: 220 }, // zijn wapen (iets zwakker en trager dan het pistool van de held)
+    kogelsDragen: 12, //       zijn eigen voorraadje kogels; is het op, dan haalt hij nieuwe bij het vuur uit de gezamenlijke voorraad
+    lokAfstand: 160, //        binnen deze afstand gaat een zombie op een overlevende op de grond af (als hij hem ziet)
+    nachtBeslisSeconden: 0.3, // 's nachts kiest hij zo vaak een doel (in beeld; buiten beeld verBeslisSeconden)
+    schotVolume: 0.45, //      zijn schoten klinken zachter dan die van de held (deel van het volume)
+    perTrap: 3, //             zoveel overlevenden per trap, verdeeld over de stukken ernaast; daarna de volgende trap
+    vuurRing: 34, //           zo ver van de rand van het vuur staan ze bij het vuur (kogels halen, of 's nachts zonder muren)
   },
 
   eten: {

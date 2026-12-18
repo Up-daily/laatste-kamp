@@ -15,6 +15,9 @@ interface Kogel {
   afgelegd: number;
   /** Afgevuurd vanaf de muur (sinds 0.16.0): dan gaat hij over muren heen. */
   overMuur: boolean;
+  /** Schade en bereik van het wapen waarmee hij is afgevuurd (sinds 0.17.0: ook door overlevenden). */
+  schade: number;
+  bereik: number;
 }
 
 export class Kogels {
@@ -28,14 +31,14 @@ export class Kogels {
   ) {}
 
   /** Vuur een kogel af vanaf (x, y) in richting hoek. */
-  vuur(x: number, y: number, hoek: number, overMuur = false): void {
+  vuur(x: number, y: number, hoek: number, overMuur: boolean, schade: number, bereik: number): void {
     let kogel = this.lijst.find((k) => !k.actief);
     if (!kogel) {
       if (this.lijst.length >= instellingen.kogels.maxTegelijk) return;
-      kogel = { beeld: uiterlijk.kogel(this.scene).setDepth(this.diepte), actief: false, x: 0, y: 0, hoek: 0, afgelegd: 0, overMuur: false };
+      kogel = { beeld: uiterlijk.kogel(this.scene).setDepth(this.diepte), actief: false, x: 0, y: 0, hoek: 0, afgelegd: 0, overMuur: false, schade: 0, bereik: 0 };
       this.lijst.push(kogel);
     }
-    Object.assign(kogel, { actief: true, x, y, hoek, afgelegd: 0, overMuur });
+    Object.assign(kogel, { actief: true, x, y, hoek, afgelegd: 0, overMuur, schade, bereik: bereik * 1.15 });
     kogel.beeld.setPosition(x, y).setRotation(hoek).setVisible(true).setActive(true);
   }
 
@@ -44,12 +47,9 @@ export class Kogels {
     for (const k of this.lijst) this.weg(k);
   }
 
-  /**
-   * Eén stap. Roept `geraakt` aan voor elke zombie die een kogel raakt. `wapenBereik` = hoe ver het wapen schiet.
-   */
-  update(dt: number, zombies: readonly Zombie[], wapenBereik: number, geraakt: (zombie: Zombie, hoek: number) => void): void {
+  /** Eén stap. Roept `geraakt` aan voor elke zombie die een kogel raakt (met de schade van die kogel). */
+  update(dt: number, zombies: readonly Zombie[], geraakt: (zombie: Zombie, hoek: number, schade: number) => void): void {
     const { snelheid } = instellingen.kogels;
-    const bereik = wapenBereik * 1.15;
     const raakAfstand = instellingen.zombies.straal + 3;
 
     for (const k of this.lijst) {
@@ -82,7 +82,7 @@ export class Kogels {
         continue;
       }
       if (getroffen) {
-        geraakt(getroffen, k.hoek);
+        geraakt(getroffen, k.hoek, k.schade);
         this.weg(k);
         continue;
       }
@@ -90,7 +90,7 @@ export class Kogels {
       k.x += dx * stap;
       k.y += dy * stap;
       k.afgelegd += stap;
-      if (k.afgelegd > bereik) this.weg(k);
+      if (k.afgelegd > k.bereik) this.weg(k);
       else k.beeld.setPosition(k.x, k.y);
     }
   }
