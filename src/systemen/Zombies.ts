@@ -9,6 +9,7 @@ import type { Kampvuur } from '../figuren/Kampvuur';
 import type { Held } from '../figuren/Held';
 import type { Bos } from './Bos';
 import type { Kamp, VerschijnVerbod } from './Kamp';
+import type { Bouwwerken } from './Bouwwerken';
 
 interface Punt {
   x: number;
@@ -35,6 +36,8 @@ export class Zombies {
   bos: Bos | null = null;
   /** Het kamp: zombies verschijnen buiten zijn bouwgrens (plus een extra afstand). */
   kamp: Kamp | null = null;
+  /** Muren: zombies kunnen er niet door en slaan ze kapot. */
+  muren: Bouwwerken | null = null;
   /** Waar geen zombie mag verschijnen: de bouwgrens van het kamp, en later gebouwen en muren. */
   readonly verboden: VerschijnVerbod[] = [];
 
@@ -250,6 +253,12 @@ export class Zombies {
       }
       z.x = Phaser.Math.Clamp(z.x, straal, kaartMaat.breedte - straal);
       z.y = Phaser.Math.Clamp(z.y, straal, kaartMaat.hoogte - straal);
+      // Niet door een muur: blijft ervoor staan en slaat erop (slim eromheen lopen komt later, K16).
+      z.muur = this.muren?.duwWeg(z, straal) ?? null;
+      if (z.muur && !z.vluchtend) {
+        z.slaat = true;
+        z.hoek = Math.atan2(z.muur.y - z.y, z.muur.x - z.x);
+      }
 
       const marge = 40;
       const inBeeld = z.x > zicht.x - marge && z.x < zicht.right + marge && z.y > zicht.y - marge && z.y < zicht.bottom + marge;
@@ -268,7 +277,9 @@ export class Zombies {
       z.klapKlok += 1 / z.klappenPerSeconde;
       z.klap();
       if (!schadeAan) continue;
-      if (z.doel === 'held') {
+      if (z.muur) {
+        this.muren?.raak(z.muur, z.schade);
+      } else if (z.doel === 'held') {
         if (held.raak(z.schade)) uitkomst.heldDood = true;
       } else if (vuur.raak(z.schade)) {
         uitkomst.vuurGedoofd = true;

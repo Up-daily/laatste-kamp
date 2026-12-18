@@ -37,6 +37,11 @@ export class Held {
   gekozen: WapenNaam = instellingen.held.wapen;
   /** De bomen: hij loopt eronder door; alleen een stam duwt hem een klein stukje opzij. */
   bos: Bos | null = null;
+  /** Muren: hij kan er niet doorheen (een poort komt later, K13). */
+  muren: { duwWeg(p: Punt, straal: number): unknown } | null = null;
+  /** Stammen die hij op zijn rug draagt (K8). */
+  private gedragen = 0;
+  private readonly rug: Phaser.GameObjects.Image[] = [];
   /** Wat hij hiervoor vasthad (een korte tik op het vakje pakt dat weer). */
   private vorige: WapenNaam | null = null;
   /** Extra leven en snelheid door ervaringspunten. */
@@ -99,6 +104,24 @@ export class Held {
     return this.kogels >= instellingen.held.maxKogels;
   }
 
+  /** Zoveel stammen draagt hij. */
+  get draagt(): number {
+    return this.gedragen;
+  }
+
+  /** Stammen op zijn rug: je ziet ze dwars over zijn schouders liggen (hooguit 5 te zien). */
+  set draagt(aantal: number) {
+    this.gedragen = Math.max(0, aantal);
+    const zichtbaar = Math.min(5, this.gedragen);
+    while (this.rug.length < zichtbaar) {
+      const i = this.rug.length;
+      const stam = uiterlijk.stam(this.scene).setPosition(-9 - i * 4.5, (i % 2) * 2 - 1).setRotation(Math.PI / 2 + (i % 2 ? 0.08 : -0.08));
+      this.beeld.add(stam);
+      this.rug.push(stam);
+    }
+    this.rug.forEach((stam, i) => stam.setVisible(i < zichtbaar));
+  }
+
   /** Dit vasthouden (uit de rij boven het vakje). Geeft false als hij het niet heeft of al vasthoudt. */
   kies(naam: WapenNaam): boolean {
     if (!this.heeft(naam) || naam === this.gekozen) return false;
@@ -133,6 +156,7 @@ export class Held {
     this.spullen.splice(0, this.spullen.length, ...instellingen.held.spullen);
     this.gekozen = instellingen.held.wapen;
     this.vorige = null;
+    this.draagt = 0;
     this.zetVerbeteringen(0, 1);
   }
 
@@ -253,6 +277,8 @@ export class Held {
 
     // Vlak tegen een stam: een klein duwtje opzij, daarna loopt hij gewoon verder.
     this.bos?.duwWeg(this);
+    // Niet door een muur.
+    this.muren?.duwWeg(this, straal);
 
     // Niet door het kampvuur: duw hem terug naar de rand ervan (zo glijdt hij er langs).
     const dx = this.x - this.vuur.x;

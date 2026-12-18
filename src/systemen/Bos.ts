@@ -52,6 +52,8 @@ function vastToeval(zaadje: number): () => number {
 
 export class Bos {
   readonly bomen: Boom[] = [];
+  /** Staat hier een bouwwerk? Daar groeit geen boom terug (wordt gezet door SpelScene). */
+  bezet: ((x: number, y: number) => boolean) | null = null;
   /** Per vakje de bomen die daar staan. */
   private readonly bakjes: Boom[][];
   private readonly vakje = instellingen.kaart.vakjeGrootte;
@@ -205,6 +207,15 @@ export class Bos {
     return beste;
   }
 
+  /** Staat er binnen `bereik` een boom waar al op gehakt is (die nog niet om is)? Dan hakt de held die eerst om. */
+  halfGehakt(x: number, y: number, bereik: number): boolean {
+    let gevonden = false;
+    this.rondom(x, y, bereik, (boom) => {
+      if (boom.staat === 'staat' && boom.slagen > 0 && (boom.x - x) ** 2 + (boom.y - y) ** 2 <= bereik * bereik) gevonden = true;
+    });
+    return gevonden;
+  }
+
   /** Een willekeurige volgroeide boom tussen `dichtst` en `verst` van (x, y), of null als daar geen bos is. */
   willekeurigeBoom(x: number, y: number, dichtst: number, verst: number): Boom | null {
     const kandidaten: Boom[] = [];
@@ -283,7 +294,8 @@ export class Bos {
     for (const boom of this.bomen) {
       if (boom.staat === 'staat') continue;
       if (boom.staat === 'weg') {
-        if (!this.heeftBuren(boom)) {
+        // Geen buren, of er staat een bouwwerk: dan groeit hier niets terug.
+        if (!this.heeftBuren(boom) || this.bezet?.(boom.x, boom.y)) {
           boom.wachten = 0;
           continue;
         }

@@ -24,6 +24,7 @@ export const palet = {
   zombiegroen: kleur('#7A8B4C'), // zombies
   roest: kleur('#8E3B25'), //      schade, gevaar, levensbalk
   bot: kleur('#B9B29E'), //        de held (fase 1)
+  blauwdruk: kleur('#5E8FB8'), //  bouwtekeningen (doorschijnend), de bouwgrens tijdens het bouwen
 } as const;
 
 export type Kleur = (typeof palet)[keyof typeof palet];

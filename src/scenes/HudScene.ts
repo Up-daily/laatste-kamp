@@ -22,6 +22,7 @@ import { meetgegevens } from '../systemen/meten';
 import { Joystick } from '../menu/Joystick';
 import { Knijpen } from '../menu/Knijpen';
 import { meting, zetRust } from '../systemen/zuinig';
+import type { Bouwwerk, Vorm } from '../systemen/Bouwwerken';
 import { scherm, isDwars, SCHERM_VERANDERD } from '../scherm';
 import { isTestmodus, kiesManifest, zetTestmodusAan, zetTestmodusUit } from '../systemen/proefomgeving';
 import {
@@ -41,6 +42,8 @@ import {
 const BALK_BREEDTE = 250;
 /** Hoogte van de rij onder de levensbalk (nachtnummer en muntenteller). */
 const RIJ_HOOGTE = 30;
+/** Breedte van de rij dagknoppen (Held, Bouwen, Start de nacht). */
+const DAG_RIJ = 380;
 /** Nooit meer munten tegelijk in de lucht naar de teller; de rest telt meteen. */
 const MAX_VLIEGENDE_MUNTEN = 60;
 
@@ -128,6 +131,28 @@ export class HudScene extends Phaser.Scene {
   private heldPuntenGetoond = -1;
   private heldLaag!: Phaser.GameObjects.Rectangle;
   private heldBord: Phaser.GameObjects.Container | null = null;
+  /** Het bord "Bouwen" (K9) en het bordje "Afbreken?", met een donkere laag erachter. */
+  private bouwLaag: Phaser.GameObjects.Rectangle | null = null;
+  private bouwBord: Phaser.GameObjects.Container | null = null;
+  private afbreekBord: Phaser.GameObjects.Container | null = null;
+  /** De bouwstand: tekenen met één duim op een vlak over het spel (zo start de joystick niet). */
+  private bouwStand: {
+    modus: 'muur' | 'opslag' | 'weg';
+    vlak: Phaser.GameObjects.Rectangle;
+    balk: Phaser.GameObjects.Container;
+    label: Phaser.GameObjects.Text;
+    vinger: number | null;
+    /** Waar de duim neerkwam (op de kaart en op het scherm). */
+    start: { x: number; y: number };
+    startScherm: { x: number; y: number };
+    stukken: Vorm[];
+    kan: boolean[];
+    /** Opslag: het rasterpunt in het midden (nu, en toen de duim neerkwam). */
+    opslag: { gx: number; gy: number };
+    opslagStart: { gx: number; gy: number };
+    /** Wat je in deze bouwstand neerzette (voor "Terug"). */
+    gezet: Bouwwerk[][];
+  } | null = null;
 
   constructor() {
     super('hud');
@@ -231,18 +256,20 @@ export class HudScene extends Phaser.Scene {
     this.tekenPijltjes();
     this.tekenVuurPijl();
     this.werkMeterBij();
+    // De opslag-tekening schuift mee met de camera: het hout erboven ook.
+    if (this.bouwStand?.modus === 'opslag') this.toonOpslag();
     // Zuinig: staat het spel stil (pauze, een bord, game over), dan rustig aan (weinig beelden per seconde).
-    zetRust(this.gepauzeerd || this.heldBord !== null || this.spel.isOver);
+    zetRust(this.gepauzeerd || this.heldBord !== null || this.bouwBord !== null || this.afbreekBord !== null || this.spel.isOver);
     this.werkAftellingBij();
 
     // De joystick werkt niet als de telefoon dwars is, bij game over, bij pauze,
     // zolang de held neerligt en zolang het bord "De zon komt op" er staat.
     const mag =
-      !this.dwars && !this.spel.isOver && !this.gepauzeerd && !this.heldBord && this.spel.held.levend && this.spel.fase !== 'ochtend';
+      !this.dwars && !this.spel.isOver && !this.gepauzeerd && !this.heldBord && !this.bouwBord && !this.afbreekBord && !this.bouwStand && this.spel.held.levend && this.spel.fase !== 'ochtend';
     if (this.joystick.actief && !mag) this.joystick.loslaten();
     this.joystick.actief = mag;
     // Knijpen (zoomen) mag ook als de held neerligt, maar niet achter een bord, bij pauze of als de telefoon dwars is.
-    const magKnijpen = !this.dwars && !this.gepauzeerd && !this.heldBord && this.spel.fase !== 'ochtend';
+    const magKnijpen = !this.dwars && !this.gepauzeerd && !this.heldBord && !this.bouwBord && !this.bouwStand && this.spel.fase !== 'ochtend';
     if (this.knijpen.actief && !magKnijpen) this.knijpen.stop();
     this.knijpen.actief = magKnijpen;
   }
@@ -632,6 +659,7 @@ export class HudScene extends Phaser.Scene {
     this.tweens.killTweensOf([this.zonLaag, this.zonBord]);
     this.zonLaag.setVisible(false);
     this.zonBord.setVisible(false);
+    this.sluitBouwen();
     this.verberg(this.dagKnoppen);
     this.sluitHeldBord();
     // 's Nachts nooit het bordje van de nieuwe versie.
@@ -814,10 +842,12 @@ export class HudScene extends Phaser.Scene {
 
   /** Overdag onderin: "Held" (verbeterpunten besteden) en "Start de nacht". */
   private maakDag(): void {
-    const held = this.knop(teksten.held.knop(0), 112, 52, 18, () => this.openHeldBord()).setX(-98);
+    // Drie knoppen naast elkaar: Held, Bouwen en Start de nacht (samen DAG_RIJ breed).
+    const held = this.knop(teksten.held.knop(0), 100, 52, 18, () => this.openHeldBord()).setX(-136);
     this.heldKnopTekst = held.list[1] as Phaser.GameObjects.Text;
-    const start = this.knop(teksten.startNacht, 190, 52, 19, () => this.spel.startNacht()).setX(60);
-    this.dagKnoppen = this.add.container(0, 0, [held, start]).setDepth(50).setVisible(false);
+    const bouwen = this.knop(teksten.bouwen.knop, 110, 52, 18, () => this.openBouwBord()).setX(-23);
+    const start = this.knop(teksten.startNacht, 150, 52, 18, () => this.spel.startNacht()).setX(111);
+    this.dagKnoppen = this.add.container(0, 0, [held, bouwen, start]).setDepth(50).setVisible(false);
   }
 
   private dagBegonnen(nummer: number): void {
@@ -843,6 +873,234 @@ export class HudScene extends Phaser.Scene {
   private verberg(ding: Phaser.GameObjects.Container): void {
     this.tweens.killTweensOf(ding);
     ding.setVisible(false);
+  }
+
+  // ---------------------------------------------------------------- bouwen (K9 en K10)
+
+  /** Een donkere laag achter een bord, die tikken opvangt (zo start de joystick er niet doorheen). */
+  private toonBouwLaag(): void {
+    if (!this.bouwLaag) {
+      this.bouwLaag = this.add.rectangle(0, 0, 10, 10, palet.nachtzwart.getal, 0.5).setOrigin(0).setDepth(98.5);
+      this.bouwLaag.setInteractive();
+    }
+    const { breedte, hoogte } = scherm;
+    this.bouwLaag.setSize(breedte, hoogte).setVisible(true);
+    this.bouwLaag.input?.hitArea.setTo(0, 0, breedte, hoogte);
+  }
+
+  /**
+   * Het houten bord "Bouwen": wat je kunt bouwen, met de prijs in hout (handgeschreven).
+   * Alleen overdag. Een keuze sluit het bord en zet de bouwstand aan.
+   */
+  private openBouwBord(): void {
+    if (this.spel.isOver || this.spel.fase !== 'dag' || this.bouwStand) return;
+    this.sluitBouwBord();
+    this.joystick.loslaten();
+    this.toonBouwLaag();
+    const t = teksten.bouwen;
+    const bouw = this.spel.bouw;
+    const kop = this.tekst(t.kop, letters.marker, 30, palet.gloed.hex).setShadow(1, 2, palet.nachtzwart.hex, 0, false, true);
+    const bord = uiterlijk.bord(this, 300, 330, kop);
+    kop.setY(-134);
+    const delen: Phaser.GameObjects.GameObject[] = [bord];
+    const rij = (y: number, naam: string, prijs: string, kan: boolean, actie: () => void) => {
+      const knop = this.knop(naam, 130, 46, 18, actie).setPosition(-72, y);
+      if (!kan) knop.setAlpha(0.35).disableInteractive();
+      const bijschrift = this.pasIn(this.tekst(prijs, letters.marker, 17, palet.oudPapier.hex).setOrigin(0.5).setPosition(72, y).setShadow(1, 1, palet.nachtzwart.hex, 0, false, true), 132);
+      if (!kan) bijschrift.setAlpha(0.6);
+      delen.push(knop, bijschrift);
+    };
+    const opslagKan = !bouw.opslag;
+    rij(-76, t.opslag, opslagKan ? t.opslagPrijs(instellingen.opslag.hout) : t.alGepland, opslagKan, () => this.startBouwstand('opslag'));
+    rij(-18, t.muur, t.muurPrijs(instellingen.muur.houtPerStuk), true, () => this.startBouwstand('muur'));
+    rij(40, t.weghalen, t.weghalenUitleg, bouw.lijst.length > 0, () => this.startBouwstand('weg'));
+    delen.push(this.knop(t.sluiten, 140, 46, 19, () => this.sluitBouwBord()).setY(118));
+    const { breedte, hoogte } = scherm;
+    this.bouwBord = this.add.container(breedte / 2, hoogte / 2, delen).setDepth(99).setScale(this.bordSchaal());
+  }
+
+  private sluitBouwBord(): void {
+    this.bouwBord?.destroy();
+    this.bouwBord = null;
+    if (!this.afbreekBord) this.bouwLaag?.setVisible(false);
+  }
+
+  /** De bouwstand aan: uitzoomen naar het kamp, een balk met knoppen onderin, en tekenen met één duim. */
+  private startBouwstand(modus: 'muur' | 'opslag' | 'weg'): void {
+    this.sluitBouwBord();
+    if (!this.spel.startBouwen()) return;
+    this.joystick.loslaten();
+    this.verberg(this.dagKnoppen);
+    const t = teksten.bouwen;
+    const vlak = this.add.rectangle(0, 0, 10, 10, palet.nachtzwart.getal, 0).setOrigin(0).setDepth(39).setInteractive();
+    vlak.on(Phaser.Input.Events.GAMEOBJECT_POINTER_DOWN, (p: Phaser.Input.Pointer) => this.bouwNeer(p));
+    const knoppen: Phaser.GameObjects.Container[] = [];
+    if (modus === 'muur') knoppen.push(this.knop(t.terug, 130, 52, 19, () => this.bouwTerug()).setX(-75));
+    if (modus === 'opslag') knoppen.push(this.knop(t.plaats, 130, 52, 19, () => this.plaatsOpslag()).setX(-75));
+    knoppen.push(this.knop(t.klaar, 130, 52, 19, () => this.stopBouwstand()).setX(modus === 'weg' ? 0 : 75));
+    const balk = this.add.container(0, 0, knoppen).setDepth(50);
+    const label = this.tekst('', letters.marker, 20, palet.gloed.hex).setOrigin(0.5, 1).setShadow(1, 2, palet.nachtzwart.hex, 0, false, true).setDepth(52).setVisible(false);
+    const plek = this.spel.bouw.beginPlekOpslag(this.spel.held);
+    this.bouwStand = { modus, vlak, balk, label, vinger: null, start: { x: 0, y: 0 }, startScherm: { x: 0, y: 0 }, stukken: [], kan: [], opslag: plek, opslagStart: plek, gezet: [] };
+    this.schikBouwen();
+    if (modus === 'opslag') this.toonOpslag();
+  }
+
+  /** De bouwstand uit (Klaar, de nacht begint, game over). */
+  private stopBouwstand(): void {
+    const s = this.bouwStand;
+    if (!s) return;
+    this.bouwStand = null;
+    s.vlak.destroy();
+    s.balk.destroy();
+    s.label.destroy();
+    this.sluitAfbreekBord();
+    this.spel.stopBouwen();
+    if (this.spel.fase === 'dag' && !this.spel.isOver) this.toon(this.dagKnoppen);
+  }
+
+  /** Alles van het bouwen dicht. */
+  private sluitBouwen(): void {
+    this.sluitBouwBord();
+    this.stopBouwstand();
+    this.sluitAfbreekBord();
+  }
+
+  /** Van een plek op het scherm naar een plek op de kaart. */
+  private opKaart(x: number, y: number): { x: number; y: number } {
+    const beeld = this.spel.cameras.main.worldView;
+    return { x: beeld.x + x / this.spel.zoom, y: beeld.y + y / this.spel.zoom };
+  }
+
+  private bouwNeer(p: Phaser.Input.Pointer): void {
+    const s = this.bouwStand;
+    if (!s || s.vinger !== null || this.afbreekBord) return;
+    s.vinger = p.id;
+    const hier = this.cameras.main.getWorldPoint(p.x, p.y);
+    s.startScherm = { x: hier.x, y: hier.y };
+    s.start = this.opKaart(hier.x, hier.y);
+    s.opslagStart = { ...s.opslag };
+    this.input.on(Phaser.Input.Events.POINTER_MOVE, this.bouwBeweeg, this);
+    this.input.on(Phaser.Input.Events.POINTER_UP, this.bouwLos, this);
+    this.input.on(Phaser.Input.Events.POINTER_UP_OUTSIDE, this.bouwLos, this);
+    this.bouwBeweeg(p);
+  }
+
+  private bouwBeweeg(p: Phaser.Input.Pointer): void {
+    const s = this.bouwStand;
+    if (!s || p.id !== s.vinger) return;
+    const hier = this.cameras.main.getWorldPoint(p.x, p.y);
+    const kaart = this.opKaart(hier.x, hier.y);
+    const bouw = this.spel.bouw;
+    if (s.modus === 'muur') {
+      s.stukken = bouw.muurStukken(s.start, kaart);
+      s.kan = bouw.kanMuren(s.stukken);
+      bouw.toonMuurVoorbeeld(s.stukken, s.kan);
+      // Het benodigde hout boven je duim (zo zie je het, ook met je duim op het scherm).
+      const goed = s.kan.every(Boolean);
+      s.label
+        .setText(teksten.bouwen.hout(s.stukken.length * instellingen.muur.houtPerStuk))
+        .setColor(goed ? palet.gloed.hex : palet.roest.hex)
+        .setPosition(hier.x, hier.y - 48)
+        .setVisible(s.stukken.length > 0);
+    } else if (s.modus === 'opslag') {
+      // Slepen waar je wilt: de tekening schuift mee met je duim (je hoeft hem niet zelf aan te raken).
+      const v = instellingen.kaart.vakjeGrootte;
+      s.opslag = { gx: s.opslagStart.gx + Math.round((kaart.x - s.start.x) / v), gy: s.opslagStart.gy + Math.round((kaart.y - s.start.y) / v) };
+      this.toonOpslag();
+    }
+  }
+
+  private bouwLos(p: Phaser.Input.Pointer): void {
+    const s = this.bouwStand;
+    if (!s || p.id !== s.vinger) return;
+    s.vinger = null;
+    this.input.off(Phaser.Input.Events.POINTER_MOVE, this.bouwBeweeg, this);
+    this.input.off(Phaser.Input.Events.POINTER_UP, this.bouwLos, this);
+    this.input.off(Phaser.Input.Events.POINTER_UP_OUTSIDE, this.bouwLos, this);
+    const bouw = this.spel.bouw;
+    if (s.modus === 'muur') {
+      // Alleen neerzetten als het hele stuk kan; anders gebeurt er niets (de rode tekening verdwijnt).
+      if (s.stukken.length > 0 && s.kan.every(Boolean)) s.gezet.push(bouw.plaatsMuren(s.stukken));
+      s.stukken = [];
+      bouw.verbergVoorbeeld();
+      s.label.setVisible(false);
+    } else if (s.modus === 'weg') {
+      const hier = this.cameras.main.getWorldPoint(p.x, p.y);
+      if (Math.hypot(hier.x - s.startScherm.x, hier.y - s.startScherm.y) > 16) return;
+      // Ruim om je duim heen zoeken: op een klein scherm is een muur maar een paar beeldpunten dik.
+      const ding = bouw.bij(this.opKaart(hier.x, hier.y), 26 / this.spel.zoom);
+      if (!ding) return;
+      if (ding.af) this.openAfbreekBord(ding);
+      else bouw.weg(ding);
+    }
+  }
+
+  /** De opslag-tekening op zijn plek, met het hout erboven. */
+  private toonOpslag(): void {
+    const s = this.bouwStand;
+    if (!s) return;
+    const bouw = this.spel.bouw;
+    const kan = bouw.kanOpslag(s.opslag.gx, s.opslag.gy);
+    bouw.toonOpslagVoorbeeld(s.opslag.gx, s.opslag.gy, kan);
+    const v = bouw.opslagVorm(s.opslag.gx, s.opslag.gy);
+    const boven = this.opScherm((v.ax + v.bx) / 2, v.ay);
+    s.label
+      .setText(teksten.bouwen.hout(instellingen.opslag.hout))
+      .setColor(kan ? palet.gloed.hex : palet.roest.hex)
+      .setPosition(boven.x, boven.y - 6)
+      .setVisible(true);
+  }
+
+  private plaatsOpslag(): void {
+    const s = this.bouwStand;
+    if (!s) return;
+    if (this.spel.bouw.plaatsOpslag(s.opslag.gx, s.opslag.gy)) this.stopBouwstand();
+  }
+
+  /** "Terug": de laatste muur die je in deze bouwstand trok, weer weghalen (hout dat er al lag, komt terug). */
+  private bouwTerug(): void {
+    const laatste = this.bouwStand?.gezet.pop();
+    if (!laatste) return;
+    for (const b of laatste) if (this.spel.bouw.lijst.includes(b)) this.spel.bouw.weg(b);
+  }
+
+  /** Een af bouwwerk afbreken? Je krijgt een deel van het hout terug (als stammen op de grond). */
+  private openAfbreekBord(ding: Bouwwerk): void {
+    this.sluitAfbreekBord();
+    this.toonBouwLaag();
+    const t = teksten.bouwen;
+    const kop = this.tekst(t.afbreken, letters.marker, 26, palet.gloed.hex).setShadow(1, 2, palet.nachtzwart.hex, 0, false, true);
+    const bord = uiterlijk.bord(this, 290, 140, kop);
+    kop.setY(-34);
+    const ja = this.knop(t.afbrekenJa, 130, 46, 18, () => {
+      if (this.spel.bouw.lijst.includes(ding)) this.spel.bouw.weg(ding);
+      this.sluitAfbreekBord();
+    }).setPosition(-68, 28);
+    const nee = this.knop(t.afbrekenNee, 110, 46, 18, () => this.sluitAfbreekBord()).setPosition(76, 28);
+    const { breedte, hoogte } = scherm;
+    this.afbreekBord = this.add.container(breedte / 2, hoogte / 2, [bord, ja, nee]).setDepth(99).setScale(this.bordSchaal());
+  }
+
+  private sluitAfbreekBord(): void {
+    this.afbreekBord?.destroy();
+    this.afbreekBord = null;
+    if (!this.bouwBord) this.bouwLaag?.setVisible(false);
+  }
+
+  /** Bij een andere schermmaat: het vlak, de balk en de borden van het bouwen. */
+  private schikBouwen(): void {
+    const { breedte, hoogte, veiligOnder } = scherm;
+    const s = this.bouwStand;
+    if (s) {
+      s.vlak.setSize(breedte, hoogte);
+      s.vlak.input?.hitArea.setTo(0, 0, breedte, hoogte);
+      s.balk.setPosition(breedte / 2, hoogte - veiligOnder - 92).setScale(Math.min(1, (breedte - 20) / 300));
+    }
+    this.bouwLaag?.setSize(breedte, hoogte);
+    this.bouwLaag?.input?.hitArea.setTo(0, 0, breedte, hoogte);
+    this.bouwBord?.setPosition(breedte / 2, hoogte / 2).setScale(this.bordSchaal());
+    this.afbreekBord?.setPosition(breedte / 2, hoogte / 2).setScale(this.bordSchaal());
   }
 
   // ---------------------------------------------------------------- pauze
@@ -1034,6 +1292,7 @@ export class HudScene extends Phaser.Scene {
     this.laatVakjeLos();
     this.sluitTestmenu();
     this.sluitHeldBord();
+    this.sluitBouwen();
     this.joystick.loslaten();
     this.overLaag.setVisible(true).setAlpha(0);
     this.tweens.add({ targets: this.overLaag, alpha: 1, duration: 500, delay: 300 });
@@ -1200,6 +1459,7 @@ export class HudScene extends Phaser.Scene {
       ),
       k(t.muntenErbij(extraMunten), () => this.spel.muntenErbij(extraMunten)),
       k(t.kogelsErbij(extraKogels), () => this.spel.kogelsErbij(extraKogels)),
+      k(t.houtErbij(instellingen.testmenu.extraHout), () => this.spel.houtErbij(instellingen.testmenu.extraHout)),
       k(t.xpErbij(extraXp), () => this.spel.xpErbij(extraXp)),
       enDicht(t.lichamen(lichamen), () => {
         if (!this.spel.lichamenNeerleggen(lichamen)) this.toonMelding(t.alleenOverdag);
@@ -1356,7 +1616,8 @@ export class HudScene extends Phaser.Scene {
     this.xpBalk.beeld.setPosition(breedte / 2, this.rijOnder + 2).setScale(balkSchaal, 1);
     this.klokTekst.setPosition(breedte / 2 - half, this.rijOnder + 16);
     // Overdag: de knoppen boven de rij van de TEST-knop.
-    this.dagKnoppen.setPosition(breedte / 2, hoogte - veiligOnder - 92).setScale(Math.min(1, (breedte - 20) / 330));
+    this.dagKnoppen.setPosition(breedte / 2, hoogte - veiligOnder - 92).setScale(Math.min(1, (breedte - 20) / DAG_RIJ));
+    this.schikBouwen();
     // Het vakje rechtsonder (iets van de rand af, dicht bij je duim), op de rij van de TEST-knop (die staat links).
     const { maat, vanRechts } = instellingen.vakjes;
     this.laatVakjeLos();

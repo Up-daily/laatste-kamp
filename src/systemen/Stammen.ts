@@ -1,5 +1,5 @@
 // Stammen op de grond (stap K7): een omgehakte boom laat een paar stammen achter.
-// Oppakken en dragen komt in stap K8. Tot die tijd blijven ze gewoon liggen.
+// Oppakken (K8): de held staat stil bij een stam en er loopt een balkje vol; dan draagt hij hem op zijn rug.
 
 import Phaser from 'phaser';
 import { uiterlijk } from '../uiterlijk/uiterlijk';
@@ -20,6 +20,42 @@ export class Stammen {
 
   get aantal(): number {
     return this.lijst.length;
+  }
+
+  /** De stam die het dichtst bij (x, y) ligt, binnen `bereik`; anders null. */
+  dichtstbij(x: number, y: number, bereik: number): Stam | null {
+    let beste: Stam | null = null;
+    let afstand = bereik * bereik;
+    for (const s of this.lijst) {
+      const d = (s.x - x) ** 2 + (s.y - y) ** 2;
+      if (d <= afstand) {
+        afstand = d;
+        beste = s;
+      }
+    }
+    return beste;
+  }
+
+  /** Een stam oppakken: hij is weg van de grond. */
+  pak(stam: Stam): void {
+    const plek = this.lijst.indexOf(stam);
+    if (plek < 0) return;
+    this.lijst.splice(plek, 1);
+    this.scene.tweens.killTweensOf(stam.beeld);
+    stam.beeld.destroy();
+  }
+
+  /** Hout dat terugkomt (een bouwwerk afgebroken): zoveel stammen kriskras rond (x, y). */
+  strooi(x: number, y: number, aantal: number): void {
+    for (let i = 0; i < aantal; i++) {
+      const hoek = (i / Math.max(1, aantal)) * Math.PI * 2 + Math.random() * 0.6;
+      const afstand = 10 + Math.random() * 22 + Math.floor(i / 8) * 12;
+      const sx = x + Math.cos(hoek) * afstand;
+      const sy = y + Math.sin(hoek) * afstand;
+      const beeld = uiterlijk.stam(this.scene).setDepth(this.diepte).setPosition(sx, sy).setRotation(Math.random() * Math.PI).setAlpha(0);
+      this.scene.tweens.add({ targets: beeld, alpha: 1, delay: i * 30, duration: 200 });
+      this.lijst.push({ x: sx, y: sy, beeld });
+    }
   }
 
   /** Alle stammen weg (na game over is de kaart weer zoals aan het begin). */
