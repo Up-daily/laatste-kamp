@@ -17,10 +17,12 @@ export interface ZombieSoort {
   /** Munten bij dood (gemiddeld; per nacht kan de golf een andere waarde geven). */
   munten: number;
   kleur: Kleur;
+  /** Dom (sinds 0.19.0, verborgen): loopt naar licht in de buurt (een fakkel) in plaats van naar het vuur. */
+  lichtLokt: boolean;
 }
 
 export const zombieSoorten = {
-  loper: { leven: 20, snelheid: 55, schade: 10, klappenPerSeconde: 1, munten: 1, kleur: palet.zombiegroen },
+  loper: { leven: 20, snelheid: 55, schade: 10, klappenPerSeconde: 1, munten: 1, kleur: palet.zombiegroen, lichtLokt: true },
 } as const satisfies Record<string, ZombieSoort>;
 
 export type ZombieNaam = keyof typeof zombieSoorten;

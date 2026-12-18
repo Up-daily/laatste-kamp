@@ -8,7 +8,7 @@ import { uiterlijk, type Laagje } from '../uiterlijk/uiterlijk';
 import { lichtOp } from '../stijl/gevoel';
 import { zombieSoorten, type ZombieNaam } from '../config/zombies';
 import type { GolfDeel } from '../config/instellingen';
-import type { Bouwwerk } from '../systemen/Bouwwerken';
+import type { Bouwwerk, FakkelLicht } from '../systemen/Bouwwerken';
 
 /** Een overlevende waar een zombie op af kan gaan (sinds 0.17.0). */
 export interface Prooi {
@@ -43,7 +43,9 @@ export class Zombie {
   /** Het stuk muur waar hij tegenaan staat (en op slaat), of null. */
   muur: Bouwwerk | null = null;
   /** Waar hij heen gaat: het vuur, of de held als die dichtbij is. */
-  doel: 'vuur' | 'held' | 'mens' = 'vuur';
+  doel: 'vuur' | 'held' | 'mens' | 'licht' = 'vuur';
+  /** Het licht (een fakkel) waar hij heen loopt (doel 'licht', sinds 0.19.0); niet elk beeld opnieuw gezocht. */
+  licht: FakkelLicht | null = null;
   /** De overlevende op wie hij afgaat (alleen bij doel 'mens', sinds 0.17.0). */
   prooi: Prooi | null = null;
   /** Ziet (of ruikt) hij de held, of staat er een muur tussen (sinds 0.16.0)? Niet elk beeld opnieuw bekeken. */
@@ -90,6 +92,7 @@ export class Zombie {
     this.slaat = false;
     this.vluchtend = false;
     this.doel = 'vuur';
+    this.licht = null;
     this.zietHeld = true;
     this.prooi = null;
     this.zichtKlok = Math.random() * instellingen.zombies.zichtSeconden;

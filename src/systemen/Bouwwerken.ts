@@ -40,9 +40,23 @@ import type { Kamp, VerschijnVerbod } from './Kamp';
 import type { VastDeel } from './vastVlak';
 import { type Gedraaid, wereld, omhulsel, midden, totGedraaid, lijnLokaal, eigenVlak, raken } from './draai';
 
-export type BouwSoort = 'muur' | 'opslag' | 'tent' | 'proviand' | 'wapenkamer';
-/** Een gebouw dat je als geheel neerzet (geen muur). 'proviand' is de proviandhut (sinds 0.15.0), 'wapenkamer' sinds 0.18.0. */
-export type GebouwSoort = 'opslag' | 'tent' | 'proviand' | 'wapenkamer';
+export type BouwSoort = 'muur' | 'opslag' | 'tent' | 'proviand' | 'wapenkamer' | 'fakkel';
+/**
+ * Een gebouw dat je als geheel neerzet (geen muur). 'proviand' is de proviandhut (sinds 0.15.0), 'wapenkamer' sinds
+ * 0.18.0, 'fakkel' (een losse fakkel, klein) sinds 0.19.0.
+ */
+export type GebouwSoort = 'opslag' | 'tent' | 'proviand' | 'wapenkamer' | 'fakkel';
+
+/**
+ * Licht van een fakkel (sinds 0.19.0): een losse fakkel (`los`, die zombies kapotslaan) of een fakkel op een stuk
+ * muur (`los` is null; `stuk` is het stuk muur).
+ */
+export interface FakkelLicht {
+  x: number;
+  y: number;
+  los: Bouwwerk | null;
+  stuk: Bouwwerk | null;
+}
 /** Waar een bouwwerk van gemaakt wordt. */
 export type Stof = 'hout' | 'lappen';
 
@@ -72,7 +86,13 @@ export interface Bouwwerk extends Vorm {
   /** Zoveel hout (of lappen, bij een tent) is nodig, en zoveel ligt er al. */
   nodig: number;
   hout: number;
-  /** Af: alle hout ligt er. Een stuk muur houdt dan iedereen tegen. */
+  /**
+   * Muur en losse fakkel (sinds 0.19.0): naast het hout ook zoveel lappen nodig, en zoveel liggen er al. Bij andere
+   * bouwwerken 0 (een tent rekent zijn lappen als `hout`, zie stofVan).
+   */
+  lappenNodig: number;
+  lappen: number;
+  /** Af: alle hout (en lappen) ligt er. Een stuk muur houdt dan iedereen tegen. */
   af: boolean;
   leven: number;
   max: number;
@@ -97,6 +117,8 @@ export interface Bouwwerk extends Vorm {
    * (een muur van maar één stuk), met twee kleine deuren.
    */
   poort?: { open: boolean; scharnierB: boolean; heel: boolean };
+  /** Muur (sinds 0.19.0): op dit stuk staat een fakkel (het spel zet ze zelf, zoals de trappen); `beeld` het plaatje. */
+  fakkel?: { beeld: Phaser.GameObjects.Image | null };
   /** Met `Direct bouwen` of de testommuring gebouwd, zonder hout (sinds 0.18.2): weghalen geeft dan niets terug. */
   gratis?: boolean;
   /** Opslag: het getal "12/30" en de stammen die erin liggen. */
@@ -577,6 +599,10 @@ export class Bouwwerken implements VerschijnVerbod {
       const { breedte, hoogte } = instellingen.proviand.hut;
       return { cx, cy, hoek, lax: -breedte / 2, lay: -hoogte / 2, lbx: breedte / 2 + instellingen.proviand.ingangStrook, lby: hoogte / 2 };
     }
+    if (soort === 'fakkel') {
+      const h = instellingen.fakkel.maat / 2;
+      return { cx, cy, hoek, lax: -h, lay: -h, lbx: h, lby: h };
+    }
     const vakjes = soort === 'wapenkamer' ? instellingen.wapenkamer.vakjes : instellingen.opslag.vakjes;
     const half = (vakjes / 2) * this.vakje;
     // De wapenkamer is sinds 0.18.1 vast, met rechts een vrije strook vóór de ingang (zoals de tent).
@@ -644,6 +670,7 @@ export class Bouwwerken implements VerschijnVerbod {
       nieuw.push(b);
     });
     this.zetTrappen(nieuw);
+    this.zetFakkels(nieuw);
     if (this.directBouwen) {
       for (const b of nieuw) this.misschienMeteenAf(b);
       this.werkMuurVakBij();
@@ -670,6 +697,25 @@ export class Bouwwerken implements VerschijnVerbod {
   }
 
   /**
+   * Fakkels op een net getrokken muur (sinds 0.19.0), zoals de trappen: om de instellingen.fakkel.muurAfstand
+   * trapafstanden een fakkel, gelijk verdeeld, en minstens één. Liefst op een stuk zonder trap.
+   */
+  private zetFakkels(stukken: readonly Bouwwerk[]): void {
+    const m = stukken.length;
+    if (m === 0) return;
+    const lengte = stukken.reduce((som, b) => som + Math.hypot(b.bx - b.ax, b.by - b.ay), 0);
+    const aantal = Math.max(1, Math.round(lengte / (instellingen.muur.trapAfstand * instellingen.fakkel.muurAfstand)));
+    for (let j = 0; j < aantal; j++) {
+      // Halverwege tussen twee trappen-plekken, zodat ze niet op elkaar staan.
+      let i = Phaser.Math.Clamp(Math.floor((j * m) / aantal), 0, m - 1);
+      if (stukken[i].trap) i = (i + 1) % m;
+      stukken[i].fakkel ??= { beeld: null };
+      this.toonVoortgang(stukken[i]);
+    }
+    this.lichtVuil = true;
+  }
+
+  /**
    * Testmenu (sinds 0.16.0): een kleine, dichte ommuring rond (cx, cy), meteen af, met trappen. Zonder de gewone
    * regels (bomen, tenten), zodat hij altijd dicht is.
    */
@@ -685,12 +731,14 @@ export class Bouwwerken implements VerschijnVerbod {
       const b = this.maak('muur', { ax: p.x, ay: p.y, bx: q.x, by: q.y }, instellingen.muur.houtPerStuk, instellingen.muur.leven);
       b.groep = nieuw;
       b.hout = b.nodig;
+      b.lappen = b.lappenNodig;
       b.gratis = true;
       b.af = true;
       this.toonVoortgang(b);
       nieuw.push(b);
     });
     this.zetTrappen(nieuw);
+    this.zetFakkels(nieuw);
     this.werkMuurVakBij();
     this.werkKnopenBij();
     this.muurVorm();
@@ -758,6 +806,7 @@ export class Bouwwerken implements VerschijnVerbod {
       stuk.poort = { open: this.poortenOpen, scharnierB, heel: !buur };
       stuk.nodig = instellingen.poort.hout;
       stuk.hout = 0;
+      stuk.lappen = 0;
       stuk.gratis = false;
       stuk.af = false;
       stuk.max = instellingen.poort.leven;
@@ -775,6 +824,7 @@ export class Bouwwerken implements VerschijnVerbod {
       }
       if (this.directBouwen) {
         stuk.hout = stuk.nodig;
+        stuk.lappen = stuk.lappenNodig;
         stuk.af = true;
         stuk.gratis = true;
       }
@@ -821,6 +871,7 @@ export class Bouwwerken implements VerschijnVerbod {
   private misschienMeteenAf(b: Bouwwerk): void {
     if (!this.directBouwen) return;
     b.hout = b.nodig;
+    b.lappen = b.lappenNodig;
     b.gratis = true;
     if (b.soort === 'tent' || b.soort === 'proviand') {
       this.lijst.splice(this.lijst.indexOf(b), 1);
@@ -847,9 +898,41 @@ export class Bouwwerken implements VerschijnVerbod {
 
   /** Een gebouw als bouwtekening neerzetten. */
   plaatsGebouw(soort: GebouwSoort, gx: number, gy: number, hoek = 0): Bouwwerk | null {
+    if (soort === 'fakkel') return this.plaatsFakkel(gx, gy);
     if (soort === 'proviand') return this.plaatsProviandhut(gx, gy, hoek);
     if (soort === 'wapenkamer') return this.wapenkamerGepland ? null : this.plaatsOpslag(gx, gy, hoek, 'wapenkamer');
     return soort === 'tent' ? this.plaatsTent(gx, gy, hoek) : this.plaatsOpslag(gx, gy, hoek);
+  }
+
+  /** Een losse fakkel als bouwtekening neerzetten (sinds 0.19.0): 1 hout en 1 lap. Geeft hem, of null als het hier niet kan. */
+  plaatsFakkel(gx: number, gy: number): Bouwwerk | null {
+    if (!this.kanGebouw('fakkel', gx, gy)) return null;
+    const { hout, leven } = instellingen.fakkel;
+    const b = this.maak('fakkel', this.gebouwDraai('fakkel', gx, gy), hout, leven);
+    this.misschienMeteenAf(b);
+    return b;
+  }
+
+  /**
+   * Testmenu (sinds 0.19.0): `aantal` losse fakkels in een kring rond (cx, cy), meteen af (zonder hout of lappen).
+   * Kan een plek niet (een boom, een gebouw), dan iets verder naar buiten of binnen.
+   */
+  testFakkels(cx: number, cy: number, straal: number, aantal: number): number {
+    const direct = this.directBouwen;
+    this.directBouwen = true;
+    let gezet = 0;
+    for (let i = 0; i < aantal; i++) {
+      const h = (i / aantal) * Math.PI * 2 + Math.random() * 0.2;
+      for (const d of [0, 40, -40, 80, -80, 120]) {
+        const r = straal + d;
+        if (this.plaatsFakkel((cx + Math.cos(h) * r) / this.vakje, (cy + Math.sin(h) * r) / this.vakje)) {
+          gezet++;
+          break;
+        }
+      }
+    }
+    this.directBouwen = direct;
+    return gezet;
   }
 
   /** Een proviandhut als bouwtekening neerzetten (sinds 0.15.0, van hout). Geeft hem, of null als het hier niet kan. */
@@ -875,7 +958,9 @@ export class Bouwwerken implements VerschijnVerbod {
     const plan = uiterlijk.bouwStuk(this.scene, soort, 'plan').setDepth(this.diepte + 0.2);
     // Een tent wordt het echte tentplaatje (dat groeit mee met de lappen).
     const echt = (
-      soort === 'tent'
+      soort === 'fakkel'
+        ? uiterlijk.bouwStuk(this.scene, 'fakkel', 'hout')
+        : soort === 'tent'
         ? uiterlijk.tentPlaatje(this.scene, instellingen.tent.breedte, instellingen.tent.hoogte)
         : soort === 'proviand'
           ? uiterlijk.proviandPlaatje(this.scene)
@@ -884,7 +969,9 @@ export class Bouwwerken implements VerschijnVerbod {
     // Een tent en een proviandhut liggen met het plaatje op het midden van het gebouw zelf (zonder de strook).
     const opDraaipunt = soort === 'tent' || soort === 'proviand';
     const m = draai ? midden(draai) : { x: (v.ax + v.bx) / 2, y: (v.ay + v.by) / 2 };
-    const b: Bouwwerk = { soort, ax: v.ax, ay: v.ay, bx: v.bx, by: v.by, x: m.x, y: m.y, nodig, hout: 0, af: false, leven, max: leven, inhoud: 0, plan, echt, draai };
+    // Sinds 0.19.0 kosten een stuk muur en een losse fakkel ook lappen.
+    const lappenNodig = soort === 'muur' ? instellingen.muur.lappenPerStuk : soort === 'fakkel' ? instellingen.fakkel.lappen : 0;
+    const b: Bouwwerk = { soort, ax: v.ax, ay: v.ay, bx: v.bx, by: v.by, x: m.x, y: m.y, nodig, hout: 0, lappenNodig, lappen: 0, af: false, leven, max: leven, inhoud: 0, plan, echt, draai };
     if (draai) {
       // Een gebouw: de plaatjes draaien mee. De tekening ligt op het midden van het hele vlak (bij een tent met de
       // strook), het doek van een tent op het midden van de tent zelf (het draaipunt).
@@ -916,11 +1003,23 @@ export class Bouwwerken implements VerschijnVerbod {
 
   /** Het houten plaatje groeit mee met het hout dat er al ligt; is het af, dan verdwijnt de tekening. */
   private toonVoortgang(b: Bouwwerk): void {
+    this.lichtVuil = true;
     const deel = b.af ? 1 : b.hout / b.nodig;
     const w = b.echt.width;
-    b.echt.setVisible(deel > 0).setCrop(b.vanB ? w * (1 - deel) : 0, 0, w * deel, b.echt.height);
+    // Een losse fakkel is klein: hij staat er pas als hij af is (geen groeiend plaatje).
+    if (b.soort === 'fakkel') b.echt.setVisible(b.af);
+    else b.echt.setVisible(deel > 0).setCrop(b.vanB ? w * (1 - deel) : 0, 0, w * deel, b.echt.height);
     b.plan.setVisible(!b.af);
     b.echt.clearTint();
+    // Een muurfakkel brandt alleen op een stuk dat af is (en niet op een poort).
+    if (b.fakkel) {
+      const aan = b.af && !b.poort;
+      if (aan && !b.fakkel.beeld) {
+        const beeld = uiterlijk.bouwStuk(this.scene, 'fakkel', 'hout').setDepth(this.diepte + 0.6).setPosition(b.x, b.y);
+        b.fakkel.beeld = beeld.setScale(beeld.scaleX * 0.85);
+      }
+      b.fakkel.beeld?.setVisible(aan);
+    }
     if (b.soort === 'muur') this.toonKnopen();
     if (b.soort === 'opslag' && b.bordje) {
       b.bordje.setVisible(b.af).setText(teksten.bouwen.opslagInhoud(b.inhoud, instellingen.opslag.inhoud));
@@ -1023,7 +1122,10 @@ export class Bouwwerken implements VerschijnVerbod {
     let beste: Bouwwerk | null = null;
     let afstand = bereik;
     for (const b of this.lijst) {
-      if (b.af || b.hout >= b.nodig || stofVan(b.soort) !== stof) continue;
+      if (b.af) continue;
+      // Sinds 0.19.0 kan een bouwwerk van hout ook lappen nodig hebben (muur, losse fakkel).
+      const nodig = stof === stofVan(b.soort) ? b.hout < b.nodig : stof === 'lappen' && b.lappen < b.lappenNodig;
+      if (!nodig) continue;
       const d = this.afstandTot(b, p);
       if (d <= afstand) {
         afstand = d;
@@ -1066,16 +1168,20 @@ export class Bouwwerken implements VerschijnVerbod {
         if (d) this.proviandAf(d.cx, d.cy, d.hoek);
         return;
       }
-      if (b.hout >= b.nodig && !b.af) {
-        b.af = true;
-        b.leven = b.max;
-        this.werkMuurVakBij();
-        geluid.speel('stukAf', doel);
-        if (b.soort === 'muur') this.muurStaat(b, false);
-        if (b.poort) this.poortVeranderd();
-      }
+      this.misschienAf(b, doel);
       this.toonVoortgang(b);
     });
+  }
+
+  /** Ligt al het hout én alle lappen er (sinds 0.19.0), dan is het bouwwerk af. */
+  private misschienAf(b: Bouwwerk, doel: Punt): void {
+    if (b.af || b.hout < b.nodig || b.lappen < b.lappenNodig) return;
+    b.af = true;
+    b.leven = b.max;
+    this.werkMuurVakBij();
+    geluid.speel('stukAf', doel);
+    if (b.soort === 'muur') this.muurStaat(b, false);
+    if (b.poort) this.poortVeranderd();
   }
 
   /**
@@ -1083,6 +1189,28 @@ export class Bouwwerken implements VerschijnVerbod {
    * dan is de tent af: de tekening verdwijnt en er staat een echte tent (Tenten).
    */
   legLap(b: Bouwwerk, van: Punt): void {
+    // Een lap voor een stuk muur of een losse fakkel (sinds 0.19.0): naast het hout.
+    if (stofVan(b.soort) !== 'lappen') {
+      b.lappen = Math.min(b.lappenNodig, b.lappen + 1);
+      const doel = b.soort === 'muur' ? totLijn(van.x, van.y, b.ax, b.ay, b.bx, b.by) : { x: b.x, y: b.y };
+      const lap = uiterlijk.lap(this.scene).setDepth(22).setPosition(van.x, van.y - 6);
+      this.scene.tweens.add({
+        targets: lap,
+        x: doel.x,
+        y: doel.y,
+        angle: 200,
+        duration: 260,
+        ease: 'Quad.easeIn',
+        onComplete: () => {
+          lap.destroy();
+          if (!this.lijst.includes(b)) return;
+          geluid.speel('lap', doel);
+          this.misschienAf(b, doel);
+          this.toonVoortgang(b);
+        },
+      });
+      return;
+    }
     b.hout = Math.min(b.nodig, b.hout + 1);
     const lap = uiterlijk.lap(this.scene).setDepth(22).setPosition(van.x, van.y - 6);
     this.scene.tweens.add({
@@ -1175,6 +1303,8 @@ export class Bouwwerken implements VerschijnVerbod {
       if (b.hout > 0) this.lappenTerug(b.hout);
       return;
     }
+    // Lappen die al bij een tekening lagen (muur, losse fakkel; sinds 0.19.0), gaan terug naar de held.
+    if (!b.af && !b.gratis && b.lappen > 0) this.lappenTerug(b.lappen);
     // Gratis gebouwd (Direct bouwen, testommuring): er komt geen hout terug, dus ook geen stammen op de grond.
     const terug = b.gratis ? b.inhoud : (b.af ? Math.floor(b.nodig * instellingen.bouwen.afbreekTerug) : b.hout) + b.inhoud;
     this.verwijderBeeld(b);
@@ -1186,6 +1316,7 @@ export class Bouwwerken implements VerschijnVerbod {
     }
     const stammen = Math.floor(terug / instellingen.dragen.houtPerStam);
     if (stammen > 0) this.legStammen(b.x, b.y, stammen);
+    this.lichtVuil = true;
   }
 
   private verwijderBeeld(b: Bouwwerk): void {
@@ -1198,12 +1329,15 @@ export class Bouwwerken implements VerschijnVerbod {
     }
     b.bordje?.destroy();
     for (const s of b.stapel ?? []) s.destroy();
+    b.fakkel?.beeld?.destroy();
+    if (b.fakkel) b.fakkel.beeld = null;
   }
 
   /** Alles weg (game over). Er komt geen hout terug. */
   ruimOp(): void {
     for (const b of this.lijst) this.verwijderBeeld(b);
     this.lijst.length = 0;
+    this.lichtVuil = true;
     this.werkMuurVakBij();
     this.werkKnopenBij();
     this.muurVorm();
@@ -1359,6 +1493,17 @@ export class Bouwwerken implements VerschijnVerbod {
   raak(b: Bouwwerk, schade: number): boolean {
     if (!b.af) return false;
     b.leven -= schade;
+    // Een losse fakkel (sinds 0.19.0): kapot is weg (geen tekening, geen hout terug).
+    if (b.soort === 'fakkel') {
+      if (b.leven > 0) return false;
+      b.af = false;
+      const plek = this.lijst.indexOf(b);
+      if (plek >= 0) this.lijst.splice(plek, 1);
+      this.verwijderBeeld(b);
+      this.lichtVuil = true;
+      geluid.speel('houtLeggen', b);
+      return true;
+    }
     // Even oplichten in roest; hoe kapotter, hoe roder hij blijft.
     this.scene.tweens.killTweensOf(b.echt);
     b.echt.setTint(palet.roest.getal);
@@ -1372,6 +1517,7 @@ export class Bouwwerken implements VerschijnVerbod {
     if (b.leven > 0) return false;
     b.af = false;
     b.hout = 0;
+    b.lappen = 0;
     b.gratis = false;
     b.leven = b.max;
     this.toonVoortgang(b);
@@ -1439,6 +1585,40 @@ export class Bouwwerken implements VerschijnVerbod {
 
   /** Hoeveel stukken muur (af) er zijn: voor de meting. */
   /** Staat er minstens één stuk muur dat af is? (Snel: zonder de lijst door te lopen.) */
+  // ---------------------------------------------------------------- licht van fakkels (sinds 0.19.0)
+
+  /** Moet de lijst met fakkellicht opnieuw? (Alleen als er iets af, kapot, geplaatst of weggehaald is.) */
+  private lichtVuil = true;
+  private readonly fakkelLichten: FakkelLicht[] = [];
+
+  /** Al het fakkellicht: losse fakkels en fakkels op muren die af zijn. Niet elk beeld opnieuw uitgerekend. */
+  get lichten(): readonly FakkelLicht[] {
+    if (this.lichtVuil) {
+      this.lichtVuil = false;
+      this.fakkelLichten.length = 0;
+      for (const b of this.lijst) {
+        if (!b.af) continue;
+        if (b.soort === 'fakkel') this.fakkelLichten.push({ x: b.x, y: b.y, los: b, stuk: null });
+        else if (b.fakkel && !b.poort) this.fakkelLichten.push({ x: b.x, y: b.y, los: null, stuk: b });
+      }
+    }
+    return this.fakkelLichten;
+  }
+
+  /** Het dichtstbijzijnde fakkellicht binnen `bereik` van (x, y), of null. */
+  lichtBij(x: number, y: number, bereik: number): FakkelLicht | null {
+    let beste: FakkelLicht | null = null;
+    let afstand = bereik * bereik;
+    for (const l of this.lichten) {
+      const d = (l.x - x) ** 2 + (l.y - y) ** 2;
+      if (d < afstand) {
+        afstand = d;
+        beste = l;
+      }
+    }
+    return beste;
+  }
+
   get erZijnMuren(): boolean {
     return this.muurVak.width > 0;
   }

@@ -5,6 +5,7 @@
 import Phaser from 'phaser';
 import { instellingen, kaartMaat, type GolfDeel, type Nacht } from '../config/instellingen';
 import { Zombie, type Prooi } from '../figuren/Zombie';
+import { zombieSoorten } from '../config/zombies';
 import type { Kampvuur } from '../figuren/Kampvuur';
 import type { Held } from '../figuren/Held';
 import type { Bos } from './Bos';
@@ -177,6 +178,8 @@ export class Zombies {
     const mensen = this.mensen();
     const mensAfstand = instellingen.overlevenden.lokAfstand;
     const mensRing = instellingen.overlevenden.straal + straal;
+    const fakkelRing = instellingen.fakkel.maat / 2 + straal;
+    const lokAfstand = instellingen.fakkel.lokAfstand;
     // Dezelfde lijst elk beeld hergebruiken (geen nieuw lijstje per beeld: dat geeft opruimpieken).
     const actief = this.actief;
     actief.length = 0;
@@ -211,12 +214,16 @@ export class Zombies {
         z.zichtKlok += zichtSeconden;
         z.zietHeld = !naarHeld || heldBoven || !this.muren || !this.muren.muurTussen(z.x, z.y, held.x, held.y);
         z.prooi = mensen.length > 0 ? this.zoekProoi(z, mensen, mensAfstand) : null;
+        // Verborgen (sinds 0.19.0): een domme zombie loopt naar licht in de buurt (een fakkel), niet naar het vuur.
+        z.licht = this.muren && zombieSoorten[z.soort].lichtLokt ? this.muren.lichtBij(z.x, z.y, lokAfstand) : null;
       }
       naarHeld = naarHeld && z.zietHeld;
       const prooi = !naarHeld && z.prooi && z.prooi.leven > 0 && !z.prooi.opMuur ? z.prooi : null;
-      z.doel = naarHeld ? 'held' : prooi ? 'mens' : 'vuur';
-      const doel: Punt = naarHeld ? held : prooi ?? vuur;
-      const ring = naarHeld ? heldRing : prooi ? mensRing : vuurRing;
+      // Een fakkel die al kapot is (een losse, of het stuk muur waar hij op stond), telt niet meer.
+      const licht = !naarHeld && !prooi && z.licht && (z.licht.los ?? z.licht.stuk)?.af ? z.licht : null;
+      z.doel = naarHeld ? 'held' : prooi ? 'mens' : licht ? 'licht' : 'vuur';
+      const doel: Punt = naarHeld ? held : prooi ?? licht ?? vuur;
+      const ring = naarHeld ? heldRing : prooi ? mensRing : licht ? (licht.los ? fakkelRing : 0) : vuurRing;
       const dx = doel.x - z.x;
       const dy = doel.y - z.y;
       const afstand = Math.sqrt(dx * dx + dy * dy);
@@ -339,6 +346,9 @@ export class Zombies {
         if (!heldBoven && held.raak(z.schade)) uitkomst.heldDood = true;
       } else if (z.doel === 'mens' && z.prooi) {
         this.raakMens(z.prooi, z.schade);
+      } else if (z.doel === 'licht') {
+        // Een losse fakkel kapotslaan. Bij een muurfakkel staat hij tegen de muur (z.muur, hierboven).
+        if (z.licht?.los) this.muren?.raak(z.licht.los, z.schade);
       } else if (vuur.raak(z.schade)) {
         uitkomst.vuurGedoofd = true;
       }
