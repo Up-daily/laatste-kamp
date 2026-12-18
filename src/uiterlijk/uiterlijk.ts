@@ -126,6 +126,13 @@ export interface Uiterlijk {
   boom(scene: Phaser.Scene, x: number, y: number, kruin: number, variant: number): Phaser.GameObjects.Image;
   /** Een stam op de grond (van een omgehakte boom), liggend van links naar rechts. */
   stam(scene: Phaser.Scene): Phaser.GameObjects.Image;
+  /**
+   * Een bouwwerk (K9 en K10), met het midden in (0, 0). Een muur ligt horizontaal en is één vakje lang (plus een halve
+   * paal aan elke kant): draai en rek hem langs het stuk muur. 'plan' = doorschijnende blauwe tekening, 'fout' = rood.
+   */
+  bouwStuk(scene: Phaser.Scene, soort: 'muur' | 'opslag', stijl: 'hout' | 'plan' | 'fout'): Phaser.GameObjects.Image;
+  /** De bouwgrens: een cirkel (midden in (0, 0)), alleen te zien tijdens het bouwen. */
+  bouwGrens(scene: Phaser.Scene, straal: number): Phaser.GameObjects.Graphics;
   /** Een houtsnipper bij het hakken (nummer = welke soort). */
   houtsnipper(scene: Phaser.Scene, nummer: number): Laagje;
   /** Het kampvuur, met gloed en vonken. */

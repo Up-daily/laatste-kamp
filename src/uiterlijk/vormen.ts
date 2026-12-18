@@ -20,6 +20,12 @@ const STAM = 'vormen-stam';
 const PIJLTJE = 'vormen-pijltje';
 const VUURPIJL = 'vormen-vuurpijl';
 const VERSCHIJNPLEK = 'vormen-verschijnplek';
+/** Bouwwerken: per soort (muur, opslag) en stijl (hout, tekening, fout) één plaatje. */
+const BOUW = 'vormen-bouw';
+/** Een stuk muur in het plaatje: één vakje lang, met aan beide kanten een halve paal erbij. */
+const MUUR_LENGTE = instellingen.kaart.vakjeGrootte;
+const MUUR_DIKTE = instellingen.muur.dikte;
+const OPSLAG_MAAT = instellingen.kaart.vakjeGrootte * instellingen.opslag.vakjes;
 /** Een stam is zo lang en zo dik (in de wereld). */
 const STAM_LENGTE = 30;
 const STAM_DIKTE = 9;
@@ -106,6 +112,84 @@ function zombieTextuur(scene: Phaser.Scene, kleur: Kleur): string {
   // Hoofd (van boven gezien) en een wond.
   rondje(2, 0, 5.5, palet.mosgrauw.hex);
   rondje(-6, 5, 2.5, doorzichtig(palet.roest, 0.9));
+  doek.refresh();
+  return sleutel;
+}
+
+/**
+ * Eenmalig een plaatje van een bouwwerk. 'hout' is het echte bouwwerk; 'plan' de doorschijnende blauwe tekening;
+ * 'fout' dezelfde tekening in rood (hier kan het niet).
+ */
+function bouwTextuur(scene: Phaser.Scene, soort: 'muur' | 'opslag', stijl: 'hout' | 'plan' | 'fout'): string {
+  const sleutel = `${BOUW}-${soort}-${stijl}`;
+  if (scene.textures.exists(sleutel)) return sleutel;
+  const marge = 3;
+  const lang = soort === 'muur' ? MUUR_LENGTE + MUUR_DIKTE : OPSLAG_MAAT + 8;
+  const hoog = soort === 'muur' ? MUUR_DIKTE : OPSLAG_MAAT + 8;
+  const doek = scene.textures.createCanvas(sleutel, (lang + marge * 2) * FIJN, (hoog + marge * 2) * FIJN);
+  if (!doek) return sleutel;
+  const ctx = doek.getContext();
+  ctx.scale(FIJN, FIJN);
+  ctx.translate(marge, marge);
+
+  // Eén stuk hek of muur: planken naast elkaar met palen aan de uiteinden.
+  const plankenRij = (x: number, y: number, b: number, h: number, staand: boolean) => {
+    if (stijl !== 'hout') {
+      const kleur = stijl === 'plan' ? palet.blauwdruk : palet.roest;
+      ctx.fillStyle = doorzichtig(kleur, 0.45);
+      ctx.fillRect(x, y, b, h);
+      ctx.strokeStyle = doorzichtig(kleur, 1);
+      ctx.lineWidth = 2;
+      ctx.setLineDash([3, 2]);
+      ctx.strokeRect(x + 0.6, y + 0.6, b - 1.2, h - 1.2);
+      ctx.setLineDash([]);
+      return;
+    }
+    ctx.fillStyle = doorzichtig(palet.nachtzwart, 0.4);
+    ctx.fillRect(x + 2, y + 2, b, h);
+    ctx.fillStyle = palet.hout.hex;
+    ctx.fillRect(x, y, b, h);
+    // Naden tussen de planken.
+    ctx.strokeStyle = doorzichtig(palet.nachtzwart, 0.45);
+    ctx.lineWidth = 0.8;
+    const stap = 7;
+    if (staand) for (let p = x + stap; p < x + b - 2; p += stap) ctx.beginPath(), ctx.moveTo(p, y + 1), ctx.lineTo(p, y + h - 1), ctx.stroke();
+    else for (let p = y + stap; p < y + h - 2; p += stap) ctx.beginPath(), ctx.moveTo(x + 1, p), ctx.lineTo(x + b - 1, p), ctx.stroke();
+    // Licht randje bovenop.
+    ctx.fillStyle = doorzichtig(palet.oudPapier, 0.18);
+    if (staand) ctx.fillRect(x, y, b, 1.5);
+    else ctx.fillRect(x, y, 1.5, h);
+    ctx.strokeStyle = doorzichtig(palet.nachtzwart, 0.7);
+    ctx.lineWidth = 1;
+    ctx.strokeRect(x, y, b, h);
+  };
+  const paal = (x: number, y: number, maat: number) => {
+    if (stijl !== 'hout') return;
+    ctx.fillStyle = palet.aarde.hex;
+    ctx.fillRect(x - maat / 2, y - maat / 2, maat, maat);
+    ctx.strokeStyle = doorzichtig(palet.nachtzwart, 0.75);
+    ctx.lineWidth = 1;
+    ctx.strokeRect(x - maat / 2, y - maat / 2, maat, maat);
+  };
+
+  if (soort === 'muur') {
+    plankenRij(0, 0, lang, hoog, true);
+    paal(MUUR_DIKTE / 2, MUUR_DIKTE / 2, MUUR_DIKTE);
+    paal(lang - MUUR_DIKTE / 2, MUUR_DIKTE / 2, MUUR_DIKTE);
+  } else {
+    // Een laag hekje rondom; binnen een beetje aangestampte grond.
+    const m = OPSLAG_MAAT + 8;
+    const d = 6;
+    if (stijl === 'hout') {
+      ctx.fillStyle = doorzichtig(palet.aarde, 0.55);
+      ctx.fillRect(d, d, m - 2 * d, m - 2 * d);
+    }
+    plankenRij(0, 0, m, d, true);
+    plankenRij(0, m - d, m, d, true);
+    plankenRij(0, d, d, m - 2 * d, false);
+    plankenRij(m - d, d, d, m - 2 * d, false);
+    for (const px of [d / 2, m / 2, m - d / 2]) for (const py of [d / 2, m / 2, m - d / 2]) if (px !== m / 2 || py !== m / 2) paal(px, py, 8);
+  }
   doek.refresh();
   return sleutel;
 }
@@ -332,6 +416,27 @@ export const vormen: Uiterlijk = {
 
   stam(scene) {
     return scene.add.image(0, 0, stamTextuur(scene)).setScale(1 / FIJN);
+  },
+
+  bouwStuk(scene, soort, stijl) {
+    return scene.add.image(0, 0, bouwTextuur(scene, soort, stijl)).setScale(1 / FIJN);
+  },
+
+  bouwGrens(scene, straal) {
+    // Een stippellijn in blauwdruk: hier mag je bouwen.
+    const g = scene.add.graphics();
+    const stukken = Math.max(24, Math.round((Math.PI * 2 * straal) / 22));
+    for (const [dikte, kleur, alpha] of [[7, palet.nachtzwart, 0.35], [3, palet.blauwdruk, 0.95]] as const) {
+      g.lineStyle(dikte, kleur.getal, alpha);
+      for (let i = 0; i < stukken; i += 2) {
+        const a = (i / stukken) * Math.PI * 2;
+        const b = ((i + 1) / stukken) * Math.PI * 2;
+        g.beginPath();
+        g.arc(0, 0, straal, a, b);
+        g.strokePath();
+      }
+    }
+    return g;
   },
 
   houtsnipper(scene, nummer) {

@@ -148,7 +148,40 @@ export const instellingen = {
     /** Wat je met een verbeterpunt kunt verbeteren. Elk niveau kost 1 verbeterpunt. */
     leven: { niveaus: 5, perNiveau: 20 }, //      +20 leven per niveau
     snelheid: { niveaus: 5, perNiveau: 0.08 }, // +8% loopsnelheid per niveau
-    dragen: { basis: 2, niveaus: 3, perNiveau: 1 }, // 2 stammen, +1 per niveau (werkt pas vanaf stap K8 Dragen)
+    dragen: { basis: 2, niveaus: 3, perNiveau: 1 }, // 2 stammen tegelijk, +1 per niveau
+  },
+
+  /**
+   * Dragen (K8): stammen oppakken. Niet vanzelf tijdens het hakken: de held staat stil bij een stam en er loopt
+   * een balkje vol (iets sneller dan looten). Hoeveel hij tegelijk draagt: ervaring.dragen.
+   */
+  dragen: {
+    oppakSeconden: 2, //  zo lang duurt één stam oppakken (looten: 3)
+    oppakBereik: 28, //   zo dicht moet hij bij de stam staan (midden tot midden)
+    houtPerStam: 1, //    één stam is zoveel hout (balans in het plan: 1 stam = 1 hout)
+  },
+
+  /**
+   * Bouwen (K9 en K10): bouwtekeningen op het raster (vakjes van kaart.vakjeGrootte), binnen de bouwgrens.
+   * De held brengt hout; het bouwwerk wordt stap voor stap echt.
+   */
+  bouwen: {
+    zoom: 0.45, //            in de bouwstand zo ver uitgezoomd (de hele bouwgrens in beeld), rond het vuur
+    legBereik: 40, //         zo dicht bij een bouwtekening (of de opslag) legt de held vanzelf hout neer
+    legSeconden: 0.3, //      zo lang duurt één stam neerleggen
+    boomAfstand: 14, //       zo dicht mag een bouwwerk niet bij een stam van een boom komen
+    vuurAfstand: 30, //       zoveel ruimte blijft er tussen een bouwwerk en de rand van het vuur (de held past erdoor)
+    verschijnAfstand: 300, // zo dicht bij een bouwwerk verschijnen geen zombies
+    afbreekTerug: 0.5, //     een af bouwwerk afbreken: dit deel van het hout komt terug (als stammen op de grond)
+    opWegHoek: 45, //         loopt de held binnen deze hoek naar een bouwtekening die hout nodig heeft, dan legt hij niets in de opslag
+    opWegAfstand: 700, //     (alleen tekeningen binnen deze afstand tellen)
+  },
+
+  /** Opslag (K9 en K10): een vierkant hekje. Pas als hij af is, kun je er hout in leggen en weer uit halen. */
+  opslag: {
+    hout: 6, //      zoveel hout kost hij
+    vakjes: 2, //    zo groot (2 x 2 vakjes)
+    inhoud: 30, //   zoveel hout past erin (later uit te breiden)
   },
 
   /** Looten: overdag een lichaam doorzoeken. 's Nachts kan het niet. */
@@ -314,15 +347,21 @@ export const instellingen = {
     verschijnplekken: 40, //        knop "Toon verschijnplekken": zoveel plekken laten zien
     verschijnplekkenSeconden: 5, // en zo lang
     verschijnplekkenZoom: 0.15, //  zo ver uitgezoomd (verder dan normaal), zodat je ze ziet
+    extraHout: 20, //               knop "+20 hout" (in de opslag, of in de handen als er nog geen opslag is)
     groeiKeer: 30, //               knop "Bomen sneller laten groeien": zoveel keer zo snel
     extraZombies: 10,
     vuurBijnaOpProcent: 5,
   },
 
-  /** Muur (één vakje). */
+  /**
+   * Muur van hout (K9 en K10). Een stuk muur loopt van een rasterpunt naar het volgende (recht of schuin).
+   * Balans in het plan: 10 hout en 150 leven per 2 vakjes, dus per stuk van 1 vakje de helft.
+   */
   muur: {
-    prijs: 8,
-    leven: 150,
+    houtPerStuk: 5,
+    leven: 75,
+    dikte: 12, //             zo dik (voor botsen)
+    maxStukken: 12, //        zoveel stukken trek je hooguit in één keer
   },
 
   /** Toren. */

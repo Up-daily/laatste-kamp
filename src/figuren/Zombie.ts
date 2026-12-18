@@ -8,6 +8,7 @@ import { uiterlijk, type Laagje } from '../uiterlijk/uiterlijk';
 import { lichtOp } from '../stijl/gevoel';
 import { zombieSoorten, type ZombieNaam } from '../config/zombies';
 import type { GolfDeel } from '../config/instellingen';
+import type { Bouwwerk } from '../systemen/Bouwwerken';
 
 export class Zombie {
   beeld: Phaser.GameObjects.Container;
@@ -31,6 +32,8 @@ export class Zombie {
   slaat = false;
   /** Bij zonsopgang: hij vlucht naar de rand van de kaart, valt niet meer aan en laat niets achter. */
   vluchtend = false;
+  /** Het stuk muur waar hij tegenaan staat (en op slaat), of null. */
+  muur: Bouwwerk | null = null;
   /** Waar hij heen gaat: het vuur, of de held als die dichtbij is. */
   doel: 'vuur' | 'held' = 'vuur';
   /** Tijd tot de volgende klap, in seconden. */
@@ -53,6 +56,7 @@ export class Zombie {
   /** Opstaan op (x, y) als deze soort, zo sterk als de golf zegt. */
   wekOp(x: number, y: number, golf: GolfDeel): void {
     const soort = zombieSoorten[golf.soort];
+    this.muur = null;
     if (golf.soort !== this.soort) {
       // Andere soort: nieuw uiterlijk in de kleur van die soort.
       this.beeld.destroy();

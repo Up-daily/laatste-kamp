@@ -2,7 +2,7 @@
 // Hier lopen ook de nachten en dagen: een nacht eindigt pas als de tijd om is én alle zombies dood zijn.
 // Daarna komt de zon op en wordt het dag: geen zombies, en na de dagklok begint vanzelf de nacht
 // (de speler kan de nacht ook eerder starten). Dode zombies blijven liggen tot de dag.
-// Overdag werk je: lichamen doorzoeken (looten); hakken en bouwen komen later. 's Nachts kan dat niet (zie magWerken).
+// Overdag werk je: lichamen doorzoeken (looten), hakken, stammen dragen en bouwen. 's Nachts kan dat niet (zie magWerken).
 // Alles wat over het spel heen ligt (titel, joystick, levensbalk, borden) staat in HudScene.
 
 import Phaser from 'phaser';
@@ -24,6 +24,9 @@ import { Kamp } from '../systemen/Kamp';
 import { Stammen } from '../systemen/Stammen';
 import { bewaar, lees } from '../systemen/opslag';
 import { wapens, type WapenNaam } from '../config/wapens';
+import { Bouwwerken, type Bouwwerk } from '../systemen/Bouwwerken';
+import type { Stam } from '../systemen/Stammen';
+import { besturing } from '../systemen/invoer';
 
 /** Seintjes van de speelwereld naar de HUD. */
 export const GAME_OVER = 'game-over';
@@ -52,7 +55,7 @@ export interface NachtVerslag {
 
 /** Diepte (wat ligt boven wat). */
 // De boomkruinen liggen boven de held, zombies en kogels: eronder zie je ze niet. Het balkje van de held ligt erboven.
-const DIEPTE = { snippers: 5, lichamen: 6, stammen: 6, munten: 7, vuur: 10, zombies: 15, kogels: 18, held: 20, bomen: 21, lootBalk: 22, houtsnippers: 22, heldBalk: 23, sfeer: 30 } as const;
+const DIEPTE = { snippers: 5, lichamen: 6, stammen: 6, munten: 7, bouw: 8, vuur: 10, zombies: 15, kogels: 18, held: 20, bomen: 21, lootBalk: 22, houtsnippers: 22, heldBalk: 23, sfeer: 30 } as const;
 
 /** Onder deze naam onthoudt het toestel de zoomstand. */
 const ZOOM_SLEUTEL = 'zoom';
@@ -82,6 +85,24 @@ export class SpelScene extends Phaser.Scene {
   kamp!: Kamp;
   stammen!: Stammen;
   private houtsnippers!: Snippers;
+  /** Bouwwerken en bouwtekeningen (K9 en K10). */
+  bouw!: Bouwwerken;
+  /** In de bouwstand: de camera kijkt uitgezoomd naar het kamp, de held staat stil. */
+  bouwt = false;
+  private zoomVoorBouwen = 1;
+  /** Oppakken (een stam, of uit de opslag): waar, en hoe ver het balkje is (0 tot 1). */
+  private oppak: { doel: Stam | Bouwwerk; deel: number } | null = null;
+  private houtBalk!: KleineBalk;
+  /** De stam die hij deze stap kan oppakken (zie stamOmOpTePakken). */
+  private teOppakken: Stam | null = null;
+  /** Tijd sinds de vorige stam die hij neerlegde. */
+  private legKlok = 0;
+  /** Stond hij vorige stap al bij de opslag? En legt hij er nu hout in (besloten bij aankomst)? */
+  private bijOpslag = false;
+  private legtInOpslag = false;
+  /** Bukt hij voor looten of voor oppakken? */
+  private lootBukt = false;
+  private houtBukt = false;
   /** Hoe snel de tijd gaat (testmenu). */
   tijdSchaal = 1;
   /** Doen zombies schade (testmenu)? */
@@ -145,6 +166,13 @@ export class SpelScene extends Phaser.Scene {
     this.houtsnippers = new Snippers(this, (n) => uiterlijk.houtsnipper(this, n), instellingen.raakgevoel.maxSnippers / 4, DIEPTE.houtsnippers);
     this.munten = new Munten(this, DIEPTE.munten);
     this.lichamen = new Lichamen(this, DIEPTE.lichamen);
+    this.bouw = new Bouwwerken(this, DIEPTE.bouw, this.bos, this.kamp, this.vuur, (x, y, n) => this.stammen.strooi(x, y, n));
+    this.zombies.muren = this.bouw;
+    this.zombies.verboden.push(this.bouw);
+    this.held.muren = this.bouw;
+    this.bos.bezet = (x, y) => this.bouw.bezet(x, y, instellingen.bouwen.boomAfstand + 10);
+    this.houtBalk = uiterlijk.lootBalk(this);
+    this.houtBalk.beeld.setDepth(DIEPTE.lootBalk).setVisible(false);
     this.lootBalk = uiterlijk.lootBalk(this);
     this.lootBalk.beeld.setDepth(DIEPTE.lootBalk).setVisible(false);
     this.sfeer = uiterlijk.sfeer(this, DIEPTE.sfeer);
@@ -173,6 +201,8 @@ export class SpelScene extends Phaser.Scene {
 
     // De held richt op de dichtstbijzijnde zombie binnen bereik, en schiet of slaat als hij klaar is.
     const { doel, nood } = this.held.levend && !this.over ? this.kiesDoel() : { doel: null, nood: null };
+    // Staat hij stil bij een stam (dichterbij dan een boom)? Dan pakt hij die op in plaats van te hakken.
+    this.teOppakken = this.stamOmOpTePakken();
     // Geen zombie om op te slaan? Dan hakt hij misschien een boom om (K7).
     const boom = doel ? null : this.kiesBoom();
     const actie = this.held.update(dt, doel ?? boom, nood);
@@ -194,6 +224,8 @@ export class SpelScene extends Phaser.Scene {
 
     if (this.fase === 'nacht') this.munten.update(dt, this.held, this.muntGepakt);
     this.werkLootenBij(dt);
+    this.werkHoutBij(dt);
+    this.held.buk(this.lootBukt || this.houtBukt);
 
     const levenVoor = this.held.leven;
     const uitkomst = this.zombies.update(dt, this.held, this.vuur, this.zombieSchade, this.cameras.main.worldView);
@@ -255,7 +287,7 @@ export class SpelScene extends Phaser.Scene {
    */
   private kiesBoom(): Boom | null {
     const h = this.held;
-    if (!this.magWerken || h.gekozen !== 'bijl' || this.lootDoel) return null;
+    if (!this.magWerken || h.gekozen !== 'bijl' || this.lootDoel || this.oppak || this.teOppakken) return null;
     if (this.zombies.dichtstbij(h.x, h.y, instellingen.bos.zombieVoorrang)) return null;
     return this.bos.boomBij(h.x, h.y, instellingen.bos.hakBereik);
   }
@@ -272,6 +304,176 @@ export class SpelScene extends Phaser.Scene {
     if (!this.bos.hak(boom, hoek)) return;
     const [minst, meest] = instellingen.bos.stammen;
     this.stammen.leg(boom.x, boom.y, hoek, Phaser.Math.Between(minst, meest));
+  }
+
+  // ---------------------------------------------------------------- hout (K8 en K10)
+
+  /**
+   * Hout dragen en neerleggen, overdag:
+   * 1. Draagt de held hout en staat hij bij een bouwtekening die nog hout nodig heeft: hij legt het er vanzelf neer.
+   * 2. Komt hij met hout bij de opslag (af), dan legt hij het erin. Behalve als hij op weg is naar een bouwtekening
+   *    die nog hout nodig heeft (hij loopt die kant op): dan loopt hij door. Staat hij stil bij de opslag en kan hij
+   *    nog dragen, dan haalt hij er hout uit (balkje, net als stammen oppakken).
+   * 3. Staat hij stil bij een stam en kan hij nog dragen, dan pakt hij die op (balkje). Is hij een boom aan het
+   *    omhakken, dan hakt hij die eerst om; looten gaat ook voor.
+   */
+  private werkHoutBij(dt: number): void {
+    const h = this.held;
+    if (!this.magWerken || this.bouwt) {
+      this.stopOppakken();
+      this.bijOpslag = false;
+      this.legKlok = 0;
+      return;
+    }
+    const { legBereik, legSeconden } = instellingen.bouwen;
+    const stil = besturing.x === 0 && besturing.y === 0;
+    const kanDragen = h.draagt < this.ervaring.dragen;
+
+    // 1. Naar een bouwtekening.
+    const plan = h.draagt > 0 ? this.bouw.nodigBij(h, legBereik) : null;
+    if (plan) {
+      this.stopOppakken();
+      if (this.leg(dt, legSeconden)) {
+        h.draagt--;
+        this.bouw.legHout(plan, h);
+        this.eersteKeer('bouwen');
+      }
+      return;
+    }
+
+    // 2. De opslag.
+    const opslag = this.bouw.opslagAf;
+    const bijOpslag = !!opslag && this.bouw.afstandTot(opslag, h) <= legBereik;
+    if (bijOpslag && !this.bijOpslag) this.legtInOpslag = h.draagt > 0 && !this.opWegNaarTekening();
+    this.bijOpslag = bijOpslag;
+    if (opslag && bijOpslag) {
+      if (this.legtInOpslag && h.draagt > 0 && !this.bouw.opslagVol(opslag)) {
+        this.stopOppakken();
+        if (this.leg(dt, legSeconden)) {
+          h.draagt--;
+          this.bouw.legInOpslag(opslag, h);
+        }
+        return;
+      }
+      this.legtInOpslag = false;
+      if (stil && kanDragen && opslag.inhoud >= instellingen.dragen.houtPerStam) {
+        if (this.pakOp(dt, opslag, opslag.x, opslag.y)) {
+          if (this.bouw.haalUitOpslag(opslag, h)) h.draagt++;
+        }
+        return;
+      }
+    }
+    this.legKlok = 0;
+
+    // 3. Een stam van de grond.
+    const stam = this.teOppakken;
+    if (!stam) {
+      this.stopOppakken();
+      return;
+    }
+    if (this.pakOp(dt, stam, stam.x, stam.y)) {
+      this.bouw.vlieg(stam, h, () => {});
+      this.stammen.pak(stam);
+      h.draagt++;
+      this.eersteKeer('dragen');
+    }
+  }
+
+  /**
+   * Welke stam kan hij nu oppakken? Alleen als hij stilstaat, nog kan dragen en niet loot. Is hij een boom aan het
+   * omhakken, dan hakt hij die eerst om. Staat er met de bijl in zijn hand een boom dichterbij dan de stam, dan hakt
+   * hij (zo kun je eerst een paar bomen omhakken en daarna het hout oppakken).
+   */
+  private stamOmOpTePakken(): Stam | null {
+    const h = this.held;
+    if (!this.magWerken || this.bouwt || besturing.x !== 0 || besturing.y !== 0) return null;
+    if (h.draagt >= this.ervaring.dragen || this.lootDoel) return null;
+    const { hakBereik } = instellingen.bos;
+    if (this.bos.halfGehakt(h.x, h.y, hakBereik + 4)) return null;
+    const stam = this.stammen.dichtstbij(h.x, h.y, instellingen.dragen.oppakBereik);
+    if (!stam) return null;
+    if (h.gekozen === 'bijl') {
+      const boom = this.bos.boomBij(h.x, h.y, hakBereik);
+      if (boom && Math.hypot(boom.x - h.x, boom.y - h.y) < Math.hypot(stam.x - h.x, stam.y - h.y)) return null;
+    }
+    return stam;
+  }
+
+  /** De klok voor neerleggen: geeft true als er nu een stam neergelegd wordt. */
+  private leg(dt: number, seconden: number): boolean {
+    this.legKlok += dt;
+    if (this.legKlok < seconden) return false;
+    this.legKlok -= seconden;
+    return true;
+  }
+
+  /** Het balkje voor oppakken (bij `doel`, op x, y) loopt vol. Geeft true als het nu vol is. */
+  private pakOp(dt: number, doel: Stam | Bouwwerk, x: number, y: number): boolean {
+    if (this.oppak?.doel !== doel) this.oppak = { doel, deel: 0 };
+    this.oppak.deel += dt / instellingen.dragen.oppakSeconden;
+    this.houtBukt = true;
+    this.houtBalk.zet(this.oppak.deel);
+    this.houtBalk.beeld.setPosition(x, y + 20).setVisible(true);
+    if (this.oppak.deel < 1) return false;
+    this.oppak.deel = 0;
+    return true;
+  }
+
+  private stopOppakken(): void {
+    this.oppak = null;
+    this.houtBukt = false;
+    this.houtBalk.beeld.setVisible(false);
+  }
+
+  /** Loopt de held naar een bouwtekening die nog hout nodig heeft (die kant op, binnen opWegHoek)? */
+  private opWegNaarTekening(): boolean {
+    if (besturing.x === 0 && besturing.y === 0) return false;
+    const { opWegHoek, opWegAfstand } = instellingen.bouwen;
+    const h = this.held;
+    const loop = Math.atan2(besturing.y, besturing.x);
+    return this.bouw.lijst.some((b) => {
+      if (b.af || b.hout >= b.nodig) return false;
+      if (Math.hypot(b.x - h.x, b.y - h.y) > opWegAfstand) return false;
+      const naar = Math.atan2(b.y - h.y, b.x - h.x);
+      return Math.abs(Phaser.Math.Angle.Wrap(naar - loop)) < Phaser.Math.DegToRad(opWegHoek);
+    });
+  }
+
+  /**
+   * De bouwstand aan: de camera zoomt uit en kijkt naar het kamp, de bouwgrens is te zien.
+   * Alleen overdag. Geeft false als het niet kan. De dagklok loopt gewoon door.
+   */
+  startBouwen(): boolean {
+    if (!this.magWerken || this.bouwt) return false;
+    this.bouwt = true;
+    this.zoomVoorBouwen = this.zoom;
+    this.zoom = instellingen.bouwen.zoom;
+    this.schik();
+    const camera = this.cameras.main;
+    camera.stopFollow();
+    this.volgtHeld = false;
+    camera.centerOn(this.vuur.x, this.vuur.y);
+    this.bouw.toonGrens(true);
+    this.eersteKeer('bouwstand');
+    return true;
+  }
+
+  /** De bouwstand uit: weer je eigen zoom, en de camera volgt de held. */
+  stopBouwen(): void {
+    if (!this.bouwt) return;
+    this.bouwt = false;
+    this.zoom = this.zoomVoorBouwen;
+    this.schik();
+    this.bouw.toonGrens(false);
+    this.bouw.verbergVoorbeeld();
+    this.volgHeld();
+  }
+
+  /** Testmenu: hout erbij, in de opslag (als die af is) of anders in de handen van de held. */
+  houtErbij(aantal: number): void {
+    const opslag = this.bouw.opslagAf;
+    if (opslag) this.bouw.vulOpslag(opslag, aantal);
+    else this.held.draagt += Math.floor(aantal / instellingen.dragen.houtPerStam);
   }
 
   /** Hoeveel kogels zitten er in het lichaam van deze zombie? Gemiddeld zoveel als je nodig had om hem neer te schieten. */
@@ -310,11 +512,11 @@ export class SpelScene extends Phaser.Scene {
     }
     if (!lichaam) {
       this.lootBalk.beeld.setVisible(false);
-      this.held.buk(false);
+      this.lootBukt = false;
       return;
     }
     this.lootDeel += dt / seconden;
-    this.held.buk(true);
+    this.lootBukt = true;
     this.lootBalk.zet(this.lootDeel);
     this.lootBalk.beeld.setPosition(lichaam.x, lichaam.y + 24).setVisible(true);
     if (this.lootDeel < 1) return;
@@ -339,7 +541,7 @@ export class SpelScene extends Phaser.Scene {
     this.lootDoel = null;
     this.lootDeel = 0;
     this.lootBalk.beeld.setVisible(false);
-    this.held.buk(false);
+    this.lootBukt = false;
     this.events.emit(BUIT, x, y, kogels, munten, lichaam.kogels > 0);
     // De eerste zombie die je loot, heeft gegarandeerd een hakbijl.
     this.geefBijl();
@@ -489,6 +691,10 @@ export class SpelScene extends Phaser.Scene {
     // De kaart weer zoals aan het begin: alle bomen terug, geen stammen op de grond.
     this.bos.herstel();
     this.stammen.ruimOp();
+    // Alle bouwwerken en bouwtekeningen weg.
+    this.stopBouwen();
+    this.bouw.ruimOp();
+    this.stopOppakken();
     this.beginNacht(1, true);
     this.events.emit(OPNIEUW_BEGONNEN);
   }
@@ -546,6 +752,8 @@ export class SpelScene extends Phaser.Scene {
 
   /** Een nacht beginnen: geen zombies, het wordt donker, de golf van deze nacht. Met `heldTerug` staat de held weer naast het vuur. */
   private beginNacht(nummer: number, heldTerug: boolean): void {
+    // 's Nachts kun je niet bouwen (de tekeningen blijven staan).
+    this.stopBouwen();
     this.nacht = nummer;
     this.fase = 'nacht';
     this.nachtKlok = 0;
@@ -596,6 +804,7 @@ export class SpelScene extends Phaser.Scene {
   /** Ligt de held neer, dan schuift de camera rustig naar het kampvuur. Staat hij op, dan volgt hij de held weer. */
   private stuurCamera(dt: number): void {
     const camera = this.cameras.main;
+    if (this.bouwt) return;
     if (this.held.levend) {
       if (!this.volgtHeld) this.volgHeld();
       return;
