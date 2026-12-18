@@ -1,0 +1,200 @@
+// De voorraden bovenin (sinds 0.12.1): één rij van compacte vakjes, altijd zichtbaar.
+// - Elk vakje: een icoon en een getal. Het getal past altijd in zijn vakje (wordt zo nodig iets kleiner).
+// - Tik op een vakje met een verdeling: kort zie je "bij je" (de held) en "in het kamp" (tent, opslag, later de
+//   wapenkamer), met plaatjes in plaats van woorden. Nog een tik of na een paar seconden verdwijnt het.
+// - Zijn er meer dan PER_RIJ voorraden (later: steen, leer, ...), dan komt er rechts een klein knopje dat een tweede
+//   rij uitvouwt. Zolang het er niet meer zijn, is er geen tweede rij en geen knopje.
+
+import Phaser from 'phaser';
+import { instellingen } from '../config/instellingen';
+import { palet } from '../stijl/palet';
+import type { Teller } from '../uiterlijk/uiterlijk';
+
+/** Zoveel vakjes staan er in de eerste rij. */
+const PER_RIJ = 5;
+const HOOGTE = 32;
+const TUSSEN = 4;
+/** Het icoon staat zo ver in het vakje; het getal begint TELLER_GETAL_X daarachter (zie vormen.ts). */
+const ICOON_X = 14;
+const GETAL_X = 16;
+
+export interface Voorraad {
+  teller: Teller;
+  /** Wat het vakje standaard toont. Zonder: het getal wordt elders bijgewerkt (de munten tellen op). */
+  getoond?: () => number;
+  /** Bij een tik: hoeveel bij je en hoeveel in het kamp. Zonder: een tik doet niets. */
+  verdeling?: () => { bijJe: number; inKamp: number };
+  /** De kleur van het getal (bijvoorbeeld rood bij geen kogels). */
+  kleur?: (waarde: number) => string;
+}
+
+interface Vakje {
+  voorraad: Voorraad;
+  achter: Phaser.GameObjects.Graphics;
+  vlak: Phaser.GameObjects.Zone;
+  waarde: number;
+  tekst: string;
+  breedte: number;
+}
+
+export class Voorraden {
+  private readonly vakjes: Vakje[] = [];
+  private uitgeklapt = false;
+  private knopje: Phaser.GameObjects.Container | null = null;
+  /** Het bordje met de verdeling, en bij welk vakje het hoort. */
+  private readonly verdeelBord: Phaser.GameObjects.Container;
+  private readonly bijJeTekst: Phaser.GameObjects.Text;
+  private readonly inKampTekst: Phaser.GameObjects.Text;
+  private verdeelVan: Vakje | null = null;
+  private verdeelTot = 0;
+  /** De onderkant van de (zichtbare) rijen. */
+  onder = 0;
+
+  constructor(
+    private readonly scene: Phaser.Scene,
+    voorraden: Voorraad[],
+    diepte: number,
+    maakTekst: (inhoud: string) => Phaser.GameObjects.Text,
+  ) {
+    for (const voorraad of voorraden) {
+      const achter = scene.add.graphics().setDepth(diepte - 0.5);
+      const vlak = scene.add.zone(0, 0, 10, 10).setOrigin(0).setDepth(diepte + 0.5).setInteractive();
+      const vakje: Vakje = { voorraad, achter, vlak, waarde: Number.NaN, tekst: '', breedte: 0 };
+      vlak.on(Phaser.Input.Events.GAMEOBJECT_POINTER_DOWN, () => this.tik(vakje));
+      voorraad.teller.beeld.setDepth(diepte);
+      this.vakjes.push(vakje);
+    }
+    if (voorraden.length > PER_RIJ) {
+      const g = scene.add.graphics();
+      const knop = scene.add.container(0, 0, [g]).setDepth(diepte).setSize(22, HOOGTE).setInteractive();
+      knop.on(Phaser.Input.Events.GAMEOBJECT_POINTER_DOWN, () => {
+        this.uitgeklapt = !this.uitgeklapt;
+        this.tekenKnopje();
+        this.scene.events.emit(VOORRADEN_SCHIK);
+      });
+      this.knopje = knop;
+      this.tekenKnopje();
+    }
+
+    // Het bordje met de verdeling: een held met zijn getal, en een tentje met het getal van het kamp.
+    const plank = scene.add.graphics();
+    plank.fillStyle(palet.nachtzwart.getal, 0.82).fillRoundedRect(-42, 0, 84, 54, 5);
+    plank.lineStyle(2, palet.hout.getal, 1).strokeRoundedRect(-42, 0, 84, 54, 5);
+    // De held: een vierkantje in zijn kleur met een donker driehoekje (zoals in het spel).
+    plank.fillStyle(palet.bot.getal, 1).fillRect(-34, 7, 14, 14);
+    plank.fillStyle(palet.nachtzwart.getal, 1).fillTriangle(-30, 10, -30, 18, -23, 14);
+    plank.lineStyle(1, palet.nachtzwart.getal, 0.8).strokeRect(-34, 7, 14, 14);
+    // Het kamp: een tentje.
+    plank.fillStyle(palet.oudPapier.getal, 1).fillTriangle(-36, 47, -18, 47, -27, 31);
+    plank.fillStyle(palet.nachtzwart.getal, 1).fillTriangle(-30, 47, -24, 47, -27, 39);
+    plank.lineStyle(1, palet.nachtzwart.getal, 0.8).strokeTriangle(-36, 47, -18, 47, -27, 31);
+    this.bijJeTekst = maakTekst('0').setOrigin(0, 0.5).setPosition(-12, 14);
+    this.inKampTekst = maakTekst('0').setOrigin(0, 0.5).setPosition(-12, 40);
+    this.verdeelBord = scene.add.container(0, 0, [plank, this.bijJeTekst, this.inKampTekst]).setDepth(diepte + 2).setVisible(false);
+  }
+
+  /** Zet de vakjes neer: de eerste rij begint op hoogte `boven`, over de hele breedte (met `rand` aan de kanten). */
+  schik(boven: number, breedte: number, rand: number): void {
+    const meer = this.vakjes.length > PER_RIJ;
+    const ruimte = breedte - 2 * rand - (meer ? 22 + TUSSEN : 0);
+    const per = Math.min(PER_RIJ, this.vakjes.length);
+    const w = Math.min(78, (ruimte - (per - 1) * TUSSEN) / per);
+    this.vakjes.forEach((v, i) => {
+      const rij = Math.floor(i / PER_RIJ);
+      const kolom = i % PER_RIJ;
+      const x = rand + kolom * (w + TUSSEN);
+      const y = boven + rij * (HOOGTE + TUSSEN);
+      const zichtbaar = rij === 0 || this.uitgeklapt;
+      v.breedte = w;
+      v.achter.clear().setVisible(zichtbaar);
+      v.achter.fillStyle(palet.nachtzwart.getal, 0.55).fillRoundedRect(x, y, w, HOOGTE, 5);
+      v.achter.lineStyle(1.5, palet.hout.getal, 0.9).strokeRoundedRect(x, y, w, HOOGTE, 5);
+      v.vlak.setPosition(x, y).setSize(w, HOOGTE).setVisible(zichtbaar);
+      if (v.vlak.input) v.vlak.input.hitArea.setTo(0, 0, w, HOOGTE);
+      v.voorraad.teller.beeld.setPosition(x + ICOON_X, y + HOOGTE / 2).setVisible(zichtbaar);
+      v.tekst = '';
+    });
+    if (this.knopje) this.knopje.setPosition(breedte - rand - 11, boven + HOOGTE / 2);
+    const rijen = this.uitgeklapt ? Math.ceil(this.vakjes.length / PER_RIJ) : 1;
+    this.onder = boven + rijen * HOOGTE + (rijen - 1) * TUSSEN;
+    this.verbergVerdeling();
+  }
+
+  /** Elk beeld: de getallen bijwerken (alleen als ze veranderen) en het verdeelbordje op tijd weghalen. */
+  bijwerken(): void {
+    for (const v of this.vakjes) {
+      const { getoond, kleur, teller } = v.voorraad;
+      if (getoond) {
+        const waarde = getoond();
+        if (waarde !== v.waarde) {
+          const eerste = Number.isNaN(v.waarde);
+          v.waarde = waarde;
+          teller.getal.setText(String(waarde));
+          if (kleur) teller.getal.setColor(kleur(waarde));
+          if (!eerste) this.tikOp(teller.icoon);
+        }
+      }
+      // Het getal past altijd in het vakje (3 cijfers, hout 4): zo nodig iets kleiner.
+      if (teller.getal.text !== v.tekst) {
+        v.tekst = teller.getal.text;
+        teller.getal.setScale(1);
+        const ruimte = v.breedte - ICOON_X - GETAL_X - 4;
+        if (teller.getal.width > ruimte) teller.getal.setScale(ruimte / teller.getal.width);
+      }
+    }
+    if (this.verdeelVan) {
+      if (this.scene.time.now > this.verdeelTot) this.verbergVerdeling();
+      else this.zetVerdeling(this.verdeelVan);
+    }
+  }
+
+  private tik(v: Vakje): void {
+    if (!v.voorraad.verdeling || this.verdeelVan === v) {
+      this.verbergVerdeling();
+      return;
+    }
+    this.verdeelVan = v;
+    this.verdeelTot = this.scene.time.now + instellingen.voorraden.verdelingSeconden * 1000;
+    const vlak = v.vlak;
+    this.verdeelBord.setPosition(vlak.x + v.breedte / 2, vlak.y + HOOGTE + 4).setVisible(true).setAlpha(0);
+    this.scene.tweens.killTweensOf(this.verdeelBord);
+    this.scene.tweens.add({ targets: this.verdeelBord, alpha: 1, duration: 120 });
+    this.zetVerdeling(v);
+  }
+
+  private zetVerdeling(v: Vakje): void {
+    const d = v.voorraad.verdeling?.();
+    if (!d) return;
+    const bijJe = String(d.bijJe);
+    const inKamp = String(d.inKamp);
+    if (this.bijJeTekst.text !== bijJe) this.bijJeTekst.setText(bijJe);
+    if (this.inKampTekst.text !== inKamp) this.inKampTekst.setText(inKamp);
+  }
+
+  private verbergVerdeling(): void {
+    this.verdeelVan = null;
+    this.scene.tweens.killTweensOf(this.verdeelBord);
+    this.verdeelBord.setVisible(false);
+  }
+
+  private tikOp(icoon: Phaser.GameObjects.Container): void {
+    this.scene.tweens.killTweensOf(icoon);
+    icoon.setScale(1.25);
+    this.scene.tweens.add({ targets: icoon, scale: 1, duration: 140, ease: 'Quad.easeOut' });
+  }
+
+  /** Het knopje voor de tweede rij: een pijltje omlaag (dicht) of omhoog (open). */
+  private tekenKnopje(): void {
+    const g = this.knopje?.list[0] as Phaser.GameObjects.Graphics | undefined;
+    if (!g) return;
+    g.clear();
+    g.fillStyle(palet.nachtzwart.getal, 0.55).fillRoundedRect(-11, -HOOGTE / 2, 22, HOOGTE, 5);
+    g.lineStyle(1.5, palet.hout.getal, 0.9).strokeRoundedRect(-11, -HOOGTE / 2, 22, HOOGTE, 5);
+    g.fillStyle(palet.oudPapier.getal, 1);
+    if (this.uitgeklapt) g.fillTriangle(-5, 3, 5, 3, 0, -4);
+    else g.fillTriangle(-5, -3, 5, -3, 0, 4);
+  }
+}
+
+/** Seintje (op de scène): de tweede rij is open of dicht gegaan, alles eronder moet opnieuw geschikt worden. */
+export const VOORRADEN_SCHIK = 'voorraden-schik';

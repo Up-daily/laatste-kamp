@@ -25,7 +25,7 @@ import { Stammen } from '../systemen/Stammen';
 import { bewaar, lees } from '../systemen/opslag';
 import { wapens, type WapenNaam } from '../config/wapens';
 import { Bouwwerken, type Bouwwerk } from '../systemen/Bouwwerken';
-import { Tenten } from '../systemen/Tenten';
+import { Tenten, type Tent } from '../systemen/Tenten';
 import type { Stam } from '../systemen/Stammen';
 import { besturing } from '../systemen/invoer';
 
@@ -111,6 +111,8 @@ export class SpelScene extends Phaser.Scene {
   /** Stond hij vorige stap al bij de opslag? En legt hij er nu hout in (besloten bij aankomst)? */
   private bijOpslag = false;
   private legtInOpslag = false;
+  /** Net hout in de opslag gelegd: pas weer oppakken als de held eerst wegloopt (sinds 0.12.1). */
+  private netGelegd = false;
   /** Bukt hij voor looten of voor oppakken? */
   private lootBukt = false;
   private houtBukt = false;
@@ -141,6 +143,9 @@ export class SpelScene extends Phaser.Scene {
   /** Hoe lang het bord "De zon komt op" er al staat (seconden). */
   private ochtendKlok = 0;
   private verslagen = 0;
+  /** Het eten van deze nacht dat nog in zombies zit, en hoeveel zombies er nog komen (verborgen, sinds 0.12.1). */
+  private etenOver = 0;
+  private zombiesOver = 0;
   /** Het lichaam dat de held nu doorzoekt, en hoe ver hij is (0 tot 1). */
   private lootDoel: Lichaam | null = null;
   private lootDeel = 0;
@@ -378,9 +383,13 @@ export class SpelScene extends Phaser.Scene {
     }
 
     // 2. De opslag.
-    const opslag = this.bouw.opslagAf;
-    const bijOpslag = !!opslag && this.bouw.afstandTot(opslag, h) <= legBereik;
-    if (bijOpslag && !this.bijOpslag) this.legtInOpslag = h.draagt > 0 && !this.opWegNaarTekening();
+    // (Sinds 0.12.1 kunnen er meer opslagplaatsen zijn: de dichtstbijzijnde telt.)
+    const opslag = this.bouw.opslagBij(h, legBereik);
+    const bijOpslag = !!opslag;
+    if (bijOpslag && !this.bijOpslag) {
+      this.legtInOpslag = h.draagt > 0 && !this.opWegNaarTekening();
+      this.netGelegd = false;
+    }
     this.bijOpslag = bijOpslag;
     if (opslag && bijOpslag) {
       if (this.legtInOpslag && h.draagt > 0 && !this.bouw.opslagVol(opslag)) {
@@ -388,11 +397,13 @@ export class SpelScene extends Phaser.Scene {
         if (this.leg(dt, legSeconden)) {
           h.draagt--;
           this.bouw.legInOpslag(opslag, h);
+          this.netGelegd = true;
         }
         return;
       }
       this.legtInOpslag = false;
-      if (stil && kanDragen && opslag.inhoud >= instellingen.dragen.houtPerStam) {
+      // Net hout neergelegd: niet meteen weer oppakken (sinds 0.12.1); eerst even weglopen.
+      if (stil && kanDragen && !this.netGelegd && opslag.inhoud >= instellingen.dragen.houtPerStam) {
         if (this.pakOp(dt, opslag, opslag.x, opslag.y)) {
           if (this.bouw.haalUitOpslag(opslag, h)) h.draagt++;
         }
@@ -510,9 +521,14 @@ export class SpelScene extends Phaser.Scene {
 
   /** Testmenu: hout erbij, in de opslag (als die af is) of anders in de handen van de held. */
   houtErbij(aantal: number): void {
-    const opslag = this.bouw.opslagAf;
-    if (opslag) this.bouw.vulOpslag(opslag, aantal);
-    else this.held.draagt += Math.floor(aantal / instellingen.dragen.houtPerStam);
+    // Verdeeld over de opslagplaatsen die af zijn, tot ze vol zijn; is er geen, dan in de handen.
+    let over = aantal;
+    for (const opslag of this.bouw.opslagen) {
+      const erin = Math.min(over, instellingen.opslag.inhoud - opslag.inhoud);
+      if (erin > 0) this.bouw.vulOpslag(opslag, erin);
+      over -= erin;
+    }
+    if (this.bouw.opslagen.length === 0) this.held.draagt += Math.floor(over / instellingen.dragen.houtPerStam);
   }
 
   /** Hoeveel kogels zitten er in het lichaam van deze zombie? Gemiddeld zoveel als je nodig had om hem neer te schieten. */
@@ -531,7 +547,7 @@ export class SpelScene extends Phaser.Scene {
       blijven: snippersBlijvenSeconden,
       vervagen: snippersVervaagSeconden,
     });
-    this.lichamen.leg(zombie.x, zombie.y, hoek, zombie.soort, this.kogelsInLichaam(zombie.volLeven), this.etenInLichaam(), this.lappenInLichaam());
+    this.lichamen.leg(zombie.x, zombie.y, hoek, zombie.soort, this.kogelsInLichaam(zombie.volLeven), this.etenVanNacht(), this.lappenInLichaam());
     this.verslagen++;
     this.geefXp(instellingen.ervaring.perZombie, zombie.x, zombie.y);
     zombie.slaap();
@@ -603,10 +619,21 @@ export class SpelScene extends Phaser.Scene {
     return this.nacht >= vanafNacht && Math.random() < kans ? 1 : 0;
   }
 
-  /** Zit er eten in het lichaam van een zombie die nu doodgaat? In nacht 1 vaker (de eten-nacht). */
-  private etenInLichaam(): number {
-    const kans = this.nacht <= 1 ? instellingen.eten.kansNacht1 : instellingen.eten.kans;
-    return Math.random() < kans ? 1 : 0;
+  /**
+   * Zit er eten in het lichaam van een zombie die nu doodgaat? Het eten van de nacht (etenOver) wordt eerlijk over
+   * de zombies verdeeld die nog komen: wie ze allemaal verslaat, vindt alles.
+   */
+  private etenVanNacht(): number {
+    const kans = this.etenOver / Math.max(1, this.zombiesOver);
+    this.zombiesOver = Math.max(0, this.zombiesOver - 1);
+    if (this.etenOver <= 0 || Math.random() >= kans) return 0;
+    this.etenOver--;
+    return 1;
+  }
+
+  /** Zoveel mensen zijn er in het kamp (eten per nacht groeit mee). Nu alleen de held; overlevenden komen in B7. */
+  get mensen(): number {
+    return 1;
   }
 
   /**
@@ -624,12 +651,19 @@ export class SpelScene extends Phaser.Scene {
     }
     // Eten: overdag één keer. Met honger (B4) eet de held meteen als er eten in een tent ligt, ook 's nachts
     // (dat telt dan voor de dag ervoor: de volgende dag eet hij gewoon weer).
+    // Sinds 0.12.1: komt hij langs een tent met eten, dan eet hij daaruit. Heeft hij honger en ligt er nergens eten
+    // in een tent, dan eet hij wat hij bij zich heeft.
     const etenNu = (this.fase === 'dag' && !this.gegeten) || h.honger;
-    if (etenNu && !this.over) {
-      const tent = this.tenten.pakEen();
-      if (tent) {
+    if (etenNu && !this.over && h.levend) {
+      const tent = this.tenten.pakBij(h);
+      let plek: { x: number; y: number } | null = tent;
+      if (!tent && h.honger && this.tenten.eten === 0 && h.eten > 0) {
+        h.eten--;
+        plek = h;
+      }
+      if (plek) {
         if (this.fase === 'dag') this.gegeten = true;
-        this.events.emit(GEGETEN, tent.x, tent.y);
+        this.events.emit(GEGETEN, plek.x, plek.y);
         if (h.honger) {
           h.zetHonger(false);
           this.events.emit(HONGER_OVER);
@@ -645,6 +679,18 @@ export class SpelScene extends Phaser.Scene {
     this.tenten.vul(aantal - inHanden);
   }
 
+  /**
+   * Een tent die af is afbreken (sinds 0.12.1): de helft van de lappen komt terug (naar beneden afgerond). Eten dat
+   * erin lag, gaat naar een andere tent met ruimte, en anders in de handen van de held (wat niet past, is weg).
+   */
+  tentAfbreken(t: Tent): void {
+    if (t.eigen) return;
+    const eten = this.tenten.weg(t);
+    this.held.lappen += Math.floor(instellingen.lappen.perTent / 2);
+    const over = this.tenten.vul(eten);
+    this.held.eten = Math.min(instellingen.eten.dragen, this.held.eten + over);
+  }
+
   /** Testmenu (B5): lappen erbij, in de handen van de held. */
   lappenErbij(aantal: number): void {
     this.held.lappen += aantal;
@@ -652,7 +698,7 @@ export class SpelScene extends Phaser.Scene {
 
   /** Al het hout dat je hebt (0.11.0, voor de teller): in de opslag en op de rug van de held. */
   get houtTotaal(): number {
-    return (this.bouw.opslagAf?.inhoud ?? 0) + this.held.draagt * instellingen.dragen.houtPerStam;
+    return this.bouw.houtInOpslag + this.held.draagt * instellingen.dragen.houtPerStam;
   }
 
   /**
@@ -795,7 +841,7 @@ export class SpelScene extends Phaser.Scene {
       const afstand = Phaser.Math.Between(70, 220);
       const x = Phaser.Math.Clamp(this.held.x + Math.cos(hoek) * afstand, 40, breedte - 40);
       const y = Phaser.Math.Clamp(this.held.y + Math.sin(hoek) * afstand, 40, hoogte - 40);
-      this.lichamen.leg(x, y, Math.random() * Math.PI * 2, 'loper', this.kogelsInLichaam(instellingen.nachten[0].golf[0].leven), this.etenInLichaam(), this.lappenInLichaam());
+      this.lichamen.leg(x, y, Math.random() * Math.PI * 2, 'loper', this.kogelsInLichaam(instellingen.nachten[0].golf[0].leven), Math.random() < instellingen.eten.testKans ? 1 : 0, this.lappenInLichaam());
     }
     return true;
   }
@@ -902,6 +948,10 @@ export class SpelScene extends Phaser.Scene {
     }
     this.schuifSfeer(1);
     this.zombies.startNacht(nachtVan(nummer));
+    // Het eten van deze nacht (verborgen, sinds 0.12.1): verdeeld over de zombies die komen.
+    const { perPersoon, spreiding } = instellingen.eten;
+    this.etenOver = Math.floor(this.mensen * perPersoon + Math.random() * spreiding);
+    this.zombiesOver = nachtVan(nummer).aantal;
     this.events.emit(NACHT_BEGONNEN, nummer);
   }
 
