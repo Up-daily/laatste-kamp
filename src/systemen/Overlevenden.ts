@@ -33,6 +33,7 @@
 //   - Zelf sturen: tik 's nachts op een overlevende (een ring om hem heen) en daarna op een plek op de muur. Hij loopt
 //     erheen (over de muur, of via een trap van die muur) en blijft daar tot de ochtend.
 
+import { wereld } from './draai';
 import Phaser from 'phaser';
 import { instellingen } from '../config/instellingen';
 import { palet } from '../stijl/palet';
@@ -107,6 +108,11 @@ export interface Overlevende {
   wachtDagen: number;
   /** Door de speler naar een plek op de muur gestuurd (sinds 0.18.0): hij blijft daar tot de ochtend. */
   handmatig: boolean;
+  /** Op de grond om een muur heen, door een open poort (sinds 0.18.1): de punten die hij nog langs moet. */
+  omMuur: Punt[] | null;
+  /** Wanneer hij weer kijkt of er een muur tussen hem en zijn doel staat, en voor welk doel hij keek. */
+  muurKlok: number;
+  muurDoel: Punt;
 }
 
 /** Wat er gebeurde in één stap (voor meldingen en geluid in SpelScene). */
@@ -138,6 +144,8 @@ export class Overlevenden {
   neemKogels: (aantal: number) => number = () => 0;
   /** Een plek waar een zombie kan verschijnen (om te kiezen welke trap eerst). */
   verschijnPlek: (() => Punt) | null = null;
+  /** De muren (sinds 0.18.1): staat er een muur tussen? */
+  muren: { erZijnMuren: boolean; muurTussen(ax: number, ay: number, bx: number, by: number): boolean } | null = null;
   /** Onrust bij de muur (sinds 0.18.0): eerst een zombie die op de muur slaat, anders de dichtstbijzijnde. */
   zoekOnrust: (x: number, y: number, bereik: number) => Zombie | null = () => null;
   /** Wie de speler gekozen heeft (om naar de muur te sturen), en de ring om hem heen. */
@@ -256,7 +264,7 @@ export class Overlevenden {
     return {
       x, y, stand: 'wacht', tent, plek, honger: volleBalk(), wilEten: false, naar: 'tent', denk: Math.random() * 0.5, doel: { x, y }, beeld, hongerTeken, balk,
       leven, max: leven, levenBalk, kogels: kogelsDragen, schietKlok: 0, taak: 'thuis', post: null, route: [], opMuur: false, doelZombie: null,
-      buiten: 'zit', wachtDagen: 0, handmatig: false,
+      buiten: 'zit', wachtDagen: 0, handmatig: false, omMuur: null, muurKlok: 0, muurDoel: { x: 0, y: 0 },
     };
   }
 
@@ -446,7 +454,7 @@ export class Overlevenden {
     for (let s = 0; s < Math.abs(stap); s++) {
       k = (k + Math.sign(stap) + n) % n;
       const b = groep[k];
-      if (!b || !b.af) break;
+      if (!b || !b.af || b.poort) break; // niet over een gat of een poort
       pad.push({ x: b.x, y: b.y });
     }
     return pad;
@@ -475,9 +483,12 @@ export class Overlevenden {
   private wapenkamerPlek(o: Overlevende): Punt | null {
     const wk = this.wapenkamer();
     if (!wk) return null;
-    const hoek = this.lijst.indexOf(o) * 2.4;
-    const afstand = Math.max(wk.bx - wk.ax, wk.by - wk.ay) / 2 + instellingen.overlevenden.straal + 6;
-    return { x: wk.x + Math.cos(hoek) * afstand, y: wk.y + Math.sin(hoek) * afstand };
+    // Sinds 0.18.1 is de wapenkamer vast: ze staan in de strook vóór de ingang, naast elkaar.
+    if (!wk.draai) return { x: wk.x, y: wk.y };
+    const half = (instellingen.wapenkamer.vakjes / 2) * instellingen.kaart.vakjeGrootte;
+    const rij = (this.lijst.indexOf(o) % 5) - 2;
+    // Aan de buitenkant van de strook: zo blijven ze vrij van het gebouw (en lopen ze er niet tegenaan).
+    return wereld(half + instellingen.wapenkamer.ingangStrook - 4, rij * 22, wk.draai);
   }
 
   private zetOpMuur(o: Overlevende, boven: boolean): void {
@@ -507,7 +518,7 @@ export class Overlevenden {
       for (let s = -max; s <= max; s++) {
         const k = dicht ? (thuis + s + n) % n : thuis + s;
         const b = groep[k];
-        if (!b || !b.af) continue;
+        if (!b || !b.af || b.poort) continue;
         const d = (b.x - z.x) ** 2 + (b.y - z.y) ** 2;
         if (d < afstand) {
           afstand = d;
@@ -753,11 +764,52 @@ export class Overlevenden {
     return u;
   }
 
+  /** Een poort ging open of dicht (of kwam erbij of ging kapot): iedereen kijkt opnieuw hoe hij loopt. */
+  poortVeranderd(): void {
+    for (const o of this.lijst) {
+      o.omMuur = null;
+      o.muurKlok = 0;
+    }
+  }
+
+  /**
+   * Op de grond niet dwars door muren (sinds 0.18.1): staat er een muur (af, of een dichte poort) tussen hem en zijn
+   * doel, dan loopt hij via een open poort: eerst naar een plek vóór de poort, dan naar een plek erachter. Zo kijkt
+   * hij alleen als zijn doel verandert, en daarna twee keer per seconde (zuinig). Is er geen open poort die helpt, dan
+   * loopt hij voorlopig nog door de muur (zodat niemand vastloopt). Trappen gebruikt hij voor de muur op en af.
+   * Geeft het punt waar hij nu heen loopt.
+   */
+  private langsMuren(o: Overlevende, doel: Punt, dt: number): Punt {
+    const m = this.muren;
+    if (!m || !m.erZijnMuren || !this.muurloop) {
+      o.omMuur = null;
+      return doel;
+    }
+    const nieuwDoel = Math.abs(doel.x - o.muurDoel.x) + Math.abs(doel.y - o.muurDoel.y) > 4;
+    if (o.omMuur && !nieuwDoel) {
+      while (o.omMuur.length > 1 && Math.hypot(o.omMuur[0].x - o.x, o.omMuur[0].y - o.y) <= 6) o.omMuur.shift();
+      if (o.omMuur.length > 1) return o.omMuur[0];
+      o.omMuur = null;
+      return doel;
+    }
+    o.omMuur = null;
+    o.muurKlok -= dt;
+    if (!nieuwDoel && o.muurKlok > 0) return doel;
+    o.muurKlok = 0.5;
+    o.muurDoel = { x: doel.x, y: doel.y };
+    if (!m.muurTussen(o.x, o.y, doel.x, doel.y)) return doel;
+    const route = this.muurloop.grondRoute(o, doel);
+    if (!route || route.length < 2) return doel;
+    o.omMuur = route;
+    return route[0];
+  }
+
   /** Een wachtende: rechtstreeks naar zijn doel lopen (rennen als hij vlucht). Zittend kijkt hij naar het vuur. */
   private werkWachtendeBij(o: Overlevende, dt: number, snelheid: number): void {
     if (o.buiten === 'zit') return;
-    // Om tenten heen (zoals in het kamp).
-    const via = this.tenten.omweg(o, o.doel, 10);
+    // Om tenten heen (zoals in het kamp), en door een open poort in plaats van door een muur.
+    const naar = this.langsMuren(o, o.doel, dt);
+    const via = this.tenten.omweg(o, naar, 10);
     const dx = via.x - o.x;
     const dy = via.y - o.y;
     const afstand = Math.hypot(dx, dy);
@@ -877,7 +929,7 @@ export class Overlevenden {
       o.doel.y = punt.y;
     }
     // Op de muur (of op weg naar boven) loopt hij rechtdoor; op de grond om tenten heen.
-    const via = o.opMuur ? o.doel : this.tenten.omweg(o, o.doel, 10);
+    const via = o.opMuur ? o.doel : this.tenten.omweg(o, this.langsMuren(o, o.doel, dt), 10);
     const dx = via.x - o.x;
     const dy = via.y - o.y;
     const afstand = Math.hypot(dx, dy);

@@ -128,7 +128,10 @@ function zombieTextuur(scene: Phaser.Scene, kleur: Kleur): string {
  * Eenmalig een plaatje van een bouwwerk. 'hout' is het echte bouwwerk; 'plan' de doorschijnende blauwe tekening;
  * 'fout' dezelfde tekening in rood (hier kan het niet).
  */
-function bouwTextuur(scene: Phaser.Scene, soort: 'muur' | 'opslag' | 'tent' | 'proviand' | 'wapenkamer', stijl: 'hout' | 'plan' | 'fout'): string {
+/** De plaatjes van een poort: dicht of open, een hele poort van één stuk of één deur (vleugel) van een dubbele. */
+export type PoortStijl = 'hout' | 'plan' | 'fout' | 'open' | 'vleugel' | 'vleugelOpen';
+
+function bouwTextuur(scene: Phaser.Scene, soort: 'muur' | 'opslag' | 'tent' | 'proviand' | 'wapenkamer' | 'poort', stijl: PoortStijl): string {
   const sleutel = `${BOUW}-${soort}-${stijl}`;
   if (scene.textures.exists(sleutel)) return sleutel;
   const marge = 3;
@@ -139,8 +142,10 @@ function bouwTextuur(scene: Phaser.Scene, soort: 'muur' | 'opslag' | 'tent' | 'p
   const ingangStrook = soort === 'proviand' ? instellingen.proviand.ingangStrook : instellingen.tent.ingangStrook;
   // Een stuk muur is sinds 0.16.0 precies zo lang als het stuk (plus een klein beetje): op elke knik staat een paal.
   const vierkant = soort === 'wapenkamer' ? WAPENKAMER_MAAT : OPSLAG_MAAT + 8;
-  const lang = soort === 'muur' ? MUUR_LENGTE + MUUR_OVERLAP : metStrook ? tentB + ingangStrook : vierkant;
-  const hoog = soort === 'muur' ? MUUR_DIKTE : metStrook ? tentH : vierkant;
+  const alsMuur = soort === 'muur' || soort === 'poort';
+  const wkStrook = soort === 'wapenkamer' ? instellingen.wapenkamer.ingangStrook : 0;
+  const lang = alsMuur ? MUUR_LENGTE + MUUR_OVERLAP : metStrook ? tentB + ingangStrook : vierkant + wkStrook;
+  const hoog = alsMuur ? MUUR_DIKTE : metStrook ? tentH : vierkant;
   const doek = scene.textures.createCanvas(sleutel, (lang + marge * 2) * FIJN, (hoog + marge * 2) * FIJN);
   if (!doek) return sleutel;
   const ctx = doek.getContext();
@@ -149,7 +154,7 @@ function bouwTextuur(scene: Phaser.Scene, soort: 'muur' | 'opslag' | 'tent' | 'p
 
   // Eén stuk hek of muur: planken naast elkaar met palen aan de uiteinden.
   const plankenRij = (x: number, y: number, b: number, h: number, staand: boolean) => {
-    if (stijl !== 'hout') {
+    if (stijl === 'plan' || stijl === 'fout') {
       const kleur = stijl === 'plan' ? palet.blauwdruk : palet.roest;
       ctx.fillStyle = doorzichtig(kleur, 0.45);
       ctx.fillRect(x, y, b, h);
@@ -206,6 +211,51 @@ function bouwTextuur(scene: Phaser.Scene, soort: 'muur' | 'opslag' | 'tent' | 'p
     ctx.lineWidth = 1;
     ctx.strokeRect(tentB + 1, 1, ingangStrook - 2, tentH - 2);
     ctx.setLineDash([]);
+  } else if (soort === 'poort') {
+    // De poort (sinds 0.18.1): zo groot als één stuk muur. Dicht: twee houten deuren van staande planken met een
+    // schuine schoor, een donkere naad in het midden. Open: de deuren staan opengeklapt tegen de zijkanten en je ziet
+    // de grond met een drempel. Als tekening: het stippelvlak met de naad.
+    if (stijl === 'plan' || stijl === 'fout') {
+      plankenRij(0, 0, lang, hoog, true);
+      ctx.strokeStyle = doorzichtig(stijl === 'plan' ? palet.blauwdruk : palet.roest, 1);
+      ctx.lineWidth = 1.5;
+      ctx.beginPath(), ctx.moveTo(lang / 2, 2), ctx.lineTo(lang / 2, hoog - 2), ctx.stroke();
+    } else if (stijl === 'open' || stijl === 'vleugelOpen') {
+      // Open: een uitgesleten drempel op de grond, en de deur van boven gezien opengedraaid: een smalle rij planken
+      // langs de rand, vanaf het scharnier (links).
+      ctx.fillStyle = doorzichtig(palet.aarde, 0.55);
+      ctx.fillRect(0, hoog / 2 - 4, lang, 8);
+      ctx.fillStyle = doorzichtig(palet.nachtzwart, 0.35);
+      ctx.fillRect(0, hoog / 2 + 2, lang, 2);
+      const deurLang = stijl === 'open' ? lang / 2 - 10 : lang - 14;
+      plankenRij(10, 0, deurLang, 7, true);
+      if (stijl === 'open') plankenRij(lang - 10 - deurLang, hoog - 7, deurLang, 7, true);
+    } else if (stijl === 'vleugel') {
+      // Eén deur, met het scharnier links: staande planken en een schuine schoor; rechts de naad met de andere deur.
+      plankenRij(0, 2, lang, hoog - 4, true);
+      ctx.strokeStyle = doorzichtig(palet.nachtzwart, 0.6);
+      ctx.lineWidth = 2;
+      ctx.beginPath(), ctx.moveTo(4, hoog - 5), ctx.lineTo(lang - 4, 5), ctx.stroke();
+      ctx.fillStyle = doorzichtig(palet.nachtzwart, 0.8);
+      ctx.fillRect(lang - 2, 2, 2, hoog - 4);
+      ctx.fillStyle = palet.roest.hex;
+      ctx.fillRect(1, 5, 5, 3);
+      ctx.fillRect(1, hoog - 8, 5, 3);
+    } else {
+      const deur = (x: number, b: number, spiegel: boolean) => {
+        plankenRij(x, 2, b, hoog - 4, true);
+        ctx.strokeStyle = doorzichtig(palet.nachtzwart, 0.6);
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(spiegel ? x + b - 3 : x + 3, 5);
+        ctx.lineTo(spiegel ? x + 3 : x + b - 3, hoog - 5);
+        ctx.stroke();
+      };
+      deur(0, lang / 2 - 1, false);
+      deur(lang / 2 + 1, lang / 2 - 1, true);
+      ctx.fillStyle = doorzichtig(palet.nachtzwart, 0.8);
+      ctx.fillRect(lang / 2 - 1, 2, 2, hoog - 4);
+    }
   } else if (soort === 'muur') {
     // Sinds 0.16.0 een muur om op te lopen: een loopbrug van dwarse planken, met aan beide kanten een donkere balk
     // (de rand waar je achter staat) en palen aan de uiteinden.
@@ -258,8 +308,12 @@ function bouwTextuur(scene: Phaser.Scene, soort: 'muur' | 'opslag' | 'tent' | 'p
       ctx.strokeStyle = doorzichtig(palet.nachtzwart, 0.8);
       ctx.lineWidth = 1.2;
       ctx.strokeRect(0.5, 0.5, m - 1, m - 1);
-      // Twee kogelkistjes in de onderste hoek.
-      for (const [kx, ky] of [[m - 22, m - 16], [m - 13, m - 13]] as const) {
+      // De deur rechts (sinds 0.18.1, de ingang), en twee kogelkistjes ervoor in de strook.
+      ctx.fillStyle = palet.nachtzwart.hex;
+      ctx.fillRect(m - 3, m / 2 - 12, 4, 24);
+      ctx.fillStyle = doorzichtig(palet.aarde, 0.35);
+      ctx.fillRect(m + 1, m / 2 - 14, 6, 28);
+      for (const [kx, ky] of [[m + 6, 6], [m + 8, m - 16]] as const) {
         ctx.fillStyle = palet.mosgrauw.hex;
         ctx.fillRect(kx, ky, 10, 8);
         ctx.fillStyle = doorzichtig(palet.oudPapier, 0.5);
@@ -793,6 +847,10 @@ export const vormen: Uiterlijk = {
       }
     }
     return scene.add.image(0, 0, sleutel).setScale(1 / FIJN);
+  },
+
+  poortTextuur(scene, stijl) {
+    return bouwTextuur(scene, 'poort', stijl);
   },
 
   bouwStuk(scene, soort, stijl) {

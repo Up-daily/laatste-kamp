@@ -233,6 +233,11 @@ export class SpelScene extends Phaser.Scene {
     const pp = instellingen.proviand.plek;
     this.proviand = new Proviand(this, DIEPTE.bouw, this.vuur.x + pp.dx, this.vuur.y + pp.dy);
     this.tenten.ook = () => this.proviand.vast;
+    this.tenten.ookMeer = () => this.bouw.vast;
+    this.bouw.poortVeranderd = () => {
+      this.muurloop.grondVeranderd();
+      this.overlevenden?.poortVeranderd();
+    };
     this.bouw.extraBezet = () => [...this.tenten.vlakken, this.proviand.draai];
     // Op de muur lopen (sinds 0.16.0). Eigen gebouwen bepalen de kant van een trap bij een open muur.
     this.muurloop = new Muurloop(this, this.bouw, () => [
@@ -264,6 +269,7 @@ export class SpelScene extends Phaser.Scene {
     // Samen de nacht door (B8): de muur op, schieten met kogels uit de gezamenlijke voorraad, en zombies vallen hen aan.
     const ov = this.overlevenden;
     ov.muurloop = this.muurloop;
+    ov.muren = this.bouw;
     ov.vuur = this.vuur;
     ov.zoekZombie = (x, y, bereik, boven) => this.zombieInZicht(x, y, bereik, boven);
     // Sinds 0.18.0 alleen uit de wapenkamer (nooit meer uit de voorraad van de held).
@@ -1059,6 +1065,7 @@ export class SpelScene extends Phaser.Scene {
     this.dagKlok = 0;
     this.verschenenVandaag = false;
     this.overlevenden.nieuweDag();
+    this.bouw.zetPoorten(true);
     if (!this.held.levend) this.held.zetTerug();
     // Wie nog aan het vluchten is, vervaagt.
     this.zombies.laatVluchtersGaan();
@@ -1262,6 +1269,8 @@ export class SpelScene extends Phaser.Scene {
       this.cameras.main.centerOn(this.held.x, this.held.y);
     }
     this.schuifSfeer(1);
+    // De poorten gaan 's nachts dicht (sinds 0.18.1).
+    this.bouw.zetPoorten(false);
     this.zombies.startNacht(nachtVan(nummer));
     // Het eten van deze nacht (verborgen, sinds 0.12.1): verdeeld over de zombies die komen.
     const { perPersoon, spreiding } = instellingen.eten;

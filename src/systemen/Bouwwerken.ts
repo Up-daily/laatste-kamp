@@ -37,6 +37,7 @@ import { scherm } from '../scherm';
 import { geluid } from './Geluid';
 import type { Bos } from './Bos';
 import type { Kamp, VerschijnVerbod } from './Kamp';
+import type { VastDeel } from './vastVlak';
 import { type Gedraaid, wereld, omhulsel, midden, totGedraaid, lijnLokaal, eigenVlak, raken } from './draai';
 
 export type BouwSoort = 'muur' | 'opslag' | 'tent' | 'proviand' | 'wapenkamer';
@@ -90,6 +91,12 @@ export interface Bouwwerk extends Vorm {
    * het spel uitrekende; `hand` de kant die de speler koos door erop te tikken (of null); `beeld` het plaatje.
    */
   trap?: { kant: 1 | -1; hand: 1 | -1 | null; beeld: Phaser.GameObjects.Image | null };
+  /**
+   * Muur (sinds 0.18.1): dit stuk is een deur van een poort; overdag open, 's nachts dicht. Een poort is twee stukken
+   * breed (twee deuren); `scharnierB`: de deur hangt aan de b-kant van het stuk. `heel`: een poort van één stuk
+   * (een muur van maar één stuk), met twee kleine deuren.
+   */
+  poort?: { open: boolean; scharnierB: boolean; heel: boolean };
   /** Opslag: het getal "12/30" en de stammen die erin liggen. */
   bordje?: Phaser.GameObjects.Text;
   stapel?: Phaser.GameObjects.Image[];
@@ -570,7 +577,9 @@ export class Bouwwerken implements VerschijnVerbod {
     }
     const vakjes = soort === 'wapenkamer' ? instellingen.wapenkamer.vakjes : instellingen.opslag.vakjes;
     const half = (vakjes / 2) * this.vakje;
-    return { cx, cy, hoek, lax: -half, lay: -half, lbx: half, lby: half };
+    // De wapenkamer is sinds 0.18.1 vast, met rechts een vrije strook vóór de ingang (zoals de tent).
+    const strook = soort === 'wapenkamer' ? instellingen.wapenkamer.ingangStrook : 0;
+    return { cx, cy, hoek, lax: -half, lay: -half, lbx: half + strook, lby: half };
   }
 
   /** Kan een opslag hier (midden op rasterpunt gx, gy)? */
@@ -683,6 +692,14 @@ export class Bouwwerken implements VerschijnVerbod {
     this.werkKnopenBij();
     this.muurVorm();
     for (const b of nieuw) this.muurStaat(b, false);
+    // Sinds 0.18.1 met een poort: het stuk aan de onderkant (zonder trap), meteen af.
+    const poort = [...nieuw].filter((b) => !b.trap).sort((a, b) => b.y - a.y)[0];
+    if (poort) {
+      const direct = this.directBouwen;
+      this.directBouwen = true;
+      this.maakPoort(poort);
+      this.directBouwen = direct;
+    }
   }
 
   /** De opslag als bouwtekening neerzetten. Geeft hem, of null als het hier niet kan. */
@@ -700,6 +717,96 @@ export class Bouwwerken implements VerschijnVerbod {
     b.stapel = [];
     this.misschienMeteenAf(b);
     return b;
+  }
+
+  /** Staan de poorten open (overdag) of dicht ('s nachts)? */
+  private poortenOpen = true;
+  /** Een poort ging open of dicht, of kwam erbij (voor de routes van overlevenden). */
+  poortVeranderd: () => void = () => {};
+
+  /**
+   * Een stuk muur wordt een poort (sinds 0.18.1). Een poort is twee stukken breed: het stuk waar je op tikte en het
+   * stuk ernaast (bij voorkeur aan de b-kant), elk met één deur; samen een dubbele deur. Heeft het stuk geen buur
+   * (een muur van één stuk), dan wordt alleen dat stuk een poort. Elk stuk wordt een tekening van een deur
+   * (poort.hout per deur); was het af, dan is daar even een gat tot de poort er staat. Een trap op die stukken
+   * schuift naar een ander stuk van de muur. Geeft false als het geen stuk muur is (of al een poort).
+   */
+  maakPoort(b: Bouwwerk): boolean {
+    if (b.soort !== 'muur' || b.poort || !this.lijst.includes(b)) return false;
+    const zelfde = (x1: number, y1: number, x2: number, y2: number) => Math.hypot(x1 - x2, y1 - y2) < 2;
+    // Een buur die precies op één uiteinde aansluit (geen T-splitsing) en nog geen poort is.
+    const buurBij = (x: number, y: number): Bouwwerk | null => {
+      const daar = this.lijst.filter((o) => o !== b && o.soort === 'muur' && (zelfde(o.ax, o.ay, x, y) || zelfde(o.bx, o.by, x, y)));
+      return daar.length === 1 && !daar[0].poort ? daar[0] : null;
+    };
+    const buurB = buurBij(b.bx, b.by);
+    const buur = buurB ?? buurBij(b.ax, b.ay);
+    const deuren: { stuk: Bouwwerk; scharnierB: boolean }[] = [];
+    if (buur) {
+      // De deuren hangen aan de buitenkant (aan de palen), en sluiten in het midden op elkaar aan.
+      const midden = buurB ? { x: b.bx, y: b.by } : { x: b.ax, y: b.ay };
+      deuren.push({ stuk: b, scharnierB: !buurB });
+      deuren.push({ stuk: buur, scharnierB: zelfde(buur.ax, buur.ay, midden.x, midden.y) });
+    } else {
+      deuren.push({ stuk: b, scharnierB: false });
+    }
+    for (const { stuk, scharnierB } of deuren) {
+      const wasAf = stuk.af;
+      stuk.poort = { open: this.poortenOpen, scharnierB, heel: !buur };
+      stuk.nodig = instellingen.poort.hout;
+      stuk.hout = 0;
+      stuk.af = false;
+      stuk.max = instellingen.poort.leven;
+      stuk.leven = stuk.max;
+      stuk.plan.setTexture(uiterlijk.poortTextuur(this.scene, 'plan'));
+      this.zetNeer(stuk.plan, stuk);
+      this.toonPoort(stuk);
+      if (stuk.trap) {
+        const groep = stuk.groep ?? [stuk];
+        const i = groep.indexOf(stuk);
+        const nieuw = [2, -2, 3, -3, 4, -4].map((d) => groep[(i + d + groep.length) % groep.length]).find((x) => x && !x.poort && !x.trap && !deuren.some((d) => d.stuk === x));
+        if (nieuw) nieuw.trap = { kant: 1, hand: null, beeld: null };
+        stuk.trap.beeld?.destroy();
+        stuk.trap = undefined;
+      }
+      if (this.directBouwen) {
+        stuk.hout = stuk.nodig;
+        stuk.af = true;
+      }
+      this.toonVoortgang(stuk);
+      if (wasAf && !stuk.af) this.muurStaat(stuk, true);
+      if (stuk.af) this.muurStaat(stuk, false);
+    }
+    this.werkMuurVakBij();
+    this.werkKnopenBij();
+    this.muurVorm();
+    this.poortVeranderd();
+    return true;
+  }
+
+  /** Het plaatje van een deur van de poort: open of dicht, en aan welke kant hij hangt. */
+  private toonPoort(b: Bouwwerk): void {
+    if (!b.poort) return;
+    const { open, heel, scharnierB } = b.poort;
+    const stijl = heel ? (open ? 'open' : 'hout') : open ? 'vleugelOpen' : 'vleugel';
+    b.echt.setTexture(uiterlijk.poortTextuur(this.scene, stijl));
+    this.zetNeer(b.echt, b);
+    b.echt.setFlipX(scharnierB);
+    if (b.af || b.hout > 0) this.toonVoortgang(b);
+  }
+
+  /** Overdag gaan alle poorten open, 's nachts dicht (sinds 0.18.1). */
+  zetPoorten(open: boolean): void {
+    if (this.poortenOpen === open) return;
+    this.poortenOpen = open;
+    let erWas = false;
+    for (const b of this.lijst) {
+      if (!b.poort) continue;
+      b.poort.open = open;
+      this.toonPoort(b);
+      erWas = true;
+    }
+    if (erWas) this.poortVeranderd();
   }
 
   /** Testmenu "Direct bouwen" (sinds 0.18.0): alles wat je plaatst is meteen af, zonder hout of lappen. */
@@ -721,6 +828,7 @@ export class Bouwwerken implements VerschijnVerbod {
     b.af = true;
     b.leven = b.max;
     this.toonVoortgang(b);
+    this.werkVastBij();
   }
 
   /** Een tent als bouwtekening neerzetten (B6). Geeft hem, of null als het hier niet kan. */
@@ -791,7 +899,7 @@ export class Bouwwerken implements VerschijnVerbod {
     const x = (v.ax + v.bx) / 2;
     const y = (v.ay + v.by) / 2;
     beeld.setPosition(x, y);
-    if (soort === 'muur' && beeld.texture.key.includes('-muur-')) {
+    if (soort === 'muur' && (beeld.texture.key.includes('-muur-') || beeld.texture.key.includes('-poort-'))) {
       const lengte = Math.hypot(v.bx - v.ax, v.by - v.ay);
       // Het plaatje is zo lang als één vakje plus MUUR_OVERLAP (en 2 x 3 rand): rekken tot de lengte van dit stuk.
       const plaatje = this.vakje + MUUR_OVERLAP + 6;
@@ -958,6 +1066,7 @@ export class Bouwwerken implements VerschijnVerbod {
         this.werkMuurVakBij();
         geluid.speel('stukAf', doel);
         if (b.soort === 'muur') this.muurStaat(b, false);
+        if (b.poort) this.poortVeranderd();
       }
       this.toonVoortgang(b);
     });
@@ -1134,7 +1243,10 @@ export class Bouwwerken implements VerschijnVerbod {
       // smal dwarsbalkje. Alleen op een echte hoek (de muur draait meer dan muur.paalVanafGraden), een uiteinde of een
       // T-splitsing (of waar drie of meer stukken samenkomen) staat een vierkante paal, gedraaid met de muur mee.
       const draai = Math.PI - scherpst;
-      const naad = hoeken.length === 2 && !p.t && draai <= Phaser.Math.DegToRad(instellingen.muur.paalVanafGraden);
+      // Naast een poort staat altijd een paal (hij hangt ertussen).
+      // Tussen de twee deuren van een poort: niets (ze sluiten op elkaar aan).
+      if (hoeken.length === 2 && !p.t && p.stukken.every((b) => b.poort)) continue;
+      const naad = hoeken.length === 2 && !p.t && !p.stukken.some((b) => b.poort) && draai <= Phaser.Math.DegToRad(instellingen.muur.paalVanafGraden);
       if (naad) {
         // Langs de muur: van de ene richting naar de andere (de middellijn van de bocht).
         const rx = Math.cos(hoeken[0]) - Math.cos(hoeken[1]);
@@ -1160,7 +1272,17 @@ export class Bouwwerken implements VerschijnVerbod {
 
   // ---------------------------------------------------------------- botsen en kapotslaan
 
+  /** De vaste gebouwen hiervan (sinds 0.18.1 de wapenkamer, als hij af is): je loopt eromheen. */
+  readonly vast: VastDeel[] = [];
+
+  private werkVastBij(): void {
+    this.vast.length = 0;
+    const half = (instellingen.wapenkamer.vakjes / 2) * this.vakje;
+    for (const b of this.lijst) if (b.soort === 'wapenkamer' && b.af && b.draai) this.vast.push({ ...omhulsel(b.draai), draai: b.draai, vastLbx: half });
+  }
+
   private werkMuurVakBij(): void {
+    this.werkVastBij();
     const half = instellingen.muur.dikte / 2 + 40;
     let links = Infinity;
     let boven = Infinity;
@@ -1202,6 +1324,7 @@ export class Bouwwerken implements VerschijnVerbod {
     const v = this.vakje;
     const bakje = this.muurBakjes.get(Math.floor(p.y / v) * 4096 + Math.floor(p.x / v)) ?? Bouwwerken.GEEN;
     for (const b of bakje) {
+      if (b.poort?.open) continue; // een open poort: je loopt erdoor (sinds 0.18.1)
       const minimaal = straal + half;
       if (p.x < Math.min(b.ax, b.bx) - minimaal || p.x > Math.max(b.ax, b.bx) + minimaal) continue;
       if (p.y < Math.min(b.ay, b.by) - minimaal || p.y > Math.max(b.ay, b.by) + minimaal) continue;
@@ -1246,6 +1369,7 @@ export class Bouwwerken implements VerschijnVerbod {
     this.toonVoortgang(b);
     this.werkMuurVakBij();
     this.muurStaat(b, true);
+    if (b.poort) this.poortVeranderd();
     return true;
   }
 
@@ -1257,6 +1381,7 @@ export class Bouwwerken implements VerschijnVerbod {
     let beste: Bouwwerk | null = null;
     let afstand = marge;
     for (const b of bakje) {
+      if (b.poort) continue; // op een poort loop je niet (sinds 0.18.1)
       const d = totLijn(p.x, p.y, b.ax, b.ay, b.bx, b.by).d;
       if (d <= afstand) {
         afstand = d;
@@ -1286,7 +1411,7 @@ export class Bouwwerken implements VerschijnVerbod {
       vorige = sleutel;
       const bakje = this.muurBakjes.get(sleutel);
       if (!bakje) continue;
-      for (const b of bakje) if (snijden(lijn, b)) return true;
+      for (const b of bakje) if (!b.poort?.open && snijden(lijn, b)) return true;
     }
     return false;
   }

@@ -30,6 +30,8 @@ export class Tenten {
   readonly lijst: Tent[] = [];
   /** De andere vaste gebouwen (de proviand), voor wegduwen en omlopen. */
   ook: () => readonly VastDeel[] = () => [];
+  /** Nog meer vaste gebouwen (sinds 0.18.1 de wapenkamer). */
+  ookMeer: () => readonly VastDeel[] = () => [];
 
   constructor(
     private readonly scene: Phaser.Scene,
@@ -56,11 +58,12 @@ export class Tenten {
   duwWeg(p: { x: number; y: number }, straal: number): void {
     duwWegVan(this.lijst, p, straal);
     duwWegVan(this.ook(), p, straal);
+    duwWegVan(this.ookMeer(), p, straal);
   }
 
   /** Op weg naar `doel`: staat er een tent (of ander vast gebouw) tussen, dan eerst naar de beste hoek ervan. */
   omweg(p: { x: number; y: number }, doel: { x: number; y: number }, straal: number): { x: number; y: number } {
-    return omwegVan(this.lijst, p, doel, straal) ?? omwegVan(this.ook(), p, doel, straal) ?? doel;
+    return omwegVan(this.lijst, p, doel, straal) ?? omwegVan(this.ook(), p, doel, straal) ?? omwegVan(this.ookMeer(), p, doel, straal) ?? doel;
   }
 
   /** Een nieuwe tent (B6, gemaakt van lappen), met het midden van de tent zelf op (x, y). */
