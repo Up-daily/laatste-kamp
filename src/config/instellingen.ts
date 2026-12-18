@@ -180,8 +180,8 @@ export const instellingen = {
     schuifRand: 56, //        sleep je een gebouw tot zo dicht bij de rand van het scherm, dan schuift het beeld mee
     schuifSnelheid: 520, //   zo snel (beeldpunten op het scherm per seconde)
     // Twee vingers bij een gebouw (sinds 0.14.0): wat het eerst over zijn drempel gaat, bepaalt het gebaar tot je loslaat.
-    draaiDrempel: 12, //      ronddraaien: zoveel graden, dan draait de tekening (vrij, in elke hoek)
-    zoomDrempel: 0.12, //     uit elkaar of naar elkaar toe: zoveel (12%), dan zoomt het beeld
+    // Sinds 0.18.2: twee vingers in de bouwstand is altijd draaien (geen drempels meer voor draaien of zoomen).
+    pakMarge: 24, //          begin je zo dicht (schermpunten) bij de tekening van een gebouw, dan sleep je hem; anders schuift het beeld
   },
 
   /** Opslag (K9 en K10): een vierkant hekje. Pas als hij af is, kun je er hout in leggen en weer uit halen. */

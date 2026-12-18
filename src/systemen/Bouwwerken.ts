@@ -97,6 +97,8 @@ export interface Bouwwerk extends Vorm {
    * (een muur van maar één stuk), met twee kleine deuren.
    */
   poort?: { open: boolean; scharnierB: boolean; heel: boolean };
+  /** Met `Direct bouwen` of de testommuring gebouwd, zonder hout (sinds 0.18.2): weghalen geeft dan niets terug. */
+  gratis?: boolean;
   /** Opslag: het getal "12/30" en de stammen die erin liggen. */
   bordje?: Phaser.GameObjects.Text;
   stapel?: Phaser.GameObjects.Image[];
@@ -683,6 +685,7 @@ export class Bouwwerken implements VerschijnVerbod {
       const b = this.maak('muur', { ax: p.x, ay: p.y, bx: q.x, by: q.y }, instellingen.muur.houtPerStuk, instellingen.muur.leven);
       b.groep = nieuw;
       b.hout = b.nodig;
+      b.gratis = true;
       b.af = true;
       this.toonVoortgang(b);
       nieuw.push(b);
@@ -755,6 +758,7 @@ export class Bouwwerken implements VerschijnVerbod {
       stuk.poort = { open: this.poortenOpen, scharnierB, heel: !buur };
       stuk.nodig = instellingen.poort.hout;
       stuk.hout = 0;
+      stuk.gratis = false;
       stuk.af = false;
       stuk.max = instellingen.poort.leven;
       stuk.leven = stuk.max;
@@ -772,6 +776,7 @@ export class Bouwwerken implements VerschijnVerbod {
       if (this.directBouwen) {
         stuk.hout = stuk.nodig;
         stuk.af = true;
+        stuk.gratis = true;
       }
       this.toonVoortgang(stuk);
       if (wasAf && !stuk.af) this.muurStaat(stuk, true);
@@ -816,6 +821,7 @@ export class Bouwwerken implements VerschijnVerbod {
   private misschienMeteenAf(b: Bouwwerk): void {
     if (!this.directBouwen) return;
     b.hout = b.nodig;
+    b.gratis = true;
     if (b.soort === 'tent' || b.soort === 'proviand') {
       this.lijst.splice(this.lijst.indexOf(b), 1);
       this.verwijderBeeld(b);
@@ -1169,7 +1175,8 @@ export class Bouwwerken implements VerschijnVerbod {
       if (b.hout > 0) this.lappenTerug(b.hout);
       return;
     }
-    const terug = (b.af ? Math.floor(b.nodig * instellingen.bouwen.afbreekTerug) : b.hout) + b.inhoud;
+    // Gratis gebouwd (Direct bouwen, testommuring): er komt geen hout terug, dus ook geen stammen op de grond.
+    const terug = b.gratis ? b.inhoud : (b.af ? Math.floor(b.nodig * instellingen.bouwen.afbreekTerug) : b.hout) + b.inhoud;
     this.verwijderBeeld(b);
     if (b.af) this.werkMuurVakBij();
     if (b.soort === 'muur') {
@@ -1365,6 +1372,7 @@ export class Bouwwerken implements VerschijnVerbod {
     if (b.leven > 0) return false;
     b.af = false;
     b.hout = 0;
+    b.gratis = false;
     b.leven = b.max;
     this.toonVoortgang(b);
     this.werkMuurVakBij();
