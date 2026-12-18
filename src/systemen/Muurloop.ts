@@ -42,7 +42,7 @@ export interface Klimmer extends Punt {
 }
 
 /** Waar een trap ligt: het midden, de richting naar boven (van de voet naar de muur toe) en de richting uit de muur. */
-interface TrapVorm {
+export interface TrapVorm {
   stuk: Bouwwerk;
   cx: number;
   cy: number;
@@ -108,6 +108,40 @@ export class Muurloop {
     this.stukOnderHeld = null;
     this.held?.zetHoogte(0);
     this.trappen.length = 0;
+  }
+
+  /** Alle trappen die er nu staan (stuk af), voor de overlevenden (sinds 0.17.0). */
+  get alleTrappen(): readonly TrapVorm[] {
+    return this.trappen;
+  }
+
+  /** Waar je op de grond bij de voet van een trap staat (een stapje ervoor). */
+  trapVoet(t: TrapVorm): Punt {
+    const terug = 6;
+    return { x: t.cx - t.ux * (t.lengte / 2 + terug), y: t.cy - t.uy * (t.lengte / 2 + terug) };
+  }
+
+  /** Waar de trap bovenaan op de muur uitkomt (op de middellijn van het stuk, ter hoogte van de bovenkant van de trap). */
+  trapTop(t: TrapVorm): Punt {
+    // Op de middellijn van de muur, ter hoogte van het bovenste stuk van de trap.
+    const x = t.cx + t.ux * (t.lengte / 2 - 8) - t.nx * (t.breedte / 2 + instellingen.muur.dikte / 2);
+    const y = t.cy + t.uy * (t.lengte / 2 - 8) - t.ny * (t.breedte / 2 + instellingen.muur.dikte / 2);
+    return { x, y };
+  }
+
+  /**
+   * Gaat stuk b kapot onder iemand op p (met straal): waar komt hij op de grond? Aan de binnenkant: de kant van de
+   * trap van dat stuk, of bij een stuk zonder trap de kant die zombies niet kunnen bereiken (sinds 0.16.0).
+   */
+  landPlek(b: Bouwwerk, p: Punt, straal: number): Punt {
+    const half = instellingen.muur.dikte / 2;
+    const lengte = Math.hypot(b.bx - b.ax, b.by - b.ay) || 1;
+    const dx = (b.bx - b.ax) / lengte;
+    const dy = (b.by - b.ay) / lengte;
+    const kant = b.trap ? (b.trap.hand ?? b.trap.kant) : this.binnenKant(b);
+    const t = Phaser.Math.Clamp((p.x - b.ax) * dx + (p.y - b.ay) * dy, 0, lengte);
+    const afstand = half + straal + 2;
+    return { x: b.ax + dx * t - dy * kant * afstand, y: b.ay + dy * t + dx * kant * afstand };
   }
 
   /** Bouwstand: ligt er een trap bij p (binnen \`bereik\`)? Dan klapt hij om. Geeft true als er een trap omklapte. */
@@ -188,14 +222,9 @@ export class Muurloop {
       this.stukOnderHeld = ander;
       return;
     }
-    const lengte = Math.hypot(b.bx - b.ax, b.by - b.ay) || 1;
-    const dx = (b.bx - b.ax) / lengte;
-    const dy = (b.by - b.ay) / lengte;
-    const kant = b.trap ? (b.trap.hand ?? b.trap.kant) : this.binnenKant(b);
-    const t = Phaser.Math.Clamp((h.x - b.ax) * dx + (h.y - b.ay) * dy, 0, lengte);
-    const afstand = half + h.straal + 2;
-    h.x = b.ax + dx * t - dy * kant * afstand;
-    h.y = b.ay + dy * t + dx * kant * afstand;
+    const plek = this.landPlek(b, h, h.straal);
+    h.x = plek.x;
+    h.y = plek.y;
     this.naarGrond(h);
   }
 
@@ -323,6 +352,9 @@ export class Muurloop {
     const begin = performance.now();
     const muren = this.bouw.lijst.filter((b) => b.soort === 'muur');
     const metTrap = muren.filter((b) => b.trap);
+    // De lijst opnieuw opbouwen (toonTrap hieronder zet elke trap van een stuk dat af is er weer in): zo blijven er
+    // geen trappen achter van muren die weg zijn.
+    this.trappen.length = 0;
     if (metTrap.length > 0) {
       const { cel, breed, hoog, dicht, bereikt, rij } = this;
       dicht.fill(0);

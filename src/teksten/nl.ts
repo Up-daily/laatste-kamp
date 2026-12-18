@@ -41,6 +41,7 @@ export const teksten = {
     aangesloten: 'Sluit zich bij je aan',
     honger: (aantal: number) => (aantal === 1 ? 'Iemand heeft honger' : `${aantal} mensen hebben honger`),
     dood: 'Gestorven van de honger',
+    gedood: 'Gevallen in de nacht',
     vertrokken: 'Geen slaapplek: vertrokken',
   },
   /** Wat je vond bij het looten, bijvoorbeeld "+3 kogels, +1 munt". */
@@ -211,6 +212,8 @@ export const teksten = {
     gewoonHakken: 'Gewoon hakken',
     verschijnplekken: 'Toon verschijnplekken',
     ommuring: 'Ommuring rond het vuur',
+    overlevendenErbij: '+2 overlevenden',
+    geenPlek: 'Geen plek meer',
     alleenOverdag: 'Alleen overdag',
     testmodusUit: 'Testmodus uit',
     sluiten: 'Sluiten',

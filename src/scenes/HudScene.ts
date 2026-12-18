@@ -468,9 +468,10 @@ export class HudScene extends Phaser.Scene {
     this.toonMelding(teksten.overlevenden.honger(aantal));
   }
 
-  private overlevendeDood(x: number, y: number): void {
-    this.zweefTekst(x, y - 24, teksten.overlevenden.dood, palet.roest.hex, 18);
-    this.toonMelding(teksten.overlevenden.dood);
+  private overlevendeDood(x: number, y: number, gedood = false): void {
+    const tekst = gedood ? teksten.overlevenden.gedood : teksten.overlevenden.dood;
+    this.zweefTekst(x, y - 24, tekst, palet.roest.hex, 18);
+    this.toonMelding(tekst);
   }
 
   private overlevendenWeg(): void {
@@ -2045,6 +2046,9 @@ export class HudScene extends Phaser.Scene {
         () => (this.spel.tijdSchaal = this.spel.tijdSchaal === 1 ? tijdVersnelling : 1),
       ),
       k(t.zombiesErbij(extraZombies), () => this.spel.extraZombies(extraZombies)),
+      k(t.overlevendenErbij, () => {
+        if (!this.spel.overlevendenErbij()) this.toonMelding(t.geenPlek);
+      }),
       enDicht(t.zwareTest(instellingen.testmenu.zwareTest), () => this.spel.extraZombies(instellingen.testmenu.zwareTest, true)),
       enDicht(t.verschijnplekken, () => this.spel.toonVerschijnplekken()),
       enDicht(t.ommuring, () => this.spel.ommuringRondVuur()),
