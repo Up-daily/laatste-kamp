@@ -2,7 +2,8 @@
 // Hier lopen ook de nachten en dagen: een nacht eindigt pas als de tijd om is én alle zombies dood zijn.
 // Daarna komt de zon op en wordt het dag: geen zombies, en na de dagklok begint vanzelf de nacht
 // (de speler kan de nacht ook eerder starten). Dode zombies blijven liggen tot de dag.
-// Overdag werk je: lichamen doorzoeken (looten), hakken, stammen dragen en bouwen. 's Nachts kan dat niet (zie magWerken).
+// Overdag werk je: hakken, stammen dragen en bouwen. 's Nachts kan dat niet (zie magWerken). Lichamen doorzoeken
+// (looten) kan sinds 0.15.0 ook 's nachts (zie magLooten).
 // Alles wat over het spel heen ligt (titel, joystick, levensbalk, borden) staat in HudScene.
 
 import Phaser from 'phaser';
@@ -27,6 +28,9 @@ import { wapens, type WapenNaam } from '../config/wapens';
 import { Bouwwerken, type Bouwwerk } from '../systemen/Bouwwerken';
 import { Tenten, type Tent } from '../systemen/Tenten';
 import { Overlevenden, type Overlevende } from '../systemen/Overlevenden';
+import { Proviand } from '../systemen/Proviand';
+import { type Hongerbalk, volleBalk, zakHonger, eet, heeftHonger, bijnaLeeg } from '../systemen/honger';
+import { icoonTextuur, type IcoonSoort } from '../uiterlijk/iconen';
 import { geluid } from '../systemen/Geluid';
 import type { Stam } from '../systemen/Stammen';
 import { besturing } from '../systemen/invoer';
@@ -45,11 +49,11 @@ export const BUIT = 'buit';
 export const EERSTE_KEER = 'eerste-keer';
 /** Ervaringspunten verdiend op (x, y): aantal, en hoeveel nieuwe verbeterpunten dat opleverde. */
 export const XP = 'xp';
-/** Eten (B3): de held legde `aantal` eten in een tent op (x, y). */
+/** Eten: de held legde `aantal` eten in de proviand op (x, y). */
 export const ETEN_GELEGD = 'eten-gelegd';
-/** Eten (B3): er is gegeten uit de tent op (x, y). */
+/** Eten (B3): er is gegeten op (x, y) (uit de proviand, of de held uit zijn eigen blikjes). */
 export const GEGETEN = 'gegeten';
-/** Eten (B3): de dag is om en er is niet gegeten. Honger (B4): de held heeft nu honger. */
+/** Honger (B4; sinds 0.15.0 als de hongerbalk leeg raakt): de held heeft nu honger. */
 export const NIET_GEGETEN = 'niet-gegeten';
 /** Honger (B4): de held heeft gegeten en is niet meer zwak. */
 export const HONGER_OVER = 'honger-over';
@@ -116,8 +120,12 @@ export class SpelScene extends Phaser.Scene {
   private rekruteerBalk!: KleineBalk;
   /** Zijn de overlevenden van vandaag al verschenen? */
   private verschenenVandaag = false;
-  /** De tenten (B3): slaapplekken en eten. */
+  /** De tenten (B3): slaapplekken. */
   tenten!: Tenten;
+  /** De proviand (sinds 0.15.0): hier wordt het eten bewaard. */
+  proviand!: Proviand;
+  /** De hongerbalk van de held (sinds 0.15.0). */
+  readonly heldHonger: Hongerbalk = volleBalk();
   /** In de bouwstand: de camera kijkt uitgezoomd naar het kamp, de held staat stil. */
   bouwt = false;
   private zoomVoorBouwen = 1;
@@ -138,8 +146,6 @@ export class SpelScene extends Phaser.Scene {
   /** Bukt hij voor looten of voor oppakken? */
   private lootBukt = false;
   private houtBukt = false;
-  /** Is er vandaag al gegeten (B3)? Elke dag eet iedereen één keer, zodra er eten in een tent ligt. */
-  gegeten = false;
   /** Hoe snel de tijd gaat (testmenu). */
   tijdSchaal = 1;
   /** Doen zombies schade (testmenu)? */
@@ -213,7 +219,13 @@ export class SpelScene extends Phaser.Scene {
     this.held.muren = this.bouw;
     this.bos.bezet = (x, y) => this.bouw.bezet(x, y, instellingen.bouwen.boomAfstand + 10);
     this.tenten = new Tenten(this, DIEPTE.bouw, this.vuur.x + instellingen.tent.eigenPlek.dx, this.vuur.y + instellingen.tent.eigenPlek.dy);
-    this.bouw.extraBezet = () => this.tenten.vlakken;
+    // De proviand (0.15.0): een kist bij het vuur. Hij is vast (zoals een tent) en je kunt er niet op bouwen.
+    const pp = instellingen.proviand.plek;
+    this.proviand = new Proviand(this, DIEPTE.bouw, this.vuur.x + pp.dx, this.vuur.y + pp.dy);
+    this.tenten.ook = () => this.proviand.vast;
+    this.bouw.extraBezet = () => [...this.tenten.vlakken, this.proviand.draai];
+    this.bouw.proviandAf = (x, y, hoek) => this.proviand.wordtHut(x, y, hoek);
+    this.bouw.magProviandhut = () => this.proviand.soort === 'kist';
     // B6: een tent van lappen die af is, wordt een echte tent; een weggehaalde tent-tekening geeft de lappen terug.
     this.bouw.tentAf = (x, y, hoek) => this.tenten.nieuw(x, y, hoek);
     this.bouw.lappenTerug = (aantal) => (this.held.lappen += aantal);
@@ -221,7 +233,7 @@ export class SpelScene extends Phaser.Scene {
     this.held.tenten = this.tenten;
     this.zombies.tenten = this.tenten;
     // Overlevenden (B7): onder de held, boven de zombies.
-    this.overlevenden = new Overlevenden(this, this.tenten, DIEPTE.zombies + 1);
+    this.overlevenden = new Overlevenden(this, this.tenten, this.proviand, DIEPTE.zombies + 1);
     this.overlevenden.bos = this.bos;
     this.rekruteerBalk = uiterlijk.lootBalk(this);
     this.rekruteerBalk.beeld.setDepth(DIEPTE.lootBalk).setVisible(false);
@@ -243,7 +255,7 @@ export class SpelScene extends Phaser.Scene {
     this.beginNacht(1, true);
     this.scene.launch('hud');
     // Alleen in testmodus: het spel bereikbaar maken voor testen in de browser (window.laatsteKamp).
-    if (isTestmodus()) Object.assign(window, { laatsteKamp: this, laatsteKampGeluid: geluid });
+    if (isTestmodus()) Object.assign(window, { laatsteKamp: this, laatsteKampGeluid: geluid, laatsteKampIcoon: (soort: IcoonSoort) => icoonTextuur(this, soort) });
   }
 
   update(_tijd: number, delta: number): void {
@@ -282,7 +294,7 @@ export class SpelScene extends Phaser.Scene {
     if (this.fase === 'nacht') this.munten.update(dt, this.held, this.muntGepakt);
     this.werkLootenBij(dt);
     this.werkHoutBij(dt);
-    this.werkEtenBij();
+    this.werkEtenBij(dt);
     this.werkRekruterenBij(dt);
     this.werkOverlevendenBij(dt);
     this.held.buk(this.lootBukt || this.houtBukt);
@@ -305,8 +317,6 @@ export class SpelScene extends Phaser.Scene {
     // De nacht eindigt als de tijd om is, ook als er nog zombies leven (die vluchten dan weg).
     if (this.fase === 'nacht' && !this.over) {
       this.nachtKlok += dt;
-      // Honger (sinds 0.12.0 geleidelijk): de held wordt in de loop van de nacht steeds zwakker.
-      if (this.held.honger) this.held.zetHongerDeel(this.nachtKlok / nachtVan(this.nacht).duurSeconden);
       if (this.nachtKlok >= nachtVan(this.nacht).duurSeconden) this.zonOp();
     }
     // Het bord "De zon komt op" blijft even staan; daarna wordt het vanzelf dag.
@@ -628,7 +638,7 @@ export class SpelScene extends Phaser.Scene {
     // Een al doorzocht lichaam (met alleen nog kogels) doet pas weer mee als de held kogels kwijt is.
     // Net zo met eten: een lichaam met alleen nog eten doet weer mee als de held eten kwijt is.
     const nogIets = (l: Lichaam) => !l.doorzocht || (l.kogels > 0 && !this.held.kogelsVol) || (l.eten > 0 && !this.held.etenVol);
-    const lichaam = this.magWerken ? this.lichamen.dichtstbij(this.held.x, this.held.y, bereik, nogIets) : null;
+    const lichaam = this.magLooten ? this.lichamen.dichtstbij(this.held.x, this.held.y, bereik, nogIets) : null;
     if (lichaam !== this.lootDoel) {
       this.lootDoel = lichaam;
       this.lootDeel = 0;
@@ -703,12 +713,6 @@ export class SpelScene extends Phaser.Scene {
     return 1 + this.overlevenden.inKamp;
   }
 
-  /** Honger van overlevenden: zo lang (seconden) na het begin van de nacht zijn ze dood (de middag van de volgende dag). */
-  get hongerDuur(): number {
-    const { ochtendSeconden, dagSeconden } = instellingen.dagNacht;
-    return nachtVan(this.nacht).duurSeconden + ochtendSeconden + dagSeconden * instellingen.overlevenden.hongerTotMiddag;
-  }
-
   /**
    * Overlevenden (B7): vanaf de ochtend van dag 4 verschijnen ze kort na het begin van de dag (per vrije slaapplek één).
    * Ze eten, hebben honger, en wie te lang honger heeft, sterft.
@@ -724,7 +728,7 @@ export class SpelScene extends Phaser.Scene {
       }
     }
     if (this.over) return;
-    const uit = this.overlevenden.update(dt, this.fase, this.hongerDuur, this.cameras.main.worldView);
+    const uit = this.overlevenden.update(dt, this.fase, this.cameras.main.worldView);
     for (const x of uit.gegeten) {
       this.events.emit(GEGETEN, x.x, x.y);
       geluid.speel('eten', x);
@@ -758,62 +762,65 @@ export class SpelScene extends Phaser.Scene {
   }
 
   /**
-   * Eten (B3): draagt de held eten en staat hij bij een tent met ruimte, dan legt hij het erin.
-   * Overdag eet iedereen (nu alleen de held) één keer, zodra er eten in een tent ligt.
+   * Eten (sinds 0.15.0 met de proviand en de hongerbalk):
+   * - De hongerbalk van de held zakt; is hij leeg, dan heeft hij honger (zwak, steeds iets zwakker, tot hij eet).
+   * - Draagt de held eten en komt hij langs de proviand, dan legt hij het erin.
+   * - Komt hij langs de proviand met zijn balk onder de helft (instellingen.honger.etenOnder), dan eet hij eruit.
+   * - Heeft hij honger en eten bij zich, dan eet hij dat meteen op (zijn eigen blikjes zijn zijn noodvoorraad).
    */
-  private werkEtenBij(): void {
+  private werkEtenBij(dt: number): void {
     const h = this.held;
-    if (h.eten > 0 && h.levend && !this.over) {
-      const gelegd = this.tenten.legNeer(h, h.eten);
-      if (gelegd) {
-        h.eten -= gelegd.aantal;
-        this.events.emit(ETEN_GELEGD, gelegd.tent.x, gelegd.tent.y, gelegd.aantal);
+    if (this.over) return;
+    const hb = this.heldHonger;
+    if (zakHonger(hb, dt)) {
+      h.zetHonger(true);
+      this.events.emit(NIET_GEGETEN);
+    }
+    if (heeftHonger(hb)) h.zetHongerDeel(hb.leeg / instellingen.honger.heldZwakSeconden);
+    h.zetHongerBalk(hb.balk);
+    if (!h.levend) return;
+    const bijProviand = this.proviand.bij(h);
+    if (h.eten > 0 && bijProviand) {
+      const erin = this.proviand.leg(h.eten);
+      if (erin > 0) {
+        h.eten -= erin;
+        const m = this.proviand.midden;
+        this.events.emit(ETEN_GELEGD, m.x, m.y, erin);
       }
     }
-    // Eten: overdag één keer. Met honger (B4) eet de held meteen als er eten in een tent ligt, ook 's nachts
-    // (dat telt dan voor de dag ervoor: de volgende dag eet hij gewoon weer).
-    // Komt hij langs een tent met eten, dan eet hij daaruit. Heeft hij honger en eten bij zich, dan eet hij dat meteen
-    // op, ook als er ergens anders nog eten in een tent ligt (sinds 0.13.0): zijn eigen blikjes zijn zijn noodvoorraad.
-    const etenNu = (this.fase === 'dag' && !this.gegeten) || h.honger;
-    if (etenNu && !this.over && h.levend) {
-      const tent = this.tenten.pakBij(h);
-      let plek: { x: number; y: number } | null = tent;
-      if (!tent && h.honger && h.eten > 0) {
-        h.eten--;
-        plek = h;
-      }
-      if (plek) {
-        if (this.fase === 'dag') this.gegeten = true;
-        this.events.emit(GEGETEN, plek.x, plek.y);
-        geluid.speel('eten');
-        if (h.honger) {
-          h.zetHonger(false);
-          this.events.emit(HONGER_OVER);
-        }
-      }
+    let plek: { x: number; y: number } | null = null;
+    if (bijProviand && hb.balk < instellingen.honger.etenOnder && this.proviand.pak()) plek = this.proviand.midden;
+    else if (heeftHonger(hb) && h.eten > 0) {
+      h.eten--;
+      plek = h;
+    }
+    if (!plek) return;
+    const hadHonger = heeftHonger(hb);
+    eet(hb);
+    h.zetHongerBalk(1);
+    this.events.emit(GEGETEN, plek.x, plek.y);
+    geluid.speel('eten');
+    if (hadHonger) {
+      h.zetHonger(false);
+      this.events.emit(HONGER_OVER);
     }
   }
 
-  /** Testmenu: eten erbij, eerst in de handen van de held, wat daar niet past in een tent. */
+  /** Testmenu: eten erbij, eerst in de handen van de held, wat daar niet past in de proviand. */
   etenErbij(aantal: number): void {
     const inHanden = Math.min(aantal, instellingen.eten.dragen - this.held.eten);
     this.held.eten += inHanden;
-    this.tenten.vul(aantal - inHanden);
+    this.proviand.leg(aantal - inHanden);
   }
 
-  /**
-   * Een tent die af is afbreken (sinds 0.12.1): de helft van de lappen komt terug (naar beneden afgerond). Eten dat
-   * erin lag, gaat naar een andere tent met ruimte, en anders in de handen van de held (wat niet past, is weg).
-   */
+  /** Een tent die af is afbreken (sinds 0.12.1): de helft van de lappen komt terug (naar beneden afgerond). */
   tentAfbreken(t: Tent): void {
     if (t.eigen) return;
-    const eten = this.tenten.weg(t);
+    this.tenten.weg(t);
     // Wie erin sliep, zoekt een andere vrije plek; anders vertrekt hij (B7).
     const vertrokken = this.overlevenden.tentWeg(t);
     if (vertrokken > 0) this.events.emit(OVERLEVENDEN_WEG, vertrokken);
     this.held.lappen += Math.floor(instellingen.lappen.perTent / 2);
-    const over = this.tenten.vul(eten);
-    this.held.eten = Math.min(instellingen.eten.dragen, this.held.eten + over);
   }
 
   /** Testmenu (B5): lappen erbij, in de handen van de held. */
@@ -827,18 +834,19 @@ export class SpelScene extends Phaser.Scene {
   }
 
   /**
-   * Testmenu (B4): al het eten weg (tenten en handen), en vandaag telt als "niet gegeten". Begint daarna de nacht,
-   * dan heeft de held honger.
+   * Testmenu (B4): al het eten weg (proviand en handen), en iedereens hongerbalk bijna leeg: over een paar seconden
+   * heeft iedereen honger (sinds 0.15.0).
    */
   etenWeg(): void {
-    this.tenten.leeg();
+    this.proviand.leeg();
     this.held.eten = 0;
-    this.gegeten = false;
+    bijnaLeeg(this.heldHonger);
+    this.overlevenden.alleHonger((x) => bijnaLeeg(x));
   }
 
-  /** Alles eten dat er is: in de tenten en in de handen van de held. */
+  /** Alles eten dat er is: in de proviand en in de handen van de held. */
   get etenTotaal(): number {
-    return this.tenten.eten + this.held.eten;
+    return this.proviand.eten + this.held.eten;
   }
 
   /** Ervaringspunten erbij (de HUD toont "+XP" op die plek, en een melding bij een nieuw verbeterpunt). */
@@ -914,9 +922,13 @@ export class SpelScene extends Phaser.Scene {
     return Math.max(0, Math.ceil(instellingen.dagNacht.dagSeconden - this.dagKlok));
   }
 
+  /** Mag de held lichamen doorzoeken? Overdag en (sinds 0.15.0) ook 's nachts, als hij leeft. */
+  get magLooten(): boolean {
+    return (this.fase === 'dag' || this.fase === 'nacht') && this.held.levend && !this.over;
+  }
+
   /**
-   * Mag de held werken (hakken, looten, bouwen)? Alleen overdag en als hij leeft.
-   * 's Nachts is het alleen overleven. Latere stappen (K3 en verder) vragen het hier na.
+   * Mag de held werken (hakken, dragen, bouwen)? Alleen overdag en als hij leeft. Looten mag ook 's nachts (magLooten).
    */
   get magWerken(): boolean {
     return this.fase === 'dag' && this.held.levend && !this.over;
@@ -932,7 +944,6 @@ export class SpelScene extends Phaser.Scene {
     if (this.fase !== 'ochtend' || this.over) return;
     this.fase = 'dag';
     this.dagKlok = 0;
-    this.gegeten = false;
     this.verschenenVandaag = false;
     this.overlevenden.nieuweDag();
     if (!this.held.levend) this.held.zetTerug();
@@ -946,11 +957,6 @@ export class SpelScene extends Phaser.Scene {
   /** "Start de nacht" (of de dag is om): het wordt donker en de volgende golf komt. De held blijft waar hij is. */
   startNacht(): void {
     if (this.fase !== 'dag' || this.over) return;
-    // Niet gegeten vandaag? Dan heeft de held honger (B4): zwak tot hij eet.
-    if (!this.gegeten) {
-      this.held.zetHonger(true);
-      this.events.emit(NIET_GEGETEN);
-    }
     this.beginNacht(this.nacht + 1, false);
   }
 
@@ -995,10 +1001,12 @@ export class SpelScene extends Phaser.Scene {
     // Alle bouwwerken en bouwtekeningen weg.
     this.stopBouwen();
     this.bouw.ruimOp();
-    // De eigen tent blijft staan, maar leeg (besluit 15). Overlevenden zijn weg.
+    // De eigen tent blijft staan, en de proviandkist ook, leeg (besluit 15). Overlevenden zijn weg.
     this.overlevenden.ruimOp();
     this.tenten.ruimOp();
-    this.gegeten = false;
+    this.proviand.ruimOp();
+    eet(this.heldHonger);
+    this.held.zetHongerBalk(1);
     this.stopOppakken();
     this.beginNacht(1, true);
     this.events.emit(OPNIEUW_BEGONNEN);

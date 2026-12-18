@@ -35,9 +35,9 @@ import type { Bos } from './Bos';
 import type { Kamp, VerschijnVerbod } from './Kamp';
 import { type Gedraaid, wereld, omhulsel, midden, totGedraaid, lijnLokaal, eigenVlak, raken } from './draai';
 
-export type BouwSoort = 'muur' | 'opslag' | 'tent';
-/** Een gebouw dat je als geheel neerzet (geen muur). */
-export type GebouwSoort = 'opslag' | 'tent';
+export type BouwSoort = 'muur' | 'opslag' | 'tent' | 'proviand';
+/** Een gebouw dat je als geheel neerzet (geen muur). 'proviand' is de proviandhut (sinds 0.15.0). */
+export type GebouwSoort = 'opslag' | 'tent' | 'proviand';
 /** Waar een bouwwerk van gemaakt wordt. */
 export type Stof = 'hout' | 'lappen';
 
@@ -225,6 +225,10 @@ export class Bouwwerken implements VerschijnVerbod {
   extraBezet: () => readonly Gedraaid[] = () => [];
   /** Een tent is af (B6): maak hier (midden van de tent zelf, in deze hoek) een echte tent. */
   tentAf: (x: number, y: number, hoek: number) => void = () => {};
+  /** Een proviandhut is af (sinds 0.15.0): SpelScene laat de proviand verhuizen. */
+  proviandAf: (x: number, y: number, hoek: number) => void = () => {};
+  /** Mag er een proviandhut komen (is de proviand nog een kist)? SpelScene vult dit in. */
+  magProviandhut: () => boolean = () => true;
   /** Lappen die terugkomen (een tent-tekening weghalen): terug in de handen van de held. */
   lappenTerug: (aantal: number) => void = () => {};
   /** Omtrek van alle stukken muur die af zijn (om snel te weten of iemand er ver vandaan is). */
@@ -532,6 +536,10 @@ export class Bouwwerken implements VerschijnVerbod {
       const { breedte, hoogte, ingangStrook } = instellingen.tent;
       return { cx, cy, hoek, lax: -breedte / 2, lay: -hoogte / 2, lbx: breedte / 2 + ingangStrook, lby: hoogte / 2 };
     }
+    if (soort === 'proviand') {
+      const { breedte, hoogte } = instellingen.proviand.hut;
+      return { cx, cy, hoek, lax: -breedte / 2, lay: -hoogte / 2, lbx: breedte / 2 + instellingen.proviand.ingangStrook, lby: hoogte / 2 };
+    }
     const half = (instellingen.opslag.vakjes / 2) * this.vakje;
     return { cx, cy, hoek, lax: -half, lay: -half, lbx: half, lby: half };
   }
@@ -622,7 +630,20 @@ export class Bouwwerken implements VerschijnVerbod {
 
   /** Een gebouw als bouwtekening neerzetten. */
   plaatsGebouw(soort: GebouwSoort, gx: number, gy: number, hoek = 0): Bouwwerk | null {
+    if (soort === 'proviand') return this.plaatsProviandhut(gx, gy, hoek);
     return soort === 'tent' ? this.plaatsTent(gx, gy, hoek) : this.plaatsOpslag(gx, gy, hoek);
+  }
+
+  /** Een proviandhut als bouwtekening neerzetten (sinds 0.15.0, van hout). Geeft hem, of null als het hier niet kan. */
+  plaatsProviandhut(gx: number, gy: number, hoek = 0): Bouwwerk | null {
+    // Er is maar één proviand: geen tweede tekening, en niet als de hut er al staat.
+    if (this.proviandhutGepland || !this.magProviandhut() || !this.kanGebouw('proviand', gx, gy, hoek)) return null;
+    return this.maak('proviand', this.gebouwDraai('proviand', gx, gy, hoek), instellingen.proviand.hut.hout, 1);
+  }
+
+  /** Staat er een tekening van een proviandhut? (Er kan er maar één zijn.) */
+  get proviandhutGepland(): boolean {
+    return this.lijst.some((b) => b.soort === 'proviand');
   }
 
   /** Een bouwwerk maken: een muur (een lijnstuk) of een gebouw (gedraaid, sinds 0.14.0). */
@@ -633,19 +654,27 @@ export class Bouwwerken implements VerschijnVerbod {
     // tussen twee stukken zit die al af zijn.
     const plan = uiterlijk.bouwStuk(this.scene, soort, 'plan').setDepth(this.diepte + 0.2);
     // Een tent wordt het echte tentplaatje (dat groeit mee met de lappen).
-    const echt = (soort === 'tent' ? uiterlijk.tentPlaatje(this.scene, instellingen.tent.breedte, instellingen.tent.hoogte) : uiterlijk.bouwStuk(this.scene, soort, 'hout')).setDepth(this.diepte);
+    const echt = (
+      soort === 'tent'
+        ? uiterlijk.tentPlaatje(this.scene, instellingen.tent.breedte, instellingen.tent.hoogte)
+        : soort === 'proviand'
+          ? uiterlijk.proviandPlaatje(this.scene)
+          : uiterlijk.bouwStuk(this.scene, soort, 'hout')
+    ).setDepth(this.diepte);
+    // Een tent en een proviandhut liggen met het plaatje op het midden van het gebouw zelf (zonder de strook).
+    const opDraaipunt = soort === 'tent' || soort === 'proviand';
     const m = draai ? midden(draai) : { x: (v.ax + v.bx) / 2, y: (v.ay + v.by) / 2 };
     const b: Bouwwerk = { soort, ax: v.ax, ay: v.ay, bx: v.bx, by: v.by, x: m.x, y: m.y, nodig, hout: 0, af: false, leven, max: leven, inhoud: 0, plan, echt, draai };
     if (draai) {
       // Een gebouw: de plaatjes draaien mee. De tekening ligt op het midden van het hele vlak (bij een tent met de
       // strook), het doek van een tent op het midden van de tent zelf (het draaipunt).
       plan.setPosition(m.x, m.y).setRotation(draai.hoek);
-      echt.setPosition(soort === 'tent' ? draai.cx : m.x, soort === 'tent' ? draai.cy : m.y).setRotation(draai.hoek);
+      echt.setPosition(opDraaipunt ? draai.cx : m.x, opDraaipunt ? draai.cy : m.y).setRotation(draai.hoek);
     } else {
       for (const beeld of [plan, echt]) this.zetNeer(beeld, b);
     }
-    // Bij een tent ligt de tekening onder het doek: het stuk dat al af is, ziet er echt uit.
-    if (soort === 'tent') plan.setDepth(this.diepte - 0.1);
+    // Bij een tent (en een proviandhut) ligt de tekening onder het plaatje: het stuk dat al af is, ziet er echt uit.
+    if (opDraaipunt) plan.setDepth(this.diepte - 0.1);
     this.toonVoortgang(b);
     this.lijst.push(b);
     return b;
@@ -805,6 +834,15 @@ export class Bouwwerken implements VerschijnVerbod {
     this.vlieg(van, doel, () => {
       if (!this.lijst.includes(b)) return;
       geluid.speel('houtLeggen', doel);
+      if (b.hout >= b.nodig && !b.af && b.soort === 'proviand') {
+        // Een proviandhut is af: de echte proviand verhuist erheen (de tekening verdwijnt).
+        geluid.speel('stukAf', doel);
+        this.lijst.splice(this.lijst.indexOf(b), 1);
+        this.verwijderBeeld(b);
+        const d = b.draai;
+        if (d) this.proviandAf(d.cx, d.cy, d.hoek);
+        return;
+      }
       if (b.hout >= b.nodig && !b.af) {
         b.af = true;
         b.leven = b.max;

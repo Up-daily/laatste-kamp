@@ -44,3 +44,6 @@ _verslag/
 # Hulpbestanden van Claude en Wrangler (niet in git)
 .claude/
 .wrangler/
+
+# Voorbeeldplaatjes van internet (alleen als voorbeeld, nooit in het spel of in git)
+_voorbeelden/

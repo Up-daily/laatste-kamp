@@ -97,11 +97,16 @@ export interface Teller {
   getal: Phaser.GameObjects.Text;
 }
 
-/** Een tent (B3), met de blikjes eten die erin bewaard worden (vóór de ingang). */
+/** Een tent (B3). Sinds 0.15.0 alleen om te slapen (het eten gaat in de proviand). */
 export interface TentBeeld {
   beeld: Phaser.GameObjects.Container;
-  /** Zoveel eten ligt erin (van de `plekken` plekken). */
-  zetEten(aantal: number, plekken: number): void;
+}
+
+/** De proviand (sinds 0.15.0): een kist of een hut, met de blikjes eten die erin liggen (zichtbaar). */
+export interface ProviandBeeld {
+  beeld: Phaser.GameObjects.Container;
+  /** Zoveel eten ligt erin (van de `max` plekken). */
+  zetEten(aantal: number, max: number): void;
 }
 
 /** Een lichtplek in de nacht (wereldpunten). */
@@ -137,7 +142,7 @@ export interface Uiterlijk {
    * Een bouwwerk (K9 en K10), met het midden in (0, 0). Een muur ligt horizontaal en is één vakje lang (plus een halve
    * paal aan elke kant): draai en rek hem langs het stuk muur. 'plan' = doorschijnende blauwe tekening, 'fout' = rood.
    */
-  bouwStuk(scene: Phaser.Scene, soort: 'muur' | 'opslag' | 'tent', stijl: 'hout' | 'plan' | 'fout'): Phaser.GameObjects.Image;
+  bouwStuk(scene: Phaser.Scene, soort: 'muur' | 'opslag' | 'tent' | 'proviand', stijl: 'hout' | 'plan' | 'fout'): Phaser.GameObjects.Image;
   /** Een paal op een knooppunt van muren (sinds 0.12.0), van boven gezien, `maat` beeldpunten breed. Midden in (0, 0). */
   muurPaal(scene: Phaser.Scene, maat: number): Phaser.GameObjects.Image;
   /** De bouwgrens: een cirkel (midden in (0, 0)), alleen te zien tijdens het bouwen. */
@@ -172,6 +177,15 @@ export interface Uiterlijk {
   tent(scene: Phaser.Scene, breedte: number, hoogte: number): TentBeeld;
   /** Alleen het plaatje van een tent (zonder blikjes), midden in (0, 0): een tent in aanbouw (B6). */
   tentPlaatje(scene: Phaser.Scene, breedte: number, hoogte: number): Phaser.GameObjects.Image;
+  /** De proviand (sinds 0.15.0): de kist of de hut, midden in (0, 0), ingang rechts, met de blikjes erin. */
+  proviand(scene: Phaser.Scene, soort: 'kist' | 'hut'): ProviandBeeld;
+  /** Alleen het plaatje van de proviandhut (zonder blikjes), midden in (0, 0): een hut in aanbouw. */
+  proviandPlaatje(scene: Phaser.Scene): Phaser.GameObjects.Image;
+  /**
+   * Een klein hongerbalkje (sinds 0.15.0), even breed als het levensbalkje van de held. Zuinig: twee vaste plaatjes
+   * (rand en vulling); `zet` rekt alleen de vulling uit, er wordt niets opnieuw getekend.
+   */
+  hongerBalk(scene: Phaser.Scene): KleineBalk;
   /** Een dode zombie die op de grond ligt, in de kleur van zijn soort, met het hoofd naar rechts. */
   lichaam(scene: Phaser.Scene, kleur: Kleur): Phaser.GameObjects.Container;
   /** Een klein balkje boven een lichaam dat volloopt tijdens het looten. */

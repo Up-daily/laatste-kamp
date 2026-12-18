@@ -191,32 +191,54 @@ export const instellingen = {
     inhoud: 50, //   zoveel hout past erin (later uit te breiden)
   },
 
-  /** Looten: overdag een lichaam doorzoeken. 's Nachts kan het niet. */
+  // (Looten: een lichaam doorzoeken kan overdag en, sinds 0.15.0, ook 's nachts.)
   /**
-   * Tenten (B3): slaapplekken en de plek waar eten bewaard wordt. Je begint met je eigen tentje naast het vuur.
-   * Later (B6) maak je tenten van lappen.
+   * Tenten (B3): slaapplekken. Je begint met je eigen tentje naast het vuur. Later (B6) maak je tenten van lappen.
+   * Sinds 0.15.0 zijn tenten alleen om te slapen: eten gaat in de proviand.
    */
   tent: {
     breedte: 84, //        zo groot is een tent (beeldpunten, van boven gezien)
     hoogte: 62,
     eigenPlek: { dx: -130, dy: -20 }, // waar je eigen tent staat, gezien vanaf het kampvuur
-    eten: 2, //            zoveel eten past in een tent (ook in de eigen tent)
     slaapplekken: 2, //    zoveel overlevenden slapen in een nieuwe tent (de eigen tent: alleen de held)
-    ingangStrook: 22, //   zo breed is de strook vóór de ingang (rechts) waar de blikjes staan: vrij om te lopen, niet om te bouwen
-    legBereik: 34, //      zo dicht bij een tent legt de held vanzelf eten neer
+    ingangStrook: 22, //   zo breed is de strook vóór de ingang (rechts): vrij om te lopen, niet om te bouwen
   },
 
   /**
-   * Honger (B4): wie een dag niet gegeten heeft, heeft vanaf het begin van de nacht honger. De held sterft er niet aan
-   * (besluit 15), maar wordt zwak tot hij eet: minder leven, langzamer, en zijn leven herstelt niet vanzelf.
-   * (Overlevenden: hun leven zakt tot de middag, dan zijn ze dood. Dat komt met de overlevenden, B7.)
+   * De proviand (sinds 0.15.0): hier wordt het eten bewaard. Je begint met een kleine, gratis kist bij het vuur. Later
+   * bouw je (met hout, als je de hakbijl hebt) een proviandhut met meer ruimte; als die af is, verhuist het eten erheen
+   * en verdwijnt de kist. Beide zijn vast (je loopt eromheen) en hebben een vrije strook vóór de ingang (rechts).
    */
-  honger: {
-    heldLeven: 0.6, //      zo'n deel van zijn gewone leven heeft de held met honger aan het eind van de nacht (het zakt geleidelijk, sinds 0.12.0)
-    heldSnelheid: 0.75, //  zo snel loopt hij dan (deel van zijn gewone snelheid; zakt net zo geleidelijk mee)
+  proviand: {
+    plek: { dx: 90, dy: -110 }, // waar de kist staat, gezien vanaf het kampvuur
+    kist: { breedte: 34, hoogte: 26, eten: 6 }, //  zo groot (beeldpunten) en zoveel eten past erin
+    hut: { breedte: 70, hoogte: 56, eten: 20, hout: 15 }, // de proviandhut: maat, eten, en wat hij kost (hout)
+    ingangStrook: 18, //  zo breed is de vrije strook vóór de ingang (rechts)
+    legBereik: 34, //     zo dicht bij de proviand legt de held vanzelf eten erin (en eet hij eruit)
+    tikBereik: 30, //     zo dicht bij de proviand moet je tikken voor het overzicht (schermpunten)
+    overzichtSeconden: 4, // zo lang blijft het overzicht staan (nog een tik sluit het eerder)
   },
 
-  /** Eten (B3): loot je van zombies (blikjes). Iedereen eet één keer per dag uit een tent. */
+  /**
+   * Honger (B4; sinds 0.15.0 een balk). Iedereen heeft een hongerbalk: na het eten is hij vol, daarna zakt hij
+   * langzaam leeg, in ongeveer een dag en een nacht. Leeg = honger:
+   * - De held sterft er niet aan (besluit 15), maar wordt zwak tot hij eet: minder leven, langzamer, en zijn leven
+   *   herstelt niet vanzelf. Dat zakt geleidelijk, over heldZwakSeconden.
+   * - Een overlevende wordt steeds zwakker en is na sterfSeconden dood (tenzij hij eerder eet).
+   * Wie elke ochtend eet, haalt de volgende ochtend net (de balk is dan bijna leeg). Wie een ochtend overslaat, heeft
+   * die dag honger; eten geven de ochtend erna kan hem nog redden (besluit 15).
+   */
+  honger: {
+    balkSeconden: 420, //    zo lang duurt het van een volle balk tot honger (een dag is 300, een nacht 75 tot 120, plus de ochtend)
+    etenOnder: 0.5, //       de held eet uit de proviand als hij erlangs komt en zijn balk onder dit deel is
+    toonOnder: 0.5, //       het balkje boven het hoofd verschijnt onder dit deel
+    heldZwakSeconden: 110, // zo lang na het begin van de honger is de held op zijn zwakst
+    sterfSeconden: 450, //   zo lang na het begin van de honger is een overlevende dood (rond de volgende ochtend)
+    heldLeven: 0.6, //       zo'n deel van zijn gewone leven heeft de held met honger op zijn zwakst
+    heldSnelheid: 0.75, //   zo snel loopt hij dan (deel van zijn gewone snelheid; zakt net zo geleidelijk mee)
+  },
+
+  /** Eten (B3): loot je van zombies (blikjes). Sinds 0.15.0 gaat het in de proviand (zie proviand en honger). */
   /** De voorraden bovenin (sinds 0.12.1). */
   voorraden: {
     verdelingSeconden: 3, //    tik op een vakje: zo lang staat de verdeling "bij je / in het kamp" er
@@ -237,7 +259,6 @@ export const instellingen = {
     snelheid: 95, //           zo snel loopt hij naar zijn tent (de held: 160)
     beslisSeconden: 0.5, //    zo vaak beslist hij iets als hij in beeld is (zuinig: niet elk beeld)
     verBeslisSeconden: 2, //   en zo vaak buiten beeld
-    hongerTotMiddag: 0.5, //   honger: dood op dit deel van de volgende dag (0.5 = de middag)
   },
 
   eten: {
@@ -464,7 +485,7 @@ export const instellingen = {
     verschijnplekkenZoom: 0.15, //  zo ver uitgezoomd (verder dan normaal), zodat je ze ziet
     alleGloedenSeconden: 1.6, //    knop "Toon alle gloeden": zo lang staat elke zeldzaamheid in beeld
     extraLappen: 10, //            knop "+10 lappen" (in de handen van de held)
-    extraEten: 3, //               knop "+3 eten" (in de handen van de held, wat niet past in een tent)
+    extraEten: 3, //               knop "+3 eten" (in de handen van de held, wat niet past in de proviand)
     extraHout: 20, //               knop "+20 hout" (in de opslag, of in de handen als er nog geen opslag is)
     groeiKeer: 30, //               knop "Bomen sneller laten groeien": zoveel keer zo snel
     extraZombies: 10,

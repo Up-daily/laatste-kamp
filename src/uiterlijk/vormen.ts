@@ -1,11 +1,11 @@
 // Fase 1: alles als simpele vormen, in de kleuren van het palet.
 
 import Phaser from 'phaser';
-import { palet, doorzichtig, type Kleur } from '../stijl/palet';
-import { icoon as maakIcoon, tentBlikjeTextuur } from './iconen';
+import { palet, doorzichtig, meng, type Kleur } from '../stijl/palet';
+import { icoon as maakIcoon, proviandBlikjeTextuur } from './iconen';
 import { flakker } from '../stijl/gevoel';
 import { instellingen } from '../config/instellingen';
-import type { TentBeeld, Uiterlijk, Voorwerp } from './uiterlijk';
+import type { ProviandBeeld, TentBeeld, Uiterlijk, Voorwerp } from './uiterlijk';
 
 const GLOED = 'vormen-gloed';
 const VONK = 'vormen-vonk';
@@ -122,13 +122,17 @@ function zombieTextuur(scene: Phaser.Scene, kleur: Kleur): string {
  * Eenmalig een plaatje van een bouwwerk. 'hout' is het echte bouwwerk; 'plan' de doorschijnende blauwe tekening;
  * 'fout' dezelfde tekening in rood (hier kan het niet).
  */
-function bouwTextuur(scene: Phaser.Scene, soort: 'muur' | 'opslag' | 'tent', stijl: 'hout' | 'plan' | 'fout'): string {
+function bouwTextuur(scene: Phaser.Scene, soort: 'muur' | 'opslag' | 'tent' | 'proviand', stijl: 'hout' | 'plan' | 'fout'): string {
   const sleutel = `${BOUW}-${soort}-${stijl}`;
   if (scene.textures.exists(sleutel)) return sleutel;
   const marge = 3;
-  const { breedte: tentB, hoogte: tentH, ingangStrook } = instellingen.tent;
-  const lang = soort === 'muur' ? MUUR_LENGTE + MUUR_DIKTE : soort === 'tent' ? tentB + ingangStrook : OPSLAG_MAAT + 8;
-  const hoog = soort === 'muur' ? MUUR_DIKTE : soort === 'tent' ? tentH : OPSLAG_MAAT + 8;
+  // Een tent en een proviandhut: het gebouw met rechts de strook vóór de ingang.
+  const metStrook = soort === 'tent' || soort === 'proviand';
+  const tentB = soort === 'proviand' ? instellingen.proviand.hut.breedte : instellingen.tent.breedte;
+  const tentH = soort === 'proviand' ? instellingen.proviand.hut.hoogte : instellingen.tent.hoogte;
+  const ingangStrook = soort === 'proviand' ? instellingen.proviand.ingangStrook : instellingen.tent.ingangStrook;
+  const lang = soort === 'muur' ? MUUR_LENGTE + MUUR_DIKTE : metStrook ? tentB + ingangStrook : OPSLAG_MAAT + 8;
+  const hoog = soort === 'muur' ? MUUR_DIKTE : metStrook ? tentH : OPSLAG_MAAT + 8;
   const doek = scene.textures.createCanvas(sleutel, (lang + marge * 2) * FIJN, (hoog + marge * 2) * FIJN);
   if (!doek) return sleutel;
   const ctx = doek.getContext();
@@ -175,9 +179,9 @@ function bouwTextuur(scene: Phaser.Scene, soort: 'muur' | 'opslag' | 'tent', sti
     ctx.strokeRect(x - maat / 2, y - maat / 2, maat, maat);
   };
 
-  if (soort === 'tent') {
-    // Een tent-tekening (B6): het doek als vlak met een stippelrand en de nok, en rechts een lichtere strook voor
-    // de ingang. (Het echte bouwwerk is het tentplaatje zelf.)
+  if (metStrook) {
+    // Een tent-tekening (B6) of een proviandhut (0.15.0): het gebouw als vlak met een stippelrand en de nok, en rechts
+    // een lichtere strook voor de ingang. (Het echte bouwwerk is het plaatje van de tent of de hut zelf.)
     const kleur = stijl === 'fout' ? palet.roest : palet.blauwdruk;
     ctx.fillStyle = doorzichtig(kleur, 0.45);
     ctx.fillRect(0, 0, tentB, tentH);
@@ -290,6 +294,114 @@ function tentTextuur(scene: Phaser.Scene, b: number, h: number): string {
   ctx.strokeRect(0, 0, b - 8, h);
   doek.refresh();
   return sleutel;
+}
+
+/** Planken (van boven gezien) in een rechthoek: hout met naden, licht van linksboven, een donkere rand. */
+function planken(ctx: CanvasRenderingContext2D, x: number, y: number, b: number, h: number, staand: boolean, kleur = palet.hout): void {
+  ctx.fillStyle = kleur.hex;
+  ctx.fillRect(x, y, b, h);
+  const g = ctx.createLinearGradient(x, y, x + b, y + h);
+  g.addColorStop(0, doorzichtig(palet.oudPapier, 0.16));
+  g.addColorStop(1, doorzichtig(palet.nachtzwart, 0.22));
+  ctx.fillStyle = g;
+  ctx.fillRect(x, y, b, h);
+  ctx.strokeStyle = doorzichtig(palet.nachtzwart, 0.45);
+  ctx.lineWidth = 0.7;
+  const stap = 5;
+  ctx.beginPath();
+  if (staand) for (let p = x + stap; p < x + b - 1; p += stap) ctx.moveTo(p, y + 0.5), ctx.lineTo(p, y + h - 0.5);
+  else for (let p = y + stap; p < y + h - 1; p += stap) ctx.moveTo(x + 0.5, p), ctx.lineTo(x + b - 0.5, p);
+  ctx.stroke();
+  ctx.strokeStyle = doorzichtig(palet.nachtzwart, 0.7);
+  ctx.lineWidth = 1;
+  ctx.strokeRect(x, y, b, h);
+}
+
+/**
+ * De proviand (sinds 0.15.0), van boven, ingang rechts:
+ * - kist: een open houten kist met een donkere bodem (daar staan de blikjes in) en een opengeslagen deksel links;
+ * - hut: een schuurtje met een dak van planken (links) en een open voorkant met een vloer (rechts), waar de blikjes staan.
+ */
+function proviandTextuur(scene: Phaser.Scene, soort: 'kist' | 'hut'): string {
+  const sleutel = `vormen-proviand-${soort}`;
+  if (scene.textures.exists(sleutel)) return sleutel;
+  const { breedte: b, hoogte: h } = instellingen.proviand[soort];
+  const marge = 6;
+  const doek = scene.textures.createCanvas(sleutel, (b + marge * 2) * FIJN, (h + marge * 2) * FIJN);
+  if (!doek) return sleutel;
+  const ctx = doek.getContext();
+  ctx.scale(FIJN, FIJN);
+  ctx.translate(marge, marge);
+  // Schaduw op de grond (rechtsonder).
+  ctx.fillStyle = doorzichtig(palet.nachtzwart, 0.4);
+  ctx.fillRect(3, 4, b, h);
+  if (soort === 'kist') {
+    // De wanden: een rand van planken; binnen de donkere bodem.
+    planken(ctx, 0, 0, b, h, true);
+    ctx.fillStyle = meng(palet.aarde, palet.nachtzwart, 0.45);
+    ctx.fillRect(3.5, 3.5, b - 7, h - 7);
+    ctx.strokeStyle = doorzichtig(palet.nachtzwart, 0.6);
+    ctx.lineWidth = 1;
+    ctx.strokeRect(3.5, 3.5, b - 7, h - 7);
+    // IJzeren hoekbeslag.
+    ctx.fillStyle = palet.beton.hex;
+    for (const [x, y] of [[0, 0], [b - 3, 0], [0, h - 3], [b - 3, h - 3]]) ctx.fillRect(x, y, 3, 3);
+    // Het deksel staat open en ligt achterover (links van de kist).
+    planken(ctx, -5, 1, 5, h - 2, false, palet.aarde);
+  } else {
+    const dak = Math.round(b * 0.58);
+    // De vloer van de open voorkant (planken dwars), met palen op de hoeken.
+    planken(ctx, dak - 2, 1, b - dak + 2, h - 2, false, palet.aarde);
+    ctx.fillStyle = doorzichtig(palet.nachtzwart, 0.25);
+    ctx.fillRect(dak - 2, 1, 5, h - 2);
+    // Het dak: twee helften met een nok in het midden (licht van boven).
+    planken(ctx, 0, 0, dak, h / 2, true, palet.roest);
+    planken(ctx, 0, h / 2, dak, h / 2, true, palet.aarde);
+    ctx.strokeStyle = palet.hout.hex;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(-1, h / 2);
+    ctx.lineTo(dak + 1, h / 2);
+    ctx.stroke();
+    ctx.fillStyle = palet.hout.hex;
+    ctx.strokeStyle = doorzichtig(palet.nachtzwart, 0.75);
+    ctx.lineWidth = 1;
+    for (const [x, y] of [[b - 4, 0], [b - 4, h - 4]]) {
+      ctx.fillRect(x, y, 4, 4);
+      ctx.strokeRect(x, y, 4, 4);
+    }
+  }
+  doek.refresh();
+  return sleutel;
+}
+
+/** Waar de blikjes in de proviand staan (in het eigen assenstelsel, midden in 0,0), en hoe groot. */
+function proviandPlekken(soort: 'kist' | 'hut'): { plekken: [number, number][]; maat: number } {
+  const { breedte: b, hoogte: h, eten } = instellingen.proviand[soort];
+  if (soort === 'kist') {
+    // In de kist: rijen van 3.
+    const kolommen = 3;
+    const rijen = Math.ceil(eten / kolommen);
+    const plekken: [number, number][] = [];
+    for (let i = 0; i < eten; i++) {
+      const k = i % kolommen;
+      const r = Math.floor(i / kolommen);
+      plekken.push([(k - (kolommen - 1) / 2) * ((b - 10) / kolommen), (r - (rijen - 1) / 2) * ((h - 9) / rijen)]);
+    }
+    return { plekken, maat: 7 };
+  }
+  // In de hut: op de vloer van de open voorkant, in kolommen van 5.
+  const dak = Math.round(b * 0.58);
+  const per = 5;
+  const kolommen = Math.ceil(eten / per);
+  const vloer = b - dak - 6;
+  const plekken: [number, number][] = [];
+  for (let i = 0; i < eten; i++) {
+    const k = Math.floor(i / per);
+    const r = i % per;
+    plekken.push([-b / 2 + dak + 3 + ((k + 0.5) / kolommen) * vloer, -h / 2 + 4 + ((r + 0.5) / per) * (h - 8)]);
+  }
+  return { plekken, maat: 6 };
 }
 
 /** In elke teller staat het getal even ver rechts van het midden van het icoon (sinds 0.11.0: één nette rij). */
@@ -812,19 +924,70 @@ export const vormen: Uiterlijk = {
   tent(scene, breedte, hoogte): TentBeeld {
     const marge = 10;
     const lijf = scene.add.image(0, 0, tentTextuur(scene, breedte, hoogte)).setDisplaySize(breedte + marge * 2, hoogte + marge * 2);
-    const blikjes: Phaser.GameObjects.Image[] = [];
+    // Sinds 0.15.0 is een tent alleen om te slapen: er staan geen blikjes meer voor de ingang (eten gaat in de proviand).
+    return { beeld: scene.add.container(0, 0, [lijf]) };
+  },
+
+  proviand(scene, soort): ProviandBeeld {
+    const { breedte, hoogte } = instellingen.proviand[soort];
+    const marge = 6;
+    // Het plaatje is iets groter dan het gebouw (schaduw, deksel); het midden van het gebouw ligt op (0, 0).
+    const lijf = scene.add.image(0, 0, proviandTextuur(scene, soort)).setDisplaySize(breedte + marge * 2, hoogte + marge * 2);
     const beeld = scene.add.container(0, 0, [lijf]);
+    const { plekken, maat } = proviandPlekken(soort);
+    const blikjes: Phaser.GameObjects.Image[] = [];
     return {
       beeld,
-      zetEten(aantal, plekken) {
-        // De blikjes staan in een rijtje vóór de ingang (rechts van de tent).
-        while (blikjes.length < plekken) {
-          const i = blikjes.length;
-          const blik = scene.add.image(breedte / 2 + 15, -((plekken - 1) * 9) + i * 18, tentBlikjeTextuur(scene)).setDisplaySize(16, 20);
+      zetEten(aantal) {
+        // De blikjes worden pas gemaakt als ze nodig zijn, en daarna alleen nog aan- of uitgezet.
+        while (blikjes.length < Math.min(aantal, plekken.length)) {
+          const [x, y] = plekken[blikjes.length];
+          const blik = scene.add.image(x, y, proviandBlikjeTextuur(scene)).setDisplaySize(maat, maat * (18 / 14));
           blikjes.push(blik);
           beeld.add(blik);
         }
         blikjes.forEach((b, i) => b.setVisible(i < aantal));
+      },
+    };
+  },
+
+  proviandPlaatje(scene) {
+    const { breedte, hoogte } = instellingen.proviand.hut;
+    const marge = 6;
+    return scene.add.image(0, 0, proviandTextuur(scene, 'hut')).setDisplaySize(breedte + marge * 2, hoogte + marge * 2);
+  },
+
+  hongerBalk(scene) {
+    // Even groot als het levensbalkje van de held (30 x 5), maar dunner (3) en in een eigen kleur: zo zie je dat het
+    // iets anders is. Twee vaste plaatjes: een donkere rand met een gloed-randje, en een witte vulling die getint wordt.
+    const breedte = 30;
+    const hoogte = 3;
+    const RAND = 'vormen-hongerbalk-rand';
+    const VUL = 'vormen-hongerbalk-vul';
+    if (!scene.textures.exists(RAND)) {
+      const g = scene.make.graphics({}, false);
+      g.fillStyle(palet.nachtzwart.getal, 0.75).fillRect(0, 0, (breedte + 4) * FIJN, (hoogte + 4) * FIJN);
+      g.lineStyle(FIJN, palet.hout.getal, 1).strokeRect(FIJN / 2, FIJN / 2, (breedte + 3) * FIJN, (hoogte + 3) * FIJN);
+      g.generateTexture(RAND, (breedte + 4) * FIJN, (hoogte + 4) * FIJN);
+      g.clear();
+      g.fillStyle(palet.wit.getal, 1).fillRect(0, 0, 4, 4);
+      g.generateTexture(VUL, 4, 4);
+      g.destroy();
+    }
+    const rand = scene.add.image(0, 0, RAND).setScale(1 / FIJN);
+    const vulling = scene.add.image(-breedte / 2, 0, VUL).setOrigin(0, 0.5).setDisplaySize(breedte, hoogte);
+    const beeld = scene.add.container(0, 0, [rand, vulling]);
+    let getoond = -1;
+    return {
+      beeld,
+      zet(deel) {
+        const d = Phaser.Math.Clamp(deel, 0, 1);
+        // Alleen bijwerken als het zichtbaar verandert (zuinig).
+        const stap = Math.round(d * breedte);
+        if (stap === getoond) return;
+        getoond = stap;
+        vulling.setVisible(stap > 0).setDisplaySize(Math.max(0.01, stap), hoogte);
+        vulling.setTint((d < 0.25 ? palet.roest : palet.gloed).getal);
       },
     };
   },

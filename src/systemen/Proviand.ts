@@ -1,0 +1,128 @@
+// De proviand (sinds 0.15.0): hier wordt het eten van het kamp bewaard.
+// - Je begint met een kleine, gratis proviandkist bij het vuur. Later bouw je (met hout) een proviandhut met meer
+//   ruimte: je plaatst hem als bouwtekening (zoals een tent), en als hij af is verhuist het eten erheen en verdwijnt de
+//   kist. Er is altijd precies één proviand.
+// - Draagt de held eten en komt hij langs de proviand, dan legt hij het er vanzelf in (hij houdt niets achter: zijn
+//   eigen blikjes op zak zijn alleen wat hij nog niet heeft weggebracht). Is zijn hongerbalk onder de helft, dan eet
+//   hij er ook uit.
+// - Overlevenden lopen elke ochtend naar de proviand, eten daar, en gaan terug naar hun tent (Overlevenden.ts).
+// - De proviand is vast (je loopt eromheen), met een vrije strook vóór de ingang (rechts in zijn eigen assenstelsel),
+//   en kan in elke hoek staan (zoals de andere gebouwen). Wegduwen en omlopen gaan via de tenten (vastVlak.ts).
+// - Bij game over blijft de kist (leeg) op zijn plek bij het vuur; een hut verdwijnt, net als alle bouwwerken.
+
+import Phaser from 'phaser';
+import { instellingen } from '../config/instellingen';
+import { uiterlijk, type ProviandBeeld } from '../uiterlijk/uiterlijk';
+import { type Gedraaid, wereld, omhulsel, totGedraaid } from './draai';
+import type { VastDeel } from './vastVlak';
+
+interface Punt {
+  x: number;
+  y: number;
+}
+
+export type ProviandSoort = 'kist' | 'hut';
+
+export class Proviand {
+  soort: ProviandSoort = 'kist';
+  /** Zoveel eten ligt erin. */
+  eten = 0;
+  /** Het gebouw als vast deel (voor botsen en bouwen). Altijd precies één. */
+  readonly vast: VastDeel[] = [];
+  private beeld: ProviandBeeld;
+
+  constructor(
+    private readonly scene: Phaser.Scene,
+    private readonly diepte: number,
+    private readonly kistX: number,
+    private readonly kistY: number,
+  ) {
+    this.vast.push(this.deel('kist', kistX, kistY, 0));
+    this.beeld = this.maakBeeld('kist', kistX, kistY, 0);
+  }
+
+  /** Zoveel eten past erin. */
+  get max(): number {
+    return instellingen.proviand[this.soort].eten;
+  }
+
+  /** De gedraaide rechthoek (met de strook): daar kan niets anders gebouwd worden. */
+  get draai(): Gedraaid {
+    return this.vast[0].draai;
+  }
+
+  /** Het midden van het gebouw zelf (voor meldingen en het vliegende blikje). */
+  get midden(): Punt {
+    return { x: this.draai.cx, y: this.draai.cy };
+  }
+
+  /** Is p (met `bereik` speling) bij de proviand? */
+  bij(p: Punt, bereik: number = instellingen.proviand.legBereik): boolean {
+    return totGedraaid(p.x, p.y, this.draai) <= bereik;
+  }
+
+  /** Eten erin leggen, zoveel als past. Geeft hoeveel erin ging. */
+  leg(aantal: number): number {
+    const erin = Math.max(0, Math.min(aantal, this.max - this.eten));
+    if (erin > 0) this.zet(this.eten + erin);
+    return erin;
+  }
+
+  /** Eén eten eruit halen om op te eten. Geeft false als hij leeg is. */
+  pak(): boolean {
+    if (this.eten <= 0) return false;
+    this.zet(this.eten - 1);
+    return true;
+  }
+
+  /** Waar een overlevende (nummer `n`) staat als hij komt eten: vóór de ingang, naast elkaar in een rijtje. */
+  standPlek(n: number): Punt {
+    const d = this.draai;
+    const rij = n % 4;
+    const breedte = d.lby - d.lay;
+    return wereld(d.lbx + 14 + Math.floor(n / 4) * 18, d.lay + ((rij + 0.5) / 4) * breedte, d);
+  }
+
+  /** De hut is af (gebouwd van hout): het eten verhuist erheen en de kist verdwijnt. */
+  wordtHut(x: number, y: number, hoek: number): void {
+    this.beeld.beeld.destroy();
+    this.soort = 'hut';
+    this.vast[0] = this.deel('hut', x, y, hoek);
+    this.beeld = this.maakBeeld('hut', x, y, hoek);
+    this.zet(Math.min(this.eten, this.max));
+  }
+
+  /** Testmenu: alles eruit. */
+  leeg(): void {
+    this.zet(0);
+  }
+
+  /** Game over: weer de kist bij het vuur, leeg (besluit 15, zoals je eigen tent). */
+  ruimOp(): void {
+    if (this.soort === 'hut') {
+      this.beeld.beeld.destroy();
+      this.soort = 'kist';
+      this.vast[0] = this.deel('kist', this.kistX, this.kistY, 0);
+      this.beeld = this.maakBeeld('kist', this.kistX, this.kistY, 0);
+    }
+    this.zet(0);
+  }
+
+  private zet(eten: number): void {
+    this.eten = eten;
+    this.beeld.zetEten(eten, this.max);
+  }
+
+  /** Het gebouw als gedraaide rechthoek: het draaipunt is het midden van het gebouw zelf, de strook ligt rechts. */
+  private deel(soort: ProviandSoort, x: number, y: number, hoek: number): VastDeel {
+    const { breedte, hoogte } = instellingen.proviand[soort];
+    const draai: Gedraaid = { cx: x, cy: y, hoek, lax: -breedte / 2, lay: -hoogte / 2, lbx: breedte / 2 + instellingen.proviand.ingangStrook, lby: hoogte / 2 };
+    return { ...omhulsel(draai), draai, vastLbx: breedte / 2 };
+  }
+
+  private maakBeeld(soort: ProviandSoort, x: number, y: number, hoek: number): ProviandBeeld {
+    const beeld = uiterlijk.proviand(this.scene, soort);
+    beeld.beeld.setPosition(x, y).setRotation(hoek).setDepth(this.diepte);
+    return beeld;
+  }
+}
