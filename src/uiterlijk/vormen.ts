@@ -30,7 +30,10 @@ const MUUR_LENGTE = instellingen.kaart.vakjeGrootte;
 const MUUR_DIKTE = instellingen.muur.dikte;
 /** Zoveel langer dan het stuk zelf is het plaatje van een stuk muur (de palen op de knikken dekken de rest). */
 export const MUUR_OVERLAP = 4;
+/** Zo lang is het plaatje van een naad in een bocht (sinds 0.18.0); het wordt uitgerekt tot de lengte die nodig is. */
+export const NAAD_LENGTE = 16;
 const OPSLAG_MAAT = instellingen.kaart.vakjeGrootte * instellingen.opslag.vakjes;
+const WAPENKAMER_MAAT = instellingen.kaart.vakjeGrootte * instellingen.wapenkamer.vakjes;
 /** Een stam is zo lang en zo dik (in de wereld). */
 const STAM_LENGTE = 30;
 const STAM_DIKTE = 9;
@@ -125,7 +128,7 @@ function zombieTextuur(scene: Phaser.Scene, kleur: Kleur): string {
  * Eenmalig een plaatje van een bouwwerk. 'hout' is het echte bouwwerk; 'plan' de doorschijnende blauwe tekening;
  * 'fout' dezelfde tekening in rood (hier kan het niet).
  */
-function bouwTextuur(scene: Phaser.Scene, soort: 'muur' | 'opslag' | 'tent' | 'proviand', stijl: 'hout' | 'plan' | 'fout'): string {
+function bouwTextuur(scene: Phaser.Scene, soort: 'muur' | 'opslag' | 'tent' | 'proviand' | 'wapenkamer', stijl: 'hout' | 'plan' | 'fout'): string {
   const sleutel = `${BOUW}-${soort}-${stijl}`;
   if (scene.textures.exists(sleutel)) return sleutel;
   const marge = 3;
@@ -135,8 +138,9 @@ function bouwTextuur(scene: Phaser.Scene, soort: 'muur' | 'opslag' | 'tent' | 'p
   const tentH = soort === 'proviand' ? instellingen.proviand.hut.hoogte : instellingen.tent.hoogte;
   const ingangStrook = soort === 'proviand' ? instellingen.proviand.ingangStrook : instellingen.tent.ingangStrook;
   // Een stuk muur is sinds 0.16.0 precies zo lang als het stuk (plus een klein beetje): op elke knik staat een paal.
-  const lang = soort === 'muur' ? MUUR_LENGTE + MUUR_OVERLAP : metStrook ? tentB + ingangStrook : OPSLAG_MAAT + 8;
-  const hoog = soort === 'muur' ? MUUR_DIKTE : metStrook ? tentH : OPSLAG_MAAT + 8;
+  const vierkant = soort === 'wapenkamer' ? WAPENKAMER_MAAT : OPSLAG_MAAT + 8;
+  const lang = soort === 'muur' ? MUUR_LENGTE + MUUR_OVERLAP : metStrook ? tentB + ingangStrook : vierkant;
+  const hoog = soort === 'muur' ? MUUR_DIKTE : metStrook ? tentH : vierkant;
   const doek = scene.textures.createCanvas(sleutel, (lang + marge * 2) * FIJN, (hoog + marge * 2) * FIJN);
   if (!doek) return sleutel;
   const ctx = doek.getContext();
@@ -221,6 +225,49 @@ function bouwTextuur(scene: Phaser.Scene, soort: 'muur' | 'opslag' | 'tent' | 'p
       ctx.strokeStyle = doorzichtig(stijl === 'plan' ? palet.blauwdruk : palet.roest, 0.8);
       ctx.lineWidth = 1;
       for (const y of [rand, hoog - rand]) ctx.beginPath(), ctx.moveTo(2, y), ctx.lineTo(lang - 2, y), ctx.stroke();
+    }
+  } else if (soort === 'wapenkamer') {
+    // De wapenkamer (sinds 0.18.0): een klein houten huisje van boven gezien (een dak van planken met een nok),
+    // met vóór de deur twee kogelkistjes.
+    const m = vierkant;
+    if (stijl !== 'hout') {
+      plankenRij(0, 0, m, m, true);
+      const kleur = stijl === 'plan' ? palet.blauwdruk : palet.roest;
+      ctx.strokeStyle = doorzichtig(kleur, 1);
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(4, m / 2);
+      ctx.lineTo(m - 4, m / 2);
+      ctx.stroke();
+    } else {
+      ctx.fillStyle = doorzichtig(palet.nachtzwart, 0.4);
+      ctx.fillRect(3, 3, m - 2, m - 2);
+      // Twee dakhelften: de bovenste iets lichter (het licht komt van linksboven).
+      ctx.fillStyle = palet.aarde.hex;
+      ctx.fillRect(0, 0, m, m);
+      ctx.fillStyle = palet.hout.hex;
+      ctx.fillRect(0, 0, m, m / 2);
+      ctx.strokeStyle = doorzichtig(palet.nachtzwart, 0.45);
+      ctx.lineWidth = 0.8;
+      for (let p = 7; p < m - 2; p += 7) {
+        ctx.beginPath(), ctx.moveTo(p, 1), ctx.lineTo(p, m - 1), ctx.stroke();
+      }
+      // De nok.
+      ctx.fillStyle = doorzichtig(palet.nachtzwart, 0.55);
+      ctx.fillRect(0, m / 2 - 1.5, m, 3);
+      ctx.strokeStyle = doorzichtig(palet.nachtzwart, 0.8);
+      ctx.lineWidth = 1.2;
+      ctx.strokeRect(0.5, 0.5, m - 1, m - 1);
+      // Twee kogelkistjes in de onderste hoek.
+      for (const [kx, ky] of [[m - 22, m - 16], [m - 13, m - 13]] as const) {
+        ctx.fillStyle = palet.mosgrauw.hex;
+        ctx.fillRect(kx, ky, 10, 8);
+        ctx.fillStyle = doorzichtig(palet.oudPapier, 0.5);
+        ctx.fillRect(kx + 2, ky + 3, 6, 1.5);
+        ctx.strokeStyle = doorzichtig(palet.nachtzwart, 0.8);
+        ctx.lineWidth = 1;
+        ctx.strokeRect(kx, ky, 10, 8);
+      }
     }
   } else {
     // Een laag hekje rondom; binnen een beetje aangestampte grond.
@@ -659,32 +706,51 @@ export const vormen: Uiterlijk = {
       const ctx = doek?.getContext();
       if (doek && ctx) {
         ctx.scale(FIJN, FIJN);
-        // Een vierkante paal met afgeschuinde hoeken, een donkere rand en een lichter kopvlak met een jaarring.
-        const r = 1 + maat * 0.18;
-        ctx.beginPath();
-        ctx.moveTo(1 + r, 1);
-        ctx.lineTo(1 + maat - r, 1);
-        ctx.lineTo(1 + maat, 1 + r);
-        ctx.lineTo(1 + maat, 1 + maat - r);
-        ctx.lineTo(1 + maat - r, 1 + maat);
-        ctx.lineTo(1 + r, 1 + maat);
-        ctx.lineTo(1, 1 + maat - r);
-        ctx.lineTo(1, 1 + r);
-        ctx.closePath();
-        ctx.fillStyle = palet.aarde.hex;
-        ctx.fill();
+        // Sinds 0.18.0 een gewone vierkante paal in de houtkleur van de muur (geen ronde schijf meer): het vlak in
+        // het hout, een licht randje linksboven (het licht) en een donkere rand.
+        ctx.fillStyle = palet.hout.hex;
+        ctx.fillRect(1, 1, maat, maat);
+        ctx.fillStyle = doorzichtig(palet.oudPapier, 0.16);
+        ctx.fillRect(1, 1, maat, 2);
+        ctx.fillRect(1, 1, 2, maat);
+        ctx.fillStyle = doorzichtig(palet.nachtzwart, 0.25);
+        ctx.fillRect(1, maat - 1, maat, 2);
+        ctx.fillRect(maat - 1, 1, 2, maat);
         ctx.strokeStyle = doorzichtig(palet.nachtzwart, 0.75);
         ctx.lineWidth = 1;
-        ctx.stroke();
-        ctx.fillStyle = doorzichtig(palet.hout, 0.55);
-        ctx.beginPath();
-        ctx.arc(1 + maat / 2, 1 + maat / 2, maat * 0.3, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.strokeStyle = doorzichtig(palet.nachtzwart, 0.35);
-        ctx.lineWidth = 0.6;
-        ctx.beginPath();
-        ctx.arc(1 + maat / 2, 1 + maat / 2, maat * 0.16, 0, Math.PI * 2);
-        ctx.stroke();
+        ctx.strokeRect(1, 1, maat, maat);
+        doek.refresh();
+      }
+    }
+    return scene.add.image(0, 0, sleutel).setScale(1 / FIJN);
+  },
+
+  muurNaad(scene) {
+    // Sinds 0.18.0: waar twee stukken van een muur in een bocht op elkaar aansluiten, geen paal maar een kort stukje
+    // muur dat de naad afdekt (de planken lopen door), met een smal donker dwarsbalkje in het midden.
+    const sleutel = 'vormen-muurnaad';
+    const lang = NAAD_LENGTE;
+    const hoog = MUUR_DIKTE;
+    if (!scene.textures.exists(sleutel)) {
+      const doek = scene.textures.createCanvas(sleutel, lang * FIJN, hoog * FIJN);
+      const ctx = doek?.getContext();
+      if (doek && ctx) {
+        ctx.scale(FIJN, FIJN);
+        const rand = Math.max(4, Math.round(hoog * 0.17));
+        ctx.fillStyle = palet.hout.hex;
+        ctx.fillRect(0, 0, lang, hoog);
+        ctx.fillStyle = palet.aarde.hex;
+        ctx.fillRect(0, 0, lang, rand);
+        ctx.fillRect(0, hoog - rand, lang, rand);
+        ctx.fillStyle = doorzichtig(palet.oudPapier, 0.12);
+        ctx.fillRect(0, 0, lang, 1);
+        ctx.fillRect(0, hoog - rand, lang, 1);
+        ctx.fillStyle = doorzichtig(palet.nachtzwart, 0.7);
+        ctx.fillRect(0, rand - 1, lang, 1);
+        ctx.fillRect(0, hoog - 1, lang, 1);
+        // Het dwarsbalkje.
+        ctx.fillStyle = doorzichtig(palet.nachtzwart, 0.5);
+        ctx.fillRect(lang / 2 - 1, rand, 2, hoog - 2 * rand);
         doek.refresh();
       }
     }

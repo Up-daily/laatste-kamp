@@ -29,7 +29,7 @@
 import Phaser from 'phaser';
 import { instellingen } from '../config/instellingen';
 import { uiterlijk } from '../uiterlijk/uiterlijk';
-import { MUUR_OVERLAP } from '../uiterlijk/vormen';
+import { MUUR_OVERLAP, NAAD_LENGTE } from '../uiterlijk/vormen';
 import { letters } from '../stijl/letters';
 import { palet } from '../stijl/palet';
 import { teksten } from '../teksten/nl';
@@ -39,9 +39,9 @@ import type { Bos } from './Bos';
 import type { Kamp, VerschijnVerbod } from './Kamp';
 import { type Gedraaid, wereld, omhulsel, midden, totGedraaid, lijnLokaal, eigenVlak, raken } from './draai';
 
-export type BouwSoort = 'muur' | 'opslag' | 'tent' | 'proviand';
-/** Een gebouw dat je als geheel neerzet (geen muur). 'proviand' is de proviandhut (sinds 0.15.0). */
-export type GebouwSoort = 'opslag' | 'tent' | 'proviand';
+export type BouwSoort = 'muur' | 'opslag' | 'tent' | 'proviand' | 'wapenkamer';
+/** Een gebouw dat je als geheel neerzet (geen muur). 'proviand' is de proviandhut (sinds 0.15.0), 'wapenkamer' sinds 0.18.0. */
+export type GebouwSoort = 'opslag' | 'tent' | 'proviand' | 'wapenkamer';
 /** Waar een bouwwerk van gemaakt wordt. */
 export type Stof = 'hout' | 'lappen';
 
@@ -75,7 +75,7 @@ export interface Bouwwerk extends Vorm {
   af: boolean;
   leven: number;
   max: number;
-  /** Opslag: zoveel hout ligt erin. */
+  /** Opslag: zoveel hout ligt erin. Wapenkamer (sinds 0.18.0): zoveel kogels. */
   inhoud: number;
   plan: Phaser.GameObjects.Image;
   echt: Phaser.GameObjects.Image;
@@ -279,6 +279,21 @@ export class Bouwwerken implements VerschijnVerbod {
   }
 
   /** De dichtstbijzijnde opslag die af is, binnen `bereik` van p; anders null. */
+  /** De wapenkamer (sinds 0.18.0; er is er hooguit één), als hij af is. */
+  get wapenkamer(): Bouwwerk | null {
+    return this.lijst.find((b) => b.soort === 'wapenkamer' && b.af) ?? null;
+  }
+
+  /** Staat er al een wapenkamer (af of als tekening)? */
+  get wapenkamerGepland(): boolean {
+    return this.lijst.some((b) => b.soort === 'wapenkamer');
+  }
+
+  /** Kogels in de wapenkamer erbij of eraf: het getal op het bordje bijwerken. */
+  toonInhoud(b: Bouwwerk): void {
+    this.toonVoortgang(b);
+  }
+
   opslagBij(p: Punt, bereik: number): Bouwwerk | null {
     let beste: Bouwwerk | null = null;
     let afstand = bereik;
@@ -553,7 +568,8 @@ export class Bouwwerken implements VerschijnVerbod {
       const { breedte, hoogte } = instellingen.proviand.hut;
       return { cx, cy, hoek, lax: -breedte / 2, lay: -hoogte / 2, lbx: breedte / 2 + instellingen.proviand.ingangStrook, lby: hoogte / 2 };
     }
-    const half = (instellingen.opslag.vakjes / 2) * this.vakje;
+    const vakjes = soort === 'wapenkamer' ? instellingen.wapenkamer.vakjes : instellingen.opslag.vakjes;
+    const half = (vakjes / 2) * this.vakje;
     return { cx, cy, hoek, lax: -half, lay: -half, lbx: half, lby: half };
   }
 
@@ -617,8 +633,13 @@ export class Bouwwerken implements VerschijnVerbod {
       nieuw.push(b);
     });
     this.zetTrappen(nieuw);
+    if (this.directBouwen) {
+      for (const b of nieuw) this.misschienMeteenAf(b);
+      this.werkMuurVakBij();
+    }
     this.werkKnopenBij();
     this.muurVorm();
+    if (this.directBouwen) for (const b of nieuw) this.muurStaat(b, false);
     return nieuw;
   }
 
@@ -665,9 +686,10 @@ export class Bouwwerken implements VerschijnVerbod {
   }
 
   /** De opslag als bouwtekening neerzetten. Geeft hem, of null als het hier niet kan. */
-  plaatsOpslag(gx: number, gy: number, hoek = 0): Bouwwerk | null {
-    if (!this.kanGebouw('opslag', gx, gy, hoek)) return null;
-    const b = this.maak('opslag', this.gebouwDraai('opslag', gx, gy, hoek), instellingen.opslag.hout, 1);
+  plaatsOpslag(gx: number, gy: number, hoek = 0, soort: 'opslag' | 'wapenkamer' = 'opslag'): Bouwwerk | null {
+    if (!this.kanGebouw(soort, gx, gy, hoek)) return null;
+    const hout = soort === 'wapenkamer' ? instellingen.wapenkamer.hout : instellingen.opslag.hout;
+    const b = this.maak(soort, this.gebouwDraai(soort, gx, gy, hoek), hout, 1);
     const bordje = this.scene.add
       .text(b.x, b.ay - 2, '', { fontFamily: letters.marker, fontSize: '22px', color: palet.gloed.hex, resolution: scherm.scherpte * 2 })
       .setOrigin(0.5, 1)
@@ -676,18 +698,43 @@ export class Bouwwerken implements VerschijnVerbod {
       .setVisible(false);
     b.bordje = bordje;
     b.stapel = [];
+    this.misschienMeteenAf(b);
     return b;
+  }
+
+  /** Testmenu "Direct bouwen" (sinds 0.18.0): alles wat je plaatst is meteen af, zonder hout of lappen. */
+  directBouwen = false;
+
+  /** Staat "Direct bouwen" aan, dan is b meteen af (zoals wanneer het laatste hout of de laatste lap er ligt). */
+  private misschienMeteenAf(b: Bouwwerk): void {
+    if (!this.directBouwen) return;
+    b.hout = b.nodig;
+    if (b.soort === 'tent' || b.soort === 'proviand') {
+      this.lijst.splice(this.lijst.indexOf(b), 1);
+      this.verwijderBeeld(b);
+      const d = b.draai;
+      if (!d) return;
+      if (b.soort === 'tent') this.tentAf(d.cx, d.cy, d.hoek);
+      else this.proviandAf(d.cx, d.cy, d.hoek);
+      return;
+    }
+    b.af = true;
+    b.leven = b.max;
+    this.toonVoortgang(b);
   }
 
   /** Een tent als bouwtekening neerzetten (B6). Geeft hem, of null als het hier niet kan. */
   plaatsTent(gx: number, gy: number, hoek = 0): Bouwwerk | null {
     if (!this.kanGebouw('tent', gx, gy, hoek)) return null;
-    return this.maak('tent', this.gebouwDraai('tent', gx, gy, hoek), instellingen.lappen.perTent, 1);
+    const b = this.maak('tent', this.gebouwDraai('tent', gx, gy, hoek), instellingen.lappen.perTent, 1);
+    this.misschienMeteenAf(b);
+    return b;
   }
 
   /** Een gebouw als bouwtekening neerzetten. */
   plaatsGebouw(soort: GebouwSoort, gx: number, gy: number, hoek = 0): Bouwwerk | null {
     if (soort === 'proviand') return this.plaatsProviandhut(gx, gy, hoek);
+    if (soort === 'wapenkamer') return this.wapenkamerGepland ? null : this.plaatsOpslag(gx, gy, hoek, 'wapenkamer');
     return soort === 'tent' ? this.plaatsTent(gx, gy, hoek) : this.plaatsOpslag(gx, gy, hoek);
   }
 
@@ -695,7 +742,9 @@ export class Bouwwerken implements VerschijnVerbod {
   plaatsProviandhut(gx: number, gy: number, hoek = 0): Bouwwerk | null {
     // Er is maar één proviand: geen tweede tekening, en niet als de hut er al staat.
     if (this.proviandhutGepland || !this.magProviandhut() || !this.kanGebouw('proviand', gx, gy, hoek)) return null;
-    return this.maak('proviand', this.gebouwDraai('proviand', gx, gy, hoek), instellingen.proviand.hut.hout, 1);
+    const b = this.maak('proviand', this.gebouwDraai('proviand', gx, gy, hoek), instellingen.proviand.hut.hout, 1);
+    this.misschienMeteenAf(b);
+    return b;
   }
 
   /** Staat er een tekening van een proviandhut? (Er kan er maar één zijn.) */
@@ -763,6 +812,8 @@ export class Bouwwerken implements VerschijnVerbod {
       b.bordje.setVisible(b.af).setText(teksten.bouwen.opslagInhoud(b.inhoud, instellingen.opslag.inhoud));
       this.toonStapel(b);
     }
+    // De wapenkamer (sinds 0.18.0): het getal kogels dat erin ligt.
+    if (b.soort === 'wapenkamer' && b.bordje) b.bordje.setVisible(b.af).setText(teksten.bouwen.wapenkamerInhoud(b.inhoud));
   }
 
   /**
@@ -1069,9 +1120,7 @@ export class Bouwwerken implements VerschijnVerbod {
           p.t = true;
         }
       }
-      // Sinds 0.16.0 (dikke muren) een paal op elk uiteinde en elke knik, ook midden in één getrokken muur: zo sluiten
-      // de stukken in een bocht netjes op elkaar aan (zonder uitstekende hoeken).
-      // Hoe scherper de hoek tussen de muren, hoe dikker de paal (anders zie je de planken over elkaar).
+      // De richtingen van de stukken, gezien vanaf dit punt.
       let scherpst = Math.PI;
       const hoeken = p.stukken.flatMap((b) => {
         const lijst: number[] = [];
@@ -1081,10 +1130,24 @@ export class Bouwwerken implements VerschijnVerbod {
       });
       for (let i = 0; i < hoeken.length; i++) for (let j = i + 1; j < hoeken.length; j++) scherpst = Math.min(scherpst, Math.abs(Phaser.Math.Angle.Wrap(hoeken[i] - hoeken[j])));
       const dikte = instellingen.muur.dikte;
-      // Een knik midden in één getrokken muur: een kleinere paal; een uiteinde of waar muren samenkomen: een grote.
-      const knik = p.stukken.length === 2 && !p.t && p.stukken[0].groep === p.stukken[1].groep;
-      const maat = scherpst < Phaser.Math.DegToRad(50) ? dikte + 10 : knik ? dikte - 6 : dikte + 2;
-      const beeld = uiterlijk.muurPaal(this.scene, maat).setPosition(p.x, p.y).setDepth(this.diepte + 0.1);
+      // Sinds 0.18.0: midden in een muur (ook in een bocht) geen paal, maar een naad: de planken lopen door, met een
+      // smal dwarsbalkje. Alleen op een echte hoek (de muur draait meer dan muur.paalVanafGraden), een uiteinde of een
+      // T-splitsing (of waar drie of meer stukken samenkomen) staat een vierkante paal, gedraaid met de muur mee.
+      const draai = Math.PI - scherpst;
+      const naad = hoeken.length === 2 && !p.t && draai <= Phaser.Math.DegToRad(instellingen.muur.paalVanafGraden);
+      if (naad) {
+        // Langs de muur: van de ene richting naar de andere (de middellijn van de bocht).
+        const rx = Math.cos(hoeken[0]) - Math.cos(hoeken[1]);
+        const ry = Math.sin(hoeken[0]) - Math.sin(hoeken[1]);
+        const lengte = dikte * Math.tan(draai / 2) + 6;
+        const beeld = uiterlijk.muurNaad(this.scene).setPosition(p.x, p.y).setRotation(Math.atan2(ry, rx)).setDepth(this.diepte + 0.1);
+        beeld.setScale(beeld.scaleX * Math.max(0.5, lengte / NAAD_LENGTE), beeld.scaleY);
+        this.knopen.push({ beeld, stukken: p.stukken });
+        continue;
+      }
+      // Hoe scherper de hoek, hoe groter de paal (anders zie je de planken over elkaar).
+      const maat = scherpst < Phaser.Math.DegToRad(50) ? dikte + 6 : dikte - 2;
+      const beeld = uiterlijk.muurPaal(this.scene, maat).setPosition(p.x, p.y).setRotation(hoeken[0] ?? 0).setDepth(this.diepte + 0.15);
       this.knopen.push({ beeld, stukken: p.stukken });
     }
     this.toonKnopen();

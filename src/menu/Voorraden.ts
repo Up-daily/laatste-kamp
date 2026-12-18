@@ -9,7 +9,7 @@ import Phaser from 'phaser';
 import { instellingen } from '../config/instellingen';
 import { palet } from '../stijl/palet';
 import type { Teller } from '../uiterlijk/uiterlijk';
-import { vakjeTextuur } from '../uiterlijk/iconen';
+import { vakjeTextuur, icoon } from '../uiterlijk/iconen';
 
 /** Zoveel vakjes staan er in de eerste rij. */
 const PER_RIJ = 5;
@@ -26,7 +26,7 @@ export interface Voorraad {
   /** Bij een tik: hoeveel bij je en hoeveel in het kamp. Zonder: een tik doet niets. */
   verdeling?: () => { bijJe: number; inKamp: number };
   /** Wat het bordje bij "in het kamp" toont: een tentje (standaard) of de proviandkist (eten, sinds 0.15.0). */
-  kamp?: 'tent' | 'proviand';
+  kamp?: 'tent' | 'proviand' | 'wapenkamer';
   /** De kleur van het getal (bijvoorbeeld rood bij geen kogels). */
   kleur?: (waarde: number) => string;
 }
@@ -51,6 +51,8 @@ export class Voorraden {
   private readonly inKampTekst: Phaser.GameObjects.Text;
   private readonly tentje: Phaser.GameObjects.Graphics;
   private readonly kistje: Phaser.GameObjects.Graphics;
+  /** Bij kogels (sinds 0.18.0): het icoon van de wapenkamer. */
+  private readonly wapenkamer: Phaser.GameObjects.Image;
   private verdeelVan: Vakje | null = null;
   private verdeelTot = 0;
   /** De onderkant van de (zichtbare) rijen. */
@@ -105,7 +107,8 @@ export class Voorraden {
     this.kistje = kistje;
     this.bijJeTekst = maakTekst('0').setOrigin(0, 0.5).setPosition(-12, 14);
     this.inKampTekst = maakTekst('0').setOrigin(0, 0.5).setPosition(-12, 40);
-    this.verdeelBord = scene.add.container(0, 0, [plank, tentje, kistje, this.bijJeTekst, this.inKampTekst]).setDepth(diepte + 2).setVisible(false);
+    this.wapenkamer = icoon(scene, 'wapenkamer', 22).setPosition(-27, 40);
+    this.verdeelBord = scene.add.container(0, 0, [plank, tentje, kistje, this.wapenkamer, this.bijJeTekst, this.inKampTekst]).setDepth(diepte + 2).setVisible(false);
   }
 
   /** Zet de vakjes neer: de eerste rij begint op hoogte `boven`, over de hele breedte (met `rand` aan de kanten). */
@@ -167,9 +170,10 @@ export class Voorraden {
       return;
     }
     this.verdeelVan = v;
-    const proviand = v.voorraad.kamp === 'proviand';
-    this.tentje.setVisible(!proviand);
-    this.kistje.setVisible(proviand);
+    const kamp = v.voorraad.kamp ?? 'tent';
+    this.tentje.setVisible(kamp === 'tent');
+    this.kistje.setVisible(kamp === 'proviand');
+    this.wapenkamer.setVisible(kamp === 'wapenkamer');
     this.verdeelTot = this.scene.time.now + instellingen.voorraden.verdelingSeconden * 1000;
     const vlak = v.vlak;
     this.verdeelBord.setPosition(vlak.x + v.breedte / 2, vlak.y + HOOGTE + 4).setVisible(true).setAlpha(0);
