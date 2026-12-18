@@ -345,6 +345,36 @@ export const instellingen = {
     vliegSeconden: 0.45, // zo lang duurt het wegschuiven naar het vakje
   },
 
+  /**
+   * Haalbaarheidstest (0.10.1): een losse testopstelling (alleen via het testmenu) met veel zombies, overlevenden
+   * en muren, om te meten of grote kampen op een telefoon soepel kunnen. Geen spelonderdeel.
+   */
+  haalbaarheid: {
+    standen: {
+      licht: { zombies: 100, overlevenden: 30, muren: 80 },
+      middel: { zombies: 200, overlevenden: 60, muren: 150 },
+      zwaar: { zombies: 300, overlevenden: 100, muren: 200 },
+    },
+    duurSeconden: 60, //          na zoveel seconden verschijnt de samenvatting
+    kaartMaat: 3200, //           de testkaart is zo groot (vierkant, beeldpunten)
+    vakje: 32, //                 de routekaart rekent met vakjes van deze maat (100 x 100 = 10.000 vakjes)
+    zombieSnelheid: 55,
+    zombieLeven: 120, //         zo komen zombies langs de schutters tot bij de muren
+    zombieSchade: 10, //          per klap op een muur, 1 klap per seconde
+    zombieBijVuurSeconden: 2, //  wie zo lang bij het vuur staat, begint opnieuw aan de rand (zo blijft de drukte gelijk)
+    muurLeven: 150,
+    muurStuk: 64, //              lengte van één stuk muur
+    overlevendeSnelheid: 70,
+    denkSeconden: 0.5, //         zo vaak beslist een overlevende in beeld (twee keer per seconde)
+    denkVerSeconden: 2, //        en buiten beeld
+    schietBereik: 260,
+    schietSeconden: 1.5,
+    schietSchade: 15,
+    verWegElke: 4, //             zombies buiten beeld: elk zoveelste beeld bijwerken (met een grotere tijdstap)
+    routeHooguitPerSeconde: 2, // de routekaart opnieuw berekenen (na een kapotte muur) hooguit zo vaak
+    zooms: [1, 0.6, 0.35] as const, // de knop "Zoom" wisselt tussen deze standen
+  },
+
   /** Versiecontrole: staat er een nieuwere versie online, dan verschijnt overdag of in de pauze een bordje "Nu laden" / "Later". */
   versie: {
     kijkElkeMinuten: 5, //     zo vaak kijken of er een nieuwe versie is

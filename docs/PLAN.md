@@ -491,6 +491,7 @@ Hier is alleen gelezen; er is niets gerepareerd. De volledige uitleg staat in he
 - Versie 0.8.0: K8 Dragen, K9 Bouwplan tekenen (opslag en muur), K10 Bouwen met hout en de opslag. Muren houden zombies en de held tegen; zombies slaan ze kapot. Testmenu "+20 hout".
 - Versie 0.8.1: soepeler (hooguit 60 beelden per seconde, gelijkmatig; nachtdonker op de grafische chip; minder pieken), opslag 50 hout in nette stapels, sneller oppakken (1,2 seconde), vloeiende en ronde muren.
 - Versie 0.9.0: B1 en B2 van het nieuwe begin (geen zwevende "+10 XP", hakken 8 slagen, hakbijl pas op dag 5, "Dragen" verborgen tot de hakbijl, testmenu "Direct hakken", "Geef de hakbijl" en "Toon alle gloeden"; een vondst groot in beeld met een gloed in 5 zeldzaamheden) en een donkerdere nacht.
+- Versie 0.10.1: haalbaarheidstest (losse testscène via het testmenu, drie standen, meter en samenvatting na 60 seconden).
 - Versie 0.10.0: B3 (eigen tent naast het vuur, eten looten, dragen en in de tent leggen, één keer per dag eten, eten-teller, testmenu "+3 eten"); reparaties: geen woord voor de zeldzaamheid bij een vondst, blauwer "zeldzaam", gebouwen overal op de kaart (alleen muren binnen de bouwgrens), knoppen in de bouwstand "Terug", "Ongedaan" en "Plaats".
 - Versie 0.3.1: één vakje met een openklappende rij, de bijl bij het eerste lichaam, "−" in het bord Held, "Level up!", een passend testmenu en een meetblok voor de wazige bovenkant.
 - Het versienummer staat in `package.json` (veld `version`). Het spel leest het daar bij het bouwen uit.
@@ -765,6 +766,11 @@ laatste-kamp/
       - Eten zit in 40% van de lichamen in nacht 1, daarna in 30%. De held draagt hooguit 3 eten; wat niet past blijft in het lichaam en verdwijnt bij het begin van de nacht. Je ziet het eten niet op de held; de eten-teller telt alles (tenten en handen).
       - Eten: overdag eet de held één keer uit een tent, zodra daar eten ligt (dus ook later op de dag, als hij net eten heeft gebracht). Hij eet niet uit zijn handen: eten moet eerst in een tent. Is de dag om zonder eten, dan verschijnt "Vandaag niets gegeten"; de gevolgen (honger) komen in B4.
       - De eten-teller staat rechts onder de kogels en munten, op de regel van de dagklok.
+    - **Haalbaarheidstest (0.10.1), uitkomst en afspraken voor het echte spel:**
+      - Een losse testscène (testmenu "Haalbaarheidstest", `src/scenes/HaalbaarheidScene.ts`) met drie standen: Licht (100 zombies, 30 overlevenden, 80 muren), Middel (200, 60, 150) en Zwaar (300, 100, 200). Geen spelonderdeel; het spel slaapt zolang en gaat daarna verder.
+      - Op de testcomputer bleef zelfs Zwaar ruim onder het budget (gemiddeld 0,4 ms per beeld). De dure momenten zijn het opnieuw berekenen van de routekaart (2 tot 16 ms per keer, na een kapotte muur) en het tekenen.
+      - **Vaste bovengrenzen (voorstel, waarde in de instellingen):** hooguit 250 zombies tegelijk actief (de rest wacht buiten de kaart en komt pas als er plek is) en hooguit 60 overlevenden. Na de meting op de iPhone pas ik dit aan.
+      - **Technieken die het echte spel moet gebruiken:** één gezamenlijke routekaart (vakjes van 32, zuinige wachtrij); routekaart hooguit 2 keer per seconde opnieuw, en later verdeeld over meerdere beelden; zombies en overlevenden als "bobs" in één Blitter per soort (geen los plaatje per figuur); getallen in vaste rijen (geen nieuwe objecten per beeld); emmers voor "wie is dichtbij"; overlevenden beslissen 2 keer per seconde (buiten beeld elke 2 seconden); zombies buiten beeld elk vierde beeld bijwerken; muren en figuren buiten beeld niet tekenen; alles wat vast is in één groot achtergrondplaatje.
 
 ---
 
