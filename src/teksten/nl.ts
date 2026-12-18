@@ -115,6 +115,9 @@ export const teksten = {
     ongedaan: 'Ongedaan',
     klaar: 'Klaar',
     hout: (hout: number) => `${hout} hout`,
+    /** Hout en lappen samen (sinds 0.19.0: een muur en een fakkel kosten allebei). */
+    houtEnLappen: (hout: number, lappen: number) => `${hout} hout, ${lappen} ${lappen === 1 ? 'lap' : 'lappen'}`,
+    fakkel: 'Fakkel',
     afbreken: 'Afbreken?',
     afbrekenJa: 'Afbreken',
     afbrekenNee: 'Nee',
@@ -221,6 +224,7 @@ export const teksten = {
     gewoonHakken: 'Gewoon hakken',
     verschijnplekken: 'Toon verschijnplekken',
     ommuring: 'Ommuring rond het vuur',
+    fakkelsErbij: (aantal: number) => `+${aantal} fakkels`,
     overlevendenErbij: '+2 overlevenden',
     geenPlek: 'Geen plek meer',
     alleenOverdag: 'Alleen overdag',

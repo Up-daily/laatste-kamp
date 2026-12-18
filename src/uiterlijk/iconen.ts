@@ -23,7 +23,7 @@ export type IcoonSoort = 'kogels' | 'eten' | 'hout' | 'munten' | 'lappen' | 'ste
 /** Alle plaatjes die het spel nu gebruikt; deze worden bij het opstarten geladen. */
 export const GELADEN = [
   'kogels', 'eten', 'hout', 'munten', 'lappen',
-  'tent', 'opslag', 'proviand', 'muur', 'wapenkamer', 'poort',
+  'tent', 'opslag', 'proviand', 'muur', 'wapenkamer', 'poort', 'fakkel',
   'mes', 'hakbijl',
   'knop-pauze',
 ] as const;
@@ -35,7 +35,7 @@ export const LATER = [
   'steen', 'hut', 'muurtoren', 'uitkijktoren',
   'houweel', 'hamer', 'schep',
   'taak-bewaken', 'taak-fakkels', 'taak-hakken', 'taak-looten', 'taak-verkennen',
-  'lantaarn', 'radio', 'kogelriem', 'fakkel', 'jas', 'laarzen', 'helm', 'verband', 'schroot',
+  'lantaarn', 'radio', 'kogelriem', 'jas', 'laarzen', 'helm', 'verband', 'schroot',
 ] as const;
 
 export type IcoonNaam = (typeof GELADEN)[number] | (typeof LATER)[number];

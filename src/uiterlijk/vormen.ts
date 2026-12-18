@@ -131,7 +131,7 @@ function zombieTextuur(scene: Phaser.Scene, kleur: Kleur): string {
 /** De plaatjes van een poort: dicht of open, een hele poort van één stuk of één deur (vleugel) van een dubbele. */
 export type PoortStijl = 'hout' | 'plan' | 'fout' | 'open' | 'vleugel' | 'vleugelOpen';
 
-function bouwTextuur(scene: Phaser.Scene, soort: 'muur' | 'opslag' | 'tent' | 'proviand' | 'wapenkamer' | 'poort', stijl: PoortStijl): string {
+function bouwTextuur(scene: Phaser.Scene, soort: 'muur' | 'opslag' | 'tent' | 'proviand' | 'wapenkamer' | 'poort' | 'fakkel', stijl: PoortStijl): string {
   const sleutel = `${BOUW}-${soort}-${stijl}`;
   if (scene.textures.exists(sleutel)) return sleutel;
   const marge = 3;
@@ -144,8 +144,10 @@ function bouwTextuur(scene: Phaser.Scene, soort: 'muur' | 'opslag' | 'tent' | 'p
   const vierkant = soort === 'wapenkamer' ? WAPENKAMER_MAAT : OPSLAG_MAAT + 8;
   const alsMuur = soort === 'muur' || soort === 'poort';
   const wkStrook = soort === 'wapenkamer' ? instellingen.wapenkamer.ingangStrook : 0;
-  const lang = alsMuur ? MUUR_LENGTE + MUUR_OVERLAP : metStrook ? tentB + ingangStrook : vierkant + wkStrook;
-  const hoog = alsMuur ? MUUR_DIKTE : metStrook ? tentH : vierkant;
+  // Een fakkel (sinds 0.19.0): klein, met wat ruimte rond de vlam.
+  const fakkel = instellingen.fakkel.maat + 8;
+  const lang = alsMuur ? MUUR_LENGTE + MUUR_OVERLAP : metStrook ? tentB + ingangStrook : soort === 'fakkel' ? fakkel : vierkant + wkStrook;
+  const hoog = alsMuur ? MUUR_DIKTE : metStrook ? tentH : soort === 'fakkel' ? fakkel : vierkant;
   const doek = scene.textures.createCanvas(sleutel, (lang + marge * 2) * FIJN, (hoog + marge * 2) * FIJN);
   if (!doek) return sleutel;
   const ctx = doek.getContext();
@@ -275,6 +277,52 @@ function bouwTextuur(scene: Phaser.Scene, soort: 'muur' | 'opslag' | 'tent' | 'p
       ctx.strokeStyle = doorzichtig(stijl === 'plan' ? palet.blauwdruk : palet.roest, 0.8);
       ctx.lineWidth = 1;
       for (const y of [rand, hoog - rand]) ctx.beginPath(), ctx.moveTo(2, y), ctx.lineTo(lang - 2, y), ctx.stroke();
+    }
+  } else if (soort === 'fakkel') {
+    // Een fakkel (sinds 0.19.0), van boven gezien: een staak in de grond met een gewikkelde kop van lappen en een
+    // vlam. Als tekening: een stippelcirkel met een stip.
+    const m = fakkel / 2;
+    const cirkel = (r: number) => (ctx.beginPath(), ctx.arc(m, m, r, 0, Math.PI * 2));
+    if (stijl === 'plan' || stijl === 'fout') {
+      const kleur = stijl === 'plan' ? palet.blauwdruk : palet.roest;
+      ctx.fillStyle = doorzichtig(kleur, 0.4);
+      cirkel(m - 2);
+      ctx.fill();
+      ctx.strokeStyle = doorzichtig(kleur, 1);
+      ctx.lineWidth = 2;
+      ctx.setLineDash([3, 2]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = doorzichtig(kleur, 1);
+      cirkel(3);
+      ctx.fill();
+    } else {
+      // Een zachte gloed om de vlam (overdag zie je hem zo branden, ook zonder lichtcirkel).
+      const gloed = ctx.createRadialGradient(m, m, 0, m, m, m);
+      gloed.addColorStop(0, doorzichtig(palet.kampvuur, 0.55));
+      gloed.addColorStop(1, doorzichtig(palet.kampvuur, 0));
+      ctx.fillStyle = gloed;
+      ctx.fillRect(0, 0, fakkel, fakkel);
+      // De staak (licht van linksboven: schaduw rechtsonder) en de kop van gewikkelde lappen.
+      ctx.fillStyle = doorzichtig(palet.nachtzwart, 0.5);
+      ctx.beginPath();
+      ctx.arc(m + 1.5, m + 1.5, 5.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = palet.aarde.hex;
+      cirkel(5.5);
+      ctx.fill();
+      ctx.strokeStyle = doorzichtig(palet.oudPapier, 0.55);
+      ctx.lineWidth = 1;
+      for (const r of [3.5, 5]) cirkel(r), ctx.stroke();
+      // De vlam: oranje met een felle kern, iets uit het midden (wind).
+      ctx.fillStyle = palet.kampvuur.hex;
+      ctx.beginPath();
+      ctx.ellipse(m - 0.5, m - 1, 4, 3.4, -0.6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = palet.gloed.hex;
+      ctx.beginPath();
+      ctx.arc(m - 1, m - 1.5, 1.8, 0, Math.PI * 2);
+      ctx.fill();
     }
   } else if (soort === 'wapenkamer') {
     // De wapenkamer (sinds 0.18.0): een klein houten huisje van boven gezien (een dak van planken met een nok),

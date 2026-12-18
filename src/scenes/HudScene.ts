@@ -55,7 +55,7 @@ import {
 
 /** Is deze bouwstand een gebouw (tent, opslag of proviandhut) dat je als geheel sleept en draait? */
 function isGebouw(modus: 'muur' | GebouwSoort | 'weg' | 'poort'): modus is GebouwSoort {
-  return modus === 'opslag' || modus === 'tent' || modus === 'proviand' || modus === 'wapenkamer';
+  return modus === 'opslag' || modus === 'tent' || modus === 'proviand' || modus === 'wapenkamer' || modus === 'fakkel';
 }
 
 const BALK_BREEDTE = 250;
@@ -1272,8 +1272,9 @@ export class HudScene extends Phaser.Scene {
     const t = teksten.bouwen;
     const bouw = this.spel.bouw;
     const kop = this.tekst(t.kop, letters.marker, 30, palet.gloed.hex).setShadow(1, 2, palet.nachtzwart.hex, 0, false, true);
-    const bord = uiterlijk.bord(this, 300, 532, kop);
-    kop.setY(-235);
+    // Sinds 0.19.0 met de fakkel: een rij erbij (het bord is 54 hoger).
+    const bord = uiterlijk.bord(this, 300, 586, kop);
+    kop.setY(-262);
     const delen: Phaser.GameObjects.GameObject[] = [bord];
     // Alleen knoppen (sinds 0.12.1): geen uitleg of prijzen. Wat (nog) niet kan, is grijs.
     // Sinds 0.15.1 met het icoon van het gebouw links op de knop.
@@ -1285,17 +1286,19 @@ export class HudScene extends Phaser.Scene {
     };
     // B6: eerst de tent (van lappen). Opslag en muur zijn van hout: grijs tot je de hakbijl hebt.
     const bijl = this.spel.held.heeft('bijl');
-    rij(-181, t.tent, true, () => this.startBouwstand('tent'), 'tent');
-    rij(-127, t.opslag, bijl, () => this.startBouwstand('opslag'), 'opslag');
-    rij(-73, t.muur, bijl, () => this.startBouwstand('muur'), 'muur');
+    rij(-208, t.tent, true, () => this.startBouwstand('tent'), 'tent');
+    rij(-154, t.opslag, bijl, () => this.startBouwstand('opslag'), 'opslag');
+    rij(-100, t.muur, bijl, () => this.startBouwstand('muur'), 'muur');
     // De poort (0.18.1): tik op een stuk muur (gepland of af) en het wordt een poort.
-    rij(-19, t.poort, bijl && bouw.lijst.some((b) => b.soort === 'muur' && !b.poort), () => this.startBouwstand('poort'), 'poort');
+    rij(-46, t.poort, bijl && bouw.lijst.some((b) => b.soort === 'muur' && !b.poort), () => this.startBouwstand('poort'), 'poort');
     // De proviandhut (0.15.0): de kist uitbouwen. Eén keer: grijs als hij er al is of al getekend staat.
-    rij(35, t.proviandhut, bijl && this.spel.proviand.soort === 'kist' && !bouw.proviandhutGepland, () => this.startBouwstand('proviand'), 'proviand');
+    rij(8, t.proviandhut, bijl && this.spel.proviand.soort === 'kist' && !bouw.proviandhutGepland, () => this.startBouwstand('proviand'), 'proviand');
     // De wapenkamer (0.18.0): één per kamp, met de hakbijl.
-    rij(89, t.wapenkamer, bijl && !bouw.wapenkamerGepland, () => this.startBouwstand('wapenkamer'), 'wapenkamer');
-    rij(143, t.weghalen, bouw.lijst.length > 0 || this.spel.tenten.lijst.some((x) => !x.eigen), () => this.startBouwstand('weg'));
-    delen.push(this.knop(t.sluiten, 140, 46, 19, () => this.sluitBouwBord()).setY(217));
+    rij(62, t.wapenkamer, bijl && !bouw.wapenkamerGepland, () => this.startBouwstand('wapenkamer'), 'wapenkamer');
+    // De losse fakkel (0.19.0): 1 hout en 1 lap, dus pas met de hakbijl.
+    rij(116, t.fakkel, bijl, () => this.startBouwstand('fakkel'), 'fakkel');
+    rij(170, t.weghalen, bouw.lijst.length > 0 || this.spel.tenten.lijst.some((x) => !x.eigen), () => this.startBouwstand('weg'));
+    delen.push(this.knop(t.sluiten, 140, 46, 19, () => this.sluitBouwBord()).setY(244));
     const { breedte, hoogte } = scherm;
     this.bouwBord = this.add.container(breedte / 2, hoogte / 2, delen).setDepth(99).setScale(this.bordSchaal());
   }
@@ -1563,7 +1566,7 @@ export class HudScene extends Phaser.Scene {
     // Het benodigde hout boven je duim (zo zie je het, ook met je duim op het scherm).
     const goed = s.kan.every(Boolean);
     s.label
-      .setText(teksten.bouwen.hout(s.stukken.length * instellingen.muur.houtPerStuk))
+      .setText(teksten.bouwen.houtEnLappen(s.stukken.length * instellingen.muur.houtPerStuk, s.stukken.length * instellingen.muur.lappenPerStuk))
       .setColor(goed ? palet.gloed.hex : palet.roest.hex)
       .setPosition(s.duim.x, s.duim.y - 48)
       .setVisible(s.stukken.length > 0);
@@ -1582,7 +1585,9 @@ export class HudScene extends Phaser.Scene {
       .setText(
         s.modus === 'tent'
           ? teksten.bouwen.lappen(instellingen.lappen.perTent)
-          : teksten.bouwen.hout(
+          : s.modus === 'fakkel'
+            ? teksten.bouwen.houtEnLappen(instellingen.fakkel.hout, instellingen.fakkel.lappen)
+            : teksten.bouwen.hout(
               s.modus === 'proviand' ? instellingen.proviand.hut.hout : s.modus === 'wapenkamer' ? instellingen.wapenkamer.hout : instellingen.opslag.hout,
             ),
       )
@@ -2106,6 +2111,7 @@ export class HudScene extends Phaser.Scene {
       enDicht(t.zwareTest(instellingen.testmenu.zwareTest), () => this.spel.extraZombies(instellingen.testmenu.zwareTest, true)),
       enDicht(t.verschijnplekken, () => this.spel.toonVerschijnplekken()),
       enDicht(t.ommuring, () => this.spel.ommuringRondVuur()),
+      enDicht(t.fakkelsErbij(instellingen.testmenu.fakkelsAantal), () => this.spel.fakkelsErbij()),
       k(t.vuurBijnaOp, () => this.spel.vuurBijnaOp(vuurBijnaOpProcent)),
       k(t.heldBijnaDood, () => this.spel.heldBijnaDood(heldBijnaDoodProcent)),
       wissel(

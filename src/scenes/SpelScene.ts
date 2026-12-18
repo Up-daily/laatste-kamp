@@ -170,6 +170,8 @@ export class SpelScene extends Phaser.Scene {
     { x: 0, y: 0, straal: 0 },
     { x: 0, y: 0, straal: 0 },
   ];
+  /** Lichtjes voor de fakkels (sinds 0.19.0), hergebruikt; alleen die in beeld komen in `lichten`. */
+  private readonly fakkelLichtjes: Lichtje[] = [];
   private nachtKlok = 0;
   /** Hoe lang het al dag is (seconden). */
   private dagKlok = 0;
@@ -244,7 +246,8 @@ export class SpelScene extends Phaser.Scene {
       this.vuur,
       ...this.tenten.lijst,
       this.proviand.midden,
-      ...this.bouw.lijst.filter((b) => b.soort !== 'muur'),
+      // Losse fakkels tellen niet: die staan vaak buiten, als lokaas (sinds 0.19.0).
+      ...this.bouw.lijst.filter((b) => b.soort !== 'muur' && b.soort !== 'fakkel'),
     ], DIEPTE.bouw);
     this.muurloop.held = this.held;
     this.held.klim = this.muurloop;
@@ -1022,6 +1025,24 @@ export class SpelScene extends Phaser.Scene {
     held.y = this.held.y;
     held.straal = this.held.levend ? heldLicht : heldLicht * 0.6;
     // De gloed rond het vuur is er alleen 's nachts (en vervaagt mee met het licht worden).
+    // Fakkels (sinds 0.19.0): alleen die in (of vlak bij) beeld, en alleen 's nachts. Ze gaan mee in dezelfde
+    // donker-laag als het vuur, en worden daar in één keer uit gewist (niet elk lichtje apart getekend).
+    this.lichten.length = 2;
+    if (this.donker > 0) {
+      const beeld = this.cameras.main.worldView;
+      const { licht } = instellingen.fakkel;
+      let i = 0;
+      for (const f of this.bouw.lichten) {
+        if (f.x < beeld.x - licht || f.x > beeld.right + licht || f.y < beeld.y - licht || f.y > beeld.bottom + licht) continue;
+        const l = (this.fakkelLichtjes[i] ??= { x: 0, y: 0, straal: 0 });
+        i++;
+        l.x = f.x;
+        l.y = f.y;
+        // Elke fakkel flakkert op zijn eigen manier (zijn plek bepaalt het ritme).
+        l.straal = licht * (1 + Math.sin(this.time.now / 70 + f.x) * 0.04 + Math.sin(this.time.now / 23 + f.y) * 0.02);
+        this.lichten.push(l);
+      }
+    }
     this.vuur.zetGloed(this.donker);
     this.sfeer.teken(this.cameras.main.worldView, this.donker, this.lichten);
   }
@@ -1149,6 +1170,12 @@ export class SpelScene extends Phaser.Scene {
   /** Testmenu (sinds 0.16.0): een kleine, dichte ommuring rond het vuur, meteen af, met trappen aan de binnenkant. */
   ommuringRondVuur(): void {
     this.bouw.testRing(this.vuur.x, this.vuur.y, instellingen.testmenu.ringStraal);
+  }
+
+  /** Testmenu (sinds 0.19.0): losse fakkels in een kring rond het kamp, meteen af. */
+  fakkelsErbij(): void {
+    const { fakkelsAantal, fakkelsStraal } = instellingen.testmenu;
+    this.bouw.testFakkels(this.vuur.x, this.vuur.y, fakkelsStraal, fakkelsAantal);
   }
 
   /** Game over en "Opnieuw": alles terug naar nacht 1 met de startmunten en startkogels. */

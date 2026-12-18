@@ -512,6 +512,8 @@ export const instellingen = {
     tijdVersnelling: 3,
     zwareTest: 200, //              knop "Zware test": zoveel zombies tegelijk (boven het gewone maximum)
     verschijnplekken: 40, //        knop "Toon verschijnplekken": zoveel plekken laten zien
+    fakkelsAantal: 10, //           knop "+10 fakkels" (sinds 0.19.0): zoveel losse fakkels in een kring rond het kamp
+    fakkelsStraal: 420, //          zo ver van het vuur staat die kring
     ringStraal: 230, //             knop "Ommuring rond het vuur" (sinds 0.16.0): zo ver van het vuur staat de ring
     verschijnplekkenSeconden: 5, // en zo lang
     verschijnplekkenZoom: 0.15, //  zo ver uitgezoomd (verder dan normaal), zodat je ze ziet
@@ -539,10 +541,26 @@ export const instellingen = {
     leven: 160, // zoveel leven heeft één deur (een stuk muur: 120)
   },
 
+  /**
+   * Fakkels (sinds 0.19.0). Een losse fakkel zet je zelf neer (bord "Bouwen"); hij brandt altijd tot een zombie hem
+   * kapotslaat. Muurfakkels zet het spel zelf op de muur (zoals de trappen). 's Nachts geven ze licht.
+   * Verborgen (nergens uitgelegd): licht trekt zombies aan (zie zombies.ts: lichtLokt).
+   */
+  fakkel: {
+    hout: 1, //              een losse fakkel kost zoveel hout
+    lappen: 1, //            en zoveel lappen
+    leven: 30, //            zoveel leven heeft een losse fakkel (een zombie slaat 10 per klap)
+    maat: 22, //             zo groot is een losse fakkel (bij botsen en plaatsen)
+    licht: 130, //           straal van het licht van een fakkel 's nachts (het kampvuur: 300)
+    lokAfstand: 380, //      een zombie die licht ziet binnen deze afstand, loopt erheen (losse fakkel: hij slaat hem kapot)
+    muurAfstand: 3.5, //     om de zoveel trapafstanden zet het spel een fakkel op een muur (minstens één per getrokken muur)
+  },
+
   muur: {
     // Sinds 0.16.0 zijn muren breed genoeg om erop te lopen (eerst 12 dik, 5 hout, 75 leven). Dikker kost meer hout
     // en is ook sterker (leven in dezelfde verhouding als het hout).
     houtPerStuk: 8,
+    lappenPerStuk: 1, //      sinds 0.19.0 kost elk stuk muur ook een lap (voor de muurfakkels), ook stukken zonder fakkel
     leven: 120,
     dikte: 30, //             zo dik (voor botsen en om op te lopen)
     opMuurMarge: 3, //        op de muur blijft het midden van de held zoveel binnen de rand
