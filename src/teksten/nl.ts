@@ -31,7 +31,7 @@ export const teksten = {
   kogelsVol: 'Vol: de rest blijft liggen',
   /** Eten (B3). */
   etenVol: 'Handen vol eten: de rest blijft liggen',
-  etenGelegd: (aantal: number) => `+${aantal} eten in de tent`,
+  etenGelegd: (aantal: number) => `+${aantal} eten in de proviand`,
   gegeten: 'Gegeten',
   nietGegeten: 'Honger: zwak tot je eet',
   hongerOver: 'Gegeten: weer sterk',
@@ -104,6 +104,7 @@ export const teksten = {
     tent: 'Tent',
     opslag: 'Opslag',
     muur: 'Muur',
+    proviandhut: 'Proviandhut',
     lappen: (lappen: number) => `${lappen} lappen`,
     weghalen: 'Weghalen',
     sluiten: 'Sluiten',

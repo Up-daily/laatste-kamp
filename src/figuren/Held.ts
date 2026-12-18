@@ -7,9 +7,10 @@
 // Ervaringspunten maken hem sterker: meer leven en sneller lopen (zie Ervaring.ts).
 // Overdag kan hij bukken om een lichaam te doorzoeken (looten).
 // Wordt hij een tijdje niet geslagen, dan vult zijn leven vanzelf langzaam aan.
-// Honger (B4): heeft hij een dag niet gegeten, dan is hij zwak tot hij eet: minder leven, langzamer, geen vanzelf
-// herstel, en een teken boven zijn hoofd. Hij sterft niet aan honger (besluit 15).
-// Sinds 0.12.0 zakt het geleidelijk: over de hele nacht van vol naar instellingen.honger.heldLeven aan het eind.
+// Honger (B4): is zijn hongerbalk leeg (sinds 0.15.0, zie honger.ts), dan is hij zwak tot hij eet: minder leven,
+// langzamer, geen vanzelf herstel, en een teken boven zijn hoofd. Hij sterft niet aan honger (besluit 15).
+// Het zakt geleidelijk: over instellingen.honger.heldZwakSeconden van vol naar instellingen.honger.heldLeven.
+// Onder zijn levensbalkje staat het hongerbalkje, maar alleen als het onder de helft is.
 // Hij kan niet van de kaart af en niet door het kampvuur. Onder boomkruinen loopt hij door (een stam geeft een klein duwtje).
 
 import Phaser from 'phaser';
@@ -70,6 +71,9 @@ export class Held {
   /** Hoe ver de honger is (0 = net begonnen, 1 = het eind van de nacht: zo zwak als hij wordt). */
   private hongerDeel = 0;
   private readonly hongerBeeld: Phaser.GameObjects.Container;
+  /** Het hongerbalkje onder het levensbalkje (sinds 0.15.0), en hoe vol het is. */
+  private readonly hongerBalk: KleineBalk;
+  private hongerVol = 1;
 
   constructor(
     private readonly scene: Phaser.Scene,
@@ -82,8 +86,18 @@ export class Held {
     this.balk = uiterlijk.heldBalk(scene);
     this.balk.zet(1);
     this.hongerBeeld = uiterlijk.hongerTeken(scene).setVisible(false);
+    this.hongerBalk = uiterlijk.hongerBalk(scene);
+    this.hongerBalk.zet(1);
+    this.hongerBalk.beeld.setVisible(false);
     // Het teken klopt zachtjes, zodat je het ziet (één beweging, geen werk per beeld).
     scene.tweens.add({ targets: this.hongerBeeld, scale: 1.15, duration: 600, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+  }
+
+  /** De hongerbalk (0 tot 1) tonen: het balkje onder zijn levensbalk, alleen onder de helft (en als hij leeft). */
+  zetHongerBalk(deel: number): void {
+    this.hongerVol = deel;
+    this.hongerBalk.zet(deel);
+    this.hongerBalk.beeld.setVisible(this.levend && deel < instellingen.honger.toonOnder);
   }
 
   /** Heeft hij honger (B4)? */
@@ -153,7 +167,7 @@ export class Held {
     return erbij;
   }
 
-  /** Zoveel eten (blikjes) draagt hij mee (B3); hij legt het vanzelf in een tent. */
+  /** Zoveel eten (blikjes) draagt hij mee (B3); hij legt het vanzelf in de proviand (sinds 0.15.0). */
   eten = 0;
   /** Zoveel lappen draagt hij mee (B5): alles wat hij vindt (ze zijn licht). Hij legt ze vanzelf bij een tent-tekening. */
   lappen = 0;
@@ -256,6 +270,7 @@ export class Held {
     this.diepte = { staand, liggend };
     this.beeld.setDepth(this.levend ? staand : liggend);
     this.balk.beeld.setDepth(balk);
+    this.hongerBalk.beeld.setDepth(balk);
     this.hongerBeeld.setDepth(balk);
   }
 
@@ -273,6 +288,7 @@ export class Held {
     this.beeld.setDepth(this.diepte.staand);
     this.balk.beeld.setVisible(true);
     this.hongerBeeld.setVisible(this.hongerig);
+    this.zetHongerBalk(this.hongerVol);
     this.teken();
   }
 
@@ -296,6 +312,7 @@ export class Held {
     this.delen.neer(true);
     this.beeld.setDepth(this.diepte.liggend);
     this.balk.beeld.setVisible(false);
+    this.hongerBalk.beeld.setVisible(false);
     this.hongerBeeld.setVisible(false);
     return true;
   }
@@ -393,6 +410,7 @@ export class Held {
   private teken(): void {
     this.beeld.setPosition(this.x, this.y).setRotation(this.hoek);
     this.balk.beeld.setPosition(this.x, this.y - this.straal - 14);
+    this.hongerBalk.beeld.setPosition(this.x, this.y - this.straal - 8);
     if (this.hongerig) this.hongerBeeld.setPosition(this.x, this.y - this.straal - 32);
   }
 }

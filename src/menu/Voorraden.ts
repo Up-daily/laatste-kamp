@@ -1,7 +1,7 @@
 // De voorraden bovenin (sinds 0.12.1): één rij van compacte vakjes, altijd zichtbaar.
 // - Elk vakje: een icoon en een getal. Het getal past altijd in zijn vakje (wordt zo nodig iets kleiner).
-// - Tik op een vakje met een verdeling: kort zie je "bij je" (de held) en "in het kamp" (tent, opslag, later de
-//   wapenkamer), met plaatjes in plaats van woorden. Nog een tik of na een paar seconden verdwijnt het.
+// - Tik op een vakje met een verdeling: kort zie je "bij je" (de held) en "in het kamp" (een tentje; bij eten de proviandkist,
+//   later voor kogels de wapenkamer), met plaatjes in plaats van woorden. Nog een tik of na een paar seconden verdwijnt het.
 // - Zijn er meer dan PER_RIJ voorraden (later: steen, leer, ...), dan komt er rechts een klein knopje dat een tweede
 //   rij uitvouwt. Zolang het er niet meer zijn, is er geen tweede rij en geen knopje.
 
@@ -25,6 +25,8 @@ export interface Voorraad {
   getoond?: () => number;
   /** Bij een tik: hoeveel bij je en hoeveel in het kamp. Zonder: een tik doet niets. */
   verdeling?: () => { bijJe: number; inKamp: number };
+  /** Wat het bordje bij "in het kamp" toont: een tentje (standaard) of de proviandkist (eten, sinds 0.15.0). */
+  kamp?: 'tent' | 'proviand';
   /** De kleur van het getal (bijvoorbeeld rood bij geen kogels). */
   kleur?: (waarde: number) => string;
 }
@@ -47,6 +49,8 @@ export class Voorraden {
   private readonly verdeelBord: Phaser.GameObjects.Container;
   private readonly bijJeTekst: Phaser.GameObjects.Text;
   private readonly inKampTekst: Phaser.GameObjects.Text;
+  private readonly tentje: Phaser.GameObjects.Graphics;
+  private readonly kistje: Phaser.GameObjects.Graphics;
   private verdeelVan: Vakje | null = null;
   private verdeelTot = 0;
   /** De onderkant van de (zichtbare) rijen. */
@@ -86,13 +90,22 @@ export class Voorraden {
     plank.fillStyle(palet.bot.getal, 1).fillRect(-34, 7, 14, 14);
     plank.fillStyle(palet.nachtzwart.getal, 1).fillTriangle(-30, 10, -30, 18, -23, 14);
     plank.lineStyle(1, palet.nachtzwart.getal, 0.8).strokeRect(-34, 7, 14, 14);
-    // Het kamp: een tentje.
-    plank.fillStyle(palet.oudPapier.getal, 1).fillTriangle(-36, 47, -18, 47, -27, 31);
-    plank.fillStyle(palet.nachtzwart.getal, 1).fillTriangle(-30, 47, -24, 47, -27, 39);
-    plank.lineStyle(1, palet.nachtzwart.getal, 0.8).strokeTriangle(-36, 47, -18, 47, -27, 31);
+    // Het kamp: een tentje, of (bij eten) de proviandkist: een open houten kistje met een blikje erin.
+    const tentje = scene.add.graphics();
+    tentje.fillStyle(palet.oudPapier.getal, 1).fillTriangle(-36, 47, -18, 47, -27, 31);
+    tentje.fillStyle(palet.nachtzwart.getal, 1).fillTriangle(-30, 47, -24, 47, -27, 39);
+    tentje.lineStyle(1, palet.nachtzwart.getal, 0.8).strokeTriangle(-36, 47, -18, 47, -27, 31);
+    const kistje = scene.add.graphics();
+    kistje.fillStyle(palet.hout.getal, 1).fillRect(-37, 34, 20, 13);
+    kistje.fillStyle(palet.nachtzwart.getal, 0.8).fillRect(-34.5, 36.5, 15, 8);
+    kistje.fillStyle(palet.roest.getal, 1).fillRect(-30, 37.5, 6, 6);
+    kistje.fillStyle(palet.bot.getal, 1).fillRect(-30, 37.5, 6, 1.5);
+    kistje.lineStyle(1, palet.nachtzwart.getal, 0.8).strokeRect(-37, 34, 20, 13);
+    this.tentje = tentje;
+    this.kistje = kistje;
     this.bijJeTekst = maakTekst('0').setOrigin(0, 0.5).setPosition(-12, 14);
     this.inKampTekst = maakTekst('0').setOrigin(0, 0.5).setPosition(-12, 40);
-    this.verdeelBord = scene.add.container(0, 0, [plank, this.bijJeTekst, this.inKampTekst]).setDepth(diepte + 2).setVisible(false);
+    this.verdeelBord = scene.add.container(0, 0, [plank, tentje, kistje, this.bijJeTekst, this.inKampTekst]).setDepth(diepte + 2).setVisible(false);
   }
 
   /** Zet de vakjes neer: de eerste rij begint op hoogte `boven`, over de hele breedte (met `rand` aan de kanten). */
@@ -154,6 +167,9 @@ export class Voorraden {
       return;
     }
     this.verdeelVan = v;
+    const proviand = v.voorraad.kamp === 'proviand';
+    this.tentje.setVisible(!proviand);
+    this.kistje.setVisible(proviand);
     this.verdeelTot = this.scene.time.now + instellingen.voorraden.verdelingSeconden * 1000;
     const vlak = v.vlak;
     this.verdeelBord.setPosition(vlak.x + v.breedte / 2, vlak.y + HOOGTE + 4).setVisible(true).setAlpha(0);
