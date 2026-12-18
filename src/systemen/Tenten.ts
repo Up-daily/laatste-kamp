@@ -6,11 +6,14 @@
 // Een tent is vast (sinds 0.11.0): de held en zombies lopen er omheen, niet doorheen. Zombies vallen hem (nog) niet aan.
 // Alleen de tent zelf is vast (0.12.0): tot aan de ingang kun je lopen, en over de blikjes ervoor stap je heen.
 // De strook vóór de ingang hoort wel bij de tent als het om bouwen gaat: daar kan niets anders staan (vrije ingang).
+// Een tent kan in elke hoek staan (sinds 0.14.0). Al het rekenwerk (wegduwen, omlopen, afstand) gebeurt in het eigen
+// assenstelsel van de tent (zie draai.ts): daar is hij een rechte rechthoek met de ingang rechts.
 
 import Phaser from 'phaser';
 import { instellingen } from '../config/instellingen';
 import { uiterlijk, type TentBeeld } from '../uiterlijk/uiterlijk';
 import type { Vorm } from './Bouwwerken';
+import { type Gedraaid, lokaal, wereld, omhulsel, totGedraaid } from './draai';
 
 /** Eén tent. */
 export interface Tent extends Vorm {
@@ -23,8 +26,10 @@ export interface Tent extends Vorm {
   slaapplekken: number;
   /** De eigen tent van de held (blijft altijd staan). */
   eigen: boolean;
-  /** De rechterkant van het vaste deel (de tent zelf, zonder de strook vóór de ingang). */
-  vastBx: number;
+  /** De tent gedraaid: draaipunt (het midden van de tent zelf), hoek, en de rechthoek met de strook (sinds 0.14.0). */
+  draai: Gedraaid;
+  /** De rechterkant van het vaste deel in het eigen assenstelsel (de tent zelf, zonder de strook vóór de ingang). */
+  vastLbx: number;
   beeld: TentBeeld;
 }
 
@@ -54,12 +59,6 @@ function lijnDoorVlak(x1: number, y1: number, x2: number, y2: number, links: num
   return true;
 }
 
-/** Afstand van punt p tot een rechthoek (0 als p erin ligt). */
-function totVlak(px: number, py: number, v: Vorm): number {
-  const dx = Math.max(v.ax - px, 0, px - v.bx);
-  const dy = Math.max(v.ay - py, 0, py - v.by);
-  return Math.sqrt(dx * dx + dy * dy);
-}
 
 export class Tenten {
   readonly lijst: Tent[] = [];
@@ -80,9 +79,9 @@ export class Tenten {
     return n;
   }
 
-  /** De rechthoeken van alle tenten: daar kan niets anders gebouwd worden. */
-  get vlakken(): readonly Vorm[] {
-    return this.lijst;
+  /** De (gedraaide) rechthoeken van alle tenten, met de strook: daar kan niets anders gebouwd worden. */
+  get vlakken(): readonly Gedraaid[] {
+    return this.lijst.map((t) => t.draai);
   }
 
   /**
@@ -93,7 +92,7 @@ export class Tenten {
     if (aantal <= 0) return null;
     const max = instellingen.tent.eten;
     for (const t of this.lijst) {
-      if (t.eten >= max || totVlak(p.x, p.y, t) > instellingen.tent.legBereik) continue;
+      if (t.eten >= max || totGedraaid(p.x, p.y, t.draai) > instellingen.tent.legBereik) continue;
       const erin = Math.min(aantal, max - t.eten);
       this.zet(t, t.eten + erin);
       return { tent: t, aantal: erin };
@@ -103,10 +102,25 @@ export class Tenten {
 
   /** Eén eten uit een tent vlak bij p halen om op te eten (sinds 0.12.1). Geeft de tent, of null. */
   pakBij(p: { x: number; y: number }): Tent | null {
-    const t = this.lijst.find((x) => x.eten > 0 && totVlak(p.x, p.y, x) <= instellingen.tent.legBereik);
+    const t = this.lijst.find((x) => x.eten > 0 && totGedraaid(p.x, p.y, x.draai) <= instellingen.tent.legBereik);
     if (!t) return null;
     this.zet(t, t.eten - 1);
     return t;
+  }
+
+  /** Overlevenden (B7): één eten om op te eten, eerst uit hun eigen tent `voorkeur`, anders uit een andere. */
+  pakVoor(voorkeur: Tent | null): Tent | null {
+    const t = voorkeur && voorkeur.eten > 0 && this.lijst.includes(voorkeur) ? voorkeur : this.lijst.find((x) => x.eten > 0);
+    if (!t) return null;
+    this.zet(t, t.eten - 1);
+    return t;
+  }
+
+  /** Waar een overlevende (plek `nummer`) bij de tent staat: vlak vóór de ingang, naast de blikjes. */
+  standPlek(t: Tent, nummer: number): { x: number; y: number; hoek: number } {
+    const { breedte, ingangStrook } = instellingen.tent;
+    const p = wereld(breedte / 2 + ingangStrook + 16, (nummer % 2 === 0 ? -1 : 1) * 16, t.draai);
+    return { ...p, hoek: t.draai.hoek };
   }
 
   /** Eén eten uit een tent halen om op te eten (eerst uit de eigen tent). Geeft de tent, of null als er niets is. */
@@ -123,20 +137,27 @@ export class Tenten {
    */
   duwWeg(p: { x: number; y: number }, straal: number): void {
     for (const t of this.lijst) {
-      const links = t.ax - straal;
-      const rechts = t.vastBx + straal;
-      const boven = t.ay - straal;
-      const onder = t.by + straal;
-      if (p.x <= links || p.x >= rechts || p.y <= boven || p.y >= onder) continue;
-      const naarLinks = p.x - links;
-      const naarRechts = rechts - p.x;
-      const naarBoven = p.y - boven;
-      const naarOnder = onder - p.y;
+      // Snel weg als hij er ver vandaan is (het omhulsel van de gedraaide tent).
+      if (p.x < t.ax - straal || p.x > t.bx + straal || p.y < t.ay - straal || p.y > t.by + straal) continue;
+      const d = t.draai;
+      const q = lokaal(p.x, p.y, d);
+      const links = d.lax - straal;
+      const rechts = t.vastLbx + straal;
+      const boven = d.lay - straal;
+      const onder = d.lby + straal;
+      if (q.x <= links || q.x >= rechts || q.y <= boven || q.y >= onder) continue;
+      const naarLinks = q.x - links;
+      const naarRechts = rechts - q.x;
+      const naarBoven = q.y - boven;
+      const naarOnder = onder - q.y;
       const kleinste = Math.min(naarLinks, naarRechts, naarBoven, naarOnder);
-      if (kleinste === naarLinks) p.x = links;
-      else if (kleinste === naarRechts) p.x = rechts;
-      else if (kleinste === naarBoven) p.y = boven;
-      else p.y = onder;
+      if (kleinste === naarLinks) q.x = links;
+      else if (kleinste === naarRechts) q.x = rechts;
+      else if (kleinste === naarBoven) q.y = boven;
+      else q.y = onder;
+      const terug = wereld(q.x, q.y, d);
+      p.x = terug.x;
+      p.y = terug.y;
     }
   }
 
@@ -147,52 +168,56 @@ export class Tenten {
   omweg(p: { x: number; y: number }, doel: { x: number; y: number }, straal: number): { x: number; y: number } {
     const marge = straal + 6;
     for (const t of this.lijst) {
-      const links = t.ax - marge;
-      const rechts = t.vastBx + marge;
-      const boven = t.ay - marge;
-      const onder = t.by + marge;
-      // Alleen als hij er vlakbij is en de rechte weg door de tent gaat.
-      if (p.x < links - 80 || p.x > rechts + 80 || p.y < boven - 80 || p.y > onder + 80) continue;
+      // Alleen als hij er vlakbij is (het omhulsel van de gedraaide tent).
+      if (p.x < t.ax - marge - 80 || p.x > t.bx + marge + 80 || p.y < t.ay - marge - 80 || p.y > t.by + marge + 80) continue;
+      // Verder rekenen in het eigen assenstelsel van de tent; het antwoord draaien we terug.
+      const d = t.draai;
+      const pl = lokaal(p.x, p.y, d);
+      const dl = lokaal(doel.x, doel.y, d);
+      const links = d.lax - marge;
+      const rechts = t.vastLbx + marge;
+      const boven = d.lay - marge;
+      const onder = d.lby + marge;
       // (Een paar beeldpunten speling: wie langs de rand of over een hoek gaat, telt niet als "door de tent".)
-      if (!lijnDoorVlak(p.x, p.y, doel.x, doel.y, links + 6, boven + 6, rechts - 6, onder - 6)) continue;
+      if (!lijnDoorVlak(pl.x, pl.y, dl.x, dl.y, links + 6, boven + 6, rechts - 6, onder - 6)) continue;
       // De hoeken rondom (in volgorde, zodat buren naast elkaar liggen). Via één hoek, of via twee naast elkaar.
       const hoeken: [number, number][] = [[links, boven], [rechts, boven], [rechts, onder], [links, onder]];
       const door = (x1: number, y1: number, x2: number, y2: number) => lijnDoorVlak(x1, y1, x2, y2, links + 6, boven + 6, rechts - 6, onder - 6);
-      let beste = doel;
+      const beste: { punt: { x: number; y: number } | null } = { punt: null };
       let besteWeg = Infinity;
       hoeken.forEach(([hx, hy], i) => {
         // De hoek waar hij nu al staat telt niet (dan gaat hij door naar de volgende), en een hoek waar je vanaf
         // hier niet bij kunt zonder door de tent te gaan ook niet.
-        if (Math.hypot(hx - p.x, hy - p.y) < 8 || door(p.x, p.y, hx, hy)) return;
+        if (Math.hypot(hx - pl.x, hy - pl.y) < 8 || door(pl.x, pl.y, hx, hy)) return;
         let weg = Infinity;
-        if (!door(hx, hy, doel.x, doel.y)) weg = Math.hypot(hx - p.x, hy - p.y) + Math.hypot(doel.x - hx, doel.y - hy);
+        if (!door(hx, hy, dl.x, dl.y)) weg = Math.hypot(hx - pl.x, hy - pl.y) + Math.hypot(dl.x - hx, dl.y - hy);
         else {
           for (const j of [(i + 1) % 4, (i + 3) % 4]) {
             const [jx, jy] = hoeken[j];
-            if (door(jx, jy, doel.x, doel.y)) continue;
-            weg = Math.min(weg, Math.hypot(hx - p.x, hy - p.y) + Math.hypot(jx - hx, jy - hy) + Math.hypot(doel.x - jx, doel.y - jy));
+            if (door(jx, jy, dl.x, dl.y)) continue;
+            weg = Math.min(weg, Math.hypot(hx - pl.x, hy - pl.y) + Math.hypot(jx - hx, jy - hy) + Math.hypot(dl.x - jx, dl.y - jy));
           }
         }
         if (weg < besteWeg) {
           besteWeg = weg;
-          beste = { x: hx, y: hy };
+          beste.punt = { x: hx, y: hy };
         }
       });
-      return beste;
+      return beste.punt ? wereld(beste.punt.x, beste.punt.y, d) : doel;
     }
     return doel;
   }
 
   /** Een nieuwe tent (B6, gemaakt van lappen), met het midden van de tent zelf op (x, y). */
-  nieuw(x: number, y: number): Tent {
-    const tent = this.maak(x, y, false);
+  nieuw(x: number, y: number, hoek = 0): Tent {
+    const tent = this.maak(x, y, false, hoek);
     this.lijst.push(tent);
     return tent;
   }
 
   /** Een tent die je kunt weghalen (niet de eigen tent) binnen `bereik` van p, of null. */
   bij(p: { x: number; y: number }, bereik: number): Tent | null {
-    return this.lijst.find((t) => !t.eigen && totVlak(p.x, p.y, t) <= bereik) ?? null;
+    return this.lijst.find((t) => !t.eigen && totGedraaid(p.x, p.y, t.draai) <= bereik) ?? null;
   }
 
   /** Een tent weghalen (niet de eigen tent). Geeft het eten dat erin lag. */
@@ -236,19 +261,19 @@ export class Tenten {
     t.beeld.zetEten(eten, instellingen.tent.eten);
   }
 
-  private maak(x: number, y: number, eigen: boolean): Tent {
-    const { breedte, hoogte } = instellingen.tent;
+  private maak(x: number, y: number, eigen: boolean, hoek = 0): Tent {
+    const { breedte, hoogte, ingangStrook } = instellingen.tent;
     const beeld = uiterlijk.tent(this.scene, breedte, hoogte);
-    beeld.beeld.setPosition(x, y).setDepth(this.diepte);
+    // De blikjes staan vóór de ingang (in het plaatje rechts): ze draaien mee.
+    beeld.beeld.setPosition(x, y).setRotation(hoek).setDepth(this.diepte);
+    const draai: Gedraaid = { cx: x, cy: y, hoek, lax: -breedte / 2, lay: -hoogte / 2, lbx: breedte / 2 + ingangStrook, lby: hoogte / 2 };
+    const omtrek = omhulsel(draai);
     const tent: Tent = {
       x,
       y,
-      ax: x - breedte / 2,
-      ay: y - hoogte / 2,
-      // De blikjes staan rechts vóór de ingang: die strook hoort er ook bij.
-      bx: x + breedte / 2 + instellingen.tent.ingangStrook,
-      by: y + hoogte / 2,
-      vastBx: x + breedte / 2,
+      ...omtrek,
+      draai,
+      vastLbx: breedte / 2,
       eten: 0,
       slaapplekken: eigen ? 1 : instellingen.tent.slaapplekken,
       eigen,

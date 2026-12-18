@@ -26,6 +26,7 @@ import { bewaar, lees } from '../systemen/opslag';
 import { wapens, type WapenNaam } from '../config/wapens';
 import { Bouwwerken, type Bouwwerk } from '../systemen/Bouwwerken';
 import { Tenten, type Tent } from '../systemen/Tenten';
+import { Overlevenden, type Overlevende } from '../systemen/Overlevenden';
 import { geluid } from '../systemen/Geluid';
 import type { Stam } from '../systemen/Stammen';
 import { besturing } from '../systemen/invoer';
@@ -52,6 +53,16 @@ export const GEGETEN = 'gegeten';
 export const NIET_GEGETEN = 'niet-gegeten';
 /** Honger (B4): de held heeft gegeten en is niet meer zwak. */
 export const HONGER_OVER = 'honger-over';
+/** Overlevenden (B7): er staan er `aantal` aan de rand van het bos. */
+export const OVERLEVENDEN_VERSCHENEN = 'overlevenden-verschenen';
+/** Overlevenden (B7): een overlevende sluit zich aan op (x, y). */
+export const AANGESLOTEN = 'aangesloten';
+/** Overlevenden (B7): bij het begin van de nacht hebben er `aantal` honger. */
+export const OVERLEVENDEN_HONGER = 'overlevenden-honger';
+/** Overlevenden (B7): een overlevende is gestorven van de honger op (x, y). */
+export const OVERLEVENDE_DOOD = 'overlevende-dood';
+/** Overlevenden (B7): `aantal` overlevenden hebben geen slaapplek meer en zijn vertrokken. */
+export const OVERLEVENDEN_WEG = 'overlevenden-weg';
 /** Iets nieuws gevonden om vast te houden (bijvoorbeeld 'bijl'). */
 export const GEREEDSCHAP = 'gereedschap';
 
@@ -97,6 +108,14 @@ export class SpelScene extends Phaser.Scene {
   private houtsnippers!: Snippers;
   /** Bouwwerken en bouwtekeningen (K9 en K10). */
   bouw!: Bouwwerken;
+  /** De overlevenden (B7). */
+  overlevenden!: Overlevenden;
+  /** Rekruteren (B7): bij wie de held nu staat, en hoe ver het balkje is. */
+  private rekruteerDoel: Overlevende | null = null;
+  private rekruteerDeel = 0;
+  private rekruteerBalk!: KleineBalk;
+  /** Zijn de overlevenden van vandaag al verschenen? */
+  private verschenenVandaag = false;
   /** De tenten (B3): slaapplekken en eten. */
   tenten!: Tenten;
   /** In de bouwstand: de camera kijkt uitgezoomd naar het kamp, de held staat stil. */
@@ -196,11 +215,16 @@ export class SpelScene extends Phaser.Scene {
     this.tenten = new Tenten(this, DIEPTE.bouw, this.vuur.x + instellingen.tent.eigenPlek.dx, this.vuur.y + instellingen.tent.eigenPlek.dy);
     this.bouw.extraBezet = () => this.tenten.vlakken;
     // B6: een tent van lappen die af is, wordt een echte tent; een weggehaalde tent-tekening geeft de lappen terug.
-    this.bouw.tentAf = (x, y) => this.tenten.nieuw(x, y);
+    this.bouw.tentAf = (x, y, hoek) => this.tenten.nieuw(x, y, hoek);
     this.bouw.lappenTerug = (aantal) => (this.held.lappen += aantal);
     // De tenten zijn vast: de held en zombies lopen er omheen (sinds 0.11.0).
     this.held.tenten = this.tenten;
     this.zombies.tenten = this.tenten;
+    // Overlevenden (B7): onder de held, boven de zombies.
+    this.overlevenden = new Overlevenden(this, this.tenten, DIEPTE.zombies + 1);
+    this.overlevenden.bos = this.bos;
+    this.rekruteerBalk = uiterlijk.lootBalk(this);
+    this.rekruteerBalk.beeld.setDepth(DIEPTE.lootBalk).setVisible(false);
     this.houtBalk = uiterlijk.lootBalk(this);
     this.houtBalk.beeld.setDepth(DIEPTE.lootBalk).setVisible(false);
     this.lootBalk = uiterlijk.lootBalk(this);
@@ -259,6 +283,8 @@ export class SpelScene extends Phaser.Scene {
     this.werkLootenBij(dt);
     this.werkHoutBij(dt);
     this.werkEtenBij();
+    this.werkRekruterenBij(dt);
+    this.werkOverlevendenBij(dt);
     this.held.buk(this.lootBukt || this.houtBukt);
 
     const levenVoor = this.held.leven;
@@ -672,9 +698,63 @@ export class SpelScene extends Phaser.Scene {
     return 1;
   }
 
-  /** Zoveel mensen zijn er in het kamp (eten per nacht groeit mee). Nu alleen de held; overlevenden komen in B7. */
+  /** Zoveel mensen zijn er in het kamp (eten per nacht groeit mee): de held en de overlevenden die zich aansloten (B7). */
   get mensen(): number {
-    return 1;
+    return 1 + this.overlevenden.inKamp;
+  }
+
+  /** Honger van overlevenden: zo lang (seconden) na het begin van de nacht zijn ze dood (de middag van de volgende dag). */
+  get hongerDuur(): number {
+    const { ochtendSeconden, dagSeconden } = instellingen.dagNacht;
+    return nachtVan(this.nacht).duurSeconden + ochtendSeconden + dagSeconden * instellingen.overlevenden.hongerTotMiddag;
+  }
+
+  /**
+   * Overlevenden (B7): vanaf de ochtend van dag 4 verschijnen ze kort na het begin van de dag (per vrije slaapplek één).
+   * Ze eten, hebben honger, en wie te lang honger heeft, sterft.
+   */
+  private werkOverlevendenBij(dt: number): void {
+    const o = instellingen.overlevenden;
+    if (this.fase === 'dag' && !this.over && !this.verschenenVandaag && this.dagKlok >= o.verschijnSeconden) {
+      this.verschenenVandaag = true;
+      if (this.nacht >= o.vanafDag) {
+        const n = this.overlevenden.laatVerschijnen(this.vuur);
+        this.overlevenden.zetBeelden();
+        if (n > 0) this.events.emit(OVERLEVENDEN_VERSCHENEN, n);
+      }
+    }
+    if (this.over) return;
+    const uit = this.overlevenden.update(dt, this.fase, this.hongerDuur, this.cameras.main.worldView);
+    for (const x of uit.gegeten) {
+      this.events.emit(GEGETEN, x.x, x.y);
+      geluid.speel('eten', x);
+    }
+    for (const x of uit.dood) this.events.emit(OVERLEVENDE_DOOD, x.x, x.y);
+  }
+
+  /** Rekruteren (B7): staat de held overdag bij een wachtende overlevende, dan loopt het balkje vol. */
+  private werkRekruterenBij(dt: number): void {
+    const { rekruteerBereik, rekruteerSeconden } = instellingen.overlevenden;
+    const wie = this.magWerken && !this.lootDoel ? this.overlevenden.wachtendBij(this.held, rekruteerBereik) : null;
+    if (wie !== this.rekruteerDoel) {
+      this.rekruteerDoel = wie;
+      this.rekruteerDeel = 0;
+    }
+    if (!wie) {
+      this.rekruteerBalk.beeld.setVisible(false);
+      return;
+    }
+    this.rekruteerDeel += dt / rekruteerSeconden;
+    this.rekruteerBalk.zet(this.rekruteerDeel);
+    this.rekruteerBalk.beeld.setPosition(wie.x, wie.y + 26).setVisible(true);
+    if (this.rekruteerDeel < 1) return;
+    this.overlevenden.rekruteer(wie);
+    this.rekruteerDoel = null;
+    this.rekruteerDeel = 0;
+    this.rekruteerBalk.beeld.setVisible(false);
+    this.events.emit(AANGESLOTEN, wie.x, wie.y);
+    geluid.speel('aansluiten', wie);
+    this.eersteKeer('rekruteren');
   }
 
   /**
@@ -728,6 +808,9 @@ export class SpelScene extends Phaser.Scene {
   tentAfbreken(t: Tent): void {
     if (t.eigen) return;
     const eten = this.tenten.weg(t);
+    // Wie erin sliep, zoekt een andere vrije plek; anders vertrekt hij (B7).
+    const vertrokken = this.overlevenden.tentWeg(t);
+    if (vertrokken > 0) this.events.emit(OVERLEVENDEN_WEG, vertrokken);
     this.held.lappen += Math.floor(instellingen.lappen.perTent / 2);
     const over = this.tenten.vul(eten);
     this.held.eten = Math.min(instellingen.eten.dragen, this.held.eten + over);
@@ -850,6 +933,8 @@ export class SpelScene extends Phaser.Scene {
     this.fase = 'dag';
     this.dagKlok = 0;
     this.gegeten = false;
+    this.verschenenVandaag = false;
+    this.overlevenden.nieuweDag();
     if (!this.held.levend) this.held.zetTerug();
     // Wie nog aan het vluchten is, vervaagt.
     this.zombies.laatVluchtersGaan();
@@ -910,7 +995,8 @@ export class SpelScene extends Phaser.Scene {
     // Alle bouwwerken en bouwtekeningen weg.
     this.stopBouwen();
     this.bouw.ruimOp();
-    // De eigen tent blijft staan, maar leeg (besluit 15).
+    // De eigen tent blijft staan, maar leeg (besluit 15). Overlevenden zijn weg.
+    this.overlevenden.ruimOp();
     this.tenten.ruimOp();
     this.gegeten = false;
     this.stopOppakken();
@@ -930,6 +1016,24 @@ export class SpelScene extends Phaser.Scene {
     this.munten.allesNaarTeller(this.muntGepakt);
     this.vuur.herstel();
     this.beginNacht(nummer, true);
+  }
+
+  /**
+   * Testmenu (B7): meteen naar de ochtend van dag `nummer`. Is er nog geen tent met slaapplekken, dan staat er een
+   * (af) naast het kamp. De overlevenden verschijnen meteen.
+   */
+  springNaarDag(nummer: number): void {
+    if (this.over) return;
+    if (!this.tenten.lijst.some((t) => !t.eigen)) {
+      const plek = this.bouw.beginPlekGebouw('tent', { x: this.vuur.x + 150, y: this.vuur.y + 90 });
+      const v = instellingen.kaart.vakjeGrootte;
+      this.tenten.nieuw(plek.gx * v, plek.gy * v, 0);
+    }
+    this.springNaarNacht(nummer);
+    this.zombies.ruimOp();
+    this.zonOp();
+    this.naarDag();
+    this.dagKlok = instellingen.overlevenden.verschijnSeconden;
   }
 
   /** Testmenu: er komen er een paar extra bij (uit de golf van deze nacht). */
@@ -994,7 +1098,10 @@ export class SpelScene extends Phaser.Scene {
     const { perPersoon, spreiding } = instellingen.eten;
     this.etenOver = Math.floor(this.mensen * perPersoon + Math.random() * spreiding);
     this.zombiesOver = nachtVan(nummer).aantal;
+    // Overlevenden (B7): wie nog wacht, gaat weg; wie vandaag niet at, heeft honger.
+    const honger = this.overlevenden.nieuweNacht();
     this.events.emit(NACHT_BEGONNEN, nummer);
+    if (honger > 0 && !heldTerug) this.events.emit(OVERLEVENDEN_HONGER, honger);
     geluid.speel('nacht');
   }
 

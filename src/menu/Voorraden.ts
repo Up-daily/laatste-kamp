@@ -9,6 +9,7 @@ import Phaser from 'phaser';
 import { instellingen } from '../config/instellingen';
 import { palet } from '../stijl/palet';
 import type { Teller } from '../uiterlijk/uiterlijk';
+import { vakjeTextuur } from '../uiterlijk/iconen';
 
 /** Zoveel vakjes staan er in de eerste rij. */
 const PER_RIJ = 5;
@@ -30,7 +31,8 @@ export interface Voorraad {
 
 interface Vakje {
   voorraad: Voorraad;
-  achter: Phaser.GameObjects.Graphics;
+  /** Het vakje: een plaatje (sinds 0.14.0; als Graphics werd het elk beeld opnieuw opgebouwd, en dat was duur). */
+  achter: Phaser.GameObjects.Image;
   vlak: Phaser.GameObjects.Zone;
   waarde: number;
   tekst: string;
@@ -57,7 +59,7 @@ export class Voorraden {
     maakTekst: (inhoud: string) => Phaser.GameObjects.Text,
   ) {
     for (const voorraad of voorraden) {
-      const achter = scene.add.graphics().setDepth(diepte - 0.5);
+      const achter = scene.add.image(0, 0, '__DEFAULT').setOrigin(0).setDepth(diepte - 0.5);
       const vlak = scene.add.zone(0, 0, 10, 10).setOrigin(0).setDepth(diepte + 0.5).setInteractive();
       const vakje: Vakje = { voorraad, achter, vlak, waarde: Number.NaN, tekst: '', breedte: 0 };
       vlak.on(Phaser.Input.Events.GAMEOBJECT_POINTER_DOWN, () => this.tik(vakje));
@@ -106,9 +108,7 @@ export class Voorraden {
       const y = boven + rij * (HOOGTE + TUSSEN);
       const zichtbaar = rij === 0 || this.uitgeklapt;
       v.breedte = w;
-      v.achter.clear().setVisible(zichtbaar);
-      v.achter.fillStyle(palet.nachtzwart.getal, 0.55).fillRoundedRect(x, y, w, HOOGTE, 5);
-      v.achter.lineStyle(1.5, palet.hout.getal, 0.9).strokeRoundedRect(x, y, w, HOOGTE, 5);
+      v.achter.setTexture(vakjeTextuur(this.scene, w, HOOGTE)).setPosition(x, y).setDisplaySize(w, HOOGTE).setVisible(zichtbaar);
       v.vlak.setPosition(x, y).setSize(w, HOOGTE).setVisible(zichtbaar);
       if (v.vlak.input) v.vlak.input.hitArea.setTo(0, 0, w, HOOGTE);
       v.voorraad.teller.beeld.setPosition(x + ICOON_X, y + HOOGTE / 2).setVisible(zichtbaar);

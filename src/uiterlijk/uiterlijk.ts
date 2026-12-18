@@ -195,6 +195,10 @@ export interface Uiterlijk {
   snipper(scene: Phaser.Scene, nummer: number): Laagje;
   /** Pijltje aan de schermrand naar een zombie buiten beeld, wijzend naar rechts. */
   pijltje(scene: Phaser.Scene): Phaser.GameObjects.Image;
+  /** Een overlevende (B7), van boven gezien: één vast plaatje (zuinig). Kijkt naar rechts bij hoek 0. */
+  overlevende(scene: Phaser.Scene): Phaser.GameObjects.Image;
+  /** Pijl aan de schermrand naar een overlevende die wacht (B7). */
+  mensenPijl(scene: Phaser.Scene): Phaser.GameObjects.Image;
   /** Grote rode pijl aan de schermrand naar het kampvuur (als het buiten beeld wordt aangevallen), wijzend naar rechts. */
   vuurPijl(scene: Phaser.Scene): Phaser.GameObjects.Image;
   /** Testmenu: een merkteken op een plek waar een zombie kan verschijnen. */

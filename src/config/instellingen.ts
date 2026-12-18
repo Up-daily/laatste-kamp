@@ -179,6 +179,9 @@ export const instellingen = {
     opWegAfstand: 700, //     (alleen tekeningen binnen deze afstand tellen)
     schuifRand: 56, //        sleep je een gebouw tot zo dicht bij de rand van het scherm, dan schuift het beeld mee
     schuifSnelheid: 520, //   zo snel (beeldpunten op het scherm per seconde)
+    // Twee vingers bij een gebouw (sinds 0.14.0): wat het eerst over zijn drempel gaat, bepaalt het gebaar tot je loslaat.
+    draaiDrempel: 12, //      ronddraaien: zoveel graden, dan draait de tekening (vrij, in elke hoek)
+    zoomDrempel: 0.12, //     uit elkaar of naar elkaar toe: zoveel (12%), dan zoomt het beeld
   },
 
   /** Opslag (K9 en K10): een vierkant hekje. Pas als hij af is, kun je er hout in leggen en weer uit halen. */
@@ -218,6 +221,23 @@ export const instellingen = {
   voorraden: {
     verdelingSeconden: 3, //    tik op een vakje: zo lang staat de verdeling "bij je / in het kamp" er
     vuurBalkSeconden: 3, //     de vuurbalk verdwijnt zoveel seconden nadat het vuur weer vol is (of niet meer wordt aangevallen)
+  },
+
+  /**
+   * Overlevenden (B7): vanaf de ochtend van dag 4 staat er per vrije slaapplek één aan de rand van het bos. Rekruteren
+   * gaat met stilstaan en een balkje (zoals looten). Ze eten één keer per dag uit de tenten; niet gegeten = honger vanaf
+   * het begin van de nacht, en rond de middag van de volgende dag zijn ze dood (besluit 15).
+   */
+  overlevenden: {
+    vanafDag: 4, //            vanaf deze dag komen ze (als er vrije slaapplekken zijn)
+    verschijnSeconden: 8, //   zoveel seconden na het begin van de dag staan ze er (de dag duurt 300 seconden)
+    afstand: [450, 900] as const, // zo ver van het vuur (aan de rand van het bos)
+    rekruteerSeconden: 2.5, // zo lang loopt het balkje (looten: 3)
+    rekruteerBereik: 40, //    zo dicht moet de held bij hem staan
+    snelheid: 95, //           zo snel loopt hij naar zijn tent (de held: 160)
+    beslisSeconden: 0.5, //    zo vaak beslist hij iets als hij in beeld is (zuinig: niet elk beeld)
+    verBeslisSeconden: 2, //   en zo vaak buiten beeld
+    hongerTotMiddag: 0.5, //   honger: dood op dit deel van de volgende dag (0.5 = de middag)
   },
 
   eten: {
@@ -508,6 +528,7 @@ export const instellingen = {
     opnames: {
       kreun: ['kreun-16', 'kreun-17', 'kreun-18', 'kreun-21'],
       dood: ['dood-5', 'dood-11', 'dood-24'], // sinds 0.13.2 (het gemaakte stervensgeluid klonk als een scheet)
+      looten: ['looten-1', 'looten-2', 'looten-3'], // sinds 0.14.0: zacht geritsel van stof (het gemaakte was te lomp)
       vuur: ['vuur'],
       mes: ['mes-1', 'mes-2'],
     } as Partial<Record<GeluidNaam, readonly string[]>>,
@@ -528,7 +549,7 @@ export const instellingen = {
       geraakt: { volume: 0.45, maxTegelijk: 4, variatie: 0.12, luidheid: 0 },
       dood: { volume: 0.45, maxTegelijk: 2, variatie: 0.08, luidheid: 0 },
       vuur: { volume: 1, maxTegelijk: 1, variatie: 0, luidheid: 0 },
-      looten: { volume: 0.5, maxTegelijk: 1, variatie: 0.08, luidheid: 0 },
+      looten: { volume: 0.35, maxTegelijk: 1, variatie: 0.06, luidheid: 0 },
       vondst_gewoon: { volume: 0.6, maxTegelijk: 1, variatie: 0, luidheid: 0 },
       vondst_ongewoon: { volume: 0.6, maxTegelijk: 1, variatie: 0, luidheid: 0 },
       vondst_zeldzaam: { volume: 0.6, maxTegelijk: 1, variatie: 0, luidheid: 0 },
@@ -539,6 +560,7 @@ export const instellingen = {
       lap: { volume: 0.4, maxTegelijk: 2, variatie: 0.1, luidheid: 0 },
       eten: { volume: 0.5, maxTegelijk: 1, variatie: 0.05, luidheid: 0 },
       levelUp: { volume: 0.55, maxTegelijk: 1, variatie: 0, luidheid: 0 },
+      aansluiten: { volume: 0.6, maxTegelijk: 1, variatie: 0, luidheid: 0 },
       nacht: { volume: 0.6, maxTegelijk: 1, variatie: 0, luidheid: 0 },
       dag: { volume: 0.55, maxTegelijk: 1, variatie: 0, luidheid: 0 },
     } satisfies Record<GeluidNaam, { volume: number; maxTegelijk: number; variatie: number; luidheid: number }>,
