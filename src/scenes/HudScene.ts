@@ -19,6 +19,7 @@ import { icoon, type IcoonNaam } from '../uiterlijk/iconen';
 import { isErEenNieuweVersie, laadNieuweVersie, versie, versieDatum } from '../systemen/versie';
 import { wapens, zeldzaamheden, type WapenNaam, type Zeldzaamheid } from '../config/wapens';
 import { verbeteringen, type Verbetering } from '../systemen/Ervaring';
+import { totGedraaid } from '../systemen/draai';
 import { meetgegevens } from '../systemen/meten';
 import { Joystick } from '../menu/Joystick';
 import { Knijpen } from '../menu/Knijpen';
@@ -201,11 +202,12 @@ export class HudScene extends Phaser.Scene {
     /** Gebouw: de hoek van de tekening (radialen, vrij te draaien met twee vingers; sinds 0.14.0). */
     hoek: number;
     /**
-     * Gebouw: twee vingers op het scherm. Bij het begin weet het spel nog niet wat je doet; wat het eerst over zijn
-     * drempel gaat (ronddraaien of uit elkaar/naar elkaar toe) bepaalt het gebaar tot je loslaat. Zo raken draaien en
-     * zoomen niet door elkaar.
+     * Gebouw: twee vingers op het scherm. Sinds 0.18.2 is dat altijd draaien (de tekening draait mee met je vingers);
+     * zoomen kan in de bouwstand niet.
      */
-    gebaar: { vingers: number[]; hoek: number; afstand: number; tekeningHoek: number; zoom: number; soort: 'draai' | 'zoom' | null } | null;
+    gebaar: { vingers: number[]; hoek: number; tekeningHoek: number } | null;
+    /** Gebouw (sinds 0.18.2): sleep je de tekening zelf (je begon erop), of schuif je het beeld? */
+    sleeptTekening: boolean;
   } | null = null;
 
   constructor() {
@@ -1026,7 +1028,10 @@ export class HudScene extends Phaser.Scene {
     this.tweens.killTweensOf([this.zonLaag, this.zonBord]);
     this.zonLaag.setVisible(false);
     this.zonBord.setVisible(false);
+    // Was je nog een gebouw aan het tekenen (niet geplaatst)? Dan eerst kort vragen (sinds 0.18.2).
+    const open = this.ongeplaatst();
     this.sluitBouwen();
+    if (open) this.vraagOmTekening(open);
     this.verberg(this.dagKnoppen);
     this.sluitHeldBord();
     // 's Nachts nooit het bordje van de nieuwe versie.
@@ -1328,7 +1333,7 @@ export class HudScene extends Phaser.Scene {
     const balk = this.add.container(0, 0, knoppen).setDepth(50);
     const label = this.tekst('', letters.marker, 20, palet.gloed.hex).setOrigin(0.5, 1).setShadow(1, 2, palet.nachtzwart.hex, 0, false, true).setDepth(52).setVisible(false);
     const plek = this.spel.bouw.beginPlekGebouw(isGebouw(modus) ? modus : 'opslag', this.spel.held);
-    this.bouwStand = { modus, vlak, balk, label, vinger: null, start: { x: 0, y: 0 }, startScherm: { x: 0, y: 0 }, spoor: [], muurVuil: false, duim: { x: 0, y: 0 }, stukken: [], kan: [], opslag: plek, opslagStart: plek, gezet: [], vorigScherm: { x: 0, y: 0 }, sleept: false, hoek: 0, gebaar: null };
+    this.bouwStand = { modus, vlak, balk, label, vinger: null, start: { x: 0, y: 0 }, startScherm: { x: 0, y: 0 }, spoor: [], muurVuil: false, duim: { x: 0, y: 0 }, stukken: [], kan: [], opslag: plek, opslagStart: plek, gezet: [], vorigScherm: { x: 0, y: 0 }, sleept: false, hoek: 0, gebaar: null, sleeptTekening: false };
     this.schikBouwen();
     if (isGebouw(modus)) this.toonOpslag();
   }
@@ -1347,6 +1352,35 @@ export class HudScene extends Phaser.Scene {
     if (this.spel.fase === 'dag' && !this.spel.isOver) this.toon(this.dagKnoppen);
   }
 
+  /** De tekening van een gebouw in de bouwstand die nog niet geplaatst is (die is er altijd tot "Plaats"), of null. */
+  private ongeplaatst(): { modus: GebouwSoort; gx: number; gy: number; hoek: number } | null {
+    const s = this.bouwStand;
+    if (!s || !isGebouw(s.modus)) return null;
+    return { modus: s.modus, gx: s.opslag.gx, gy: s.opslag.gy, hoek: s.hoek };
+  }
+
+  /**
+   * De bouwstand ging dicht zonder "Plaats" of "Terug" (de nacht begon): kort vragen wat er met de tekening moet.
+   * "Plaatsen" zet hem neer als bouwtekening (als dat daar kan), "Weggooien" laat hem verdwijnen.
+   */
+  private vraagOmTekening(t: { modus: GebouwSoort; gx: number; gy: number; hoek: number }): void {
+    this.sluitAfbreekBord();
+    this.toonBouwLaag();
+    const b = teksten.bouwen;
+    const kop = this.tekst(b.tekeningVraag, letters.marker, 24, palet.gloed.hex).setShadow(1, 2, palet.nachtzwart.hex, 0, false, true);
+    const bord = uiterlijk.bord(this, 300, 140, kop);
+    kop.setY(-34);
+    const kan = this.spel.bouw.kanGebouw(t.modus, t.gx, t.gy, t.hoek);
+    const ja = this.knop(b.tekeningPlaatsen, 124, 46, 18, () => {
+      this.spel.bouw.plaatsGebouw(t.modus, t.gx, t.gy, t.hoek);
+      this.sluitAfbreekBord();
+    }).setPosition(-70, 28);
+    if (!kan) ja.setAlpha(0.35).disableInteractive();
+    const nee = this.knop(b.tekeningWeggooien, 132, 46, 18, () => this.sluitAfbreekBord()).setPosition(72, 28);
+    const { breedte, hoogte } = scherm;
+    this.afbreekBord = this.add.container(breedte / 2, hoogte / 2, [bord, ja, nee]).setDepth(99).setScale(this.bordSchaal());
+  }
+
   /** Alles van het bouwen dicht. */
   private sluitBouwen(): void {
     this.sluitBouwBord();
@@ -1363,16 +1397,13 @@ export class HudScene extends Phaser.Scene {
   private bouwNeer(p: Phaser.Input.Pointer): void {
     const s = this.bouwStand;
     if (!s || this.afbreekBord) return;
-    // Een tweede vinger bij een gebouw: draaien of zoomen (het slepen stopt).
+    // Een tweede vinger bij een gebouw: draaien (het slepen stopt; sinds 0.18.2 nooit zoomen).
     if (s.vinger !== null && !s.gebaar && p.id !== s.vinger && isGebouw(s.modus)) {
       const eerste = s.vinger;
       s.vinger = null;
-      s.gebaar = { vingers: [eerste, p.id], hoek: 0, afstand: 0, tekeningHoek: s.hoek, zoom: this.spel.zoom, soort: null };
+      s.gebaar = { vingers: [eerste, p.id], hoek: 0, tekeningHoek: s.hoek };
       const meting = this.meetGebaar();
-      if (meting) {
-        s.gebaar.hoek = meting.hoek;
-        s.gebaar.afstand = Math.max(1, meting.afstand);
-      }
+      if (meting) s.gebaar.hoek = meting.hoek;
       return;
     }
     if (s.vinger !== null || s.gebaar) return;
@@ -1384,6 +1415,12 @@ export class HudScene extends Phaser.Scene {
     s.start = this.opKaart(hier.x, hier.y);
     s.opslagStart = { ...s.opslag };
     s.spoor = [s.start];
+    // Gebouw (sinds 0.18.2): begin je op de tekening (met wat ruimte voor je duim), dan sleep je hem; anders schuif je
+    // alleen het beeld en blijft de tekening waar hij is.
+    if (isGebouw(s.modus)) {
+      const g = this.spel.bouw.gebouwDraai(s.modus, s.opslag.gx, s.opslag.gy, s.hoek);
+      s.sleeptTekening = totGedraaid(s.start.x, s.start.y, g) <= instellingen.bouwen.pakMarge / this.spel.zoom;
+    }
     this.input.on(Phaser.Input.Events.POINTER_MOVE, this.bouwBeweeg, this);
     this.input.on(Phaser.Input.Events.POINTER_UP, this.bouwLos, this);
     this.input.on(Phaser.Input.Events.POINTER_UP_OUTSIDE, this.bouwLos, this);
@@ -1406,13 +1443,16 @@ export class HudScene extends Phaser.Scene {
       if (Math.hypot(kaart.x - vorige.x, kaart.y - vorige.y) * this.spel.zoom >= 3) s.spoor.push(kaart);
       s.duim = { x: hier.x, y: hier.y };
       s.muurVuil = true;
-    } else if (isGebouw(s.modus)) {
-      // Slepen waar je wilt: de tekening schuift mee met je duim (je hoeft hem niet zelf aan te raken). Sinds 0.18.0
-      // soepel (geen stapjes per vakje): gx en gy mogen een deel van een vakje zijn.
+    } else if (isGebouw(s.modus) && s.sleeptTekening) {
+      // De tekening slepen: hij schuift mee met je duim (soepel, sinds 0.18.0), maar blijft op de kaart.
       const v = instellingen.kaart.vakjeGrootte;
-      s.opslag = { gx: s.opslagStart.gx + (kaart.x - s.start.x) / v, gy: s.opslagStart.gy + (kaart.y - s.start.y) / v };
+      const { vakjesBreed, vakjesHoog } = instellingen.kaart;
+      s.opslag = {
+        gx: Phaser.Math.Clamp(s.opslagStart.gx + (kaart.x - s.start.x) / v, 2, vakjesBreed - 2),
+        gy: Phaser.Math.Clamp(s.opslagStart.gy + (kaart.y - s.start.y) / v, 2, vakjesHoog - 2),
+      };
       this.toonOpslag();
-    } else if (s.modus === 'weg' || s.modus === 'poort') {
+    } else if (s.modus === 'weg' || s.modus === 'poort' || isGebouw(s.modus)) {
       // Weghalen (sinds 0.11.0): slepen schuift het beeld (de kaart volgt je duim), zodat je ook gebouwen ver
       // buiten de bouwgrens kunt weghalen. Een korte tik zonder slepen kiest wat je wilt weghalen.
       if (!s.sleept && Math.hypot(hier.x - s.startScherm.x, hier.y - s.startScherm.y) > 16) s.sleept = true;
@@ -1430,7 +1470,6 @@ export class HudScene extends Phaser.Scene {
       // Een vinger van het gebaar los: het gebaar stopt (de andere vinger sleept niet). Pas als beide los zijn, kan
       // je weer slepen.
       s.gebaar.vingers = s.gebaar.vingers.filter((id) => id !== p.id);
-      s.gebaar.soort = s.gebaar.soort ?? 'draai';
       if (s.gebaar.vingers.length === 0) {
         s.gebaar = null;
         this.stopBouwLuisteren();
@@ -1501,26 +1540,13 @@ export class HudScene extends Phaser.Scene {
     return { hoek: Math.atan2(b.y - a.y, b.x - a.x), afstand: Math.hypot(b.x - a.x, b.y - a.y) };
   }
 
-  /** Twee vingers bewegen: draaien (de tekening, vrij in elke hoek) of zoomen (het beeld). */
+  /** Twee vingers bewegen: de tekening draait mee, vrij in elke hoek (sinds 0.18.2 altijd draaien, nooit zoomen). */
   private werkGebaarBij(): void {
     const s = this.bouwStand;
     const g = s?.gebaar;
     const m = this.meetGebaar();
     if (!s || !g || !m || g.vingers.length < 2) return;
-    // Hoeveel gedraaid (tussen -180 en 180 graden) en hoeveel uit elkaar.
-    const gedraaid = Phaser.Math.Angle.Wrap(m.hoek - g.hoek);
-    const verhouding = m.afstand / g.afstand;
-    if (!g.soort) {
-      const { draaiDrempel, zoomDrempel } = instellingen.bouwen;
-      if (Math.abs(Phaser.Math.RadToDeg(gedraaid)) >= draaiDrempel) g.soort = 'draai';
-      else if (Math.abs(verhouding - 1) >= zoomDrempel) g.soort = 'zoom';
-      // Vanaf de drempel meten, zodat er niets verspringt.
-      if (g.soort === 'draai') g.hoek = m.hoek;
-      if (g.soort === 'zoom') g.afstand = m.afstand;
-      return;
-    }
-    if (g.soort === 'draai') s.hoek = Phaser.Math.Angle.Wrap(g.tekeningHoek + gedraaid);
-    else this.spel.zetZoom(g.zoom * verhouding);
+    s.hoek = Phaser.Math.Angle.Wrap(g.tekeningHoek + Phaser.Math.Angle.Wrap(m.hoek - g.hoek));
     this.toonOpslag();
   }
 
@@ -1592,7 +1618,9 @@ export class HudScene extends Phaser.Scene {
    */
   private schuifBijRand(dt: number): void {
     const s = this.bouwStand;
-    if (!s || s.modus === 'weg' || s.modus === 'poort' || s.vinger === null) return;
+    // Sinds 0.18.2 alleen als je de tekening van een gebouw sleept: bij muren blijft het beeld stil (de bouwgrens past
+    // in beeld), en wie het beeld zelf schuift, heeft dit niet nodig.
+    if (!s || !isGebouw(s.modus) || !s.sleeptTekening || s.vinger === null) return;
     const p = this.input.manager.pointers.find((q) => q.id === s.vinger);
     if (!p) return;
     const hier = this.cameras.main.getWorldPoint(p.x, p.y);
@@ -1984,7 +2012,10 @@ export class HudScene extends Phaser.Scene {
     let afstand = Infinity;
     if (this.spel.fase === 'dag' && !this.spel.isOver) {
       for (const o of this.spel.overlevenden.lijst) {
-        if (o.stand !== 'wacht') continue;
+        // Sinds 0.18.2 geen pijl naar wie naar het vuur komt of daar zit te wachten (het vuur vind je altijd); ook
+        // niet naar wie vertrekt of vlucht. Alle nieuwe overlevenden komen nu naar het vuur, dus de pijl staat
+        // voorlopig nooit aan.
+        if (o.stand !== 'wacht' || o.buiten) continue;
         const plek = this.opScherm(o.x, o.y);
         // Is er een in beeld, dan is er geen pijl nodig.
         if (plek.x > 0 && plek.x < breedte && plek.y > this.rijOnder && plek.y < hoogte) {
