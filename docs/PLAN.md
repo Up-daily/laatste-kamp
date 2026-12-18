@@ -153,6 +153,8 @@ Niets wordt verwijderd; alleen wanneer het in het spel komt, verandert.
 
 Alle getallen komen in `instellingen.ts`. Het is een begin; in B9 stellen we samen bij.
 
+**Balans-simulatie (0.19.1, voorbereiding op B9).** `node scripts/balans-simulatie.mjs` speelt dag 1 tot en met 8 met drie soorten computerspelers (goed, gemiddeld, slecht), met de echte getallen uit `instellingen.ts`. Het is een model: hoe lang zombies op het vuur slaan en hoeveel de speler doodt, zijn aannames (bovenin het script). Uitkomst (0.19.1): het kampvuur herstelt niet tussen de nachten, dus schade stapelt op en het vuur dooft bij alle spelers vóór dag 8. Met herstel elke ochtend haalt een goede speler dag 8 altijd, een gemiddelde speler alleen als zombies korter op het vuur slaan, een slechte speler nooit. Verder: kogels krap vanaf nacht 3, hout is de rem op muren (een ring kost ongeveer 7 dagen hakken), eten en lappen kloppen ongeveer. Advies in het verslag van 0.19.1; nog niets aangepast. Opties: `--vuurHerstel` en `--aanVuur=5`.
+
 | Wat | Voorstel | Waarom |
 |---|---|---|
 | Zombies per nacht | 12, 15, 18, 22, 30 (nu: 12, 16, 20, 26, 32) | Tot en met nacht 4 ben je alleen en zonder muren: iets rustiger. In nacht 5 ben je met z'n drieën: een flinke sprong. |
