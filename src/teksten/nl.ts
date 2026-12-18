@@ -1,5 +1,6 @@
 // ALLE teksten die de speler ziet, in het Nederlands.
-// Wil je later vertalen, dan maak je een kopie (bijvoorbeeld en.ts) met dezelfde namen.
+// Sinds 0.19.1 is er ook een Engelse versie (en.ts) met dezelfde namen; welke taal het spel gebruikt, staat in taal.ts.
+// Een nieuwe tekst zet je in beide bestanden (de controle klaagt als hij in en.ts ontbreekt).
 
 export const teksten = {
   naam: 'Laatste Kamp',
@@ -18,6 +19,8 @@ export const teksten = {
   geluidUit: 'Geluid: uit',
   muziekAan: 'Muziek: aan',
   muziekUit: 'Muziek: uit',
+  /** De taalknop op het pauzebord (sinds 0.19.1): hij noemt de taal die nu aan staat. */
+  taal: 'Taal: Nederlands',
   pauzeKnop: 'II',
   testmodusAan: 'Testmodus aan',
   /** Op het pauzebord, bijvoorbeeld "v0.2.0 · 17 dec". */

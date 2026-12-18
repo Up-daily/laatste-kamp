@@ -18,7 +18,7 @@ import Phaser from 'phaser';
 import { instellingen } from '../config/instellingen';
 import { palet, doorzichtig } from '../stijl/palet';
 import { letters } from '../stijl/letters';
-import { teksten } from '../teksten/nl';
+import { teksten } from '../teksten/taal';
 import { uiterlijk } from '../uiterlijk/uiterlijk';
 import { scherm, SCHERM_VERANDERD } from '../scherm';
 import { zetRust } from '../systemen/zuinig';

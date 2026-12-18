@@ -10,9 +10,9 @@ Een opdracht kan kort zijn: "Volg docs/WERKAFSPRAKEN.md". Dan gelden deze regels
    - Bouw niets uit latere stappen.
 3. **Waar dingen staan.**
    - Alle spelwaarden in het instellingenbestand (`src/config/instellingen.ts`).
-   - Alle teksten in `src/teksten/nl.ts`.
+   - Alle teksten in `src/teksten/nl.ts`, en sinds 0.19.1 dezelfde tekst in het Engels in `src/teksten/en.ts` (de code haalt ze uit `src/teksten/taal.ts`).
    - Alle kleuren uit het palet.
-   - Tekst moet altijd binnen knoppen en borden passen.
+   - Tekst moet altijd binnen knoppen en borden passen, in beide talen.
 4. **Versienummer** 0.STAP.REPARATIE in `package.json`: een nieuwe stap = middelste getal +1, een reparatie = laatste getal +1.
 5. **Testen.**
    - Bouwen (`npm run build`) en de stijlcontrole (`npm run stijl`) moeten slagen.
