@@ -99,6 +99,14 @@ export class Held {
     return erbij;
   }
 
+  /** Zoveel eten (blikjes) draagt hij mee (B3); hij legt het vanzelf in een tent. */
+  eten = 0;
+
+  /** Kan hij nog eten dragen? */
+  get etenVol(): boolean {
+    return this.eten >= instellingen.eten.dragen;
+  }
+
   /** Kan hij nog kogels dragen? */
   get kogelsVol(): boolean {
     return this.kogels >= instellingen.held.maxKogels;
@@ -157,6 +165,7 @@ export class Held {
     this.gekozen = instellingen.held.wapen;
     this.vorige = null;
     this.draagt = 0;
+    this.eten = 0;
     this.zetVerbeteringen(0, 1);
   }
 

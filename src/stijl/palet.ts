@@ -24,10 +24,11 @@ export const palet = {
   zombiegroen: kleur('#7A8B4C'), // zombies
   roest: kleur('#8E3B25'), //      schade, gevaar, levensbalk
   bot: kleur('#B9B29E'), //        de held (fase 1)
-  blauwdruk: kleur('#5E8FB8'), //  bouwtekeningen (doorschijnend), de bouwgrens tijdens het bouwen; zeldzaamheid "zeldzaam"
+  blauwdruk: kleur('#5E8FB8'), //  bouwtekeningen (doorschijnend), de bouwgrens tijdens het bouwen
   wit: kleur('#F4F1E8'), //        zeldzaamheid "gewoon" (sinds 0.9.0)
   bladgroen: kleur('#6DBA4F'), //  zeldzaamheid "ongewoon" (sinds 0.9.0; zombiegroen blijft van de zombies)
   paars: kleur('#9B5FC0'), //      zeldzaamheid "episch" (sinds 0.9.0)
+  helderblauw: kleur('#2F6FE8'), // zeldzaamheid "zeldzaam" (sinds 0.10.0; blauwdruk leek te veel op wit)
 } as const;
 
 export type Kleur = (typeof palet)[keyof typeof palet];
@@ -36,7 +37,7 @@ export type Kleur = (typeof palet)[keyof typeof palet];
 export const zeldzaamheidKleur = {
   gewoon: palet.wit,
   ongewoon: palet.bladgroen,
-  zeldzaam: palet.blauwdruk,
+  zeldzaam: palet.helderblauw,
   episch: palet.paars,
   legendarisch: palet.kampvuur,
 } as const;

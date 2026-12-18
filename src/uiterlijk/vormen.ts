@@ -4,7 +4,7 @@ import Phaser from 'phaser';
 import { palet, doorzichtig, type Kleur } from '../stijl/palet';
 import { flakker } from '../stijl/gevoel';
 import { instellingen } from '../config/instellingen';
-import type { Uiterlijk, Voorwerp } from './uiterlijk';
+import type { TentBeeld, Uiterlijk, Voorwerp } from './uiterlijk';
 
 const GLOED = 'vormen-gloed';
 const VONK = 'vormen-vonk';
@@ -189,6 +189,112 @@ function bouwTextuur(scene: Phaser.Scene, soort: 'muur' | 'opslag', stijl: 'hout
     plankenRij(m - d, d, d, m - 2 * d, false);
     for (const px of [d / 2, m / 2, m - d / 2]) for (const py of [d / 2, m / 2, m - d / 2]) if (px !== m / 2 || py !== m / 2) paal(px, py, 8);
   }
+  doek.refresh();
+  return sleutel;
+}
+
+/**
+ * Eenmalig een plaatje van een tent, van boven gezien: twee schuine doekhelften met een nok in het midden,
+ * scheerlijnen naar haringen in de grond, en rechts de ingang (een donkere opening met een opengeslagen flap).
+ */
+function tentTextuur(scene: Phaser.Scene, b: number, h: number): string {
+  const sleutel = `vormen-tent-${b}x${h}`;
+  if (scene.textures.exists(sleutel)) return sleutel;
+  const marge = 10;
+  const doek = scene.textures.createCanvas(sleutel, (b + marge * 2) * FIJN, (h + marge * 2) * FIJN);
+  if (!doek) return sleutel;
+  const ctx = doek.getContext();
+  ctx.scale(FIJN, FIJN);
+  ctx.translate(marge, marge);
+  // Scheerlijnen en haringen (onder het doek).
+  ctx.strokeStyle = doorzichtig(palet.beton, 0.9);
+  ctx.lineWidth = 1;
+  const lijnen: [number, number, number, number][] = [
+    [6, 4, -6, -7], [b - 10, 4, b - 2, -7], [6, h - 4, -6, h + 7], [b - 10, h - 4, b - 2, h + 7],
+  ];
+  for (const [x1, y1, x2, y2] of lijnen) {
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2, y2);
+    ctx.stroke();
+    ctx.fillStyle = palet.hout.hex;
+    ctx.fillRect(x2 - 1.5, y2 - 1.5, 3, 3);
+  }
+  // Schaduw.
+  ctx.fillStyle = doorzichtig(palet.nachtzwart, 0.4);
+  ctx.fillRect(4, 5, b - 6, h - 4);
+  // Twee doekhelften: de bovenste in het licht, de onderste iets donkerder.
+  const nok = h / 2;
+  ctx.fillStyle = palet.bot.hex;
+  ctx.fillRect(0, 0, b - 8, nok);
+  ctx.fillStyle = palet.aarde.hex;
+  ctx.fillRect(0, nok, b - 8, nok);
+  ctx.fillStyle = doorzichtig(palet.bot, 0.18);
+  ctx.fillRect(0, nok, b - 8, nok);
+  // Naden in het doek.
+  ctx.strokeStyle = doorzichtig(palet.nachtzwart, 0.25);
+  for (let x = 14; x < b - 10; x += 14) {
+    ctx.beginPath();
+    ctx.moveTo(x, 2);
+    ctx.lineTo(x, h - 2);
+    ctx.stroke();
+  }
+  // De nok (een paal onder het doek).
+  ctx.strokeStyle = palet.hout.hex;
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.moveTo(-2, nok);
+  ctx.lineTo(b - 6, nok);
+  ctx.stroke();
+  // Ingang rechts: een donkere driehoek en een opengeslagen flap.
+  ctx.fillStyle = palet.nachtzwart.hex;
+  ctx.beginPath();
+  ctx.moveTo(b - 8, 3);
+  ctx.lineTo(b + 2, nok);
+  ctx.lineTo(b - 8, h - 3);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = palet.bot.hex;
+  ctx.beginPath();
+  ctx.moveTo(b - 8, 3);
+  ctx.lineTo(b + 4, 1);
+  ctx.lineTo(b - 2, nok - 4);
+  ctx.closePath();
+  ctx.fill();
+  // Rand.
+  ctx.strokeStyle = doorzichtig(palet.nachtzwart, 0.7);
+  ctx.lineWidth = 1.2;
+  ctx.strokeRect(0, 0, b - 8, h);
+  doek.refresh();
+  return sleutel;
+}
+
+/** Eenmalig een blikje eten van boven gezien: een grijs deksel met een lichte rand en een rood etiket eromheen. */
+function blikjeTextuur(scene: Phaser.Scene): string {
+  const sleutel = 'vormen-blikje';
+  if (scene.textures.exists(sleutel)) return sleutel;
+  const m = 14;
+  const doek = scene.textures.createCanvas(sleutel, m * FIJN, m * FIJN);
+  if (!doek) return sleutel;
+  const ctx = doek.getContext();
+  ctx.scale(FIJN, FIJN);
+  ctx.fillStyle = doorzichtig(palet.nachtzwart, 0.45);
+  ctx.beginPath();
+  ctx.arc(m / 2 + 1, m / 2 + 1.5, 5.5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = palet.roest.hex;
+  ctx.beginPath();
+  ctx.arc(m / 2, m / 2, 5.5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = palet.beton.hex;
+  ctx.beginPath();
+  ctx.arc(m / 2, m / 2, 4, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = palet.oudPapier.hex;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.arc(m / 2, m / 2, 3, 0, Math.PI * 2);
+  ctx.stroke();
   doek.refresh();
   return sleutel;
 }
@@ -458,8 +564,8 @@ export const vormen: Uiterlijk = {
         doek2.refresh();
       }
     }
-    const stralen = scene.add.image(0, 0, STRALEN).setTint(kleur.getal).setDisplaySize(maat, maat).setBlendMode(Phaser.BlendModes.ADD);
-    const gloed = scene.add.image(0, 0, GLOED).setTint(kleur.getal).setDisplaySize(maat * 0.8, maat * 0.8).setBlendMode(Phaser.BlendModes.ADD);
+    const stralen = scene.add.image(0, 0, STRALEN).setTint(kleur.getal).setDisplaySize(maat, maat);
+    const gloed = scene.add.image(0, 0, GLOED).setTint(kleur.getal).setDisplaySize(maat * 0.8, maat * 0.8);
     const beeld = scene.add.container(0, 0, [stralen, gloed]);
     // De stralen draaien langzaam en de gloed ademt; bij het opruimen stoppen ook die bewegingen.
     scene.tweens.add({ targets: stralen, angle: 360, duration: 9000, repeat: -1 });
@@ -640,6 +746,40 @@ export const vormen: Uiterlijk = {
     const icoon = scene.add.container(0, 0, [g]);
     getal.setOrigin(0, 0.5).setPosition(14, 1);
     return { beeld: scene.add.container(0, 0, [icoon, getal]), icoon, getal };
+  },
+
+  etenTeller(scene, getal) {
+    // Een blikje van opzij: grijs, met een rood etiket en een lichte rand bovenop.
+    const g = scene.add.graphics();
+    g.fillStyle(palet.nachtzwart.getal, 0.5).fillRect(-6, -8, 15, 20);
+    g.fillStyle(palet.beton.getal, 1).fillRect(-8, -10, 15, 20);
+    g.fillStyle(palet.roest.getal, 1).fillRect(-8, -5, 15, 10);
+    g.fillStyle(palet.oudPapier.getal, 0.9).fillRect(-5, -2, 9, 3);
+    g.lineStyle(2, palet.oudPapier.getal, 0.8).lineBetween(-8, -10, 7, -10);
+    g.lineStyle(1, palet.nachtzwart.getal, 0.8).strokeRect(-8, -10, 15, 20);
+    const icoon = scene.add.container(0, 0, [g]);
+    getal.setOrigin(0, 0.5).setPosition(12, 1);
+    return { beeld: scene.add.container(0, 0, [icoon, getal]), icoon, getal };
+  },
+
+  tent(scene, breedte, hoogte): TentBeeld {
+    const marge = 10;
+    const lijf = scene.add.image(0, 0, tentTextuur(scene, breedte, hoogte)).setDisplaySize(breedte + marge * 2, hoogte + marge * 2);
+    const blikjes: Phaser.GameObjects.Image[] = [];
+    const beeld = scene.add.container(0, 0, [lijf]);
+    return {
+      beeld,
+      zetEten(aantal, plekken) {
+        // De blikjes staan in een rijtje vóór de ingang (rechts van de tent).
+        while (blikjes.length < plekken) {
+          const i = blikjes.length;
+          const blik = scene.add.image(breedte / 2 + 15, -((plekken - 1) * 9) + i * 18, blikjeTextuur(scene)).setDisplaySize(17, 17);
+          blikjes.push(blik);
+          beeld.add(blik);
+        }
+        blikjes.forEach((b, i) => b.setVisible(i < aantal));
+      },
+    };
   },
 
   lichaam(scene, kleur) {

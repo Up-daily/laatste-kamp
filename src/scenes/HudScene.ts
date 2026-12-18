@@ -27,6 +27,9 @@ import { scherm, isDwars, SCHERM_VERANDERD } from '../scherm';
 import { isTestmodus, kiesManifest, zetTestmodusAan, zetTestmodusUit } from '../systemen/proefomgeving';
 import {
   BUIT,
+  ETEN_GELEGD,
+  GEGETEN,
+  NIET_GEGETEN,
   GEREEDSCHAP,
   XP,
   DAG_BEGONNEN,
@@ -110,6 +113,9 @@ export class HudScene extends Phaser.Scene {
   private gepauzeerd = false;
   private kogelTeller!: Teller;
   private kogelsGetoond = -1;
+  /** De eten-teller (B3): al het eten, in de tenten en in de handen van de held. */
+  private etenTeller!: Teller;
+  private etenGetoond = -1;
   /** Overdag onder het dagnummer: "De nacht valt over 2:13". */
   private klokTekst!: Phaser.GameObjects.Text;
   private klokGetoond = -1;
@@ -191,6 +197,9 @@ export class HudScene extends Phaser.Scene {
     const kogelGetal = this.tekst('0', letters.stencil, 20, palet.oudPapier.hex).setShadow(1, 1, palet.nachtzwart.hex, 0, false, true);
     this.kogelTeller = uiterlijk.kogelTeller(this, kogelGetal);
     this.kogelTeller.beeld.setDepth(40);
+    const etenGetal = this.tekst('0', letters.stencil, 18, palet.oudPapier.hex).setShadow(1, 1, palet.nachtzwart.hex, 0, false, true);
+    this.etenTeller = uiterlijk.etenTeller(this, etenGetal);
+    this.etenTeller.beeld.setDepth(40);
     this.klokTekst = this.tekst('', letters.typemachine, 14, palet.oudPapier.hex)
       .setOrigin(0, 0.5)
       .setShadow(1, 1, palet.nachtzwart.hex, 0, false, true)
@@ -229,6 +238,9 @@ export class HudScene extends Phaser.Scene {
       [BUIT, this.toonBuit],
       [XP, this.toonXp],
       [GEREEDSCHAP, this.ietsGevonden],
+      [ETEN_GELEGD, this.etenGelegd],
+      [GEGETEN, this.toonGegeten],
+      [NIET_GEGETEN, this.toonNietGegeten],
     ];
     for (const [naam, actie] of seintjes) this.spel.events.on(naam, actie, this);
     this.schik();
@@ -260,7 +272,9 @@ export class HudScene extends Phaser.Scene {
     this.balk.bijwerken(delta / 1000);
     this.werkTellerBij(delta / 1000);
     this.werkKogelsBij();
+    this.werkEtenBij();
     this.werkVakjesBij();
+    this.schuifBijRand(delta / 1000);
     this.werkErvaringBij();
     this.werkKlokBij();
     this.werkVasthoudenBij();
@@ -342,6 +356,34 @@ export class HudScene extends Phaser.Scene {
     this.teller.blikje.setScale(1.3);
     this.teller.getal.setScale(1.15);
     this.tweens.add({ targets: [this.teller.blikje, this.teller.getal], scale: 1, duration: 160, ease: 'Quad.easeOut' });
+  }
+
+  /** De eten-teller: al het eten (tenten en handen). Het blikje tikt op bij elke verandering. */
+  private werkEtenBij(): void {
+    const eten = this.spel.etenTotaal;
+    if (eten === this.etenGetoond) return;
+    const eerste = this.etenGetoond < 0;
+    this.etenGetoond = eten;
+    this.etenTeller.getal.setText(String(eten));
+    if (eerste) return;
+    this.tweens.killTweensOf(this.etenTeller.icoon);
+    this.etenTeller.icoon.setScale(1.25);
+    this.tweens.add({ targets: this.etenTeller.icoon, scale: 1, duration: 140, ease: 'Quad.easeOut' });
+  }
+
+  /** Eten in een tent gelegd: een tekstje boven de tent. */
+  private etenGelegd(x: number, y: number, aantal: number): void {
+    this.zweefTekst(x, y - 40, teksten.etenGelegd(aantal), palet.gloed.hex, 16);
+  }
+
+  /** Er is gegeten uit een tent. */
+  private toonGegeten(x: number, y: number): void {
+    this.zweefTekst(x, y - 20, teksten.gegeten, palet.oudPapier.hex, 16);
+  }
+
+  /** De dag is om en er is niet gegeten (honger komt in B4). */
+  private toonNietGegeten(): void {
+    this.toonMelding(teksten.nietGegeten);
   }
 
   /** De kogelteller: het aantal kogels van de held. Op = rood, en het getal tikt bij elke verandering. */
@@ -528,7 +570,7 @@ export class HudScene extends Phaser.Scene {
 
   /**
    * B2: een gevonden voorwerp verschijnt groot midden in beeld, met een gloed in de kleur van de zeldzaamheid
-   * (wit, groen, blauw, paars, oranje) en de naam eronder. Na een paar seconden, of als je erop tikt, schuift het
+   * (wit, groen, blauw, paars, oranje) en de naam eronder. Sinds 0.10.0 zonder het woord voor de zeldzaamheid: de kleur zegt genoeg. Na een paar seconden, of als je erop tikt, schuift het
    * naar het vakje onderin (`naarVakje`; anders vervaagt het, voor "Toon alle gloeden").
    */
   private toonVondst(voorwerp: WapenNaam, zeldzaamheid: Zeldzaamheid, naarVakje: boolean): void {
@@ -547,14 +589,9 @@ export class HudScene extends Phaser.Scene {
       .setY(onder + 26)
       .setStroke(palet.nachtzwart.hex, 6)
       .setShadow(1, 2, palet.nachtzwart.hex, 0, false, true);
-    const soort = this.tekst(teksten.zeldzaamheid[zeldzaamheid], letters.stencil, 16, kleur.hex)
-      .setOrigin(0.5)
-      .setY(onder + 56)
-      .setStroke(palet.nachtzwart.hex, 5)
-      .setShadow(1, 1, palet.nachtzwart.hex, 0, false, true);
     const { breedte, hoogte } = scherm;
     const schaal = this.bordSchaal();
-    const beeld = this.add.container(breedte / 2, hoogte * 0.4, [gloed, vak.beeld, naam, soort]).setDepth(60);
+    const beeld = this.add.container(breedte / 2, hoogte * 0.4, [gloed, vak.beeld, naam]).setDepth(60);
     beeld.setScale(0.2 * schaal).setAlpha(0);
     this.tweens.add({ targets: beeld, scale: schaal, alpha: 1, duration: 320, ease: 'Back.easeOut' });
     // Tikken op het plaatje laat het meteen wegschuiven. Alleen het plaatje zelf, zodat de joystick ernaast gewoon werkt.
@@ -575,7 +612,7 @@ export class HudScene extends Phaser.Scene {
         return;
       }
       // Naar het vakje onderin: het plaatje krimpt tot de maat van dat vakje; gloed en naam vervagen.
-      this.tweens.add({ targets: [gloed, naam, soort], alpha: 0, duration: v.vliegSeconden * 700 });
+      this.tweens.add({ targets: [gloed, naam], alpha: 0, duration: v.vliegSeconden * 700 });
       const doel = naarVakje
         ? { x: this.vakje.beeld.x, y: this.vakje.beeld.y, scale: 1 / v.groot, alpha: 1 }
         : { x: beeld.x, y: beeld.y, scale: schaal * 0.6, alpha: 0 };
@@ -728,10 +765,11 @@ export class HudScene extends Phaser.Scene {
   }
 
   /** Wat je vond bij het looten: een tekstje dat boven het lichaam opstijgt en vervaagt. */
-  private toonBuit(x: number, y: number, kogels: number, munten: number, kogelsBlijven = false): void {
-    this.zweefTekst(x, y - 34, teksten.buit(kogels, munten), kogels + munten > 0 ? palet.gloed.hex : palet.oudPapier.hex, 18);
+  private toonBuit(x: number, y: number, kogels: number, munten: number, kogelsBlijven = false, eten = 0, etenBlijft = false): void {
+    this.zweefTekst(x, y - 34, teksten.buit(kogels, munten, eten), kogels + munten + eten > 0 ? palet.gloed.hex : palet.oudPapier.hex, 18);
     // De held is vol: de rest blijft in het lichaam.
     if (kogelsBlijven) this.zweefTekst(x, y - 10, teksten.kogelsVol, palet.oudPapier.hex, 16);
+    else if (etenBlijft) this.zweefTekst(x, y - 10, teksten.etenVol, palet.oudPapier.hex, 16);
   }
 
   /** Overdag: hoe lang het nog licht is. */
@@ -1033,16 +1071,27 @@ export class HudScene extends Phaser.Scene {
   /** De bouwstand aan: uitzoomen naar het kamp, een balk met knoppen onderin, en tekenen met één duim. */
   private startBouwstand(modus: 'muur' | 'opslag' | 'weg'): void {
     this.sluitBouwBord();
-    if (!this.spel.startBouwen()) return;
+    // Een gebouw (de opslag) mag overal op de kaart; alleen bij muren is de bouwgrens zichtbaar.
+    if (!this.spel.startBouwen(modus === 'muur')) return;
     this.joystick.loslaten();
     this.verberg(this.dagKnoppen);
     const t = teksten.bouwen;
     const vlak = this.add.rectangle(0, 0, 10, 10, palet.nachtzwart.getal, 0).setOrigin(0).setDepth(39).setInteractive();
     vlak.on(Phaser.Input.Events.GAMEOBJECT_POINTER_DOWN, (p: Phaser.Input.Pointer) => this.bouwNeer(p));
     const knoppen: Phaser.GameObjects.Container[] = [];
-    if (modus === 'muur') knoppen.push(this.knop(t.terug, 130, 52, 19, () => this.bouwTerug()).setX(-75));
-    if (modus === 'opslag') knoppen.push(this.knop(t.plaats, 130, 52, 19, () => this.plaatsOpslag()).setX(-75));
-    knoppen.push(this.knop(t.klaar, 130, 52, 19, () => this.stopBouwstand()).setX(modus === 'weg' ? 0 : 75));
+    // Overal dezelfde namen (sinds 0.10.0): links "Terug" = annuleren (niets van deze keer blijft staan), rechts
+    // "Plaats" = bevestigen en de bouwstand dicht. Bij muren zit daartussen "Ongedaan" (alleen de laatste muur weg).
+    // Weghalen gebeurt meteen bij het tikken; daar is alleen "Klaar".
+    if (modus === 'muur') {
+      knoppen.push(this.knop(t.terug, 104, 52, 18, () => this.bouwAnnuleren()).setX(-112));
+      knoppen.push(this.knop(t.ongedaan, 112, 52, 18, () => this.bouwOngedaan()).setX(0));
+      knoppen.push(this.knop(t.plaats, 104, 52, 18, () => this.stopBouwstand()).setX(112));
+    } else if (modus === 'opslag') {
+      knoppen.push(this.knop(t.terug, 130, 52, 19, () => this.stopBouwstand()).setX(-75));
+      knoppen.push(this.knop(t.plaats, 130, 52, 19, () => this.plaatsOpslag()).setX(75));
+    } else {
+      knoppen.push(this.knop(t.klaar, 130, 52, 19, () => this.stopBouwstand()));
+    }
     const balk = this.add.container(0, 0, knoppen).setDepth(50);
     const label = this.tekst('', letters.marker, 20, palet.gloed.hex).setOrigin(0.5, 1).setShadow(1, 2, palet.nachtzwart.hex, 0, false, true).setDepth(52).setVisible(false);
     const plek = this.spel.bouw.beginPlekOpslag(this.spel.held);
@@ -1180,11 +1229,38 @@ export class HudScene extends Phaser.Scene {
     if (this.spel.bouw.plaatsOpslag(s.opslag.gx, s.opslag.gy)) this.stopBouwstand();
   }
 
-  /** "Terug": de laatste muur die je in deze bouwstand trok, weer weghalen (hout dat er al lag, komt terug). */
-  private bouwTerug(): void {
+  /** "Ongedaan": de laatste muur die je in deze bouwstand trok, weer weghalen (hout dat er al lag, komt terug). */
+  private bouwOngedaan(): void {
     const laatste = this.bouwStand?.gezet.pop();
     if (!laatste) return;
     for (const b of laatste) if (this.spel.bouw.lijst.includes(b)) this.spel.bouw.weg(b);
+  }
+
+  /** "Terug" bij muren: alles wat je deze keer trok weer weg, en de bouwstand dicht. */
+  private bouwAnnuleren(): void {
+    while (this.bouwStand?.gezet.length) this.bouwOngedaan();
+    this.stopBouwstand();
+  }
+
+  /**
+   * Een gebouw slepen tot aan de rand van het scherm: dan schuift het beeld mee, zodat je het overal op de kaart
+   * kunt neerzetten (sinds 0.10.0 hoeft een gebouw niet binnen de bouwgrens).
+   */
+  private schuifBijRand(dt: number): void {
+    const s = this.bouwStand;
+    if (!s || s.modus !== 'opslag' || s.vinger === null) return;
+    const p = this.input.manager.pointers.find((q) => q.id === s.vinger);
+    if (!p) return;
+    const hier = this.cameras.main.getWorldPoint(p.x, p.y);
+    const { schuifRand, schuifSnelheid } = instellingen.bouwen;
+    const { breedte, hoogte } = scherm;
+    const dx = hier.x < schuifRand ? -1 : hier.x > breedte - schuifRand ? 1 : 0;
+    const dy = hier.y < schuifRand ? -1 : hier.y > hoogte - schuifRand ? 1 : 0;
+    if (!dx && !dy) return;
+    const camera = this.spel.cameras.main;
+    const stap = (schuifSnelheid * dt) / this.spel.zoom;
+    camera.setScroll(camera.scrollX + dx * stap, camera.scrollY + dy * stap);
+    this.bouwBeweeg(p);
   }
 
   /** Een af bouwwerk afbreken? Je krijgt een deel van het hout terug (als stammen op de grond). */
@@ -1584,6 +1660,7 @@ export class HudScene extends Phaser.Scene {
       k(t.houtErbij(instellingen.testmenu.extraHout), () => this.spel.houtErbij(instellingen.testmenu.extraHout)),
       k(t.xpErbij(extraXp), () => this.spel.xpErbij(extraXp)),
       enDicht(t.geefBijl, () => this.spel.geefBijl()),
+      k(t.etenErbij(instellingen.testmenu.extraEten), () => this.spel.etenErbij(instellingen.testmenu.extraEten)),
       enDicht(t.alleGloeden, () => this.toonAlleGloeden()),
       wissel(
         () => (this.spel.bos.directHakken ? t.gewoonHakken : t.directHakken),
@@ -1743,6 +1820,8 @@ export class HudScene extends Phaser.Scene {
     // Het ervaringsbalkje net onder de rij met het nachtnummer; de dagklok daaronder.
     this.xpBalk.beeld.setPosition(breedte / 2, this.rijOnder + 2).setScale(balkSchaal, 1);
     this.klokTekst.setPosition(breedte / 2 - half, this.rijOnder + 16);
+    // De eten-teller rechts op de regel onder de kogels en munten (links staat overdag de klok).
+    this.etenTeller.beeld.setPosition(breedte / 2 + half - 30, this.rijOnder + 16);
     // Overdag: de knoppen boven de rij van de TEST-knop.
     this.dagKnoppen.setPosition(breedte / 2, hoogte - veiligOnder - 92).setScale(Math.min(1, (breedte - 20) / DAG_RIJ));
     this.schikBouwen();
