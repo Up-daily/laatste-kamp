@@ -122,11 +122,11 @@ Versla je in de eerste nachten te weinig zombies, dan heb je te weinig lappen (e
 | B1 | **Opruimen en het nieuwe begin klaarzetten.** De zwevende tekst "+10 XP" bij dode zombies verdwijnt (het XP-balkje en "Level up!" blijven). Hakken duurt langer: 8 slagen in plaats van 4 (ongeveer 5,5 seconden per boom). De hakbijl zit niet meer bij de eerste buit, maar in het eerste lichaam dat je op dag 5 loot (de vindplek kan later nog veranderen, zie de open vragen). Testmenu: "Direct hakken" (een boom valt bij de eerste slag) en "Geef de hakbijl". | Dood een zombie: geen "+10 XP" meer. Loot op dag 1: geen bijl. Geef jezelf de bijl via het testmenu en hak een boom: duurt het langer? Probeer "Direct hakken". | Licht |
 | B2 | **Vondst groot in beeld, met een gloed.** Vind je een voorwerp, dan verschijnt naast de melding het plaatje groot midden in beeld, met een gloed in de kleur van de zeldzaamheid. Vijf niveaus: wit (gewoon), groen, blauw, paars, oranje. De hakbijl heeft een witte gloed. Na een paar seconden (of een tik) schuift het plaatje naar het vakje onderin. | Geef jezelf de bijl via het testmenu. Testmenu: "Toon alle gloeden" laat de vijf kleuren na elkaar zien. Zijn ze goed te onderscheiden? | Licht |
 | B3 | **Eigen tent en eten.** Naast het kampvuur staat vanaf het begin je eigen tentje (basismodel, met het palet). Zombies laten eten achter (blikjes) als buit. Een eten-teller bovenin. De held draagt eten mee (hooguit 3) en legt het vanzelf in een tent met ruimte als hij erlangs loopt (2 eten per tent). Iedereen eet 's ochtends vanzelf 1 eten uit een tent. Nog geen honger: dat komt in B4. | Loot na nacht 1. Loop langs je tent: komt het eten erin? Ga naar dag 2: is er 1 eten op? Testmenu: "+3 eten". | Middel |
-| B4 | **Honger.** Heeft iemand die dag niet gegeten, dan zakt vanaf het begin van de nacht zijn leven langzaam, tot de middag van de volgende dag: dan is hij dood. Wie honger heeft, herstelt niet vanzelf. Eet hij voor de middag (eten in de tent, of de held brengt het), dan stopt het zakken. Een klein teken boven het hoofd laat honger zien. | Testmenu: "Eten weg". Ga de nacht in: zakt het leven langzaam? Leg 's ochtends eten in de tent: stopt het? Wacht eens tot de middag zonder eten. | Middel |
+| B4 | **Honger.** Heeft iemand die dag niet gegeten, dan zakt vanaf het begin van de nacht zijn leven langzaam, tot de middag van de volgende dag: dan is hij dood. Wie honger heeft, herstelt niet vanzelf. Eet hij voor de middag (eten in de tent, of de held brengt het), dan stopt het zakken. Een klein teken boven het hoofd laat honger zien. De held zelf sterft niet aan honger: hij wordt zwak (minder leven en langzamer) tot hij eet (besluit 15). | Testmenu: "Eten weg". Ga de nacht in: zakt het leven langzaam? Leg 's ochtends eten in de tent: stopt het? Wacht eens tot de middag zonder eten. | Middel |
 | B5 | **Lappen.** Vanaf nacht 2 laten zombies lappen achter. Een lappen-teller bovenin. De held draagt alle lappen mee (ze zijn licht). | Loot na nacht 2. Komen er lappen bij? Ongeveer de helft van de lichamen heeft er een. Testmenu: "+10 lappen". | Licht |
 | B6 | **Tent maken.** Op het bord "Bouwen" staat nu als eerste de **Tent** (12 lappen). Opslag en muur staan erop, maar op slot tot je de hakbijl hebt ("hakbijl nodig"). Een tent plaats je zoals nu de opslag (blauwe tekening slepen, "Plaats"). De held legt vanzelf lappen neer en de tent wordt stap voor stap echt. Een tent heeft 2 slaapplekken en 2 plekken voor eten. Bij game over verdwijnt alles behalve je eigen tent. | Testmenu "+10 lappen" (twee keer). Plaats een tent en breng de lappen. Ligt er eten in als je erlangs loopt? | Middel |
-| B7 | **Overlevenden rekruteren.** Is er een tent met 2 vrije slaapplekken, dan staan op de ochtend van dag 4 (of later) twee overlevenden ergens aan de rand van het bos (een pijltje aan de schermrand wijst ze aan). Loop erheen en sta stil: er loopt een balkje vol (zoals looten). Daarna lopen ze mee naar het kamp. Ze slapen in de tent en eten 1 keer per dag mee. Overdag staan of zitten ze bij hun tent (werk geven komt in fase 2). | Testmenu: "Spring naar dag 4" met een tent. Vind je ze? Lopen ze mee? Gaat er 's ochtends 3 eten af? | Zwaar |
-| B8 | **Samen de nacht door.** 's Nachts verdedigen de overlevenden het kamp. Ze blijven bij het vuur en de tenten en schieten op de dichtstbijzijnde zombie binnen bereik, met een eenvoudig eigen wapen. Zombies vallen ook hen aan. Een overlevende heeft eigen leven, herstelt overdag, en kan doodgaan (dan komt zijn slaapplek vrij). Zuinig: één gedeelde manier van doel kiezen, en overlevenden buiten beeld minder vaak bijwerken. | Testmenu: "+2 overlevenden". Speel een nacht: schieten ze mee? Laat er een sterven (testmenu "Zombie-schade aan"). Meet de zware test met 2 overlevenden. | Zwaar |
+| B7 | **Overlevenden rekruteren.** Is er een tent met vrije slaapplekken, dan staat op de ochtend van dag 4 (of later) per vrije slaapplek één overlevende (een tent heeft 2 plekken, dus meestal 2) ergens aan de rand van het bos (een pijltje aan de schermrand wijst ze aan). Loop erheen en sta stil: er loopt een balkje vol (zoals looten). Daarna lopen ze mee naar het kamp. Ze slapen in de tent en eten 1 keer per dag mee. Overdag staan of zitten ze bij hun tent (werk geven komt in fase 2). | Testmenu: "Spring naar dag 4" met een tent. Vind je ze? Lopen ze mee? Gaat er 's ochtends 3 eten af? | Zwaar |
+| B8 | **Samen de nacht door.** 's Nachts verdedigen de overlevenden het kamp. Ze blijven bij het vuur en de tenten en schieten op de dichtstbijzijnde zombie binnen bereik, met kogels uit de gezamenlijke voorraad (besluit 15). Elke overlevende draagt een eigen voorraadje kogels; is dat op, dan moet hij het aanvullen. Zolang er nog geen wapenkamer is, vult hij aan bij het vuur. Zombies vallen ook hen aan. Een overlevende heeft eigen leven, herstelt overdag, en kan doodgaan (dan komt zijn slaapplek vrij). Zuinig: één gedeelde manier van doel kiezen, en overlevenden buiten beeld minder vaak bijwerken. | Testmenu: "+2 overlevenden". Speel een nacht: schieten ze mee? Laat er een sterven (testmenu "Zombie-schade aan"). Meet de zware test met 2 overlevenden. | Zwaar |
 | B9 | **Dag 5 en de balans van de eerste vijf dagen.** De hakbijl op dag 5 met de witte gloed (B2). Daarna gaat het verder zoals nu: hakken, dragen, opslag en muren. De nachten 1 tot en met 5 krijgen de nieuwe aantallen (zie de balans hieronder). We spelen samen de eerste vijf dagen en stellen bij. | Begin een nieuw spel zonder testmenu en speel tot en met dag 5. Voelt elke dag anders? Is het spannend maar haalbaar? | Middel |
 
 Daarna gaan de K-stappen verder met K11 (Herstellen). K12 (Voedsel) is grotendeels vervangen door B3 en B4; de bessenstruiken blijven daar wel bij, als losse stap na K11.
@@ -165,7 +165,7 @@ Alle getallen komen in `instellingen.ts`. Het is een begin; in B9 stellen we sam
 | Slaapplekken | Eigen tent: 1 (de held). Elke nieuwe tent: 2. | Twee overlevenden per tent, zoals besloten. |
 | Hoe snel honger doodt | Het leven zakt gelijkmatig van vol naar 0, van het begin van de nacht tot de middag van de volgende dag. Nacht 4 (90 s) plus een halve dag (75 s) = 165 s, dus ongeveer 0,6 leven per seconde bij 100 leven. | Je hebt de hele ochtend om nog eten te brengen. Zombieklappen komen er wel bovenop. |
 | Hakken | 8 slagen per boom, ongeveer 5,5 seconden | Met 3 à 4 stammen per boom komt hout langzamer binnen, zodat de balans van opslag en muren niet wegloopt. |
-| Overlevende (B8) | 60 leven, eenvoudig wapen: 6 schade, 1 schot per seconde, bereik 160, eigen onbeperkte kogels (voorstel) | Samen ongeveer even sterk als de held met zijn pistool. Zo is nacht 5 met 30 zombies te doen. |
+| Overlevende (B8) | 60 leven, eenvoudig wapen: 6 schade, 1 schot per seconde, bereik 160. Kogels uit de gezamenlijke voorraad; hij draagt er zelf 30 (meer met een kogelriem als buit). | Samen ongeveer even sterk als de held met zijn pistool. Zo is nacht 5 met 30 zombies te doen. |
 
 **Rekensom (alles verslaan):**
 
@@ -179,7 +179,9 @@ Alle getallen komen in `instellingen.ts`. Het is een begin; in B9 stellen we sam
 
 Meer mensen rekruteren loont dus niet vanzelf: elke extra persoon eet elke dag, en eten komt alleen van verslagen zombies (en later bessen).
 
-#### Open vragen voor de eigenaar
+#### Open vragen voor de eigenaar (beantwoord, zie besluit 15)
+
+_De antwoorden staan in hoofdstuk 8 bij besluit 15. Waar ze botsen met de stappen of de balans hierboven, gelden de antwoorden._
 
 1. **Waar vind je de hakbijl op dag 5?** Voorstel: in het eerste lichaam dat je op dag 5 loot (dat is het eenvoudigst en lijkt op nu). Een andere mogelijkheid: een vaste vindplek in het bos (een oud kamp of een boomstronk), waar een pijltje naar wijst.
 2. **Wat gebeurt er als de held zelf van honger sterft?** Een overlevende is dan echt dood. Maar de held komt nu altijd terug bij het vuur. Voorstel: de held komt terug, maar met de helft van zijn leven, tot hij weer gegeten heeft. Of: honger van de held is game over.
@@ -735,6 +737,15 @@ laatste-kamp/
     - **Hakken** duurt langer (anders te veel hout). Testmenu: direct hakken.
     - **Gevonden voorwerpen:** naast de melding verschijnt het plaatje groot in beeld, met een gloed in de kleur van de zeldzaamheid: wit (gewoon), groen, blauw, paars, oranje (5 niveaus). De eerste hakbijl heeft een witte gloed.
     - De zwevende tekst "+10 XP" bij dode zombies verdwijnt; het XP-balkje en "Level up!" blijven.
+    - **Antwoorden op de open vragen (december 2026):**
+      1. De hakbijl zit in het eerste lichaam dat je op dag 5 loot.
+      2. Een held met honger sterft niet aan honger, maar wordt zwak (minder leven en langzamer) tot hij eet. Overlevenden kunnen wel van honger sterven.
+      3. Overlevenden schieten met de gezamenlijke kogelvoorraad, maar moeten zelf naar de wapenkamer om hun eigen voorraad aan te vullen. Kogelriemen (buit) laten ze meer dragen. De speler kan een overlevende opdracht geven om kogels te halen; een commander kan dat automatisch doen. De wapenkamer-onderdelen die nog niet gebouwd worden, staan bij "Ideeën voor later" (Wapenkamer en munitie).
+      4. Er komt één overlevende per vrije slaapplek (een tent heeft 2 plekken).
+      5. Er komen twee paletkleuren bij, wit en groen, voor de 5 zeldzaamheden: gewoon (wit), ongewoon (groen), zeldzaam (blauw), episch (paars), legendarisch (oranje).
+      6. De held-verbetering "Dragen" is verborgen tot je de hakbijl hebt.
+      7. De eigen tent blijft staan bij game over.
+      8. Eten dat niet meer past, blijft in het lichaam liggen (net als kogels) en verdwijnt bij het begin van de nacht.
 
 ---
 
@@ -761,6 +772,12 @@ De eerste 2 dagen worden een speelbare uitleg: het spel laat stap voor stap zien
 - **Pijltjes aan de schermrand heroverwegen:** het idee is alleen pijltjes te tonen als een wachter met radio de zombies ziet. Wachters zien niet in het bos.
 
 ### Wapenkamer en draaglimiet (idee)
+
+- **Wapenkamer en munitie (besluit 15, nog niet bouwen):**
+  - Overlevenden schieten met de gezamenlijke kogelvoorraad, maar halen hun eigen voorraad zelf in de wapenkamer.
+  - Kogelriemen (buit) laten een overlevende meer kogels dragen.
+  - De speler kan een overlevende opdracht geven om kogels te halen; een commander (fase 5) kan dat automatisch doen.
+  - Later: kleine munitievoorraden bij de verdediging (muren en torens), overdag aangevuld vanuit de wapenkamer. Slaan zombies zo'n voorraad kapot, dan is die munitie weg.
 
 - **Wapenkamer:** een gebouw om wapens in op te slaan en uit te delen aan overlevenden (fase 2).
 - **Draaglimiet:** de held draagt niet alles tegelijk, bijvoorbeeld 2 wapens + mes + hakbijl. De rest ligt in de wapenkamer.
