@@ -31,9 +31,10 @@ export const teksten = {
   nietGegeten: 'Honger: zwak tot je eet',
   hongerOver: 'Gegeten: weer sterk',
   /** Wat je vond bij het looten, bijvoorbeeld "+3 kogels, +1 munt". */
-  buit: (kogels: number, munten: number, eten = 0) => {
+  buit: (kogels: number, munten: number, eten = 0, lappen = 0) => {
     const delen: string[] = [];
     if (eten > 0) delen.push(`+${eten} eten`);
+    if (lappen > 0) delen.push(`+${lappen} ${lappen === 1 ? 'lap' : 'lappen'}`);
     if (kogels > 0) delen.push(`+${kogels} ${kogels === 1 ? 'kogel' : 'kogels'}`);
     if (munten > 0) delen.push(`+${munten} ${munten === 1 ? 'munt' : 'munten'}`);
     return delen.length > 0 ? delen.join(', ') : 'Niets gevonden';
@@ -87,8 +88,12 @@ export const teksten = {
   bouwen: {
     knop: 'Bouwen',
     kop: 'Bouwen',
+    tent: 'Tent',
     opslag: 'Opslag',
     muur: 'Muur',
+    tentPrijs: (lappen: number) => `${lappen} lappen`,
+    bijlNodig: 'hakbijl nodig',
+    lappen: (lappen: number) => `${lappen} lappen`,
     weghalen: 'Weghalen',
     sluiten: 'Sluiten',
     opslagPrijs: (hout: number) => `${hout} hout`,
@@ -128,6 +133,8 @@ export const teksten = {
       ms: number;
       p99: number;
       hoogste: number;
+      hoogsteNa: number;
+      opzetMs: number;
       z: number;
       o: number;
       r: number;
@@ -142,7 +149,8 @@ export const teksten = {
         `Beelden per seconde: ${s.bps.toFixed(1)} (laagste seconde ${s.bpsLaagst})`,
         `Rekentijd per beeld: ${s.ms.toFixed(2)} ms`,
         `99% van de beelden onder: ${s.p99.toFixed(1)} ms`,
-        `Hoogste: ${s.hoogste.toFixed(1)} ms`,
+        `Hoogste: ${s.hoogste.toFixed(1)} ms (${s.hoogsteNa < 1 ? 'bij de start' : `na ${Math.floor(s.hoogsteNa)} s`})`,
+        `Opzetten (telt niet mee): ${s.opzetMs.toFixed(0)} ms`,
         `Zombies: ${s.z.toFixed(2)} ms`,
         `Overlevenden: ${s.o.toFixed(2)} ms`,
         `Routekaart: ${s.r.toFixed(2)} ms`,
@@ -186,6 +194,7 @@ export const teksten = {
     geefBijl: 'Geef de hakbijl',
     haalbaarheid: 'Haalbaarheidstest',
     etenErbij: (aantal: number) => `+${aantal} eten`,
+    lappenErbij: (aantal: number) => `+${aantal} lappen`,
     etenWeg: 'Eten weg',
     alleGloeden: 'Toon alle gloeden',
     directHakken: 'Direct hakken',

@@ -119,12 +119,13 @@ function zombieTextuur(scene: Phaser.Scene, kleur: Kleur): string {
  * Eenmalig een plaatje van een bouwwerk. 'hout' is het echte bouwwerk; 'plan' de doorschijnende blauwe tekening;
  * 'fout' dezelfde tekening in rood (hier kan het niet).
  */
-function bouwTextuur(scene: Phaser.Scene, soort: 'muur' | 'opslag', stijl: 'hout' | 'plan' | 'fout'): string {
+function bouwTextuur(scene: Phaser.Scene, soort: 'muur' | 'opslag' | 'tent', stijl: 'hout' | 'plan' | 'fout'): string {
   const sleutel = `${BOUW}-${soort}-${stijl}`;
   if (scene.textures.exists(sleutel)) return sleutel;
   const marge = 3;
-  const lang = soort === 'muur' ? MUUR_LENGTE + MUUR_DIKTE : OPSLAG_MAAT + 8;
-  const hoog = soort === 'muur' ? MUUR_DIKTE : OPSLAG_MAAT + 8;
+  const { breedte: tentB, hoogte: tentH, ingangStrook } = instellingen.tent;
+  const lang = soort === 'muur' ? MUUR_LENGTE + MUUR_DIKTE : soort === 'tent' ? tentB + ingangStrook : OPSLAG_MAAT + 8;
+  const hoog = soort === 'muur' ? MUUR_DIKTE : soort === 'tent' ? tentH : OPSLAG_MAAT + 8;
   const doek = scene.textures.createCanvas(sleutel, (lang + marge * 2) * FIJN, (hoog + marge * 2) * FIJN);
   if (!doek) return sleutel;
   const ctx = doek.getContext();
@@ -171,7 +172,26 @@ function bouwTextuur(scene: Phaser.Scene, soort: 'muur' | 'opslag', stijl: 'hout
     ctx.strokeRect(x - maat / 2, y - maat / 2, maat, maat);
   };
 
-  if (soort === 'muur') {
+  if (soort === 'tent') {
+    // Een tent-tekening (B6): het doek als vlak met een stippelrand en de nok, en rechts een lichtere strook voor
+    // de ingang. (Het echte bouwwerk is het tentplaatje zelf.)
+    const kleur = stijl === 'fout' ? palet.roest : palet.blauwdruk;
+    ctx.fillStyle = doorzichtig(kleur, 0.45);
+    ctx.fillRect(0, 0, tentB, tentH);
+    ctx.fillStyle = doorzichtig(kleur, 0.2);
+    ctx.fillRect(tentB, 0, ingangStrook, tentH);
+    ctx.strokeStyle = doorzichtig(kleur, 1);
+    ctx.lineWidth = 2;
+    ctx.setLineDash([3, 2]);
+    ctx.strokeRect(1, 1, tentB - 2, tentH - 2);
+    ctx.beginPath();
+    ctx.moveTo(4, tentH / 2);
+    ctx.lineTo(tentB - 4, tentH / 2);
+    ctx.stroke();
+    ctx.lineWidth = 1;
+    ctx.strokeRect(tentB + 1, 1, ingangStrook - 2, tentH - 2);
+    ctx.setLineDash([]);
+  } else if (soort === 'muur') {
     plankenRij(0, 0, lang, hoog, true);
     paal(MUUR_DIKTE / 2, MUUR_DIKTE / 2, MUUR_DIKTE);
     paal(lang - MUUR_DIKTE / 2, MUUR_DIKTE / 2, MUUR_DIKTE);
@@ -563,6 +583,46 @@ export const vormen: Uiterlijk = {
     return scene.add.image(0, 0, stamTextuur(scene)).setScale(1 / FIJN);
   },
 
+  muurPaal(scene, maat) {
+    const sleutel = `vormen-muurpaal-${maat}`;
+    if (!scene.textures.exists(sleutel)) {
+      const m = (maat + 2) * FIJN;
+      const doek = scene.textures.createCanvas(sleutel, m, m);
+      const ctx = doek?.getContext();
+      if (doek && ctx) {
+        ctx.scale(FIJN, FIJN);
+        // Een vierkante paal met afgeschuinde hoeken, een donkere rand en een lichter kopvlak met een jaarring.
+        const r = 1 + maat * 0.18;
+        ctx.beginPath();
+        ctx.moveTo(1 + r, 1);
+        ctx.lineTo(1 + maat - r, 1);
+        ctx.lineTo(1 + maat, 1 + r);
+        ctx.lineTo(1 + maat, 1 + maat - r);
+        ctx.lineTo(1 + maat - r, 1 + maat);
+        ctx.lineTo(1 + r, 1 + maat);
+        ctx.lineTo(1, 1 + maat - r);
+        ctx.lineTo(1, 1 + r);
+        ctx.closePath();
+        ctx.fillStyle = palet.aarde.hex;
+        ctx.fill();
+        ctx.strokeStyle = doorzichtig(palet.nachtzwart, 0.75);
+        ctx.lineWidth = 1;
+        ctx.stroke();
+        ctx.fillStyle = doorzichtig(palet.hout, 0.55);
+        ctx.beginPath();
+        ctx.arc(1 + maat / 2, 1 + maat / 2, maat * 0.3, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = doorzichtig(palet.nachtzwart, 0.35);
+        ctx.lineWidth = 0.6;
+        ctx.beginPath();
+        ctx.arc(1 + maat / 2, 1 + maat / 2, maat * 0.16, 0, Math.PI * 2);
+        ctx.stroke();
+        doek.refresh();
+      }
+    }
+    return scene.add.image(0, 0, sleutel).setScale(1 / FIJN);
+  },
+
   bouwStuk(scene, soort, stijl) {
     return scene.add.image(0, 0, bouwTextuur(scene, soort, stijl)).setScale(1 / FIJN);
   },
@@ -802,6 +862,38 @@ export const vormen: Uiterlijk = {
     return { beeld: scene.add.container(0, 0, [icoon, getal]), icoon, getal };
   },
 
+  lappenTeller(scene, getal) {
+    // Twee opgevouwen lappen op elkaar: een vale onderste en een lichte bovenste met een roestrode streep en
+    // een paar steekjes, en een slip die eruit hangt.
+    const g = scene.add.graphics();
+    g.fillStyle(palet.nachtzwart.getal, 0.5).fillRoundedRect(-8, -5, 19, 16, 3);
+    g.fillStyle(palet.bot.getal, 1).fillRoundedRect(-10, 1, 19, 9, 3);
+    g.lineStyle(1, palet.nachtzwart.getal, 0.8).strokeRoundedRect(-10, 1, 19, 9, 3);
+    g.fillStyle(palet.oudPapier.getal, 1).fillRoundedRect(-9, -8, 18, 10, 3);
+    g.fillStyle(palet.roest.getal, 1).fillRect(-9, -5, 18, 3);
+    g.lineStyle(1, palet.nachtzwart.getal, 0.8).strokeRoundedRect(-9, -8, 18, 10, 3);
+    g.lineStyle(1, palet.aarde.getal, 0.9);
+    for (let x = -6; x <= 5; x += 4) g.lineBetween(x, 0, x + 2, 0);
+    g.fillStyle(palet.bot.getal, 1).fillTriangle(4, 10, 9, 10, 8, 14);
+    const icoon = scene.add.container(0, 0, [g]);
+    getal.setOrigin(0, 0.5).setPosition(TELLER_GETAL_X, 1);
+    return { beeld: scene.add.container(0, 0, [icoon, getal]), icoon, getal };
+  },
+
+  lap(scene) {
+    const sleutel = 'vormen-lap';
+    if (!scene.textures.exists(sleutel)) {
+      const g = scene.make.graphics({}, false);
+      const s = FIJN;
+      g.fillStyle(palet.oudPapier.getal, 1).fillRoundedRect(1 * s, 1 * s, 12 * s, 8 * s, 2 * s);
+      g.fillStyle(palet.roest.getal, 1).fillRect(1 * s, 4 * s, 12 * s, 2 * s);
+      g.lineStyle(1 * s, palet.nachtzwart.getal, 0.8).strokeRoundedRect(1 * s, 1 * s, 12 * s, 8 * s, 2 * s);
+      g.generateTexture(sleutel, 14 * s, 10 * s);
+      g.destroy();
+    }
+    return scene.add.image(0, 0, sleutel).setScale(1 / FIJN);
+  },
+
   houtTeller(scene, getal) {
     // Drie stammen op een stapel, van de zaagkant gezien: bruine schors met lichte jaarringen.
     const g = scene.add.graphics();
@@ -817,6 +909,11 @@ export const vormen: Uiterlijk = {
     const icoon = scene.add.container(0, 0, [g]);
     getal.setOrigin(0, 0.5).setPosition(TELLER_GETAL_X, 1);
     return { beeld: scene.add.container(0, 0, [icoon, getal]), icoon, getal };
+  },
+
+  tentPlaatje(scene, breedte, hoogte) {
+    const marge = 10;
+    return scene.add.image(0, 0, tentTextuur(scene, breedte, hoogte)).setDisplaySize(breedte + marge * 2, hoogte + marge * 2);
   },
 
   tent(scene, breedte, hoogte): TentBeeld {

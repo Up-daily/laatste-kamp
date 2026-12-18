@@ -137,7 +137,9 @@ export interface Uiterlijk {
    * Een bouwwerk (K9 en K10), met het midden in (0, 0). Een muur ligt horizontaal en is één vakje lang (plus een halve
    * paal aan elke kant): draai en rek hem langs het stuk muur. 'plan' = doorschijnende blauwe tekening, 'fout' = rood.
    */
-  bouwStuk(scene: Phaser.Scene, soort: 'muur' | 'opslag', stijl: 'hout' | 'plan' | 'fout'): Phaser.GameObjects.Image;
+  bouwStuk(scene: Phaser.Scene, soort: 'muur' | 'opslag' | 'tent', stijl: 'hout' | 'plan' | 'fout'): Phaser.GameObjects.Image;
+  /** Een paal op een knooppunt van muren (sinds 0.12.0), van boven gezien, `maat` beeldpunten breed. Midden in (0, 0). */
+  muurPaal(scene: Phaser.Scene, maat: number): Phaser.GameObjects.Image;
   /** De bouwgrens: een cirkel (midden in (0, 0)), alleen te zien tijdens het bouwen. */
   bouwGrens(scene: Phaser.Scene, straal: number): Phaser.GameObjects.Image;
   /** Een houtsnipper bij het hakken (nummer = welke soort). */
@@ -162,8 +164,14 @@ export interface Uiterlijk {
   etenTeller(scene: Phaser.Scene, getal: Phaser.GameObjects.Text): Teller;
   /** De houtteller (0.11.0): drie gestapelde stammen, van de zaagkant gezien. */
   houtTeller(scene: Phaser.Scene, getal: Phaser.GameObjects.Text): Teller;
+  /** De lappen-teller (B5): een stapeltje opgevouwen lappen stof. */
+  lappenTeller(scene: Phaser.Scene, getal: Phaser.GameObjects.Text): Teller;
+  /** Eén lap stof (B5), klein, bijvoorbeeld als hij naar een tent vliegt. Midden in (0, 0). */
+  lap(scene: Phaser.Scene): Phaser.GameObjects.Image;
   /** Een tent van boven gezien (B3), `breedte` x `hoogte` beeldpunten. Eenmalig getekend, daarna een vast plaatje. */
   tent(scene: Phaser.Scene, breedte: number, hoogte: number): TentBeeld;
+  /** Alleen het plaatje van een tent (zonder blikjes), midden in (0, 0): een tent in aanbouw (B6). */
+  tentPlaatje(scene: Phaser.Scene, breedte: number, hoogte: number): Phaser.GameObjects.Image;
   /** Een dode zombie die op de grond ligt, in de kleur van zijn soort, met het hoofd naar rechts. */
   lichaam(scene: Phaser.Scene, kleur: Kleur): Phaser.GameObjects.Container;
   /** Een klein balkje boven een lichaam dat volloopt tijdens het looten. */

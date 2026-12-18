@@ -6,12 +6,19 @@
 // - De held brengt hout (stammen). Het bouwwerk wordt stap voor stap echt (van blauw naar hout): het houten plaatje
 //   groeit mee met het hout dat er al ligt. Pas als een stuk muur af is, houdt het iemand tegen.
 // - Muren houden zombies en de held tegen. Zombies slaan een muur kapot; een kapot stuk wordt weer een lege tekening.
-// - Een gesloten ring van muren kan niet zolang er geen poort is (K13): zo sluit de speler zichzelf nooit op.
-//   Muren die elkaar kruisen of raken kunnen ook niet (ook niet met zichzelf): alleen aansluiten op een uiteinde,
-//   of (sinds 0.11.0) met een T-splitsing tegen het midden van een muur.
+// - Een dichte ommuring mag (sinds 0.12.0; daarvoor niet zolang er geen poort was). Wie zichzelf opsluit, haalt
+//   overdag een stuk weg met "Weghalen".
+//   Muren die elkaar kruisen of raken kunnen niet (ook niet met zichzelf): alleen aansluiten op een uiteinde,
+//   of met een T-splitsing tegen het midden van een muur (sinds 0.11.0). Sinds 0.12.0 in elke hoek, ook schuin;
+//   alleen als twee muren bijna op elkaar liggen (instellingen.muur.minHoek) kan het niet. Op elk knooppunt van
+//   twee muren staat een paal, zodat het er netjes uitziet. Trek je over een muur heen, dan stopt de nieuwe muur
+//   precies op die muur (een T-splitsing).
 // - Een muur heeft geen lengtegrens (sinds 0.11.0): het is een tekening, hout gaat er pas af bij het bouwen.
 // - Een muur wordt gebouwd van beide uiteinden naar het midden toe (sinds 0.11.0): het laatste gat zit altijd
 //   in het midden, en een stuk dat nog niet af is, ligt boven het hout (altijd zichtbaar).
+// - Een tent (B6) is een gebouw van lappen: je plaatst een tekening zoals de opslag, de held legt er vanzelf lappen
+//   in (hij draagt ze bij zich), en de tent wordt stap voor stap echt. Is hij af, dan verhuist hij naar Tenten
+//   (een echte tent: vast, met slaapplekken en plek voor eten). Vóór de ingang blijft een strook vrij.
 // - De opslag is een laag hekje: je loopt eroverheen. Is hij af, dan kun je er hout in leggen en weer uit halen.
 // - Bouwwerken tellen mee voor de regel dat zombies niet vlak naast bouwwerken verschijnen (VerschijnVerbod).
 
@@ -25,7 +32,16 @@ import { scherm } from '../scherm';
 import type { Bos } from './Bos';
 import type { Kamp, VerschijnVerbod } from './Kamp';
 
-export type BouwSoort = 'muur' | 'opslag';
+export type BouwSoort = 'muur' | 'opslag' | 'tent';
+/** Een gebouw dat je als geheel neerzet (geen muur). */
+export type GebouwSoort = 'opslag' | 'tent';
+/** Waar een bouwwerk van gemaakt wordt. */
+export type Stof = 'hout' | 'lappen';
+
+/** Van welke stof een bouwwerk gemaakt wordt. */
+export function stofVan(soort: BouwSoort): Stof {
+  return soort === 'tent' ? 'lappen' : 'hout';
+}
 
 interface Punt {
   x: number;
@@ -45,7 +61,7 @@ export interface Bouwwerk extends Vorm {
   /** Het midden. */
   x: number;
   y: number;
-  /** Zoveel hout is nodig, en zoveel ligt er al. */
+  /** Zoveel hout (of lappen, bij een tent) is nodig, en zoveel ligt er al. */
   nodig: number;
   hout: number;
   /** Af: alle hout ligt er. Een stuk muur houdt dan iedereen tegen. */
@@ -86,6 +102,20 @@ function snijden(a: Vorm, c: Vorm): boolean {
   const d3 = kant(a.ax, a.ay, a.bx, a.by, c.ax, c.ay);
   const d4 = kant(a.ax, a.ay, a.bx, a.by, c.bx, c.by);
   return ((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0));
+}
+
+/** Waar snijdt het lijnstuk p-q de lijn o? Geeft het punt en hoe ver langs p-q (0 tot 1), of null. */
+function snijpunt(p: Punt, q: Punt, o: Vorm): { x: number; y: number; t: number } | null {
+  const rx = q.x - p.x;
+  const ry = q.y - p.y;
+  const sx = o.bx - o.ax;
+  const sy = o.by - o.ay;
+  const noemer = rx * sy - ry * sx;
+  if (Math.abs(noemer) < 1e-9) return null;
+  const t = ((o.ax - p.x) * sy - (o.ay - p.y) * sx) / noemer;
+  const u = ((o.ax - p.x) * ry - (o.ay - p.y) * rx) / noemer;
+  if (t < 0 || t > 1 || u < 0 || u > 1) return null;
+  return { x: p.x + rx * t, y: p.y + ry * t, t };
 }
 
 /** Kleinste afstand tussen de lijnstukken a en c (0 als ze elkaar snijden). */
@@ -178,11 +208,15 @@ export class Bouwwerken implements VerschijnVerbod {
   readonly lijst: Bouwwerk[] = [];
   /** Plaatjes voor de tekening die je nu trekt (worden hergebruikt). */
   private readonly voorbeeld: Phaser.GameObjects.Image[] = [];
-  private opslagVoorbeeld: { plan: Phaser.GameObjects.Image; fout: Phaser.GameObjects.Image } | null = null;
+  private readonly gebouwVoorbeeld = new Map<GebouwSoort, { plan: Phaser.GameObjects.Image; fout: Phaser.GameObjects.Image }>();
   private grens: Phaser.GameObjects.Image | null = null;
   private grensStraal = 0;
   /** Andere dingen waar niets op gebouwd mag worden (de tenten, B3). */
   extraBezet: () => readonly Vorm[] = () => [];
+  /** Een tent is af (B6): maak hier (midden van de tent zelf) een echte tent. */
+  tentAf: (x: number, y: number) => void = () => {};
+  /** Lappen die terugkomen (een tent-tekening weghalen): terug in de handen van de held. */
+  lappenTerug: (aantal: number) => void = () => {};
   /** Omtrek van alle stukken muur die af zijn (om snel te weten of iemand er ver vandaan is). */
   private muurVak = new Phaser.Geom.Rectangle();
   /**
@@ -191,6 +225,8 @@ export class Bouwwerken implements VerschijnVerbod {
    */
   private readonly muurBakjes = new Map<number, Bouwwerk[]>();
   private static readonly GEEN: readonly Bouwwerk[] = [];
+  /** Palen op de knooppunten waar muren op elkaar aansluiten (sinds 0.12.0), met de stukken die er samenkomen. */
+  private knopen: { beeld: Phaser.GameObjects.Image; stukken: Bouwwerk[] }[] = [];
   private readonly vakje = instellingen.kaart.vakjeGrootte;
 
   constructor(
@@ -265,8 +301,8 @@ export class Bouwwerken implements VerschijnVerbod {
     }
     if (!beste || !stuk) return null;
     const dikte = instellingen.muur.dikte;
-    if (Math.hypot(beste.x - stuk.ax, beste.y - stuk.ay) < dikte) return { x: stuk.ax, y: stuk.ay };
-    if (Math.hypot(beste.x - stuk.bx, beste.y - stuk.by) < dikte) return { x: stuk.bx, y: stuk.by };
+    if (Math.hypot(beste.x - stuk.ax, beste.y - stuk.ay) < dikte * 1.5) return { x: stuk.ax, y: stuk.ay };
+    if (Math.hypot(beste.x - stuk.bx, beste.y - stuk.by) < dikte * 1.5) return { x: stuk.bx, y: stuk.by };
     return beste;
   }
 
@@ -283,10 +319,26 @@ export class Bouwwerken implements VerschijnVerbod {
   muurUitSpoor(spoor: readonly Punt[], aansluiten: number): Vorm[] {
     if (spoor.length < 2) return [];
     const { gladStraal } = instellingen.muur;
-    const punten = spoor.map((p) => ({ ...p }));
+    let punten = spoor.map((p) => ({ ...p }));
     const uiteinden = this.uiteinden();
     const begin = this.uiteindeBij(uiteinden, punten[0], aansluiten) ?? this.opMuurBij(punten[0], aansluiten);
     if (begin) punten[0] = { ...begin };
+    // Trek je over een muur heen, dan stopt de nieuwe muur daar (een T-splitsing, sinds 0.12.0). Het eerste
+    // stukje bij het begin telt niet (daar mag hij al op een muur beginnen).
+    const muren = this.lijst.filter((b) => b.soort === 'muur');
+    let gelopen = 0;
+    zoek: for (let i = 1; i < punten.length; i++) {
+      const p = punten[i - 1];
+      const q = punten[i];
+      const stap = Math.hypot(q.x - p.x, q.y - p.y);
+      for (const o of muren) {
+        const raak = snijpunt(p, q, o);
+        if (!raak || gelopen + raak.t * stap < instellingen.muur.dikte) continue;
+        punten = [...punten.slice(0, i), { x: raak.x, y: raak.y }];
+        break zoek;
+      }
+      gelopen += stap;
+    }
     const eind = this.uiteindeBij(uiteinden, punten[punten.length - 1], aansluiten, begin ?? undefined) ?? this.opMuurBij(punten[punten.length - 1], aansluiten);
     if (eind) punten[punten.length - 1] = { ...eind };
     // Gladstrijken: eerst punten op gelijke afstand, dan elk punt het gemiddelde van zijn buren. Bij het begin en
@@ -338,48 +390,21 @@ export class Bouwwerken implements VerschijnVerbod {
     return lijst;
   }
 
-  /** Kan elk van deze stukken muur hier? (In volgorde: een stuk dat een ring zou sluiten, kan niet.) */
+  /** Kan elk van deze stukken muur hier? (In volgorde. Een dichte ring mag sinds 0.12.0.) */
   kanMuren(stukken: readonly Vorm[]): boolean[] {
-    // Welke punten al met elkaar verbonden zijn (door muren en tekeningen van muren).
-    const ouder = new Map<string, string>();
-    const zoek = (k: string): string => {
-      let p = ouder.get(k) ?? k;
-      while (p !== (ouder.get(p) ?? p)) p = ouder.get(p) ?? p;
-      ouder.set(k, p);
-      return p;
-    };
-    const sleutel = puntSleutel;
-    const verbind = (a: string, b: string) => ouder.set(zoek(a), zoek(b));
     const nieuw: Vorm[] = [];
-    // Een uiteinde tegen het midden van een muur (T-splitsing) is ook met die muur verbonden.
-    const muren = this.lijst.filter((b) => b.soort === 'muur') as Vorm[];
-    const verbindT = (x: number, y: number, k: string) => {
-      for (const o of muren) if (opMidden(x, y, o)) verbind(k, sleutel(o.ax, o.ay));
-      for (const o of nieuw) if (opMidden(x, y, o)) verbind(k, sleutel(o.ax, o.ay));
-    };
-    for (const b of muren) {
-      verbind(sleutel(b.ax, b.ay), sleutel(b.bx, b.by));
-      verbindT(b.ax, b.ay, sleutel(b.ax, b.ay));
-      verbindT(b.bx, b.by, sleutel(b.bx, b.by));
-    }
     return stukken.map((s) => {
-      const a = sleutel(s.ax, s.ay);
-      const b = sleutel(s.bx, s.by);
-      verbindT(s.ax, s.ay, a);
-      verbindT(s.bx, s.by, b);
-      const kan = this.muurPast(s, nieuw) && zoek(a) !== zoek(b);
-      if (kan) {
-        verbind(a, b);
-        nieuw.push(s);
-      }
+      const kan = this.muurPast(s, nieuw);
+      if (kan) nieuw.push(s);
       return kan;
     });
   }
 
   /**
    * Past dit stuk muur hier? Binnen de bouwgrens, niet op een boom, het vuur of de opslag, en niet door of tegen een
-   * andere muur (ook niet een eerder stuk van dezelfde muur). Alleen precies aansluiten op een uiteinde mag, als de
-   * twee stukken daar niet scherp op elkaar terugvouwen.
+   * andere muur (ook niet een eerder stuk van dezelfde muur). Aansluiten mag: op een uiteinde of tegen het midden
+   * van een muur (T-splitsing), in elke hoek, zolang de twee muren daar niet bijna op elkaar liggen (minHoek).
+   * Stukken vlak bij zo'n knooppunt mogen dichterbij komen dan normaal (de paal op het knooppunt dekt dat af).
    */
   private muurPast(s: Vorm, ookNieuw: readonly Vorm[]): boolean {
     const { vuurAfstand } = instellingen.bouwen;
@@ -390,37 +415,45 @@ export class Bouwwerken implements VerschijnVerbod {
     if (this.opBoom((x, y) => totLijn(x, y, s.ax, s.ay, s.bx, s.by).d, half, s)) return false;
     const sa = puntSleutel(s.ax, s.ay);
     const sb = puntSleutel(s.bx, s.by);
-    const ruimte = (s2: Vorm) => Math.min(s2.ax, s2.bx) - dikte;
+    const kleinsteHoek = Phaser.Math.DegToRad(minHoek);
+    const ruimte = (s2: Vorm) => Math.min(s2.ax, s2.bx) - dikte * 2;
+    // De uiteinden van s die op een muur aansluiten (knooppunten).
+    const alleMuren = [...this.lijst.filter((b) => b.soort === 'muur'), ...ookNieuw];
+    const raakt = (x: number, y: number, o: Vorm) => {
+      const k = puntSleutel(x, y);
+      return k === puntSleutel(o.ax, o.ay) || k === puntSleutel(o.bx, o.by) || opMidden(x, y, o);
+    };
+    const knopen: [number, number, number, number][] = [];
+    if (alleMuren.some((o) => raakt(s.ax, s.ay, o))) knopen.push([s.ax, s.ay, s.bx, s.by]);
+    if (alleMuren.some((o) => raakt(s.bx, s.by, o))) knopen.push([s.bx, s.by, s.ax, s.ay]);
     const passen = (o: Vorm): boolean => {
       // Snel overslaan als ze ver uit elkaar liggen.
       if (Math.max(o.ax, o.bx) < ruimte(s) || Math.max(s.ax, s.bx) < ruimte(o)) return true;
-      if (Math.max(o.ay, o.by) < Math.min(s.ay, s.by) - dikte || Math.max(s.ay, s.by) < Math.min(o.ay, o.by) - dikte) return true;
+      if (Math.max(o.ay, o.by) < Math.min(s.ay, s.by) - dikte * 2 || Math.max(s.ay, s.by) < Math.min(o.ay, o.by) - dikte * 2) return true;
       const oa = puntSleutel(o.ax, o.ay);
       const ob = puntSleutel(o.bx, o.by);
-      const gedeeld = sa === oa || sa === ob ? sa : sb === oa || sb === ob ? sb : null;
-      if (gedeeld === null) {
-        // T-splitsing: een uiteinde van s ligt precies op het midden van o. Dat mag, als s er niet te schuin
-        // tegenaan komt (dan zouden ze half over elkaar liggen).
-        const t = opMidden(s.ax, s.ay, o) ? 'a' : opMidden(s.bx, s.by, o) ? 'b' : null;
-        if (t === null) return lijnTotLijn(s, o) >= dikte;
-        const [px, py, qx, qy] = t === 'a' ? [s.ax, s.ay, s.bx, s.by] : [s.bx, s.by, s.ax, s.ay];
-        const hoekS = Math.atan2(qy - py, qx - px);
-        const hoekO = Math.atan2(o.by - o.ay, o.bx - o.ax);
-        const verschil = Math.abs(Phaser.Math.Angle.Wrap(hoekS - hoekO));
-        const scherp = Math.min(verschil, Math.PI - verschil);
-        return scherp >= Phaser.Math.DegToRad(minHoek);
-      }
       if ((sa === oa && sb === ob) || (sa === ob && sb === oa)) return false;
-      // Aangesloten: de hoek tussen de twee stukken, gemeten vanaf het gedeelde punt.
-      const [px, py] = gedeeld === sa ? [s.ax, s.ay] : [s.bx, s.by];
-      const [sx, sy] = gedeeld === sa ? [s.bx, s.by] : [s.ax, s.ay];
-      const [ox, oy] = gedeeld === oa ? [o.bx, o.by] : [o.ax, o.ay];
-      const hoek = Math.abs(Phaser.Math.Angle.Wrap(Math.atan2(sy - py, sx - px) - Math.atan2(oy - py, ox - px)));
-      return hoek >= Phaser.Math.DegToRad(minHoek);
+      if (snijden(s, o)) return false;
+      // Sluit s hier aan op o? Dan alleen de hoek: niet bijna op elkaar.
+      for (const [px, py, qx, qy] of knopen) {
+        if (!raakt(px, py, o)) continue;
+        const k = puntSleutel(px, py);
+        const richtingen: [number, number][] = k === oa ? [[o.bx, o.by]] : k === ob ? [[o.ax, o.ay]] : [[o.ax, o.ay], [o.bx, o.by]];
+        const hoekS = Math.atan2(qy - py, qx - px);
+        for (const [rx, ry] of richtingen) {
+          if (Math.abs(Phaser.Math.Angle.Wrap(hoekS - Math.atan2(ry - py, rx - px))) < kleinsteHoek) return false;
+        }
+        return true;
+      }
+      // Een muur die ook bij dat knooppunt ligt (zonder het te raken): niet over elkaar heen, maar wel dichtbij.
+      const afstand = lijnTotLijn(s, o);
+      if (afstand >= dikte) return true;
+      const bijKnoop = knopen.some(([px, py]) => totLijn(px, py, o.ax, o.ay, o.bx, o.by).d < dikte * 2.5);
+      return bijKnoop && afstand >= half + 1;
     };
     for (const o of this.lijst) {
-      if (o.soort === 'opslag') {
-        // Niet door of tegen de opslag aan.
+      if (o.soort !== 'muur') {
+        // Niet door of tegen de opslag (of een tent-tekening) aan.
         if (lijnTotVlak(s, o) < half + 2) return false;
         continue;
       }
@@ -452,16 +485,33 @@ export class Bouwwerken implements VerschijnVerbod {
 
   /** De opslag als vlak, met rasterpunt (gx, gy) in het midden. */
   opslagVorm(gx: number, gy: number): Vorm {
-    const half = (instellingen.opslag.vakjes / 2) * this.vakje;
+    return this.gebouwVorm('opslag', gx, gy);
+  }
+
+  /**
+   * De rechthoek van een gebouw op rasterpunt (gx, gy). De opslag: een vierkant met het midden daar. Een tent: de
+   * tent zelf met het midden daar, plus rechts de strook vóór de ingang (daar komt niets anders te staan).
+   */
+  gebouwVorm(soort: GebouwSoort, gx: number, gy: number): Vorm {
     const x = gx * this.vakje;
     const y = gy * this.vakje;
+    if (soort === 'tent') {
+      const { breedte, hoogte, ingangStrook } = instellingen.tent;
+      return { ax: x - breedte / 2, ay: y - hoogte / 2, bx: x + breedte / 2 + ingangStrook, by: y + hoogte / 2 };
+    }
+    const half = (instellingen.opslag.vakjes / 2) * this.vakje;
     return { ax: x - half, ay: y - half, bx: x + half, by: y + half };
   }
 
   /** Kan de opslag hier (midden op rasterpunt gx, gy)? Er is maar één opslag. */
   kanOpslag(gx: number, gy: number): boolean {
-    if (this.opslag) return false;
-    const v = this.opslagVorm(gx, gy);
+    return this.kanGebouw('opslag', gx, gy);
+  }
+
+  /** Kan dit gebouw hier (rasterpunt gx, gy)? Er is maar één opslag; tenten zoveel je wilt. */
+  kanGebouw(soort: GebouwSoort, gx: number, gy: number): boolean {
+    if (soort === 'opslag' && this.opslag) return false;
+    const v = this.gebouwVorm(soort, gx, gy);
     // Sinds 0.10.0 mag een gebouw overal op de kaart (niet alleen binnen de bouwgrens), maar wel helemaal op de kaart.
     const kaartRand = instellingen.kaart.vakjeGrootte;
     const kaartB = instellingen.kaart.vakjesBreed * this.vakje;
@@ -469,7 +519,9 @@ export class Bouwwerken implements VerschijnVerbod {
     if (v.ax < kaartRand || v.ay < kaartRand || v.bx > kaartB - kaartRand || v.by > kaartH - kaartRand) return false;
     if (totVlak(this.vuur.x, this.vuur.y, v) < instellingen.kampvuur.botsStraal + instellingen.bouwen.vuurAfstand) return false;
     if (this.opBoom((x, y) => totVlak(x, y, v), 0, v)) return false;
-    for (const o of this.lijst) if (lijnTotVlak(o, v) < instellingen.muur.dikte / 2 + 2) return false;
+    for (const o of this.lijst) {
+      if (o.soort === 'muur' ? lijnTotVlak(o, v) < instellingen.muur.dikte / 2 + 2 : v.ax < o.bx + 4 && o.ax < v.bx + 4 && v.ay < o.by + 4 && o.ay < v.by + 4) return false;
+    }
     // Niet over een tent heen (met een klein beetje ruimte ertussen).
     for (const t of this.extraBezet()) if (v.ax < t.bx + 4 && t.ax < v.bx + 4 && v.ay < t.by + 4 && t.ay < v.by + 4) return false;
     return true;
@@ -477,6 +529,11 @@ export class Bouwwerken implements VerschijnVerbod {
 
   /** Een plek voor de opslag dicht bij `bij` (en niet te ver van het vuur), om mee te beginnen. */
   beginPlekOpslag(bij: Punt): { gx: number; gy: number } {
+    return this.beginPlekGebouw('opslag', bij);
+  }
+
+  /** Een plek voor een gebouw dicht bij `bij`, om mee te beginnen. */
+  beginPlekGebouw(soort: GebouwSoort, bij: Punt): { gx: number; gy: number } {
     const v = this.vakje;
     const gx = Math.round(bij.x / v);
     const gy = Math.round(bij.y / v);
@@ -484,7 +541,7 @@ export class Bouwwerken implements VerschijnVerbod {
       for (let dx = -ring; dx <= ring; dx++) {
         for (let dy = -ring; dy <= ring; dy++) {
           if (Math.max(Math.abs(dx), Math.abs(dy)) !== ring) continue;
-          if (this.kanOpslag(gx + dx, gy + dy)) return { gx: gx + dx, gy: gy + dy };
+          if (this.kanGebouw(soort, gx + dx, gy + dy)) return { gx: gx + dx, gy: gy + dy };
         }
       }
     }
@@ -502,6 +559,7 @@ export class Bouwwerken implements VerschijnVerbod {
       b.groep = nieuw;
       nieuw.push(b);
     });
+    this.werkKnopenBij();
     return nieuw;
   }
 
@@ -520,13 +578,30 @@ export class Bouwwerken implements VerschijnVerbod {
     return b;
   }
 
+  /** Een tent als bouwtekening neerzetten (B6). Geeft hem, of null als het hier niet kan. */
+  plaatsTent(gx: number, gy: number): Bouwwerk | null {
+    if (!this.kanGebouw('tent', gx, gy)) return null;
+    return this.maak('tent', this.gebouwVorm('tent', gx, gy), instellingen.lappen.perTent, 1);
+  }
+
+  /** Een gebouw als bouwtekening neerzetten. */
+  plaatsGebouw(soort: GebouwSoort, gx: number, gy: number): Bouwwerk | null {
+    return soort === 'tent' ? this.plaatsTent(gx, gy) : this.plaatsOpslag(gx, gy);
+  }
+
   private maak(soort: BouwSoort, v: Vorm, nodig: number, leven: number): Bouwwerk {
     // De tekening ligt boven al het hout (sinds 0.11.0): een stuk dat nog niet af is, zie je altijd, ook als het
     // tussen twee stukken zit die al af zijn.
     const plan = uiterlijk.bouwStuk(this.scene, soort, 'plan').setDepth(this.diepte + 0.2);
-    const echt = uiterlijk.bouwStuk(this.scene, soort, 'hout').setDepth(this.diepte);
+    // Een tent wordt het echte tentplaatje (dat groeit mee met de lappen).
+    const echt = (soort === 'tent' ? uiterlijk.tentPlaatje(this.scene, instellingen.tent.breedte, instellingen.tent.hoogte) : uiterlijk.bouwStuk(this.scene, soort, 'hout')).setDepth(this.diepte);
     const b: Bouwwerk = { soort, ...v, x: (v.ax + v.bx) / 2, y: (v.ay + v.by) / 2, nodig, hout: 0, af: false, leven, max: leven, inhoud: 0, plan, echt };
     for (const beeld of [plan, echt]) this.zetNeer(beeld, b);
+    if (soort === 'tent') {
+      echt.setPosition(v.ax + instellingen.tent.breedte / 2, b.y);
+      // Bij een tent ligt de tekening onder het doek: het stuk dat al af is, ziet er echt uit.
+      plan.setDepth(this.diepte - 0.1);
+    }
     this.toonVoortgang(b);
     this.lijst.push(b);
     return b;
@@ -552,6 +627,7 @@ export class Bouwwerken implements VerschijnVerbod {
     b.echt.setVisible(deel > 0).setCrop(b.vanB ? w * (1 - deel) : 0, 0, w * deel, b.echt.height);
     b.plan.setVisible(!b.af);
     b.echt.clearTint();
+    if (b.soort === 'muur') this.toonKnopen();
     if (b.soort === 'opslag' && b.bordje) {
       b.bordje.setVisible(b.af).setText(teksten.bouwen.opslagInhoud(b.inhoud, instellingen.opslag.inhoud));
       this.toonStapel(b);
@@ -599,24 +675,27 @@ export class Bouwwerken implements VerschijnVerbod {
     });
   }
 
-  /** Laat de opslag zien die je nu neerzet: blauw waar het kan, rood waar niet. */
-  toonOpslagVoorbeeld(gx: number, gy: number, kan: boolean): void {
-    if (!this.opslagVoorbeeld) {
-      this.opslagVoorbeeld = {
-        plan: uiterlijk.bouwStuk(this.scene, 'opslag', 'plan').setDepth(this.diepte + 2),
-        fout: uiterlijk.bouwStuk(this.scene, 'opslag', 'fout').setDepth(this.diepte + 2),
+  /** Laat het gebouw zien dat je nu neerzet (opslag of tent): blauw waar het kan, rood waar niet. */
+  toonGebouwVoorbeeld(soort: GebouwSoort, gx: number, gy: number, kan: boolean): void {
+    let vb = this.gebouwVoorbeeld.get(soort);
+    if (!vb) {
+      vb = {
+        plan: uiterlijk.bouwStuk(this.scene, soort, 'plan').setDepth(this.diepte + 2),
+        fout: uiterlijk.bouwStuk(this.scene, soort, 'fout').setDepth(this.diepte + 2),
       };
+      this.gebouwVoorbeeld.set(soort, vb);
     }
-    const v = this.opslagVorm(gx, gy);
-    const { plan, fout } = this.opslagVoorbeeld;
-    plan.setPosition((v.ax + v.bx) / 2, (v.ay + v.by) / 2).setVisible(kan);
-    fout.setPosition(plan.x, plan.y).setVisible(!kan);
+    const v = this.gebouwVorm(soort, gx, gy);
+    vb.plan.setPosition((v.ax + v.bx) / 2, (v.ay + v.by) / 2).setVisible(kan);
+    vb.fout.setPosition(vb.plan.x, vb.plan.y).setVisible(!kan);
   }
 
   verbergVoorbeeld(): void {
     for (const beeld of this.voorbeeld) beeld.setVisible(false);
-    this.opslagVoorbeeld?.plan.setVisible(false);
-    this.opslagVoorbeeld?.fout.setVisible(false);
+    for (const vb of this.gebouwVoorbeeld.values()) {
+      vb.plan.setVisible(false);
+      vb.fout.setVisible(false);
+    }
   }
 
   /** De bouwgrens: alleen te zien tijdens het bouwen. */
@@ -637,12 +716,12 @@ export class Bouwwerken implements VerschijnVerbod {
     return b.soort === 'muur' ? totLijn(p.x, p.y, b.ax, b.ay, b.bx, b.by).d : totVlak(p.x, p.y, b);
   }
 
-  /** De dichtstbijzijnde bouwtekening die nog hout nodig heeft, binnen `bereik` van p; anders null. */
-  nodigBij(p: Punt, bereik: number): Bouwwerk | null {
+  /** De dichtstbijzijnde bouwtekening die nog hout (of lappen) nodig heeft, binnen `bereik` van p; anders null. */
+  nodigBij(p: Punt, bereik: number, stof: Stof = 'hout'): Bouwwerk | null {
     let beste: Bouwwerk | null = null;
     let afstand = bereik;
     for (const b of this.lijst) {
-      if (b.af || b.hout >= b.nodig) continue;
+      if (b.af || b.hout >= b.nodig || stofVan(b.soort) !== stof) continue;
       const d = this.afstandTot(b, p);
       if (d <= afstand) {
         afstand = d;
@@ -714,6 +793,33 @@ export class Bouwwerken implements VerschijnVerbod {
     });
   }
 
+  /**
+   * Eén lap bij een tent-tekening leggen (B6): hij vliegt van de held erheen en de tent groeit. Zijn alle lappen er,
+   * dan is de tent af: de tekening verdwijnt en er staat een echte tent (Tenten).
+   */
+  legLap(b: Bouwwerk, van: Punt): void {
+    b.hout = Math.min(b.nodig, b.hout + 1);
+    const lap = uiterlijk.lap(this.scene).setDepth(22).setPosition(van.x, van.y - 6);
+    this.scene.tweens.add({
+      targets: lap,
+      x: b.x,
+      y: b.y,
+      angle: 200,
+      duration: 260,
+      ease: 'Quad.easeIn',
+      onComplete: () => {
+        lap.destroy();
+        if (!this.lijst.includes(b)) return;
+        this.toonVoortgang(b);
+        if (b.hout < b.nodig) return;
+        // Af: de echte tent komt ervoor in de plaats.
+        this.lijst.splice(this.lijst.indexOf(b), 1);
+        this.verwijderBeeld(b);
+        this.tentAf(b.ax + instellingen.tent.breedte / 2, b.y);
+      },
+    });
+  }
+
   /** Eén stam in de opslag leggen. */
   legInOpslag(b: Bouwwerk, van: Punt): void {
     b.inhoud = Math.min(instellingen.opslag.inhoud, b.inhoud + instellingen.dragen.houtPerStam);
@@ -771,9 +877,16 @@ export class Bouwwerken implements VerschijnVerbod {
     const plek = this.lijst.indexOf(b);
     if (plek < 0) return;
     this.lijst.splice(plek, 1);
+    if (b.soort === 'tent') {
+      // Een tent-tekening: de lappen die er al lagen, gaan terug naar de held.
+      this.verwijderBeeld(b);
+      if (b.hout > 0) this.lappenTerug(b.hout);
+      return;
+    }
     const terug = (b.af ? Math.floor(b.nodig * instellingen.bouwen.afbreekTerug) : b.hout) + b.inhoud;
     this.verwijderBeeld(b);
     if (b.af) this.werkMuurVakBij();
+    if (b.soort === 'muur') this.werkKnopenBij();
     const stammen = Math.floor(terug / instellingen.dragen.houtPerStam);
     if (stammen > 0) this.legStammen(b.x, b.y, stammen);
   }
@@ -791,8 +904,58 @@ export class Bouwwerken implements VerschijnVerbod {
     for (const b of this.lijst) this.verwijderBeeld(b);
     this.lijst.length = 0;
     this.werkMuurVakBij();
+    this.werkKnopenBij();
     this.verbergVoorbeeld();
     this.toonGrens(false);
+  }
+
+  /**
+   * Waar muren op elkaar aansluiten (een T-splitsing, drie of meer stukken op één punt, of twee verschillende muren
+   * die op elkaar aansluiten) staat een paal. Die dekt het knooppunt af: geen gat en geen rommelige overlap, ook
+   * bij een schuine hoek. Alleen opnieuw uitgerekend als er muren bij komen of weggaan.
+   */
+  private werkKnopenBij(): void {
+    for (const k of this.knopen) k.beeld.destroy();
+    this.knopen = [];
+    const muren = this.lijst.filter((b) => b.soort === 'muur');
+    const punten = new Map<string, { x: number; y: number; stukken: Bouwwerk[]; t: boolean }>();
+    for (const b of muren) {
+      for (const [x, y] of [[b.ax, b.ay], [b.bx, b.by]]) {
+        const k = puntSleutel(x, y);
+        const p = punten.get(k) ?? { x, y, stukken: [], t: false };
+        p.stukken.push(b);
+        punten.set(k, p);
+      }
+    }
+    for (const p of punten.values()) {
+      for (const o of muren) {
+        if (opMidden(p.x, p.y, o)) {
+          p.stukken.push(o);
+          p.t = true;
+        }
+      }
+      const tweeMuren = p.stukken.length === 2 && p.stukken[0].groep !== p.stukken[1].groep;
+      if (!p.t && p.stukken.length < 3 && !tweeMuren) continue;
+      // Hoe scherper de hoek tussen de muren, hoe dikker de paal (anders zie je de planken over elkaar).
+      let scherpst = Math.PI;
+      const hoeken = p.stukken.flatMap((b) => {
+        const lijst: number[] = [];
+        if (puntSleutel(b.ax, b.ay) !== puntSleutel(p.x, p.y)) lijst.push(Math.atan2(b.ay - p.y, b.ax - p.x));
+        if (puntSleutel(b.bx, b.by) !== puntSleutel(p.x, p.y)) lijst.push(Math.atan2(b.by - p.y, b.bx - p.x));
+        return lijst;
+      });
+      for (let i = 0; i < hoeken.length; i++) for (let j = i + 1; j < hoeken.length; j++) scherpst = Math.min(scherpst, Math.abs(Phaser.Math.Angle.Wrap(hoeken[i] - hoeken[j])));
+      const dikte = instellingen.muur.dikte;
+      const maat = scherpst < Phaser.Math.DegToRad(50) ? dikte + 10 : dikte + 4;
+      const beeld = uiterlijk.muurPaal(this.scene, maat).setPosition(p.x, p.y).setDepth(this.diepte + 0.1);
+      this.knopen.push({ beeld, stukken: p.stukken });
+    }
+    this.toonKnopen();
+  }
+
+  /** Een paal staat er pas als er bij dat knooppunt al hout ligt. */
+  private toonKnopen(): void {
+    for (const k of this.knopen) k.beeld.setVisible(k.stukken.some((b) => b.af || b.hout > 0));
   }
 
   // ---------------------------------------------------------------- botsen en kapotslaan
@@ -890,7 +1053,7 @@ export class Bouwwerken implements VerschijnVerbod {
   /** Zombies verschijnen niet vlak naast een bouwwerk (instellingen.bouwen.verschijnAfstand). */
   verbiedt(x: number, y: number): boolean {
     const afstand = instellingen.bouwen.verschijnAfstand;
-    return this.lijst.some((b) => this.afstandTot(b, { x, y }) < afstand);
+    return this.lijst.some((b) => this.afstandTot(b, { x, y }) < afstand) || this.extraBezet().some((v) => totVlak(x, y, v) < afstand);
   }
 
   /** Staat hier (binnen `marge`) een bouwwerk? Daar groeit geen boom terug. */

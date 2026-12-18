@@ -78,7 +78,7 @@ export function klokInstelling(): Phaser.Types.Core.FPSConfig {
 /** Eén keer na het starten: meten en de rustmodus mogelijk maken. */
 export function begin(game: Phaser.Game): void {
   spel = game;
-  let beginStap = 0;
+  let beginStap = -1;
   let beelden = 0;
   let somMs = 0;
   let hoogste = 0;
@@ -88,7 +88,11 @@ export function begin(game: Phaser.Game): void {
   });
   game.events.on(Phaser.Core.Events.POST_RENDER, () => {
     const nu = performance.now();
+    // Zonder begin van deze stap (het kan niet anders, maar zeker is zeker) niet meten: een oude begintijd zou
+    // de hele tijd sindsdien als rekentijd tellen (zo ging het mis in de haalbaarheidstest van 0.10.1).
+    if (beginStap < 0) return;
     const ms = nu - beginStap;
+    beginStap = -1;
     beelden++;
     somMs += ms;
     hoogste = Math.max(hoogste, ms);

@@ -164,8 +164,19 @@ export class HaalbaarheidScene extends Phaser.Scene {
   // ---- meten
   private begonnen = 0;
   private klaar = false;
-  private stapBegin = 0;
+  /**
+   * Begin van de stap van dit beeld (-1 = onbekend). Sinds 0.12.0 na elk beeld weer op -1: tot 0.11.0 bleef de
+   * tijd van de vorige keer staan, en dan telde het eerste beeld na het (opnieuw) openen van de test de hele tijd
+   * sindsdien als rekentijd (zo kwam de "Hoogste: 2292 ms" op de iPhone).
+   */
+  private stapBegin = -1;
   private tekenBegin = 0;
+  /** Het beeld waarin een stand wordt opgezet, telt niet mee (dat is opzetten, geen spelen); apart gemeten. */
+  private overslaan = false;
+  private opzetMs = 0;
+  /** De hoogste rekentijd en wanneer (seconden na de start). */
+  private hoogsteMs = 0;
+  private hoogsteNa = 0;
   private beeldMs: number[] = [];
   private som = { z: 0, o: 0, r: 0, t: 0, ms: 0, n: 0 };
   private venster = { z: 0, o: 0, r: 0, t: 0, ms: 0, n: 0, lijst: [] as number[], sinds: 0 };
@@ -438,6 +449,7 @@ export class HaalbaarheidScene extends Phaser.Scene {
   // ======================================================================== een stand beginnen
 
   private begin(stand: Stand): void {
+    const opzet = performance.now();
     this.stand = stand;
     const s = H.standen[stand];
     this.sluitSamenvatting();
@@ -498,6 +510,10 @@ export class HaalbaarheidScene extends Phaser.Scene {
     this.secondeBegin = performance.now();
     this.standKnoppen.forEach((k, i) => k.setAlpha((['licht', 'middel', 'zwaar'] as const)[i] === stand ? 1 : 0.6));
     this.cameras.main.centerOn(this.vuurX, this.vuurY);
+    this.hoogsteMs = 0;
+    this.hoogsteNa = 0;
+    this.opzetMs = performance.now() - opzet;
+    this.overslaan = true;
   }
 
   /** Een zombie (opnieuw) laten beginnen aan de rand, of bij het begin ergens buiten het kamp. */
@@ -810,8 +826,15 @@ export class HaalbaarheidScene extends Phaser.Scene {
 
   private naTekenen(): void {
     const nu = performance.now();
+    // Geen geldig begin (het eerste beeld van deze scène), of het beeld waarin een stand werd opgezet: niet meetellen.
+    if (this.stapBegin < 0 || this.overslaan) {
+      this.overslaan = false;
+      this.stapBegin = -1;
+      return;
+    }
     const teken = nu - this.tekenBegin;
     const ms = nu - this.stapBegin;
+    this.stapBegin = -1;
     const b = this.dezeBeeld;
     // De routekaart zit binnen "zombies" gemeten als hij daar berekend wordt; hier apart gehouden.
     const v = this.venster;
@@ -824,6 +847,10 @@ export class HaalbaarheidScene extends Phaser.Scene {
     v.lijst.push(ms);
     if (!this.klaar) {
       this.beeldMs.push(ms);
+      if (ms > this.hoogsteMs) {
+        this.hoogsteMs = ms;
+        this.hoogsteNa = (nu - this.begonnen) / 1000;
+      }
       this.som.z += b.z;
       this.som.o += b.o;
       this.som.r += b.r;
@@ -932,7 +959,9 @@ export class HaalbaarheidScene extends Phaser.Scene {
       bpsLaagst: this.perSeconde.length > 1 ? Math.min(...this.perSeconde.slice(1)) : 0,
       ms: this.som.ms / n,
       p99: lijst[Math.min(lijst.length - 1, Math.floor(lijst.length * 0.99))] ?? 0,
-      hoogste: lijst[lijst.length - 1] ?? 0,
+      hoogste: this.hoogsteMs,
+      hoogsteNa: this.hoogsteNa,
+      opzetMs: this.opzetMs,
       z: this.som.z / n,
       o: this.som.o / n,
       r: this.som.r / n,

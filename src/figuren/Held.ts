@@ -9,6 +9,7 @@
 // Wordt hij een tijdje niet geslagen, dan vult zijn leven vanzelf langzaam aan.
 // Honger (B4): heeft hij een dag niet gegeten, dan is hij zwak tot hij eet: minder leven, langzamer, geen vanzelf
 // herstel, en een teken boven zijn hoofd. Hij sterft niet aan honger (besluit 15).
+// Sinds 0.12.0 zakt het geleidelijk: over de hele nacht van vol naar instellingen.honger.heldLeven aan het eind.
 // Hij kan niet van de kaart af en niet door het kampvuur. Onder boomkruinen loopt hij door (een stam geeft een klein duwtje).
 
 import Phaser from 'phaser';
@@ -66,6 +67,8 @@ export class Held {
 
   /** Honger (B4): zwak tot hij eet. */
   private hongerig = false;
+  /** Hoe ver de honger is (0 = net begonnen, 1 = het eind van de nacht: zo zwak als hij wordt). */
+  private hongerDeel = 0;
   private readonly hongerBeeld: Phaser.GameObjects.Container;
 
   constructor(
@@ -95,6 +98,7 @@ export class Held {
   zetHonger(aan: boolean): void {
     if (this.hongerig === aan) return;
     this.hongerig = aan;
+    this.hongerDeel = 0;
     this.zetLeven(this.leven);
     this.hongerBeeld.setVisible(aan && this.levend);
   }
@@ -108,9 +112,27 @@ export class Held {
     return instellingen.held.leven + this.extraLeven;
   }
 
+  /**
+   * Honger zakt geleidelijk (sinds 0.12.0): `deel` 0 is het begin van de nacht, 1 het eind (en daarna, tot hij eet).
+   * Zijn hoogste leven zakt mee; had hij meer, dan zakt zijn leven mee.
+   */
+  zetHongerDeel(deel: number): void {
+    if (!this.hongerig) return;
+    // Alleen zwakker, nooit vanzelf weer sterker (heeft hij ook de volgende dag niet gegeten, dan blijft hij zwak).
+    const nieuw = Math.max(this.hongerDeel, Phaser.Math.Clamp(deel, 0, 1));
+    if (nieuw === this.hongerDeel) return;
+    this.hongerDeel = nieuw;
+    if (this.leven > this.max) this.zetLeven(this.leven);
+  }
+
+  /** Hoe zwak hij nu is door honger (0 = niet, 1 = zo zwak als het wordt). */
+  private get zwakte(): number {
+    return this.hongerig ? this.hongerDeel : 0;
+  }
+
   /** Zijn hoogste leven nu (met honger minder). */
   get max(): number {
-    return this.volMax * (this.hongerig ? instellingen.honger.heldLeven : 1);
+    return this.volMax * (1 - (1 - instellingen.honger.heldLeven) * this.zwakte);
   }
 
   /** Het wapen waar hij nu mee vecht: wat hij vasthoudt. */
@@ -133,6 +155,8 @@ export class Held {
 
   /** Zoveel eten (blikjes) draagt hij mee (B3); hij legt het vanzelf in een tent. */
   eten = 0;
+  /** Zoveel lappen draagt hij mee (B5): alles wat hij vindt (ze zijn licht). Hij legt ze vanzelf bij een tent-tekening. */
+  lappen = 0;
 
   /** Kan hij nog eten dragen? */
   get etenVol(): boolean {
@@ -198,6 +222,7 @@ export class Held {
     this.vorige = null;
     this.draagt = 0;
     this.eten = 0;
+    this.lappen = 0;
     this.zetHonger(false);
     this.zetVerbeteringen(0, 1);
   }
@@ -312,7 +337,7 @@ export class Held {
     }
 
     const { straal, draaiSnelheid, richtHoek } = instellingen.held;
-    const snelheid = instellingen.held.snelheid * this.snelheidKeer * (this.hongerig ? instellingen.honger.heldSnelheid : 1);
+    const snelheid = instellingen.held.snelheid * this.snelheidKeer * (1 - (1 - instellingen.honger.heldSnelheid) * this.zwakte);
     const vx = besturing.x * snelheid;
     const vy = besturing.y * snelheid;
     this.x += vx * dt;
