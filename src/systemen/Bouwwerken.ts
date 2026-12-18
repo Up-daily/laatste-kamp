@@ -698,13 +698,13 @@ export class Bouwwerken implements VerschijnVerbod {
 
   /**
    * Fakkels op een net getrokken muur (sinds 0.19.0), zoals de trappen: om de instellingen.fakkel.muurAfstand
-   * trapafstanden een fakkel, gelijk verdeeld, en minstens één. Liefst op een stuk zonder trap.
+   * beeldpunten (sinds 0.19.1; eerst in trapafstanden) een fakkel, gelijk verdeeld, en minstens één. Liefst op een stuk zonder trap.
    */
   private zetFakkels(stukken: readonly Bouwwerk[]): void {
     const m = stukken.length;
     if (m === 0) return;
     const lengte = stukken.reduce((som, b) => som + Math.hypot(b.bx - b.ax, b.by - b.ay), 0);
-    const aantal = Math.max(1, Math.round(lengte / (instellingen.muur.trapAfstand * instellingen.fakkel.muurAfstand)));
+    const aantal = Math.max(1, Math.round(lengte / instellingen.fakkel.muurAfstand));
     for (let j = 0; j < aantal; j++) {
       // Halverwege tussen twee trappen-plekken, zodat ze niet op elkaar staan.
       let i = Phaser.Math.Clamp(Math.floor((j * m) / aantal), 0, m - 1);

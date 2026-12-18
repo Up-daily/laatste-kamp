@@ -553,7 +553,7 @@ export const instellingen = {
     maat: 22, //             zo groot is een losse fakkel (bij botsen en plaatsen)
     licht: 130, //           straal van het licht van een fakkel 's nachts (het kampvuur: 300)
     lokAfstand: 380, //      een zombie die licht ziet binnen deze afstand, loopt erheen (losse fakkel: hij slaat hem kapot)
-    muurAfstand: 3.5, //     om de zoveel trapafstanden zet het spel een fakkel op een muur (minstens één per getrokken muur)
+    muurAfstand: 230, //     om de zoveel beeldpunten zet het spel een fakkel op een muur (minstens één per getrokken muur). Sinds 0.19.1 in beeldpunten (was 3,5 trapafstanden, ongeveer 900): de testring van 23 stukken krijgt er nu 6
   },
 
   muur: {
