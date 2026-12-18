@@ -86,20 +86,20 @@ export const instellingen = {
 
   /**
    * Zuinig met batterij en warmte (harde eis). Zie src/systemen/zuinig.ts.
-   * - 30 beelden per seconde: genoeg voor dit rustige spel. De held loopt hooguit 160 beeldpunten per seconde,
-   *   zombies 55 tot 65: per beeld is dat 2 tot 5 beeldpunten, dat oogt vloeiend. Kogels (900 per seconde) worden langs
-   *   hun hele baan gecontroleerd, dus ze schieten ook bij 30 beelden nergens doorheen.
-   *   Telefoons met 90 of 120 Hz zouden anders 3 à 4 keer zoveel werk doen. Met 60 voelt alleen het richten iets vlotter.
+   * - 60 beelden per seconde (sinds 0.8.1; daarvoor 30): de camera schuift mee met de held, en bij 30 beelden zag je
+   *   dat schokken. 60 is wat de meeste schermen doen; telefoons met 90 of 120 Hz zouden anders 1,5 à 2 keer zoveel
+   *   werk doen. De beelden worden gelijkmatig verdeeld (zie zuinig.ts).
    * - In rust (pauze, borden, game over): 5 beelden per seconde. Na een aanraking even vlot, zodat knoppen meteen reageren.
-   * - Rekenbudget: zoveel ms rekenwerk per beeld, gemeten op de testcomputer. Een telefoon is ongeveer 3 à 4 keer
-   *   trager, dus 6 ms hier is daar ongeveer 20 ms: dat past ruim in een beeld van 33 ms (30 per seconde).
+   * - Rekenbudget: zoveel ms rekenwerk per beeld, gemiddeld, gemeten op de testcomputer. Een telefoon is ongeveer
+   *   3 à 4 keer trager, dus 2,5 ms hier is daar 8 à 10 ms: dat laat in een beeld van 16,7 ms (60 per seconde) ruimte
+   *   over voor de browser en de grafische chip. Pieken mogen op de testcomputer niet boven het dubbele komen.
    *   De snelheidsmeter (testmodus) kleurt rood als het daarboven komt.
    */
   zuinig: {
-    beeldenPerSeconde: 30,
+    beeldenPerSeconde: 60,
     rustBeelden: 5,
     wakkerNaAanraken: 1.5, // seconden
-    rekenBudgetMs: 6,
+    rekenBudgetMs: 2.5,
   },
 
   /** De camera. */
@@ -156,7 +156,7 @@ export const instellingen = {
    * een balkje vol (iets sneller dan looten). Hoeveel hij tegelijk draagt: ervaring.dragen.
    */
   dragen: {
-    oppakSeconden: 2, //  zo lang duurt één stam oppakken (looten: 3)
+    oppakSeconden: 1.2, //  zo lang duurt één stam oppakken (looten: 3; sinds 0.8.1, daarvoor 2)
     oppakBereik: 28, //   zo dicht moet hij bij de stam staan (midden tot midden)
     houtPerStam: 1, //    één stam is zoveel hout (balans in het plan: 1 stam = 1 hout)
   },
@@ -181,7 +181,7 @@ export const instellingen = {
   opslag: {
     hout: 6, //      zoveel hout kost hij
     vakjes: 2, //    zo groot (2 x 2 vakjes)
-    inhoud: 30, //   zoveel hout past erin (later uit te breiden)
+    inhoud: 50, //   zoveel hout past erin (later uit te breiden)
   },
 
   /** Looten: overdag een lichaam doorzoeken. 's Nachts kan het niet. */
@@ -354,14 +354,19 @@ export const instellingen = {
   },
 
   /**
-   * Muur van hout (K9 en K10). Een stuk muur loopt van een rasterpunt naar het volgende (recht of schuin).
+   * Muur van hout (K9 en K10). Sinds 0.8.1 trek je een vloeiende muur: hij volgt je duim, licht gladgestreken, en
+   * wordt verdeeld in gelijke stukken van ongeveer één vakje lang (elk stuk kost evenveel hout).
    * Balans in het plan: 10 hout en 150 leven per 2 vakjes, dus per stuk van 1 vakje de helft.
    */
   muur: {
     houtPerStuk: 5,
     leven: 75,
     dikte: 12, //             zo dik (voor botsen)
-    maxStukken: 12, //        zoveel stukken trek je hooguit in één keer
+    maxStukken: 12, //        zoveel stukken (vakjes lengte) trek je hooguit in één keer
+    gladStraal: 40, //        zo ver (beeldpunten op de kaart) wordt je duimspoor uitgemiddeld: geen bibberlijn, geen scherpe hoekjes
+    aansluitBeeldpunten: 28, // begin of eind je zo dicht (op het scherm) bij het uiteinde van een muur, dan sluit hij daar aan
+    maxKnik: 40, //           tussen twee stukken van één muur knikt hij hooguit zoveel graden (scherper wordt rond gemaakt)
+    minHoek: 40, //           twee aansluitende stukken mogen niet scherper dan zoveel graden op elkaar terugvouwen
   },
 
   /** Toren. */

@@ -7,7 +7,7 @@ Dit is het plan voor het spel. De gemaakte keuzes staan in hoofdstuk 8 ("Besluit
 - **Verborgen logische mechanismen.** Veel logische regels worden niet uitgelegd (niet in de tutorial, niet op kaarten, niet in meldingen). Spelers ontdekken ze zelf. Het effect moet wel merkbaar zijn. Voorbeelden: vanuit open terrein niet in het bos schieten maar vanuit het bos wel; verder schieten vanaf een heuvel; toren op een heuvel ziet verder; bos naast je muur is gevaarlijk. De tutorial leert alleen de basis.
   - Bij dit soort regels voegen we nooit uitlegteksten toe.
 - **Zuinig met batterij en warmte (harde eis, sinds 0.7.1).** De telefoon mag niet warm worden en de batterij niet snel leeglopen.
-  - Hooguit 30 beelden per seconde; in pauze, menu's en borden bijna stil (5 per seconde); op de achtergrond helemaal stil.
+  - Hooguit 60 beelden per seconde, gelijkmatig verdeeld (sinds 0.8.1; daarvoor 30, maar dat schokte op een iPhone); in pauze, menu's en borden bijna stil (5 per seconde); op de achtergrond helemaal stil.
   - Alleen tekenen wat in beeld is (bomen, zombies). Vaste plaatjes in plaats van vormen die elk beeld opnieuw worden opgebouwd.
   - Verre dingen (zombies en later overlevenden buiten beeld) minder vaak bijwerken.
   - Bij het padzoeken één gezamenlijke routekaart (stromingskaart) voor alle zombies, niet per zombie een eigen route.
@@ -199,8 +199,9 @@ Elke stap past in één werksessie en is daarna speelbaar op de telefoon. De vol
   - De joystick staat uit.
   - Onderin verschijnt een balk met: **Muur, Poort, Toren, Wissen, Terug, Klaar**.
   - De dagklok loopt door. Zo blijft de dag spannend, en tekenen gaat snel. Zie 3.9.
-- **Muur trekken van A naar B:** kies "Muur" en zet je duim neer (punt A). Sleep naar punt B en laat los.
-  - De muur klikt vast aan het raster: recht, of schuin onder 45 graden.
+- **Muur trekken:** kies "Muur" en trek met je duim de lijn die je wilt, en laat los.
+  - Sinds 0.8.1 volgt de muur je duim, ook in een bocht of rond. Hij wordt licht gladgestreken (geen bibberlijn, geen scherpe hoekjes) en verdeeld in gelijke stukken van ongeveer één vakje.
+  - Begin of eindig je vlak bij het uiteinde van een muur, dan sluit de nieuwe muur daar netjes op aan.
   - Tijdens het slepen zie je de blauwe tekening en het benodigde hout, bijvoorbeeld "30 hout".
   - Rood betekent dat het niet kan, bijvoorbeeld in de rivier of door een boom.
 - **Toren:** kies "Toren" en tik op een plek. Je ziet eerst een blauwe schaduw. Tik nog eens om te bevestigen, of tik ergens anders om hem te verplaatsen.
@@ -276,7 +277,8 @@ Alle getallen komen in `instellingen.ts` en de voorwerpkaarten. Het is een begin
 | Bijl (basis) | 30 schade, 1,5 slagen per seconde, bereik 34. Hakken: 1 slag per 0,7 seconde. |
 | Pistool (basis) | Zoals nu: 10 schade, 2 schoten per seconde, bereik 220. |
 | Boom | 4 slagen (ongeveer 3 seconden), levert 3 tot 4 stammen. 1 stam = 1 hout. |
-| Dragen | 2 stammen tegelijk. Later meer, met een draagframe of rugzak als buit. |
+| Dragen | 2 stammen tegelijk. Later meer, met een draagframe of rugzak als buit. Een stam oppakken (of uit de opslag halen) duurt 1,2 seconde (sinds 0.8.1; eerst 2). |
+| Opslag | 6 hout, inhoud 50 hout (sinds 0.8.1; eerst 30) |
 | Muur van hout | 10 hout per stuk muur van 2 vakjes (128 pixels), 150 leven per stuk |
 | Poort van hout | 15 hout, 200 leven |
 | Toren van hout | 30 hout, 300 leven, 2 posten |
@@ -381,6 +383,7 @@ Hier is alleen gelezen; er is niets gerepareerd. De volledige uitleg staat in he
 - Versie 0.7.0: losse bomen op de open plek, de zoomstand wordt onthouden, de bouwgrens en zombies die uit het bos komen, K7 (hakken en teruggroeien).
 - Versie 0.7.1: zuinig (hooguit 30 beelden per seconde, rust bij pauze en borden, snelheidsmeter, zware test), rode pijl naar het aangevallen vuur, nieuwe stammen, verschijnplekken tonen, kaart terug na game over, looten 3 seconden.
 - Versie 0.8.0: K8 Dragen, K9 Bouwplan tekenen (opslag en muur), K10 Bouwen met hout en de opslag. Muren houden zombies en de held tegen; zombies slaan ze kapot. Testmenu "+20 hout".
+- Versie 0.8.1: soepeler (hooguit 60 beelden per seconde, gelijkmatig; nachtdonker op de grafische chip; minder pieken), opslag 50 hout in nette stapels, sneller oppakken (1,2 seconde), vloeiende en ronde muren.
 - Versie 0.3.1: één vakje met een openklappende rij, de bijl bij het eerste lichaam, "−" in het bord Held, "Level up!", een passend testmenu en een meetblok voor de wazige bovenkant.
 - Het versienummer staat in `package.json` (veld `version`). Het spel leest het daar bij het bouwen uit.
 - Op het pauzebord staat de versie met de datum van de bouw, bijvoorbeeld "v0.2.0 · 17 dec".
@@ -608,11 +611,12 @@ laatste-kamp/
 13. **Lichamen bij het begin van de nacht** (0.6.0): lichamen die bij het begin van de nacht nog niet (helemaal) geloot zijn, verdwijnen met hun buit, ook met de kogels die de held niet kon dragen. Dat is pech voor de speler; er gaat niets naar de opslag.
 14. **Bouwen met hout (0.8.0), vastgelegde keuzes:**
     - Een stuk muur is één vakje lang: 5 hout en 75 leven (de helft van de balans "10 hout en 150 leven per 2 vakjes").
-    - De opslag is een laag hekje van 2 × 2 vakjes, 6 hout, inhoud 30 hout. Je loopt eroverheen; zombies vallen hem niet aan. Er is één opslag.
-    - Hout naar een bouwtekening gaat altijd voor. Kom je met hout bij de opslag, dan legt de held het erin, behalve als hij die kant op loopt naar een bouwtekening die nog hout nodig heeft (binnen 45 graden en 700 beeldpunten): dan loopt hij door. Ophalen uit de opslag: stilstaan, balkje (2 seconden per stam). Wat hij bij aankomst niet in de opslag legde, legt hij er pas weer in als hij opnieuw aankomt.
+    - De opslag is een laag hekje van 2 × 2 vakjes, 6 hout, inhoud 50 hout (sinds 0.8.1). Je loopt eroverheen; zombies vallen hem niet aan. Er is één opslag. De stammen liggen erin in 5 nette stapels van 2 lagen van 5: zo zie je precies hoeveel erin ligt.
+    - Hout naar een bouwtekening gaat altijd voor. Kom je met hout bij de opslag, dan legt de held het erin, behalve als hij die kant op loopt naar een bouwtekening die nog hout nodig heeft (binnen 45 graden en 700 beeldpunten): dan loopt hij door. Ophalen uit de opslag: stilstaan, balkje (1,2 seconde per stam). Wat hij bij aankomst niet in de opslag legde, legt hij er pas weer in als hij opnieuw aankomt.
     - Pas als een stuk muur helemaal af is, houdt het iemand tegen. Zombies blijven ervoor staan en slaan erop; een kapot stuk wordt weer een lege blauwe tekening (herstellen komt in K11).
     - Een tekening weghalen geeft het hout dat er al lag terug; een af bouwwerk afbreken (bordje "Afbreken?") geeft de helft terug, plus wat in de opslag lag. Het hout ligt als stammen op de grond.
     - Geen gesloten ring en geen kruisende muren zolang er geen poort is. Tussen een muur en het vuur blijft altijd ruimte, zodat de held er langs kan.
+    - Vloeiende muren (0.8.1): de muur volgt je duim en wordt in gelijke stukken verdeeld (elk stuk ongeveer een vakje: 5 hout, 75 leven). Hooguit 12 stukken per keer. Een muur mag een andere muur (of zichzelf) niet raken of kruisen; alleen precies aansluiten op een uiteinde mag. Een kleine lus wordt gladgestreken; tussen twee stukken knikt een muur hooguit 40 graden.
     - Niet bouwen op bomen, het vuur of andere bouwwerken. Op de plek van een bouwwerk groeit geen boom terug.
     - 's Nachts geen bouwstand; de tekeningen blijven staan. Bij game over verdwijnt alles.
     - Kleur: de bouwtekening is blauw; daarvoor is de paletkleur Blauwdruk erbij gekomen.

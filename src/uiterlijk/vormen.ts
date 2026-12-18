@@ -9,7 +9,6 @@ import type { Uiterlijk, Voorwerp } from './uiterlijk';
 const GLOED = 'vormen-gloed';
 const VONK = 'vormen-vonk';
 const MUNT = 'vormen-munt';
-const DONKER = 'vormen-donker';
 const GRAS = 'vormen-gras';
 const BOOM = 'vormen-boom';
 /** Hoeveel boomvormen er zijn, en hoe groot het plaatje van een boom is (de kruin vult het bijna). */
@@ -424,19 +423,29 @@ export const vormen: Uiterlijk = {
 
   bouwGrens(scene, straal) {
     // Een stippellijn in blauwdruk: hier mag je bouwen.
-    const g = scene.add.graphics();
-    const stukken = Math.max(24, Math.round((Math.PI * 2 * straal) / 22));
-    for (const [dikte, kleur, alpha] of [[7, palet.nachtzwart, 0.35], [3, palet.blauwdruk, 0.95]] as const) {
-      g.lineStyle(dikte, kleur.getal, alpha);
-      for (let i = 0; i < stukken; i += 2) {
-        const a = (i / stukken) * Math.PI * 2;
-        const b = ((i + 1) / stukken) * Math.PI * 2;
-        g.beginPath();
-        g.arc(0, 0, straal, a, b);
-        g.strokePath();
+    // Zuinig (sinds 0.8.1): één keer op een plaatje getekend. Als losse lijnstukjes (Graphics) werd hij elk beeld
+    // opnieuw opgebouwd, en dat kostte in de bouwstand het meeste rekenwerk van alles.
+    const sleutel = `vormen-bouwgrens-${Math.round(straal)}`;
+    if (!scene.textures.exists(sleutel)) {
+      const maat = Math.ceil(straal * 2 + 16);
+      const doek = scene.textures.createCanvas(sleutel, maat, maat);
+      if (doek) {
+        const ctx = doek.getContext();
+        const m = maat / 2;
+        const stukken = Math.max(24, Math.round((Math.PI * 2 * straal) / 22));
+        for (const [dikte, kleur, alpha] of [[7, palet.nachtzwart, 0.35], [3, palet.blauwdruk, 0.95]] as const) {
+          ctx.strokeStyle = doorzichtig(kleur, alpha);
+          ctx.lineWidth = dikte;
+          for (let i = 0; i < stukken; i += 2) {
+            ctx.beginPath();
+            ctx.arc(m, m, straal, (i / stukken) * Math.PI * 2, ((i + 1) / stukken) * Math.PI * 2);
+            ctx.stroke();
+          }
+        }
+        doek.refresh();
       }
     }
-    return g;
+    return scene.add.image(0, 0, sleutel);
   },
 
   houtsnipper(scene, nummer) {
@@ -615,16 +624,38 @@ export const vormen: Uiterlijk = {
 
   sfeer(scene, diepte) {
     // Nacht: een donker vel over de wereld, waar het licht "gaten" in brandt.
-    // Het vel wordt op een klein tekenvel getekend (1 punt = DEEL wereldpunten) en vergroot:
-    // zo blijft het zacht en snel. Het is iets groter dan het scherm, zodat de randen nooit zichtbaar worden.
+    // Sinds 0.8.1 tekent de grafische chip dit vel (een RenderTexture): elk beeld vullen en daarna de lichten
+    // eruit wissen met één vast plaatje van een zachte lichtvlek. Vroeger werd het vel op de processor getekend en
+    // elk beeld opnieuw naar de grafische chip gestuurd; dat gaf op telefoons de pieken.
+    // Het vel is klein (1 punt = DEEL wereldpunten) en wordt vergroot: zo blijft het zacht en snel.
+    // Het is iets groter dan het scherm, zodat de randen nooit zichtbaar worden.
     const DEEL = 4;
     const rand = 96;
-    const doek = scene.textures.exists(DONKER) ? (scene.textures.get(DONKER) as Phaser.Textures.CanvasTexture) : scene.textures.createCanvas(DONKER, 16, 16);
-    if (!doek) throw new Error('Tekenvel voor de nacht niet gemaakt');
-    const vel = scene.add.image(0, 0, DONKER).setOrigin(0).setDepth(diepte);
+    const VLEK = 'vormen-lichtvlek';
+    const VLEK_MAAT = 128;
+    if (!scene.textures.exists(VLEK)) {
+      const doek = scene.textures.createCanvas(VLEK, VLEK_MAAT, VLEK_MAAT);
+      if (!doek) throw new Error('Lichtvlek niet gemaakt');
+      const ctx = doek.getContext();
+      const m = VLEK_MAAT / 2;
+      const verloop = ctx.createRadialGradient(m, m, 0, m, m, m);
+      verloop.addColorStop(0, doorzichtig(palet.nachtzwart, 1));
+      verloop.addColorStop(0.45, doorzichtig(palet.nachtzwart, 0.85));
+      verloop.addColorStop(1, doorzichtig(palet.nachtzwart, 0));
+      ctx.fillStyle = verloop;
+      ctx.fillRect(0, 0, VLEK_MAAT, VLEK_MAAT);
+      doek.refresh();
+    }
+    // Het vel krijgt meteen een ruime maat en wordt alleen vervangen als het beeld groter wordt (vergroten met
+    // resize werkt in deze Phaser-versie niet goed: dan tekent hij in de oude maat). Te groot is niet erg.
+    const maakVel = (b: number, h: number) => scene.add.renderTexture(0, 0, b, h).setOrigin(0).setDepth(diepte);
+    let vel = maakVel(64, 64);
     // Dag: een vleugje warme gloed over alles.
     const dag = scene.add.rectangle(0, 0, 64, 64, palet.gloed.getal).setOrigin(0).setDepth(diepte).setBlendMode(Phaser.BlendModes.ADD);
     const { nachtDonker, dagGloed } = instellingen.dagNacht;
+    // Losse lichtvlekken (niet in de scène), die in één keer uit het vel gewist worden.
+    const vlekken: Phaser.GameObjects.Image[] = [];
+    const teWissen: Phaser.GameObjects.Image[] = [];
     return {
       teken(beeld, nacht, lichten) {
         const x = beeld.x - rand;
@@ -638,31 +669,24 @@ export const vormen: Uiterlijk = {
         }
         const b = Math.ceil(breedte / DEEL);
         const h = Math.ceil(hoogte / DEEL);
-        if (doek.width !== b || doek.height !== h) {
-          doek.setSize(b, h);
-          vel.setTexture(DONKER);
+        if (vel.width < b || vel.height < h) {
+          const nieuweB = Math.max(b, vel.width) + 16;
+          const nieuweH = Math.max(h, vel.height) + 16;
+          vel.destroy();
+          vel = maakVel(nieuweB, nieuweH);
         }
-        const ctx = doek.getContext();
-        ctx.globalCompositeOperation = 'source-over';
-        ctx.clearRect(0, 0, b, h);
-        ctx.fillStyle = doorzichtig(palet.nachtzwart, nachtDonker * nacht);
-        ctx.fillRect(0, 0, b, h);
-        // Licht: zacht wegvegen, in het midden helemaal, naar de rand steeds minder.
-        ctx.globalCompositeOperation = 'destination-out';
+        vel.clear();
+        vel.fill(palet.nachtzwart.getal, nachtDonker * nacht);
+        teWissen.length = 0;
         for (const l of lichten) {
-          const lx = (l.x - x) / DEEL;
-          const ly = (l.y - y) / DEEL;
           const r = l.straal / DEEL;
           if (r <= 0) continue;
-          const verloop = ctx.createRadialGradient(lx, ly, 0, lx, ly, r);
-          verloop.addColorStop(0, doorzichtig(palet.nachtzwart, 1));
-          verloop.addColorStop(0.45, doorzichtig(palet.nachtzwart, 0.85));
-          verloop.addColorStop(1, doorzichtig(palet.nachtzwart, 0));
-          ctx.fillStyle = verloop;
-          ctx.fillRect(lx - r, ly - r, r * 2, r * 2);
+          const vlek = vlekken[teWissen.length] ?? scene.make.image({ key: VLEK }, false);
+          vlekken[teWissen.length] = vlek;
+          vlek.setPosition((l.x - x) / DEEL, (l.y - y) / DEEL).setScale((r * 2) / VLEK_MAAT);
+          teWissen.push(vlek);
         }
-        ctx.globalCompositeOperation = 'source-over';
-        doek.refresh();
+        if (teWissen.length > 0) vel.erase(teWissen);
         vel.setPosition(x, y).setScale(DEEL).setVisible(true);
       },
     };

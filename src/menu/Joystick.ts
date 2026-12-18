@@ -71,7 +71,7 @@ export class Joystick {
     const { straal, dodeZone } = instellingen.joystick;
     const dx = x - this.midden.x;
     const dy = y - this.midden.y;
-    const lengte = Math.hypot(dx, dy);
+    const lengte = Math.sqrt(dx * dx + dy * dy);
     const begrensd = Math.min(lengte, straal);
     const nx = lengte > 0 ? dx / lengte : 0;
     const ny = lengte > 0 ? dy / lengte : 0;

@@ -76,7 +76,7 @@ export class Munten {
       m.snelheid = Math.min(vliegSnelheid, m.snelheid + vliegSnelheid * 3 * dt);
       const dx = held.x - m.x;
       const dy = held.y - m.y;
-      const afstand = Math.hypot(dx, dy);
+      const afstand = Math.sqrt(dx * dx + dy * dy);
       const stap = m.snelheid * dt;
       if (afstand <= stap + 6) {
         this.weg(m);

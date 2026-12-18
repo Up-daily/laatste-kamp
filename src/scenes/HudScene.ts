@@ -65,6 +65,8 @@ export class HudScene extends Phaser.Scene {
   private nogTeTellen = 0;
   private telVanaf = 0;
   private volgendeVertrek = 0;
+  /** Zwevende tekstjes die klaar zijn, per inhoud, om opnieuw te gebruiken. */
+  private readonly vrijeZweefTeksten = new Map<string, Phaser.GameObjects.Text[]>();
   private readonly vliegMunten: Phaser.GameObjects.Image[] = [];
   private rijOnder = 0;
   private readonly pijltjes: Phaser.GameObjects.Image[] = [];
@@ -145,6 +147,11 @@ export class HudScene extends Phaser.Scene {
     /** Waar de duim neerkwam (op de kaart en op het scherm). */
     start: { x: number; y: number };
     startScherm: { x: number; y: number };
+    /** Muur: het spoor van je duim (plekken op de kaart), en de stukken muur die daaruit komen. */
+    spoor: { x: number; y: number }[];
+    /** Muur: de duim is bewogen en de muur moet (één keer per beeld) opnieuw berekend worden; waar de duim nu is. */
+    muurVuil: boolean;
+    duim: { x: number; y: number };
     stukken: Vorm[];
     kan: boolean[];
     /** Opslag: het rasterpunt in het midden (nu, en toen de duim neerkwam). */
@@ -258,6 +265,7 @@ export class HudScene extends Phaser.Scene {
     this.werkMeterBij();
     // De opslag-tekening schuift mee met de camera: het hout erboven ook.
     if (this.bouwStand?.modus === 'opslag') this.toonOpslag();
+    if (this.bouwStand?.muurVuil) this.werkMuurBij();
     // Zuinig: staat het spel stil (pauze, een bord, game over), dan rustig aan (weinig beelden per seconde).
     zetRust(this.gepauzeerd || this.heldBord !== null || this.bouwBord !== null || this.afbreekBord !== null || this.spel.isOver);
     this.werkAftellingBij();
@@ -609,17 +617,34 @@ export class HudScene extends Phaser.Scene {
     this.heldLaag?.setVisible(false);
   }
 
-  /** Een tekstje op een plek in de wereld dat opstijgt en vervaagt ("+3 kogels", "+10 XP"). */
+  /**
+   * Een tekstje op een plek in de wereld dat opstijgt en vervaagt ("+3 kogels", "+10 XP").
+   * Zuinig (sinds 0.8.1): de tekstjes worden hergebruikt. Een nieuw tekstje maken (letters tekenen en naar de
+   * grafische chip sturen) gaf bij elke dode zombie een piek. Een tekstje met dezelfde inhoud hoeft niet opnieuw
+   * getekend te worden.
+   */
   private zweefTekst(x: number, y: number, inhoud: string, kleur: string, grootte: number): void {
     const plek = this.opScherm(x, y);
-    const tekst = this.tekst(inhoud, letters.stencil, grootte, kleur)
-      .setOrigin(0.5)
-      .setShadow(1, 2, palet.nachtzwart.hex, 0, false, true)
-      .setDepth(55)
-      .setPosition(plek.x, plek.y)
-      .setScale(0.7);
+    const sleutel = `${grootte}|${kleur}|${inhoud}`;
+    const vrij = this.vrijeZweefTeksten.get(sleutel) ?? [];
+    this.vrijeZweefTeksten.set(sleutel, vrij);
+    const tekst =
+      vrij.pop() ??
+      this.tekst(inhoud, letters.stencil, grootte, kleur).setOrigin(0.5).setShadow(1, 2, palet.nachtzwart.hex, 0, false, true).setDepth(55);
+    tekst.setPosition(plek.x, plek.y).setScale(0.7).setAlpha(1).setVisible(true);
     this.tweens.add({ targets: tekst, scale: 1, duration: 200, ease: 'Back.easeOut' });
-    this.tweens.add({ targets: tekst, y: tekst.y - 44, alpha: 0, delay: 700, duration: 900, ease: 'Quad.easeIn', onComplete: () => tekst.destroy() });
+    this.tweens.add({
+      targets: tekst,
+      y: tekst.y - 44,
+      alpha: 0,
+      delay: 700,
+      duration: 900,
+      ease: 'Quad.easeIn',
+      onComplete: () => {
+        tekst.setVisible(false);
+        vrij.push(tekst);
+      },
+    });
   }
 
   /** Wat je vond bij het looten: een tekstje dat boven het lichaam opstijgt en vervaagt. */
@@ -941,7 +966,7 @@ export class HudScene extends Phaser.Scene {
     const balk = this.add.container(0, 0, knoppen).setDepth(50);
     const label = this.tekst('', letters.marker, 20, palet.gloed.hex).setOrigin(0.5, 1).setShadow(1, 2, palet.nachtzwart.hex, 0, false, true).setDepth(52).setVisible(false);
     const plek = this.spel.bouw.beginPlekOpslag(this.spel.held);
-    this.bouwStand = { modus, vlak, balk, label, vinger: null, start: { x: 0, y: 0 }, startScherm: { x: 0, y: 0 }, stukken: [], kan: [], opslag: plek, opslagStart: plek, gezet: [] };
+    this.bouwStand = { modus, vlak, balk, label, vinger: null, start: { x: 0, y: 0 }, startScherm: { x: 0, y: 0 }, spoor: [], muurVuil: false, duim: { x: 0, y: 0 }, stukken: [], kan: [], opslag: plek, opslagStart: plek, gezet: [] };
     this.schikBouwen();
     if (modus === 'opslag') this.toonOpslag();
   }
@@ -980,6 +1005,7 @@ export class HudScene extends Phaser.Scene {
     s.startScherm = { x: hier.x, y: hier.y };
     s.start = this.opKaart(hier.x, hier.y);
     s.opslagStart = { ...s.opslag };
+    s.spoor = [s.start];
     this.input.on(Phaser.Input.Events.POINTER_MOVE, this.bouwBeweeg, this);
     this.input.on(Phaser.Input.Events.POINTER_UP, this.bouwLos, this);
     this.input.on(Phaser.Input.Events.POINTER_UP_OUTSIDE, this.bouwLos, this);
@@ -991,18 +1017,13 @@ export class HudScene extends Phaser.Scene {
     if (!s || p.id !== s.vinger) return;
     const hier = this.cameras.main.getWorldPoint(p.x, p.y);
     const kaart = this.opKaart(hier.x, hier.y);
-    const bouw = this.spel.bouw;
     if (s.modus === 'muur') {
-      s.stukken = bouw.muurStukken(s.start, kaart);
-      s.kan = bouw.kanMuren(s.stukken);
-      bouw.toonMuurVoorbeeld(s.stukken, s.kan);
-      // Het benodigde hout boven je duim (zo zie je het, ook met je duim op het scherm).
-      const goed = s.kan.every(Boolean);
-      s.label
-        .setText(teksten.bouwen.hout(s.stukken.length * instellingen.muur.houtPerStuk))
-        .setColor(goed ? palet.gloed.hex : palet.roest.hex)
-        .setPosition(hier.x, hier.y - 48)
-        .setVisible(s.stukken.length > 0);
+      // Het spoor van je duim bijhouden (een punt per paar beeldpunten op het scherm is genoeg). De muur zelf wordt
+      // hooguit één keer per beeld berekend (werkMuurBij): een telefoon meldt soms meer duimbewegingen per beeld.
+      const vorige = s.spoor[s.spoor.length - 1];
+      if (Math.hypot(kaart.x - vorige.x, kaart.y - vorige.y) * this.spel.zoom >= 3) s.spoor.push(kaart);
+      s.duim = { x: hier.x, y: hier.y };
+      s.muurVuil = true;
     } else if (s.modus === 'opslag') {
       // Slepen waar je wilt: de tekening schuift mee met je duim (je hoeft hem niet zelf aan te raken).
       const v = instellingen.kaart.vakjeGrootte;
@@ -1020,9 +1041,11 @@ export class HudScene extends Phaser.Scene {
     this.input.off(Phaser.Input.Events.POINTER_UP_OUTSIDE, this.bouwLos, this);
     const bouw = this.spel.bouw;
     if (s.modus === 'muur') {
+      if (s.muurVuil) this.werkMuurBij();
       // Alleen neerzetten als het hele stuk kan; anders gebeurt er niets (de rode tekening verdwijnt).
       if (s.stukken.length > 0 && s.kan.every(Boolean)) s.gezet.push(bouw.plaatsMuren(s.stukken));
       s.stukken = [];
+      s.spoor = [];
       bouw.verbergVoorbeeld();
       s.label.setVisible(false);
     } else if (s.modus === 'weg') {
@@ -1034,6 +1057,25 @@ export class HudScene extends Phaser.Scene {
       if (ding.af) this.openAfbreekBord(ding);
       else bouw.weg(ding);
     }
+  }
+
+  /** De muur die je nu trekt opnieuw berekenen en laten zien, met het benodigde hout boven je duim. */
+  private werkMuurBij(): void {
+    const s = this.bouwStand;
+    if (!s) return;
+    s.muurVuil = false;
+    const bouw = this.spel.bouw;
+    const kaart = this.opKaart(s.duim.x, s.duim.y);
+    s.stukken = bouw.muurUitSpoor([...s.spoor, kaart], instellingen.muur.aansluitBeeldpunten / this.spel.zoom);
+    s.kan = bouw.kanMuren(s.stukken);
+    bouw.toonMuurVoorbeeld(s.stukken, s.kan);
+    // Het benodigde hout boven je duim (zo zie je het, ook met je duim op het scherm).
+    const goed = s.kan.every(Boolean);
+    s.label
+      .setText(teksten.bouwen.hout(s.stukken.length * instellingen.muur.houtPerStuk))
+      .setColor(goed ? palet.gloed.hex : palet.roest.hex)
+      .setPosition(s.duim.x, s.duim.y - 48)
+      .setVisible(s.stukken.length > 0);
   }
 
   /** De opslag-tekening op zijn plek, met het hout erboven. */

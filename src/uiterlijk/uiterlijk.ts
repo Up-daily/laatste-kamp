@@ -132,7 +132,7 @@ export interface Uiterlijk {
    */
   bouwStuk(scene: Phaser.Scene, soort: 'muur' | 'opslag', stijl: 'hout' | 'plan' | 'fout'): Phaser.GameObjects.Image;
   /** De bouwgrens: een cirkel (midden in (0, 0)), alleen te zien tijdens het bouwen. */
-  bouwGrens(scene: Phaser.Scene, straal: number): Phaser.GameObjects.Graphics;
+  bouwGrens(scene: Phaser.Scene, straal: number): Phaser.GameObjects.Image;
   /** Een houtsnipper bij het hakken (nummer = welke soort). */
   houtsnipper(scene: Phaser.Scene, nummer: number): Laagje;
   /** Het kampvuur, met gloed en vonken. */

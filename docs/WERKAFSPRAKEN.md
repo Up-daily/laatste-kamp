@@ -30,6 +30,7 @@ Een opdracht kan kort zijn: "Volg docs/WERKAFSPRAKEN.md". Dan gelden deze regels
    - wat niet lukte of waar je twijfelt.
 8. **Zuinig is verplicht** (harde eis: de telefoon mag niet warm worden en de batterij niet snel leeglopen).
    - Na elke stap meet je het rekenwerk per beeld (snelheidsmeter in testmodus, en de "Zware test") en meld je het in het verslag.
-   - Het rekenbudget per beeld staat in de instellingen (`zuinig.rekenBudgetMs`, gemeten op de testcomputer). Komt een stap daarboven, dan waarschuw je.
+   - Hooguit 60 beelden per seconde (`zuinig.beeldenPerSeconde`), gelijkmatig verdeeld over de beelden van het scherm (op 120 Hz precies elk tweede beeld).
+   - Het rekenbudget per beeld staat in de instellingen (`zuinig.rekenBudgetMs`, gemiddeld, gemeten op de testcomputer). Het is zo gekozen dat 60 beelden per seconde op een telefoon haalbaar blijft: een telefoon is 3 à 4 keer trager en een beeld duurt daar 16,7 ms. Pieken mogen niet boven het dubbele van het budget komen. Komt een stap daarboven, dan waarschuw je.
    - Kies altijd de zuinigste oplossing die goed werkt.
 9. **Afgekapt?** Controleer altijd of de opdracht eindigt met "EINDE OPDRACHT". Zo niet: stop en meld dat hij is afgekapt.
