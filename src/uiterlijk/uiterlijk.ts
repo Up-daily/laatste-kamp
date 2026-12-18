@@ -148,6 +148,8 @@ export interface Uiterlijk {
   held(scene: Phaser.Scene, x: number, y: number): HeldBeeld;
   /** Het levensbalkje boven de held. */
   heldBalk(scene: Phaser.Scene): KleineBalk;
+  /** Het teken boven het hoofd bij honger (B4): een leeg blikje op een donker rondje met een roestrode rand. */
+  hongerTeken(scene: Phaser.Scene): Phaser.GameObjects.Container;
   /** Een zombie in de kleur van zijn soort, kijkend naar rechts. */
   zombie(scene: Phaser.Scene, kleur: Kleur): ZombieBeeld;
   /** Eén munt (op de grond, of vliegend naar de teller). */
@@ -158,6 +160,8 @@ export interface Uiterlijk {
   kogelTeller(scene: Phaser.Scene, getal: Phaser.GameObjects.Text): Teller;
   /** De eten-teller (B3): een blikje met een etiket. */
   etenTeller(scene: Phaser.Scene, getal: Phaser.GameObjects.Text): Teller;
+  /** De houtteller (0.11.0): drie gestapelde stammen, van de zaagkant gezien. */
+  houtTeller(scene: Phaser.Scene, getal: Phaser.GameObjects.Text): Teller;
   /** Een tent van boven gezien (B3), `breedte` x `hoogte` beeldpunten. Eenmalig getekend, daarna een vast plaatje. */
   tent(scene: Phaser.Scene, breedte: number, hoogte: number): TentBeeld;
   /** Een dode zombie die op de grond ligt, in de kleur van zijn soort, met het hoofd naar rechts. */

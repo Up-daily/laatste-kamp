@@ -201,6 +201,16 @@ export const instellingen = {
     legBereik: 34, //      zo dicht bij een tent legt de held vanzelf eten neer
   },
 
+  /**
+   * Honger (B4): wie een dag niet gegeten heeft, heeft vanaf het begin van de nacht honger. De held sterft er niet aan
+   * (besluit 15), maar wordt zwak tot hij eet: minder leven, langzamer, en zijn leven herstelt niet vanzelf.
+   * (Overlevenden: hun leven zakt tot de middag, dan zijn ze dood. Dat komt met de overlevenden, B7.)
+   */
+  honger: {
+    heldLeven: 0.6, //      zo'n deel van zijn gewone leven heeft de held met honger
+    heldSnelheid: 0.75, //  zo snel loopt hij dan (deel van zijn gewone snelheid)
+  },
+
   /** Eten (B3): loot je van zombies (blikjes). Iedereen eet één keer per dag uit een tent. */
   eten: {
     kansNacht1: 0.4, //    kans op een blikje per lichaam in nacht 1 (de eten-nacht)
@@ -425,11 +435,10 @@ export const instellingen = {
     houtPerStuk: 5,
     leven: 75,
     dikte: 12, //             zo dik (voor botsen)
-    maxStukken: 12, //        zoveel stukken (vakjes lengte) trek je hooguit in één keer
     gladStraal: 40, //        zo ver (beeldpunten op de kaart) wordt je duimspoor uitgemiddeld: geen bibberlijn, geen scherpe hoekjes
     aansluitBeeldpunten: 28, // begin of eind je zo dicht (op het scherm) bij het uiteinde van een muur, dan sluit hij daar aan
     maxKnik: 40, //           tussen twee stukken van één muur knikt hij hooguit zoveel graden (scherper wordt rond gemaakt)
-    minHoek: 40, //           twee aansluitende stukken mogen niet scherper dan zoveel graden op elkaar terugvouwen
+    minHoek: 75, //           twee aansluitende stukken (ook een T-splitsing) mogen niet scherper dan zoveel graden op elkaar staan (sinds 0.11.0; was 40, dan lagen ze half over elkaar)
   },
 
   /** Toren. */

@@ -22,13 +22,14 @@ export const teksten = {
     nuLaden: 'Nu laden',
     later: 'Later',
   },
-  /** De held kan niet meer kogels dragen: de rest blijft in het lichaam. */
+  /** De held kan niet meer kogels dragen: de rest blijft in het lichaam. */
   kogelsVol: 'Vol: de rest blijft liggen',
   /** Eten (B3). */
   etenVol: 'Handen vol eten: de rest blijft liggen',
   etenGelegd: (aantal: number) => `+${aantal} eten in de tent`,
   gegeten: 'Gegeten',
-  nietGegeten: 'Vandaag niets gegeten',
+  nietGegeten: 'Honger: zwak tot je eet',
+  hongerOver: 'Gegeten: weer sterk',
   /** Wat je vond bij het looten, bijvoorbeeld "+3 kogels, +1 munt". */
   buit: (kogels: number, munten: number, eten = 0) => {
     const delen: string[] = [];
@@ -185,6 +186,7 @@ export const teksten = {
     geefBijl: 'Geef de hakbijl',
     haalbaarheid: 'Haalbaarheidstest',
     etenErbij: (aantal: number) => `+${aantal} eten`,
+    etenWeg: 'Eten weg',
     alleGloeden: 'Toon alle gloeden',
     directHakken: 'Direct hakken',
     gewoonHakken: 'Gewoon hakken',

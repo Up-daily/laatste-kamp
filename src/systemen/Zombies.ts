@@ -10,6 +10,7 @@ import type { Held } from '../figuren/Held';
 import type { Bos } from './Bos';
 import type { Kamp, VerschijnVerbod } from './Kamp';
 import type { Bouwwerken } from './Bouwwerken';
+import type { Tenten } from './Tenten';
 
 interface Punt {
   x: number;
@@ -44,6 +45,8 @@ export class Zombies {
   kamp: Kamp | null = null;
   /** Muren: zombies kunnen er niet door en slaan ze kapot. */
   muren: Bouwwerken | null = null;
+  /** De tenten: zombies lopen er omheen (sinds 0.11.0) en vallen ze (nog) niet aan. */
+  tenten: Tenten | null = null;
   /** Waar geen zombie mag verschijnen: de bouwgrens van het kamp, en later gebouwen en muren. */
   readonly verboden: VerschijnVerbod[] = [];
 
@@ -197,9 +200,20 @@ export class Zombies {
       const afstand = Math.sqrt(dx * dx + dy * dy);
       z.slaat = afstand <= ring + 1.5;
       if (!z.slaat && afstand > 0.01) {
-        const stap = Math.min(z.snelheid * dt, afstand - ring);
-        z.x += (dx / afstand) * stap;
-        z.y += (dy / afstand) * stap;
+        // Staat er een tent in de weg, dan eerst naar een hoek ervan (om de tent heen).
+        const via = this.tenten ? this.tenten.omweg(z, doel, straal) : doel;
+        if (via !== doel) {
+          const vx = via.x - z.x;
+          const vy = via.y - z.y;
+          const lengte = Math.sqrt(vx * vx + vy * vy) || 1;
+          const stap = Math.min(z.snelheid * dt, lengte);
+          z.x += (vx / lengte) * stap;
+          z.y += (vy / lengte) * stap;
+        } else {
+          const stap = Math.min(z.snelheid * dt, afstand - ring);
+          z.x += (dx / afstand) * stap;
+          z.y += (dy / afstand) * stap;
+        }
       }
       if (afstand > 0.01) z.hoek = Math.atan2(dy, dx);
       z.duw(dt);
@@ -259,6 +273,7 @@ export class Zombies {
     const rand = straal + 2;
     for (const z of actief) {
       bos?.duwWeg(z);
+      this.tenten?.duwWeg(z, straal);
       const dx = z.x - vuur.x;
       const dy = z.y - vuur.y;
       const afstand = Math.sqrt(dx * dx + dy * dy);

@@ -47,8 +47,10 @@ export const XP = 'xp';
 export const ETEN_GELEGD = 'eten-gelegd';
 /** Eten (B3): er is gegeten uit de tent op (x, y). */
 export const GEGETEN = 'gegeten';
-/** Eten (B3): de dag is om en er is niet gegeten. */
+/** Eten (B3): de dag is om en er is niet gegeten. Honger (B4): de held heeft nu honger. */
 export const NIET_GEGETEN = 'niet-gegeten';
+/** Honger (B4): de held heeft gegeten en is niet meer zwak. */
+export const HONGER_OVER = 'honger-over';
 /** Iets nieuws gevonden om vast te houden (bijvoorbeeld 'bijl'). */
 export const GEREEDSCHAP = 'gereedschap';
 
@@ -184,6 +186,9 @@ export class SpelScene extends Phaser.Scene {
     this.bos.bezet = (x, y) => this.bouw.bezet(x, y, instellingen.bouwen.boomAfstand + 10);
     this.tenten = new Tenten(this, DIEPTE.bouw, this.vuur.x + instellingen.tent.eigenPlek.dx, this.vuur.y + instellingen.tent.eigenPlek.dy);
     this.bouw.extraBezet = () => this.tenten.vlakken;
+    // De tenten zijn vast: de held en zombies lopen er omheen (sinds 0.11.0).
+    this.held.tenten = this.tenten;
+    this.zombies.tenten = this.tenten;
     this.houtBalk = uiterlijk.lootBalk(this);
     this.houtBalk.beeld.setDepth(DIEPTE.lootBalk).setVisible(false);
     this.lootBalk = uiterlijk.lootBalk(this);
@@ -466,7 +471,10 @@ export class SpelScene extends Phaser.Scene {
     const camera = this.cameras.main;
     camera.stopFollow();
     this.volgtHeld = false;
-    camera.centerOn(this.vuur.x, this.vuur.y);
+    // Muren: rond het vuur (de bouwgrens in beeld). Een gebouw of weghalen: waar de held is (sinds 0.11.0; vroeger
+    // sprong het beeld altijd naar het vuur). Het beeld kun je daarna verschuiven (zie HudScene).
+    if (metGrens) camera.centerOn(this.vuur.x, this.vuur.y);
+    else camera.centerOn(this.held.x, this.held.y);
     this.bouw.toonGrens(metGrens);
     this.eersteKeer('bouwstand');
     return true;
@@ -587,11 +595,18 @@ export class SpelScene extends Phaser.Scene {
         this.events.emit(ETEN_GELEGD, gelegd.tent.x, gelegd.tent.y, gelegd.aantal);
       }
     }
-    if (this.fase === 'dag' && !this.gegeten && !this.over) {
+    // Eten: overdag één keer. Met honger (B4) eet de held meteen als er eten in een tent ligt, ook 's nachts
+    // (dat telt dan voor de dag ervoor: de volgende dag eet hij gewoon weer).
+    const etenNu = (this.fase === 'dag' && !this.gegeten) || h.honger;
+    if (etenNu && !this.over) {
       const tent = this.tenten.pakEen();
       if (tent) {
-        this.gegeten = true;
+        if (this.fase === 'dag') this.gegeten = true;
         this.events.emit(GEGETEN, tent.x, tent.y);
+        if (h.honger) {
+          h.zetHonger(false);
+          this.events.emit(HONGER_OVER);
+        }
       }
     }
   }
@@ -601,6 +616,21 @@ export class SpelScene extends Phaser.Scene {
     const inHanden = Math.min(aantal, instellingen.eten.dragen - this.held.eten);
     this.held.eten += inHanden;
     this.tenten.vul(aantal - inHanden);
+  }
+
+  /** Al het hout dat je hebt (0.11.0, voor de teller): in de opslag en op de rug van de held. */
+  get houtTotaal(): number {
+    return (this.bouw.opslagAf?.inhoud ?? 0) + this.held.draagt * instellingen.dragen.houtPerStam;
+  }
+
+  /**
+   * Testmenu (B4): al het eten weg (tenten en handen), en vandaag telt als "niet gegeten". Begint daarna de nacht,
+   * dan heeft de held honger.
+   */
+  etenWeg(): void {
+    this.tenten.leeg();
+    this.held.eten = 0;
+    this.gegeten = false;
   }
 
   /** Alles eten dat er is: in de tenten en in de handen van de held. */
@@ -711,8 +741,11 @@ export class SpelScene extends Phaser.Scene {
   /** "Start de nacht" (of de dag is om): het wordt donker en de volgende golf komt. De held blijft waar hij is. */
   startNacht(): void {
     if (this.fase !== 'dag' || this.over) return;
-    // Niet gegeten vandaag? Voorlopig alleen een melding; honger komt in B4.
-    if (!this.gegeten) this.events.emit(NIET_GEGETEN);
+    // Niet gegeten vandaag? Dan heeft de held honger (B4): zwak tot hij eet.
+    if (!this.gegeten) {
+      this.held.zetHonger(true);
+      this.events.emit(NIET_GEGETEN);
+    }
     this.beginNacht(this.nacht + 1, false);
   }
 

@@ -269,31 +269,71 @@ function tentTextuur(scene: Phaser.Scene, b: number, h: number): string {
   return sleutel;
 }
 
-/** Eenmalig een blikje eten van boven gezien: een grijs deksel met een lichte rand en een rood etiket eromheen. */
+/** In elke teller staat het getal even ver rechts van het midden van het icoon (sinds 0.11.0: één nette rij). */
+const TELLER_GETAL_X = 16;
+
+/**
+ * Eenmalig een blikje eten, schuin van opzij gezien (sinds 0.11.0; van boven leek het op een rood stipje): een metalen
+ * blik met een rood etiket met een lichte streep, en een glimmend deksel met een rand bovenop.
+ */
 function blikjeTextuur(scene: Phaser.Scene): string {
-  const sleutel = 'vormen-blikje';
+  const sleutel = 'vormen-blikje-2';
   if (scene.textures.exists(sleutel)) return sleutel;
-  const m = 14;
-  const doek = scene.textures.createCanvas(sleutel, m * FIJN, m * FIJN);
+  const b = 14;
+  const h = 18;
+  const doek = scene.textures.createCanvas(sleutel, b * FIJN, h * FIJN);
   if (!doek) return sleutel;
   const ctx = doek.getContext();
   ctx.scale(FIJN, FIJN);
+  const links = 2.5;
+  const rechts = 11.5;
+  const mid = (links + rechts) / 2;
+  const rx = (rechts - links) / 2;
+  const boven = 4;
+  const onder = 15;
+  // Schaduw op de grond.
   ctx.fillStyle = doorzichtig(palet.nachtzwart, 0.45);
   ctx.beginPath();
-  ctx.arc(m / 2 + 1, m / 2 + 1.5, 5.5, 0, Math.PI * 2);
+  ctx.ellipse(mid + 1.5, onder + 0.5, rx + 1, 2.2, 0, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = palet.roest.hex;
-  ctx.beginPath();
-  ctx.arc(m / 2, m / 2, 5.5, 0, Math.PI * 2);
-  ctx.fill();
+  // Het blik: metaal, met een ronde onderkant.
+  const lijf = () => {
+    ctx.beginPath();
+    ctx.moveTo(links, boven);
+    ctx.lineTo(links, onder);
+    ctx.ellipse(mid, onder, rx, 2, 0, Math.PI, 0, true);
+    ctx.lineTo(rechts, boven);
+    ctx.closePath();
+  };
+  lijf();
   ctx.fillStyle = palet.beton.hex;
-  ctx.beginPath();
-  ctx.arc(m / 2, m / 2, 4, 0, Math.PI * 2);
   ctx.fill();
-  ctx.strokeStyle = palet.oudPapier.hex;
+  // Het etiket: rood, met een lichte streep (zoals op een echt blik).
+  ctx.save();
+  lijf();
+  ctx.clip();
+  ctx.fillStyle = palet.roest.hex;
+  ctx.fillRect(links, boven + 2.5, rechts - links, 8);
+  ctx.fillStyle = palet.oudPapier.hex;
+  ctx.fillRect(links, boven + 5.6, rechts - links, 1.8);
+  // Glans aan de linkerkant.
+  ctx.fillStyle = doorzichtig(palet.wit, 0.35);
+  ctx.fillRect(links + 1, boven, 1.4, onder - boven + 2);
+  ctx.restore();
+  lijf();
+  ctx.strokeStyle = doorzichtig(palet.nachtzwart, 0.85);
   ctx.lineWidth = 1;
+  ctx.stroke();
+  // Het deksel: een lichte ovaal met een rand.
   ctx.beginPath();
-  ctx.arc(m / 2, m / 2, 3, 0, Math.PI * 2);
+  ctx.ellipse(mid, boven, rx, 2.2, 0, 0, Math.PI * 2);
+  ctx.fillStyle = palet.oudPapier.hex;
+  ctx.fill();
+  ctx.strokeStyle = doorzichtig(palet.nachtzwart, 0.85);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.ellipse(mid, boven, rx - 2, 1.2, 0, 0, Math.PI * 2);
+  ctx.strokeStyle = palet.beton.hex;
   ctx.stroke();
   doek.refresh();
   return sleutel;
@@ -730,7 +770,7 @@ export const vormen: Uiterlijk = {
     g.lineStyle(2, palet.oudPapier.getal, 0.8).lineBetween(-11, -10, 11, -10);
     g.fillStyle(palet.roest.getal, 0.8).fillRect(5, 9, 4, 3);
     const blikje = scene.add.container(0, 0, [g]);
-    getal.setOrigin(0, 0.5).setPosition(18, 1);
+    getal.setOrigin(0, 0.5).setPosition(TELLER_GETAL_X, 1);
     return { beeld: scene.add.container(0, 0, [blikje, getal]), blikje, getal };
   },
 
@@ -744,21 +784,38 @@ export const vormen: Uiterlijk = {
       g.lineStyle(1, palet.kampvuur.getal, 1).strokeRect(x - 3, -4, 6, 13);
     }
     const icoon = scene.add.container(0, 0, [g]);
-    getal.setOrigin(0, 0.5).setPosition(14, 1);
+    getal.setOrigin(0, 0.5).setPosition(TELLER_GETAL_X, 1);
     return { beeld: scene.add.container(0, 0, [icoon, getal]), icoon, getal };
   },
 
   etenTeller(scene, getal) {
-    // Een blikje van opzij: grijs, met een rood etiket en een lichte rand bovenop.
+    // Een blikje van opzij: grijs, met een rood etiket en een lichte rand bovenop (even groot als de andere iconen).
     const g = scene.add.graphics();
-    g.fillStyle(palet.nachtzwart.getal, 0.5).fillRect(-6, -8, 15, 20);
-    g.fillStyle(palet.beton.getal, 1).fillRect(-8, -10, 15, 20);
-    g.fillStyle(palet.roest.getal, 1).fillRect(-8, -5, 15, 10);
-    g.fillStyle(palet.oudPapier.getal, 0.9).fillRect(-5, -2, 9, 3);
-    g.lineStyle(2, palet.oudPapier.getal, 0.8).lineBetween(-8, -10, 7, -10);
-    g.lineStyle(1, palet.nachtzwart.getal, 0.8).strokeRect(-8, -10, 15, 20);
+    g.fillStyle(palet.nachtzwart.getal, 0.5).fillRect(-7, -9, 18, 22);
+    g.fillStyle(palet.beton.getal, 1).fillRect(-9, -11, 18, 22);
+    g.fillStyle(palet.roest.getal, 1).fillRect(-9, -5, 18, 11);
+    g.fillStyle(palet.oudPapier.getal, 0.9).fillRect(-9, -1, 18, 3);
+    g.lineStyle(2, palet.oudPapier.getal, 0.8).lineBetween(-9, -11, 9, -11);
+    g.lineStyle(1, palet.nachtzwart.getal, 0.8).strokeRect(-9, -11, 18, 22);
     const icoon = scene.add.container(0, 0, [g]);
-    getal.setOrigin(0, 0.5).setPosition(12, 1);
+    getal.setOrigin(0, 0.5).setPosition(TELLER_GETAL_X, 1);
+    return { beeld: scene.add.container(0, 0, [icoon, getal]), icoon, getal };
+  },
+
+  houtTeller(scene, getal) {
+    // Drie stammen op een stapel, van de zaagkant gezien: bruine schors met lichte jaarringen.
+    const g = scene.add.graphics();
+    const stammen: [number, number][] = [[-6, 5], [6, 5], [0, -5]];
+    for (const [x, y] of stammen) g.fillStyle(palet.nachtzwart.getal, 0.5).fillCircle(x + 2, y + 2, 6.5);
+    for (const [x, y] of stammen) {
+      g.fillStyle(palet.aarde.getal, 1).fillCircle(x, y, 6.5);
+      g.fillStyle(palet.hout.getal, 1).fillCircle(x, y, 5);
+      g.lineStyle(1, palet.oudPapier.getal, 0.55).strokeCircle(x, y, 3.2);
+      g.fillStyle(palet.oudPapier.getal, 0.6).fillCircle(x, y, 1.1);
+      g.lineStyle(1, palet.nachtzwart.getal, 0.8).strokeCircle(x, y, 6.5);
+    }
+    const icoon = scene.add.container(0, 0, [g]);
+    getal.setOrigin(0, 0.5).setPosition(TELLER_GETAL_X, 1);
     return { beeld: scene.add.container(0, 0, [icoon, getal]), icoon, getal };
   },
 
@@ -773,7 +830,7 @@ export const vormen: Uiterlijk = {
         // De blikjes staan in een rijtje vóór de ingang (rechts van de tent).
         while (blikjes.length < plekken) {
           const i = blikjes.length;
-          const blik = scene.add.image(breedte / 2 + 15, -((plekken - 1) * 9) + i * 18, blikjeTextuur(scene)).setDisplaySize(17, 17);
+          const blik = scene.add.image(breedte / 2 + 15, -((plekken - 1) * 9) + i * 18, blikjeTextuur(scene)).setDisplaySize(15, 19);
           blikjes.push(blik);
           beeld.add(blik);
         }
@@ -887,6 +944,18 @@ export const vormen: Uiterlijk = {
     const kleuren = [palet.zombiegroen, palet.mosgrauw, palet.roest];
     const maat = 3 + (nummer % 3) * 1.5;
     return scene.add.rectangle(0, 0, maat, maat * 0.7, kleuren[nummer % kleuren.length].getal);
+  },
+
+  hongerTeken(scene) {
+    const g = scene.add.graphics();
+    g.fillStyle(palet.nachtzwart.getal, 0.7).fillCircle(0, 0, 10);
+    g.lineStyle(2, palet.roest.getal, 1).strokeCircle(0, 0, 10);
+    // Een leeg, open blikje (geen etiket meer, deksel open).
+    g.fillStyle(palet.beton.getal, 1).fillRect(-4, -3, 8, 9);
+    g.fillStyle(palet.nachtzwart.getal, 0.8).fillEllipse(0, -3, 8, 3);
+    g.lineStyle(1, palet.oudPapier.getal, 0.9).strokeEllipse(0, -3, 8, 3);
+    g.lineStyle(1.2, palet.oudPapier.getal, 0.9).lineBetween(3, -4, 6, -8);
+    return scene.add.container(0, 0, [g]);
   },
 
   heldBalk(scene) {
