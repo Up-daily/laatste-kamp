@@ -967,6 +967,16 @@ export class Bouwwerken implements VerschijnVerbod {
     return gezet;
   }
 
+  /** Testmenu (sinds 0.21.0): een gebouw meteen af neerzetten, op de eerste vrije plek bij `bij`. */
+  testGebouw(soort: 'wapenkamer' | TaakSoort, bij: Punt): Bouwwerk | null {
+    const direct = this.directBouwen;
+    this.directBouwen = true;
+    const plek = this.beginPlekGebouw(soort, bij);
+    const b = this.plaatsOpslag(plek.gx, plek.gy, 0, soort);
+    this.directBouwen = direct;
+    return b;
+  }
+
   /** Een proviandhut als bouwtekening neerzetten (sinds 0.15.0, van hout). Geeft hem, of null als het hier niet kan. */
   plaatsProviandhut(gx: number, gy: number, hoek = 0): Bouwwerk | null {
     // Er is maar één proviand: geen tweede tekening, en niet als de hut er al staat.

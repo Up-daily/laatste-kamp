@@ -560,6 +560,7 @@ export const instellingen = {
     verschijnplekken: 40, //        knop "Toon verschijnplekken": zoveel plekken laten zien
     fakkelsAantal: 10, //           knop "+10 fakkels" (sinds 0.19.0): zoveel losse fakkels in een kring rond het kamp
     fakkelsStraal: 420, //          zo ver van het vuur staat die kring
+    taakgebouwenAfstand: 330, //    "Bouw taakgebouwen" (sinds 0.21.0): zo ver van het vuur (schuin, in vier richtingen)
     ringStraal: 230, //             knop "Ommuring rond het vuur" (sinds 0.16.0): zo ver van het vuur staat de ring
     verschijnplekkenSeconden: 5, // en zo lang
     verschijnplekkenZoom: 0.15, //  zo ver uitgezoomd (verder dan normaal), zodat je ze ziet

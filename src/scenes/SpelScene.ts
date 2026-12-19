@@ -31,6 +31,7 @@ import { Overlevenden, type Overlevende } from '../systemen/Overlevenden';
 import { Proviand } from '../systemen/Proviand';
 import { Muurloop } from '../systemen/Muurloop';
 import { Taken } from '../systemen/Taken';
+import { TAAK_SOORTEN } from '../systemen/taaksoort';
 import { type Hongerbalk, volleBalk, zakHonger, eet, heeftHonger, bijnaLeeg } from '../systemen/honger';
 import { icoonTextuur, laadIconen, type IcoonNaam } from '../uiterlijk/iconen';
 import { geluid } from '../systemen/Geluid';
@@ -1332,6 +1333,25 @@ export class SpelScene extends Phaser.Scene {
   fakkelsErbij(): void {
     const { fakkelsAantal, fakkelsStraal } = instellingen.testmenu;
     this.bouw.testFakkels(this.vuur.x, this.vuur.y, fakkelsStraal, fakkelsAantal);
+  }
+
+  /** Testmenu (sinds 0.21.0): een pistool in de wapenkamer; is er nog geen, dan eerst een wapenkamer (meteen af). */
+  geefPistool(): void {
+    const v = this.vuur;
+    const wk = this.bouw.wapenkamer ?? (this.bouw.wapenkamerGepland ? null : this.bouw.testGebouw('wapenkamer', { x: v.x, y: v.y - 300 }));
+    if (!wk) return;
+    wk.pistolen = (wk.pistolen ?? 0) + 1;
+    this.events.emit(GEREEDSCHAP, 'pistool', false);
+  }
+
+  /** Testmenu (sinds 0.21.0): een houthakkershut, werkplaats, barak en verzamelpost bij het kamp, meteen af. */
+  bouwTaakgebouwen(): void {
+    const v = this.vuur;
+    const r = instellingen.testmenu.taakgebouwenAfstand;
+    TAAK_SOORTEN.forEach((soort, i) => {
+      const hoek = Math.PI / 4 + (i * Math.PI) / 2;
+      this.bouw.testGebouw(soort, { x: v.x + Math.cos(hoek) * r, y: v.y + Math.sin(hoek) * r });
+    });
   }
 
   /** Game over en "Opnieuw": alles terug naar nacht 1 met de startmunten en startkogels. */
