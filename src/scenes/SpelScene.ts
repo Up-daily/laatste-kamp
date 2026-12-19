@@ -76,7 +76,7 @@ export const OVERLEVENDE_GEVLUCHT = 'overlevende-gevlucht';
  * hij het mee voor de wapenkamer (false).
  */
 export const GEREEDSCHAP = 'gereedschap';
-/** Een hakbijl die hij niet kan dragen, blijft in het lichaam liggen (sinds 0.21.0). */
+/** Een hakbijl of pistool die hij niet kan dragen, blijft in het lichaam liggen (sinds 0.21.0; met de naam erbij). */
 export const BIJL_BLIJFT = 'bijl-blijft';
 
 /** Wat het bord "De zon komt op" laat zien. */
@@ -782,6 +782,8 @@ export class SpelScene extends Phaser.Scene {
     const l = instellingen.looten;
     // (Pas na de dag van de eerste bijl, zodat die eerste echt op die dag komt.)
     lichaam.bijl = this.nacht > instellingen.held.bijlOpDag && Math.random() < l.bijlKans;
+    // En af en toe een pistool (deel D), voor een bewaker in de barak.
+    lichaam.pistool = this.nacht >= l.pistoolVanafNacht && Math.random() < l.pistoolKans;
     this.verslagen++;
     this.geefXp(instellingen.ervaring.perZombie, zombie.x, zombie.y);
     zombie.slaap();
@@ -798,7 +800,7 @@ export class SpelScene extends Phaser.Scene {
     const kanKogels = !this.held.kogelsVol || (!!this.bouw.wapenkamer && this.held.kogelsMee < instellingen.wapenkamer.meeDragen);
     // (Sinds 0.21.0 ook een hakbijl: als hij er geen draagt, of als hij hem mee kan nemen voor de wapenkamer.)
     const kanBijl = !this.held.heeft('bijl') || !!this.bouw.wapenkamer;
-    const nogIets = (l: Lichaam) => !l.doorzocht || (l.kogels > 0 && kanKogels) || (l.eten > 0 && !this.held.etenVol) || (l.bijl && kanBijl);
+    const nogIets = (l: Lichaam) => !l.doorzocht || (l.kogels > 0 && kanKogels) || (l.eten > 0 && !this.held.etenVol) || (l.bijl && kanBijl) || (l.pistool && !!this.bouw.wapenkamer);
     const lichaam = this.magLooten ? this.lichamen.dichtstbij(this.held.x, this.held.y, bereik, nogIets) : null;
     if (lichaam !== this.lootDoel) {
       this.lootDoel = lichaam;
@@ -854,6 +856,7 @@ export class SpelScene extends Phaser.Scene {
     // De gegarandeerde tweede hakbijl (sinds 0.21.0): in het eerste lichaam dat hij loot op de dag na de eerste bijl.
     if (eersteDoorzoeking && this.fase !== 'nacht' && this.bijlGehad && !this.tweedeBijl && this.nacht >= this.eersteBijlNacht + instellingen.held.tweedeBijlNaDagen) lichaam.bijl = true;
     if (lichaam.bijl) this.vondBijl(lichaam);
+    if (lichaam.pistool) this.vondPistool(lichaam, eersteDoorzoeking);
     if (lichaam.kogels <= 0 && lichaam.eten <= 0 && !lichaam.bijl && !lichaam.pistool) this.lichamen.weg(lichaam);
     this.lootDoel = null;
     this.lootDeel = 0;
@@ -1126,7 +1129,21 @@ export class SpelScene extends Phaser.Scene {
       this.held.bijlenMee++;
       this.events.emit(GEREEDSCHAP, 'bijl', false);
     } else {
-      this.events.emit(BIJL_BLIJFT);
+      this.events.emit(BIJL_BLIJFT, 'bijl');
+    }
+  }
+
+  /**
+   * Een pistool in een lichaam (sinds 0.21.0). De held heeft er al een: met een wapenkamer neemt hij het mee
+   * daarheen (voor een bewaker), zonder blijft het liggen. De melding komt alleen de eerste keer.
+   */
+  private vondPistool(lichaam: Lichaam, eersteKeer: boolean): void {
+    if (this.bouw.wapenkamer) {
+      lichaam.pistool = false;
+      this.held.pistolenMee++;
+      this.events.emit(GEREEDSCHAP, 'pistool', false);
+    } else if (eersteKeer) {
+      this.events.emit(BIJL_BLIJFT, 'pistool');
     }
   }
 

@@ -77,6 +77,7 @@ export const teksten = {
   bijlGevonden: 'Hakbijl gevonden!',
   /** Sinds 0.21.0: hij draagt er al een en er is geen wapenkamer; de bijl blijft in het lichaam. */
   bijlBlijft: 'Je draagt al een hakbijl',
+  pistoolBlijft: 'Je draagt al een pistool',
   /** De zeldzaamheid onder een gevonden voorwerp. */
   zeldzaamheid: {
     gewoon: 'Gewoon',
