@@ -1714,7 +1714,10 @@ export class Bouwwerken implements VerschijnVerbod {
   /** De vaste gebouwen hiervan (sinds 0.18.1 de wapenkamer, sinds 0.21.0 ook de taakgebouwen, als ze af zijn): je loopt eromheen. */
   readonly vast: VastDeel[] = [];
 
-  /** De opslagplaatsen die af zijn, als vlak (sinds 0.23.0): je loopt erdoor (een laag hekje), maar kogels niet. */
+  /**
+   * De opslagplaatsen die af zijn, als vlak (sinds 0.23.0). Tot 0.24.0 hielden ze kogels tegen; sinds 0.24.1 niet meer
+   * (een laag hekje: kogels gaan erover). De lijst blijft bijgehouden, voor wie later weten moet waar een opslag staat.
+   */
   readonly kogelVast: VastDeel[] = [];
 
   private werkVastBij(): void {

@@ -1268,7 +1268,8 @@ export class HudScene extends Phaser.Scene {
 
   private maakMelding(): void {
     this.meldingTekst = this.tekst('', letters.stencil, 18, palet.gloed.hex).setShadow(1, 1, palet.nachtzwart.hex, 0, false, true);
-    this.melding = uiterlijk.bord(this, 230, 54, this.meldingTekst).setDepth(95).setVisible(false);
+    // Sinds 0.24.1 boven de borden (diepte 99), zodat een melding als "Loop naar de wapenkamer" ook daar te zien is.
+    this.melding = uiterlijk.bord(this, 230, 54, this.meldingTekst).setDepth(100).setVisible(false);
   }
 
   /** Kort een houten bordje met een tekst, dat vanzelf weer verdwijnt (sinds 0.18.0 zonder icoon, ook bij "Level up!"). */
@@ -1359,6 +1360,11 @@ export class HudScene extends Phaser.Scene {
     let y = boven + 70;
     if (hut) {
       const geef = this.knop(t.geefBijl, 240, 46, 18, () => {
+        // Sinds 0.24.1: alleen als de held bij de hut staat (je geeft hem echt af).
+        if (!spel.heldBijIngang(b)) {
+          this.toonMelding(t.loopNaarHut);
+          return;
+        }
         if (spel.geefBijlAan(b)) this.toonAanstelBord(b);
       }).setPosition(0, y + 23);
       this.metIcoon(geef, 'hakbijl', 240, 40);
@@ -1409,6 +1415,13 @@ export class HudScene extends Phaser.Scene {
       }).setPosition(kx, ky);
       if (vol || (!kanWapen && !o.pistool)) knop.setAlpha(0.35).disableInteractive();
       delen.push(knop);
+      // Werkt hij al ergens (sinds 0.24.1)? Dan het icoon van dat gebouw op de hoek van zijn knop. Kies je hem toch,
+      // dan stapt hij over (na het slapen, zoals altijd bij een wissel).
+      const werk = ov.doelGebouw(o);
+      if (werk && isTaak(werk.soort)) {
+        const hoek = this.add.circle(kx + 42, ky - 15, 12, palet.nachtzwart.getal, 0.85).setStrokeStyle(2, palet.gloed.getal, 1);
+        delen.push(hoek, icoon(this, werk.soort, 20).setPosition(kx + 42, ky - 15));
+      }
     });
     y += kandidaatRijen * 46 + 10;
     delen.push(this.knop(t.sluiten, 160, 46, 18, () => this.sluitAanstelBord()).setY(y + 23));
@@ -1492,6 +1505,8 @@ export class HudScene extends Phaser.Scene {
   toonWapenkamerBord(wk: Bouwwerk): void {
     this.sluitWapenkamerBord();
     const spel = this.spel;
+    // Sinds 0.24.1: kijken mag van ver, schuiven alleen als de held aan de voorkant staat.
+    const dichtbij = spel.heldBijIngang(wk);
     const t = teksten.wapenkamerBord;
     this.joystick.loslaten();
     this.toonBouwLaag();
@@ -1524,18 +1539,26 @@ export class HudScene extends Phaser.Scene {
     const knop = this.add.rectangle(0, sy, 26, 36, palet.hout.getal, 1).setStrokeStyle(3, palet.gloed.getal, 1);
     delen.push(rail, vol, knop);
     const maxKogels = instellingen.held.maxKogels;
+    // Zuinig (sinds 0.24.1): een tekst opnieuw tekenen kost veel, dus alleen als het getal echt verandert.
+    let vorigH = -1;
+    let vorigK = -1;
     const toon = () => {
       const h = spel.held.kogels;
-      const totaal = Math.min(maxKogels, h + spel.bouw.inWapenkamers('kogels'));
-      bijJe.setText(String(h));
-      inKamer.setText(String(spel.bouw.inWapenkamers('kogels')));
+      const k = spel.bouw.inWapenkamers('kogels');
+      if (h !== vorigH) bijJe.setText(String(h));
+      if (k !== vorigK) inKamer.setText(String(k));
+      vorigH = h;
+      vorigK = k;
       const x = -baan / 2 + baan * (h / maxKogels);
       knop.setX(x);
       vol.width = x + baan / 2;
-      // Het deel dat je niet kunt halen (er zijn niet genoeg kogels): de knop komt daar niet.
-      rail.setData('totaal', totaal);
     };
     toon();
+    if (!dichtbij) {
+      rail.setAlpha(0.4);
+      vol.setAlpha(0.4);
+      knop.setAlpha(0.4);
+    }
     delen.push(this.knop(teksten.taken.sluiten, 160, 46, 18, () => this.sluitWapenkamerBord()).setY(boven + hoogte - 40));
     const { breedte: sb, hoogte: sh } = scherm;
     const schaal = Math.min(1, (sb - 16) / breedte, (sh - 40) / hoogte);
@@ -1545,14 +1568,32 @@ export class HudScene extends Phaser.Scene {
     const vang = this.add.rectangle(0, sy, baan + 40, 56, palet.nachtzwart.getal, 0.001).setInteractive();
     c.add(vang);
     let sleept = false;
-    const zet = (p: Phaser.Input.Pointer) => {
+    // Zuinig (sinds 0.24.1): een telefoon meldt een bewegende vinger vaak meerdere keren per beeld. We onthouden
+    // alleen het laatste doel en schuiven hooguit één keer per beeld (en niets als het aantal kogels gelijk blijft).
+    let doel = -1;
+    let gepland = false;
+    const pasToe = () => {
+      gepland = false;
+      if (!this.wapenkamerBord || doel < 0 || doel === spel.held.kogels) return;
+      spel.verschuifKogels(wk, doel);
+      toon();
+    };
+    const zet = (p: Phaser.Input.Pointer, meteen = false) => {
       // (De vinger in HUD-punten: het canvas heeft echte schermpixels, de camera zet dat om.)
       const lx = (this.cameras.main.getWorldPoint(p.x, p.y).x - c.x) / schaal;
       const deel = Phaser.Math.Clamp((lx + baan / 2) / baan, 0, 1);
-      spel.verschuifKogels(wk, deel * maxKogels);
-      toon();
+      doel = Math.round(deel * maxKogels);
+      if (meteen) pasToe();
+      else if (!gepland) {
+        gepland = true;
+        this.events.once(Phaser.Scenes.Events.UPDATE, pasToe);
+      }
     };
     vang.on(Phaser.Input.Events.GAMEOBJECT_POINTER_DOWN, (p: Phaser.Input.Pointer) => {
+      if (!dichtbij) {
+        this.toonMelding(t.loopErheen);
+        return;
+      }
       sleept = true;
       zet(p);
     });
@@ -1561,7 +1602,7 @@ export class HudScene extends Phaser.Scene {
     };
     // Loslaten: de plek waar de vinger losliet telt ook (anders mist een snelle veeg zijn laatste stukje).
     const los = (p: Phaser.Input.Pointer) => {
-      if (sleept) zet(p);
+      if (sleept) zet(p, true);
       sleept = false;
     };
     this.input.on(Phaser.Input.Events.POINTER_MOVE, beweeg);

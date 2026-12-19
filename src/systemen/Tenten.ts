@@ -12,7 +12,7 @@ import Phaser from 'phaser';
 import { instellingen } from '../config/instellingen';
 import { uiterlijk, type TentBeeld } from '../uiterlijk/uiterlijk';
 import { type Gedraaid, wereld, omhulsel, totGedraaid } from './draai';
-import { type VastDeel, duwWegVan, omwegVan } from './vastVlak';
+import { type VastDeel, duwWegVan, omwegVan, vrijVan } from './vastVlak';
 
 /** Eén tent. */
 export interface Tent extends VastDeel {
@@ -62,6 +62,11 @@ export class Tenten {
     duwWegVan(this.lijst, p, straal);
     duwWegVan(this.ook(), p, straal);
     duwWegVan(this.ookMeer(), p, straal);
+  }
+
+  /** Staat p (met `straal` speling) vrij van alle tenten en vaste gebouwen (sinds 0.24.1)? */
+  vrij(p: { x: number; y: number }, straal: number): boolean {
+    return vrijVan(this.lijst, p, straal) && vrijVan(this.ook(), p, straal) && vrijVan(this.ookMeer(), p, straal);
   }
 
   /** Op weg naar `doel`: staat er een tent (of ander vast gebouw) tussen, dan eerst naar de beste hoek ervan. */

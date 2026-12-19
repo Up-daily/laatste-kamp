@@ -140,12 +140,14 @@ export const teksten: Teksten = {
   wapenkamerBord: {
     bijJe: 'with you',
     inWapenkamer: 'in the armory',
+    loopErheen: 'Walk to the armory',
   },
   taken: {
     vrij: 'free',
     weg: 'Off',
     naSlapen: 'after sleep',
     geefBijl: 'Hand over hatchet',
+    loopNaarHut: 'Walk to the hut',
     bijlen: (n: number) => `axes: ${n}`,
     geenWapen: 'no weapon',
     sluiten: 'Close',

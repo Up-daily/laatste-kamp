@@ -191,7 +191,8 @@ describe('taken', () => {
     ov.stelAan(o, post, true);
     // De proviand is vol en er is geen wapenkamer: eten en kogels kan hij nergens kwijt.
     s.proviand.eten = s.proviand.max;
-    s.lichamen.leg(wp.x, wp.y, 0, 'loper', 5, 1, 1);
+    // (Midden in het vaste deel, niet in de vrije strook voor de ingang: sinds 0.24.1 komt hij daar om het gebouw heen wel bij.)
+    s.lichamen.leg(wp.draai.cx, wp.draai.cy, 0, 'loper', 5, 1, 1);
     const binnen = s.lichamen.lijst.at(-1);
     const bereikbaar = [];
     for (let i = 0; i < 4; i++) {
@@ -204,9 +205,9 @@ describe('taken', () => {
     for (const l of bereikbaar) expect(l.doorzocht).toBe(true);
     expect(s.held.lappenBijJe + s.bouw.lappenInOpslag).toBeGreaterThanOrEqual(lappenVoor + bereikbaar.length);
     expect(o.buit === null || (o.buit.eten === 0 && o.buit.kogels === 0)).toBe(true);
-    // Het lichaam in de werkplaats slaat hij (voor vandaag) over.
-    expect(binnen.doorzocht).toBe(false);
-    expect(o.overslaan.has(binnen)).toBe(true);
+    // Het lichaam in de werkplaats: hij slaat het (voor vandaag) over, of (sinds 0.24.1, nu hij om gebouwen heen
+    // loopt) hij komt dicht genoeg bij om het van buitenaf te doorzoeken. Vastlopen doet hij in elk geval niet.
+    expect(binnen.doorzocht || o.overslaan.has(binnen)).toBe(true);
     // Hij staat niet vast: hij wacht bij zijn post (niets meer te doen) of loopt nog ergens heen.
     expect(['wachten', undefined]).toContain(o.werk?.soort);
   });
