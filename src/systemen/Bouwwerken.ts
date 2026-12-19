@@ -113,7 +113,7 @@ export interface Bouwwerk extends Vorm {
    * Muur (sinds 0.16.0): dit stuk heeft een trap. `kant` is de kant (+1 of -1, links of rechts van a naar b) die
    * het spel uitrekende; `hand` de kant die de speler koos door erop te tikken (of null); `beeld` het plaatje.
    */
-  trap?: { kant: 1 | -1; hand: 1 | -1 | null; beeld: Phaser.GameObjects.Image | null };
+  trap?: { kant: 1 | -1; hand: 1 | -1 | null; beeld: Phaser.GameObjects.Image | null; overloop?: Phaser.GameObjects.Image | null };
   /**
    * Muur (sinds 0.18.1): dit stuk is een deur van een poort; overdag open, 's nachts dicht. Een poort is twee stukken
    * breed (twee deuren); `scharnierB`: de deur hangt aan de b-kant van het stuk. `heel`: een poort van één stuk
@@ -1000,6 +1000,7 @@ export class Bouwwerken implements VerschijnVerbod {
         const nieuw = [2, -2, 3, -3, 4, -4].map((d) => groep[(i + d + groep.length) % groep.length]).find((x) => x && !x.poort && !x.trap && !deuren.some((d) => d.stuk === x));
         if (nieuw) nieuw.trap = { kant: 1, hand: null, beeld: null };
         stuk.trap.beeld?.destroy();
+        stuk.trap.overloop?.destroy();
         stuk.trap = undefined;
       }
       if (this.directBouwen) {
@@ -1526,6 +1527,8 @@ export class Bouwwerken implements VerschijnVerbod {
     if (b.trap) {
       b.trap.beeld?.destroy();
       b.trap.beeld = null;
+      b.trap.overloop?.destroy();
+      b.trap.overloop = null;
     }
     b.bordje?.destroy();
     for (const s of b.stapel ?? []) s.destroy();
@@ -1616,8 +1619,16 @@ export class Bouwwerken implements VerschijnVerbod {
   /** De vaste gebouwen hiervan (sinds 0.18.1 de wapenkamer, sinds 0.21.0 ook de taakgebouwen, als ze af zijn): je loopt eromheen. */
   readonly vast: VastDeel[] = [];
 
+  /** De opslagplaatsen die af zijn, als vlak (sinds 0.23.0): je loopt erdoor (een laag hekje), maar kogels niet. */
+  readonly kogelVast: VastDeel[] = [];
+
   private werkVastBij(): void {
     this.vast.length = 0;
+    this.kogelVast.length = 0;
+    for (const b of this.lijst) {
+      if (b.soort !== 'opslag' || !b.af || !b.draai) continue;
+      this.kogelVast.push({ ...omhulsel(b.draai), draai: b.draai, vastLbx: b.draai.lbx });
+    }
     for (const b of this.lijst) {
       if (!isHuis(b.soort) || !b.af || !b.draai) continue;
       const vakjes = b.soort === 'wapenkamer' ? instellingen.wapenkamer.vakjes : instellingen.taken.vakjes;
