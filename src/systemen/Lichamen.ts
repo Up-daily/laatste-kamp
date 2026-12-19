@@ -6,6 +6,7 @@ import Phaser from 'phaser';
 import { instellingen } from '../config/instellingen';
 import { uiterlijk } from '../uiterlijk/uiterlijk';
 import { zombieSoorten, type ZombieNaam } from '../config/zombies';
+import type { BewaardLichaam } from './bewaren';
 
 /** Eén lichaam op de grond. */
 export interface Lichaam {
@@ -95,6 +96,23 @@ export class Lichamen {
     this.scene.tweens.killTweensOf(lichaam.beeld);
     lichaam.beeld.setVisible(false);
     this.vrij.push(lichaam);
+  }
+
+  /** Opslaan (sinds 0.25.0): de lichamen die er nog liggen (overdag, om te looten). */
+  bewaar(): BewaardLichaam[] {
+    return this.lijst.map((l) => ({ x: Math.round(l.x), y: Math.round(l.y), soort: l.soort, kogels: l.kogels, eten: l.eten, lappen: l.lappen, bijl: l.bijl, pistool: l.pistool, doorzocht: l.doorzocht }));
+  }
+
+  /** Een opgeslagen spel: de lichamen weer neerleggen, met wat erin zat. */
+  laad(lijst: readonly BewaardLichaam[]): void {
+    this.ruimOp();
+    for (const s of lijst) {
+      if (!(s.soort in zombieSoorten)) continue;
+      const l = this.leg(s.x, s.y, Math.random() * Math.PI * 2, s.soort as ZombieNaam, s.kogels, s.eten, s.lappen);
+      l.bijl = s.bijl;
+      l.pistool = s.pistool;
+      l.doorzocht = s.doorzocht;
+    }
   }
 
   /** Alle lichamen weg. */

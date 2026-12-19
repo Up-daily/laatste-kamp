@@ -41,6 +41,7 @@ import type { Kamp, VerschijnVerbod } from './Kamp';
 import type { VastDeel } from './vastVlak';
 import { type Gedraaid, wereld, omhulsel, midden, totGedraaid, totIngang, lijnLokaal, eigenVlak, raken } from './draai';
 import { isHuis, isTaak, type HuisSoort, type TaakSoort } from './taaksoort';
+import type { BewaardStuk } from './bewaren';
 
 export type BouwSoort = 'muur' | 'opslag' | 'tent' | 'proviand' | HuisSoort | 'fakkel';
 /**
@@ -969,16 +970,103 @@ export class Bouwwerken implements VerschijnVerbod {
     if (!this.kanGebouw(soort, gx, gy, hoek)) return null;
     const hout = soort === 'wapenkamer' ? instellingen.wapenkamer.hout : isTaak(soort) ? instellingen.taken.kosten[soort].hout : instellingen.opslag.hout;
     const b = this.maak(soort, this.gebouwDraai(soort, gx, gy, hoek), hout, 1);
-    const bordje = this.scene.add
+    this.maakBordje(b);
+    this.misschienMeteenAf(b);
+    return b;
+  }
+
+  /** Het getal boven een opslag of wapenkamer (en de stapel stammen in een opslag). */
+  private maakBordje(b: Bouwwerk): void {
+    b.bordje = this.scene.add
       .text(b.x, b.ay - 2, '', { fontFamily: letters.marker, fontSize: '22px', color: palet.gloed.hex, resolution: scherm.scherpte * 2 })
       .setOrigin(0.5, 1)
       .setShadow(1, 2, palet.nachtzwart.hex, 0, false, true)
       .setDepth(this.diepte + 1)
       .setVisible(false);
-    b.bordje = bordje;
     b.stapel = [];
-    this.misschienMeteenAf(b);
-    return b;
+  }
+
+  // ---------------------------------------------------------------- opslaan (sinds 0.25.0)
+
+  /** Alle bouwwerken en bouwtekeningen als gewone gegevens (voor het opgeslagen spel). */
+  bewaar(): BewaardStuk[] {
+    const groepen = new Map<Bouwwerk[], number>();
+    const rond = (x: number) => Math.round(x * 100) / 100;
+    return this.lijst.map((b) => {
+      const s: BewaardStuk = {
+        soort: b.soort, ax: rond(b.ax), ay: rond(b.ay), bx: rond(b.bx), by: rond(b.by),
+        nodig: b.nodig, hout: b.hout, lappenNodig: b.lappenNodig, lappen: b.lappen, af: b.af, leven: b.leven, max: b.max, inhoud: b.inhoud,
+      };
+      if (b.draai) {
+        const d = b.draai;
+        s.draai = { cx: d.cx, cy: d.cy, hoek: d.hoek, lax: d.lax, lay: d.lay, lbx: d.lbx, lby: d.lby };
+      }
+      if (b.groep) {
+        if (!groepen.has(b.groep)) groepen.set(b.groep, groepen.size);
+        s.groep = groepen.get(b.groep);
+      }
+      if (b.vanB) s.vanB = true;
+      if (b.trap) s.trap = { kant: b.trap.kant, hand: b.trap.hand };
+      if (b.poort) s.poort = { scharnierB: b.poort.scharnierB, heel: b.poort.heel };
+      if (b.fakkel) s.fakkel = true;
+      if (b.gratis) s.gratis = true;
+      if (b.bijlen) s.bijlen = b.bijlen;
+      if (b.pistolen) s.pistolen = b.pistolen;
+      if (b.lapVoorraad) s.lapVoorraad = b.lapVoorraad;
+      return s;
+    });
+  }
+
+  /**
+   * Een opgeslagen spel: alle bouwwerken terug, precies zoals ze waren (ook schade, trappen die de speler omklapte,
+   * poorten en fakkels). Zonder de regels voor plaatsen: wat er stond, mocht er staan. Daarna één keer de muren,
+   * trappen, palen en het licht uitrekenen (zoals na een wijziging aan de muren).
+   */
+  laad(stukken: readonly BewaardStuk[]): void {
+    const groepen = new Map<number, Bouwwerk[]>();
+    for (const s of stukken) {
+      const soort = s.soort as BouwSoort;
+      const vorm: Vorm | Gedraaid = s.draai ? { ...s.draai } : { ax: s.ax, ay: s.ay, bx: s.bx, by: s.by };
+      const b = this.maak(soort, vorm, s.nodig, s.max);
+      b.hout = s.hout;
+      b.lappenNodig = s.lappenNodig;
+      b.lappen = s.lappen;
+      b.af = s.af;
+      b.leven = s.leven;
+      b.inhoud = s.inhoud;
+      if (s.vanB) b.vanB = true;
+      if (s.gratis) b.gratis = true;
+      if (s.bijlen) b.bijlen = s.bijlen;
+      if (s.pistolen) b.pistolen = s.pistolen;
+      if (s.lapVoorraad) b.lapVoorraad = s.lapVoorraad;
+      if (s.groep !== undefined) {
+        const groep = groepen.get(s.groep) ?? [];
+        groepen.set(s.groep, groep);
+        groep.push(b);
+        b.groep = groep;
+      }
+      if (s.trap) b.trap = { kant: s.trap.kant, hand: s.trap.hand, beeld: null };
+      if (s.fakkel) b.fakkel = { beeld: null };
+      if (s.poort) {
+        b.poort = { open: this.poortenOpen, scharnierB: s.poort.scharnierB, heel: s.poort.heel };
+        b.plan.setTexture(uiterlijk.poortTextuur(this.scene, 'plan'));
+        this.zetNeer(b.plan, b);
+        this.toonPoort(b);
+      }
+      if (soort === 'opslag' || soort === 'wapenkamer' || isTaak(soort)) this.maakBordje(b);
+      this.toonVoortgang(b);
+    }
+    this.lichtVuil = true;
+    this.werkVastBij();
+    this.werkMuurVakBij();
+    this.werkKnopenBij();
+    this.muurVorm();
+    for (const b of this.lijst) {
+      if (b.soort === 'muur' && b.af) this.muurStaat(b, false);
+      // Schade weer zichtbaar (donkerder, scheuren).
+      if (b.af && b.leven < b.max) this.naSchade(b);
+    }
+    if (this.lijst.some((b) => b.poort)) this.poortVeranderd();
   }
 
   /** Staan de poorten open (overdag) of dicht ('s nachts)? */

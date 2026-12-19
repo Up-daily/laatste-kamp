@@ -58,6 +58,20 @@ export class Stammen {
     }
   }
 
+  /** Opslaan (sinds 0.25.0): de stammen op de grond als [x, y, draaiing]. */
+  bewaar(): [number, number, number][] {
+    return this.lijst.map((s) => [Math.round(s.x), Math.round(s.y), Math.round(s.beeld.rotation * 100) / 100]);
+  }
+
+  /** Een opgeslagen spel: de stammen weer op hun plek. */
+  laad(lijst: readonly (readonly number[])[]): void {
+    this.ruimOp();
+    for (const [x, y, draai] of lijst) {
+      const beeld = uiterlijk.stam(this.scene).setDepth(this.diepte).setPosition(x, y).setRotation(draai);
+      this.lijst.push({ x, y, beeld });
+    }
+  }
+
   /** Alle stammen weg (na game over is de kaart weer zoals aan het begin). */
   ruimOp(): void {
     for (const stam of this.lijst) stam.beeld.destroy();

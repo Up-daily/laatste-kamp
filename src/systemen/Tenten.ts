@@ -13,6 +13,7 @@ import { instellingen } from '../config/instellingen';
 import { uiterlijk, type TentBeeld } from '../uiterlijk/uiterlijk';
 import { type Gedraaid, wereld, omhulsel, totGedraaid } from './draai';
 import { type VastDeel, duwWegVan, omwegVan, vrijVan } from './vastVlak';
+import type { BewaardeTent } from './bewaren';
 
 /** Eén tent. */
 export interface Tent extends VastDeel {
@@ -91,6 +92,25 @@ export class Tenten {
     if (t.eigen || !this.lijst.includes(t)) return;
     t.beeld.beeld.destroy();
     this.lijst.splice(this.lijst.indexOf(t), 1);
+  }
+
+  /** Opslaan (sinds 0.25.0): alle tenten (ook de eigen tent, voor zijn leven), in volgorde. */
+  bewaar(): BewaardeTent[] {
+    return this.lijst.map((t) => ({ x: t.x, y: t.y, hoek: t.draai.hoek, eigen: t.eigen, leven: t.leven }));
+  }
+
+  /**
+   * Een opgeslagen spel: de tenten terug. Geeft per opgeslagen tent de tent die er nu staat (dezelfde volgorde), zodat
+   * de overlevenden hun eigen tent terugkrijgen.
+   */
+  laad(lijst: readonly BewaardeTent[]): Tent[] {
+    this.ruimOp();
+    const eigen = this.lijst.find((t) => t.eigen);
+    return lijst.map((s) => {
+      const t = s.eigen && eigen ? eigen : this.nieuw(s.x, s.y, s.hoek);
+      t.leven = Math.min(t.max, Math.max(1, s.leven));
+      return t;
+    });
   }
 
   /** Game over: de eigen tent blijft staan, andere tenten verdwijnen. */

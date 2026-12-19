@@ -18,6 +18,15 @@ export const teksten: Teksten = {
   muziekAan: 'Music: on',
   muziekUit: 'Music: off',
   taal: 'Language: English',
+  start: {
+    verder: 'Continue',
+    nieuw: 'New game',
+    zeker: 'Your current camp will be lost',
+    ja: 'New game',
+    terug: 'Back',
+    kapot: 'Camp could not load',
+    gewist: 'Saved game cleared',
+  },
   nieuws: {
     kop: "What's new",
     terug: 'Back',
@@ -242,6 +251,7 @@ export const teksten: Teksten = {
     geefPistool: 'Give pistol',
     bouwTaakgebouwen: 'Build job buildings',
     allesBeschadigen: 'Damage everything',
+    opslagWissen: 'Clear saved game',
     haalbaarheid: 'Feasibility test',
     etenErbij: (aantal: number) => `+${aantal} food`,
     lappenErbij: (aantal: number) => `+${aantal} rags`,

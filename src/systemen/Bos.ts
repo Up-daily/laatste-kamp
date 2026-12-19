@@ -275,6 +275,31 @@ export class Bos {
     return true;
   }
 
+  /** Opslaan (sinds 0.25.0): alleen de bomen die niet gewoon staan, als [nummer, staat, grootte, slagen, wachten]. */
+  bewaar(): [number, number, number, number, number][] {
+    const uit: [number, number, number, number, number][] = [];
+    this.bomen.forEach((b, i) => {
+      if (b.staat === 'staat' && b.slagen === 0) return;
+      uit.push([i, b.staat === 'staat' ? 0 : b.staat === 'weg' ? 1 : 2, Math.round(b.grootte * 1000) / 1000, b.slagen, Math.round(b.wachten)]);
+    });
+    return uit;
+  }
+
+  /** Een opgeslagen spel: eerst alle bomen terug, dan de omgehakte, groeiende en half gehakte zoals ze waren. */
+  laad(lijst: readonly (readonly number[])[]): void {
+    this.herstel();
+    for (const [i, staat, grootte, slagen, wachten] of lijst) {
+      const boom = this.bomen[i];
+      if (!boom) continue;
+      boom.staat = staat === 1 ? 'weg' : staat === 2 ? 'groeit' : 'staat';
+      boom.grootte = boom.staat === 'weg' ? 0 : Phaser.Math.Clamp(grootte, 0.05, 1);
+      boom.slagen = slagen;
+      boom.wachten = wachten;
+      boom.beeld.setScale(boom.schaal * Math.max(boom.grootte, 0.01)).setVisible(boom.staat !== 'weg' && this.inBeeld(boom));
+    }
+    this.getoond = [0, 0, -1, -1];
+  }
+
   /** Alle bomen weer zoals in de begin-kaart (na game over). */
   herstel(): void {
     for (const boom of this.bomen) {

@@ -61,6 +61,7 @@ import type { Zombie } from '../figuren/Zombie';
 import type { Buit, Taken, WerkStap } from './Taken';
 import { baanVan, isTaak, type Baan } from './taaksoort';
 import { teksten } from '../teksten/taal';
+import type { BewaardeOverlevende } from './bewaren';
 
 interface Punt {
   x: number;
@@ -953,6 +954,81 @@ export class Overlevenden {
   ruimOp(): void {
     this.kies(null);
     for (const o of [...this.lijst]) this.weg(o, false);
+  }
+
+  // ---------------------------------------------------------------- opslaan (sinds 0.25.0)
+
+  /** Welke naam de volgende overlevende krijgt (om na laden niet opnieuw bij de eerste naam te beginnen). */
+  get volgendeNaam(): number {
+    return this.naamTeller;
+  }
+
+  /**
+   * Opslaan: wie in het kamp hoort (met tent, taak, honger, leven, kogels, gereedschap en wat hij draagt) en wie bij
+   * het vuur wacht. Wie al aan het vertrekken of vluchten is, telt niet meer mee. `tenten` en `bouw` zijn de lijsten
+   * waarin we de plek van zijn tent en zijn taakgebouw opzoeken.
+   */
+  bewaar(tenten: readonly Tent[], bouw: readonly Bouwwerk[]): BewaardeOverlevende[] {
+    const uit: BewaardeOverlevende[] = [];
+    for (const o of this.lijst) {
+      const wacht = o.stand === 'wacht';
+      if (wacht && o.buiten !== 'zit' && o.buiten !== 'komt') continue;
+      if (!wacht && o.leven <= 0) continue;
+      const plekVan = (b: Bouwwerk | null | undefined) => (b ? bouw.indexOf(b) : -1);
+      uit.push({
+        naam: o.naam, x: Math.round(o.x), y: Math.round(o.y), wacht, tent: o.tent ? tenten.indexOf(o.tent) : -1, plek: o.plek,
+        wachtDagen: o.wachtDagen, honger: { balk: o.honger.balk, leeg: o.honger.leeg }, wilEten: o.wilEten, leven: o.leven,
+        kogels: o.kogels, werk: plekVan(o.werkGebouw), gepland: o.gepland === undefined ? -2 : plekVan(o.gepland),
+        bijl: o.bijl, pistool: o.pistool, stammen: o.stammen, lappen: o.lappen,
+      });
+    }
+    return uit;
+  }
+
+  /**
+   * Een opgeslagen spel: iedereen terug. In het kamp: op de plek waar hij was, op weg naar zijn tent (de gewone
+   * beslissingen nemen het daarna over: werk, eten, slapen). Wachtenden zitten weer bij het vuur.
+   * `nacht`: het spel gaat verder in de nacht (dan verdeelt de nacht zelf de posten).
+   */
+  laad(lijst: readonly BewaardeOverlevende[], tenten: readonly (Tent | undefined)[], bouw: readonly Bouwwerk[], naamTeller: number, nacht: boolean): void {
+    this.ruimOp();
+    this.isNacht = nacht;
+    const gebouw = (i: number): Bouwwerk | null => {
+      const b = bouw[i];
+      return b && isTaak(b.soort) ? b : null;
+    };
+    for (const s of lijst) {
+      const tent = s.wacht ? null : tenten[s.tent] ?? null;
+      // Zonder tent (die er niet meer is) kan hij niet in het kamp horen.
+      if (!s.wacht && !tent) continue;
+      const o = this.maak(s.x, s.y, tent, s.plek);
+      o.naam = s.naam;
+      o.honger.balk = s.honger.balk;
+      o.honger.leeg = s.honger.leeg;
+      o.wachtDagen = s.wachtDagen;
+      if (s.wacht) {
+        o.buiten = 'zit';
+        const zit = this.zitPlek(s.plek);
+        o.doel.x = zit.x;
+        o.doel.y = zit.y;
+      } else {
+        o.stand = 'loopt';
+        o.naar = 'tent';
+        o.denk = 0;
+        o.wilEten = s.wilEten;
+        o.leven = Math.max(1, Math.min(o.max, s.leven));
+        o.kogels = s.kogels;
+        o.werkGebouw = gebouw(s.werk);
+        o.gepland = s.gepland === -2 ? undefined : s.gepland === -1 ? null : gebouw(s.gepland) ?? undefined;
+        o.bijl = s.bijl;
+        o.pistool = s.pistool;
+        o.stammen = s.stammen;
+        o.lappen = s.lappen;
+      }
+      this.lijst.push(o);
+    }
+    this.naamTeller = naamTeller;
+    this.zetBeelden();
   }
 
   /** Iemand is weg (dood, vertrokken). Zijn hakbijl of wapen gaat terug (sinds 0.21.0; niet bij game over). */

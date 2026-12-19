@@ -10,6 +10,17 @@ export interface Nieuws {
 
 export const nieuws: readonly Nieuws[] = [
   {
+    versie: '0.25.0',
+    nl: [
+      'Je kamp wordt bewaard: bij het begin van elke dag en nacht, bij pauze en als je de app sluit.',
+      'Bij het openen kies je "Verder spelen" of "Nieuw spel". Een nacht begint bij verder spelen opnieuw.',
+    ],
+    en: [
+      'Your camp is saved: at the start of every day and night, when you pause and when you close the app.',
+      'When you open the game, choose "Continue" or "New game". A night starts over when you continue.',
+    ],
+  },
+  {
     versie: '0.24.2',
     nl: ['Tik op het versienummer op het pauzebord: dan zie je wat er nieuw is.'],
     en: ['Tap the version number on the pause board to see what is new.'],

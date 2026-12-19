@@ -16,7 +16,13 @@ export interface TestSpel {
   dag(n: number): void;
 }
 
-export async function startSpel(): Promise<TestSpel> {
+/**
+ * `opslag` (sinds 0.25.0): de tekst die als opgeslagen spel klaarligt (dan verschijnt het startbord). Zonder: geen
+ * opgeslagen spel, zodat het spel meteen begint zoals altijd.
+ */
+export async function startSpel(opslag?: string): Promise<TestSpel> {
+  if (opslag === undefined) window.localStorage.removeItem('laatste-kamp.opslag');
+  else window.localStorage.setItem('laatste-kamp.opslag', opslag);
   const game = new Phaser.Game({
     type: Phaser.CANVAS, // een nep-tekenvlak (zie opzet.ts); HEADLESS kan geen zelfgemaakte plaatjes
     width: 390,
@@ -37,7 +43,8 @@ export async function startSpel(): Promise<TestSpel> {
   const klaar = () => {
     const s = scene('spel') as SpelScene | null;
     const h = scene('hud') as HudScene | null;
-    return !!s?.sys.isActive() && !!h?.sys.isActive() && !!s.vuur;
+    // (Met een opgeslagen spel staat het spel stil achter het startbord.)
+    return !!s && (s.sys.isActive() || s.sys.isPaused()) && !!h?.sys.isActive() && !!s.vuur;
   };
   for (let i = 0; i < 1000 && !klaar(); i++) {
     stap(1);

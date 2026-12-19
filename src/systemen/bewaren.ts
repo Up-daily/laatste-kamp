@@ -1,0 +1,207 @@
+// Opslaan en verder spelen (sinds 0.25.0, stap M1 tot en met M3 uit docs/MULTIPLAYER.md, voor één speler).
+// De hele spelstand als gewone gegevens (geen plaatjes, geen Phaser), bewaard op dit toestel (localStorage).
+// Wat erin staat, staat hieronder in `Opgeslagen`. Elk onderdeel van het spel maakt zijn eigen stukje
+// (bijvoorbeeld Bouwwerken.bewaar) en zet het ook zelf weer terug (Bouwwerken.laad); SpelScene voegt ze samen.
+//
+// Versie: verandert de vorm van de opslag, dan gaat OPSLAG_VERSIE omhoog. Een oudere opslag wordt dan omgezet
+// (zet hieronder een stap in `zetOm`), of, als dat niet kan, netjes geweigerd: dan begint een nieuw spel.
+
+import { lees, bewaar, vergeet } from './opslag';
+
+export const OPSLAG_VERSIE = 1;
+const SLEUTEL = 'opslag';
+
+/** Een punt met een draaiing (een gebouw). */
+export interface BewaardDraai {
+  cx: number;
+  cy: number;
+  hoek: number;
+  lax: number;
+  lay: number;
+  lbx: number;
+  lby: number;
+}
+
+/** Eén bouwwerk (stuk muur, gebouw of fakkel), ook als het nog een bouwtekening is. */
+export interface BewaardStuk {
+  soort: string;
+  ax: number;
+  ay: number;
+  bx: number;
+  by: number;
+  draai?: BewaardDraai;
+  nodig: number;
+  hout: number;
+  lappenNodig: number;
+  lappen: number;
+  af: boolean;
+  leven: number;
+  max: number;
+  inhoud: number;
+  /** Stukken van één getrokken muur hebben hetzelfde getal. */
+  groep?: number;
+  vanB?: boolean;
+  trap?: { kant: 1 | -1; hand: 1 | -1 | null };
+  poort?: { scharnierB: boolean; heel: boolean };
+  fakkel?: boolean;
+  gratis?: boolean;
+  bijlen?: number;
+  pistolen?: number;
+  lapVoorraad?: number;
+}
+
+export interface BewaardeTent {
+  x: number;
+  y: number;
+  hoek: number;
+  eigen: boolean;
+  leven: number;
+}
+
+export interface BewaardeOverlevende {
+  naam: string;
+  x: number;
+  y: number;
+  /** Gerekruteerd (in het kamp) of nog wachtend bij het vuur. */
+  wacht: boolean;
+  /** In het kamp: de plek van zijn tent in de lijst met tenten, en zijn slaapplek. Wachtend: zijn plek bij het vuur. */
+  tent: number;
+  plek: number;
+  wachtDagen: number;
+  honger: { balk: number; leeg: number };
+  wilEten: boolean;
+  leven: number;
+  kogels: number;
+  /** De plek van zijn taakgebouw in de lijst met bouwwerken (-1: geen taak). */
+  werk: number;
+  /** Een geplande wissel: -2 geen wissel, -1 geen taak meer, anders het taakgebouw. */
+  gepland: number;
+  bijl: boolean;
+  pistool: boolean;
+  stammen: number;
+  lappen: number;
+}
+
+export interface BewaardLichaam {
+  x: number;
+  y: number;
+  soort: string;
+  kogels: number;
+  eten: number;
+  lappen: number;
+  bijl: boolean;
+  pistool: boolean;
+  doorzocht: boolean;
+}
+
+/** De hele spelstand. */
+export interface Opgeslagen {
+  versie: number;
+  /** Met welke versie van het spel bewaard (alleen ter info). */
+  spelVersie: string;
+  /** Wanneer (milliseconden sinds 1970). */
+  tijd: number;
+  nacht: number;
+  fase: 'nacht' | 'ochtend' | 'dag';
+  dagKlok: number;
+  verschenenVandaag: boolean;
+  munten: number;
+  bijlGehad: boolean;
+  eersteBijlNacht: number;
+  tweedeBijl: boolean;
+  /** Eenmalige meldingen die al getoond zijn. */
+  gedaan: string[];
+  vuur: number;
+  held: {
+    x: number;
+    y: number;
+    leven: number;
+    kogels: number;
+    spullen: string[];
+    gekozen: string;
+    draagt: number;
+    eten: number;
+    etenMee: number;
+    kogelsMee: number;
+    bijlenMee: number;
+    pistolenMee: number;
+    lappen: number;
+    lappenMee: number;
+  };
+  honger: { balk: number; leeg: number };
+  ervaring: { xp: number; punten: number; niveau: Record<string, number> };
+  /** Alleen de bomen die niet gewoon staan: [nummer, staat (0 staat, 1 weg, 2 groeit), grootte, slagen, wachten]. */
+  bomen: [number, number, number, number, number][];
+  /** Hoeveel bomen de kaart had (anders klopt de lijst hierboven niet). */
+  aantalBomen: number;
+  /** Stammen op de grond: [x, y, draaiing]. */
+  stammen: [number, number, number][];
+  lichamen: BewaardLichaam[];
+  tenten: BewaardeTent[];
+  proviand: { soort: 'kist' | 'hut'; cx: number; cy: number; hoek: number; eten: number; leven: number };
+  bouw: BewaardStuk[];
+  overlevenden: BewaardeOverlevende[];
+  naamTeller: number;
+}
+
+/** Wat er bij het lezen uitkwam. */
+export type Gelezen = { soort: 'geen' } | { soort: 'goed'; data: Opgeslagen } | { soort: 'kapot' };
+
+/** Is er een opgeslagen spel (ook als het misschien kapot is)? */
+export function heeftOpslag(): boolean {
+  return lees(SLEUTEL) !== null;
+}
+
+/** Bewaar de spelstand. Geeft false als het niet lukte (volle opslag, privé-venster). */
+export function schrijfOpslag(data: Opgeslagen): boolean {
+  return bewaar(SLEUTEL, JSON.stringify(data));
+}
+
+export function wisOpslag(): void {
+  vergeet(SLEUTEL);
+}
+
+/** Lees de opslag, zet een oudere versie om, en kijk of de vorm klopt. Nooit een fout naar buiten: dan 'kapot'. */
+export function leesOpslag(): Gelezen {
+  const tekst = lees(SLEUTEL);
+  if (tekst === null) return { soort: 'geen' };
+  return ontleed(tekst);
+}
+
+/** Los van de opslag te testen. */
+export function ontleed(tekst: string): Gelezen {
+  try {
+    const ruw: unknown = JSON.parse(tekst);
+    const data = zetOm(ruw);
+    return data && klopt(data) ? { soort: 'goed', data } : { soort: 'kapot' };
+  } catch {
+    return { soort: 'kapot' };
+  }
+}
+
+/** Een oudere opslag omzetten naar de huidige vorm (nu nog niets om te zetten), of null als dat niet kan. */
+function zetOm(ruw: unknown): Opgeslagen | null {
+  if (typeof ruw !== 'object' || ruw === null) return null;
+  const versie = (ruw as { versie?: unknown }).versie;
+  if (typeof versie !== 'number' || versie < 1 || versie > OPSLAG_VERSIE) return null;
+  // Hier komen later stappen als: if (versie === 1) { ...; versie = 2; }
+  return ruw as Opgeslagen;
+}
+
+const getal = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x);
+
+/** Grove controle van de vorm: alles wat het laden nodig heeft, is er en heeft de goede soort. */
+function klopt(d: Opgeslagen): boolean {
+  if (!getal(d.nacht) || d.nacht < 1 || !['nacht', 'ochtend', 'dag'].includes(d.fase)) return false;
+  if (!getal(d.dagKlok) || !getal(d.munten) || !getal(d.vuur) || !getal(d.aantalBomen)) return false;
+  const h = d.held;
+  if (!h || !getal(h.x) || !getal(h.y) || !getal(h.leven) || !getal(h.kogels) || !Array.isArray(h.spullen)) return false;
+  if (!d.honger || !getal(d.honger.balk) || !getal(d.honger.leeg)) return false;
+  if (!d.ervaring || !getal(d.ervaring.xp) || typeof d.ervaring.niveau !== 'object') return false;
+  for (const lijst of [d.bomen, d.stammen, d.lichamen, d.tenten, d.bouw, d.overlevenden, d.gedaan]) if (!Array.isArray(lijst)) return false;
+  if (!d.proviand || !getal(d.proviand.cx) || !getal(d.proviand.eten)) return false;
+  for (const b of d.bouw) if (!b || typeof b.soort !== 'string' || !getal(b.ax) || !getal(b.nodig) || !getal(b.max)) return false;
+  for (const t of d.tenten) if (!t || !getal(t.x) || !getal(t.y)) return false;
+  for (const o of d.overlevenden) if (!o || typeof o.naam !== 'string' || !getal(o.x) || !getal(o.tent) || !o.honger) return false;
+  return true;
+}
