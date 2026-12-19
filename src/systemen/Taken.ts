@@ -35,7 +35,8 @@ export type WerkStap =
   | { soort: 'halen'; van: Bouwwerk; stof: 'hout' | 'lappen'; aantal: number; klok: number }
   | { soort: 'bouwen'; plan: Bouwwerk; klok: number }
   | { soort: 'looten'; lichaam: Lichaam; klok: number }
-  | { soort: 'afgeven'; naar: 'proviand' | 'wapenkamer' | 'post'; klok: number }
+  | { soort: 'afgeven'; naar: 'proviand' | 'post'; klok: number }
+  | { soort: 'afgeven'; naar: 'wapenkamer'; wk: Bouwwerk; klok: number }
   | { soort: 'wachten' };
 
 /** Wat een looter van een lichaam meeneemt. */
@@ -61,6 +62,8 @@ export interface TakenWereld {
   proviand: Proviand;
   /** Eén slag met de bijl op een boom (snippers, geluid; valt hij om, dan komen er stammen). */
   hak: (boom: Boom, van: Punt) => void;
+  /** Je ziet hem zwaaien met zijn bijl (sinds 0.23.0). */
+  zwaai: (o: Overlevende) => void;
   /** De gezamenlijke lappen (die van het kamp). */
   lappen: () => number;
   neemLappen: (aantal: number) => number;
@@ -87,10 +90,44 @@ export class Taken {
     this.zetDoel(o);
   }
 
-  /** Vastgelopen op weg naar zijn doel: dit doel slaat hij (een keer) over, en hij kiest iets anders. */
+  /**
+   * Vastgelopen op weg naar zijn doel (sinds 0.23.0 nooit meer vast): dit doel slaat hij de rest van de dag over, en
+   * hij kiest iets anders. Kan hij zijn buit of zijn stammen niet kwijt, dan laat hij ze vallen.
+   */
   geefOp(o: Overlevende): void {
     const s = o.werk;
-    o.overslaan = !s ? null : s.soort === 'hakken' ? s.boom : s.soort === 'oppakken' ? s.stam : s.soort === 'looten' ? s.lichaam : null;
+    if (s) {
+      switch (s.soort) {
+        case 'hakken':
+          o.overslaan.add(s.boom);
+          break;
+        case 'oppakken':
+          o.overslaan.add(s.stam);
+          break;
+        case 'looten':
+          o.overslaan.add(s.lichaam);
+          break;
+        case 'bijlHalen':
+        case 'halen':
+          o.overslaan.add(s.van);
+          break;
+        case 'bouwen':
+          o.overslaan.add(s.plan);
+          o.voor = null;
+          break;
+        case 'wegbrengen':
+          if (s.naar) o.overslaan.add(s.naar);
+          else {
+            // Zelfs bij zijn eigen hut komt hij niet: hier neerleggen.
+            this.w.stammen.strooi(o.x, o.y, o.stammen);
+            o.stammen = 0;
+          }
+          break;
+        case 'afgeven':
+          this.laatVallen(o, s.naar);
+          break;
+      }
+    }
     o.werk = null;
     o.voor = null;
     this.kies(o);
@@ -112,6 +149,8 @@ export class Taken {
         return this.w.bouw.lijst.includes(s.van);
       case 'wegbrengen':
         return !s.naar || this.w.bouw.lijst.includes(s.naar);
+      case 'afgeven':
+        return s.naar !== 'wapenkamer' || this.w.bouw.lijst.includes(s.wk);
       default:
         return true;
     }
@@ -141,6 +180,7 @@ export class Taken {
         if (s.klok < t.hakSlagSeconden) return;
         s.klok = 0;
         this.w.hak(s.boom, o);
+        this.w.zwaai(o);
         if (s.boom.staat !== 'staat') this.klaar(o);
         return;
       }
@@ -223,12 +263,12 @@ export class Taken {
   private kiesHouthakker(o: Overlevende, hut: Bouwwerk): WerkStap | null {
     const t = instellingen.taken;
     if (!o.bijl) {
-      if ((hut.bijlen ?? 0) > 0) return { soort: 'bijlHalen', van: hut };
+      if ((hut.bijlen ?? 0) > 0 && !o.overslaan.has(hut)) return { soort: 'bijlHalen', van: hut };
       const wk = this.w.bouw.wapenkamer;
-      if (wk && (wk.bijlen ?? 0) > 0) return { soort: 'bijlHalen', van: wk };
+      if (wk && (wk.bijlen ?? 0) > 0 && !o.overslaan.has(wk)) return { soort: 'bijlHalen', van: wk };
       return null;
     }
-    const opslag = this.opslagMetPlek(hut);
+    const opslag = this.opslagMetPlek(hut, o);
     if (o.stammen >= t.draagStammen) return { soort: 'wegbrengen', naar: opslag, klok: 0 };
     // Losse stammen in de buurt (niet het stapeltje bij de hut zelf, dat is voor bouwers en de held).
     const stam = this.losseStam(hut, true, o);
@@ -238,7 +278,7 @@ export class Taken {
     if (!opslag && this.stapelBij(hut) >= 6) return null;
     const bezet = new Set<Boom>();
     for (const m of this.mensen()) if (m !== o && m.werk?.soort === 'hakken') bezet.add(m.werk.boom);
-    const boom = this.w.bos.boomBij(hut.x, hut.y, t.hakAfstand, (b) => !bezet.has(b) && b !== o.overslaan);
+    const boom = this.w.bos.boomBij(hut.x, hut.y, t.hakAfstand, (b) => !bezet.has(b) && !o.overslaan.has(b));
     return boom ? { soort: 'hakken', boom, klok: 0 } : null;
   }
 
@@ -249,7 +289,7 @@ export class Taken {
     let beste: Stam | null = null;
     let afstand = instellingen.taken.hakAfstand ** 2;
     for (const s of this.w.stammen.lijst) {
-      if (bezet.has(s) || s === o.overslaan) continue;
+      if (bezet.has(s) || o.overslaan.has(s)) continue;
       const d = (s.x - bij.x) ** 2 + (s.y - bij.y) ** 2;
       if (nietBijHut && d < 90 * 90) continue;
       if (d < afstand) {
@@ -268,11 +308,11 @@ export class Taken {
   }
 
   /** De dichtstbijzijnde opslag (af) waar nog plek in is, of null. */
-  private opslagMetPlek(bij: Punt): Bouwwerk | null {
+  private opslagMetPlek(bij: Punt, o: Overlevende): Bouwwerk | null {
     let beste: Bouwwerk | null = null;
     let afstand = Infinity;
     for (const b of this.w.bouw.opslagen) {
-      if (this.w.bouw.opslagVol(b)) continue;
+      if (this.w.bouw.opslagVol(b) || o.overslaan.has(b)) continue;
       const d = (b.x - bij.x) ** 2 + (b.y - bij.y) ** 2;
       if (d < afstand) {
         afstand = d;
@@ -307,7 +347,7 @@ export class Taken {
     let beste: Bouwwerk | null = null;
     let afstand = Infinity;
     for (const b of this.w.bouw.lijst) {
-      if (b.af || this.heeftNodig(b, stof) - this.onderweg(b, stof, o) <= 0) continue;
+      if (b.af || o.overslaan.has(b) || this.heeftNodig(b, stof) - this.onderweg(b, stof, o) <= 0) continue;
       const d = (b.x - bij.x) ** 2 + (b.y - bij.y) ** 2;
       if (d < afstand) {
         afstand = d;
@@ -334,7 +374,7 @@ export class Taken {
         o.voor = plan;
         return { soort: 'bouwen', plan, klok: 0 };
       }
-      return { soort: 'wegbrengen', naar: this.opslagMetPlek(o), klok: 0 };
+      return { soort: 'wegbrengen', naar: this.opslagMetPlek(o, o), klok: 0 };
     }
     // Iets halen voor een tekening: eerst lappen (licht), dan hout.
     const lapPlan = this.w.lappen() > 0 ? this.tekeningDie('lappen', wp, o) : null;
@@ -346,7 +386,7 @@ export class Taken {
     const houtPlan = this.tekeningDie('hout', wp, o);
     if (!houtPlan) return null;
     const aantal = Math.min(t.draagStammen, this.heeftNodig(houtPlan, 'hout') - this.onderweg(houtPlan, 'hout', o));
-    const opslag = this.opslagMetHout(houtPlan);
+    const opslag = this.opslagMetHout(houtPlan, o);
     o.voor = houtPlan;
     if (opslag) return { soort: 'halen', van: opslag, stof: 'hout', aantal, klok: 0 };
     const stam = this.losseStam(wp, false, o);
@@ -356,11 +396,11 @@ export class Taken {
   }
 
   /** De dichtstbijzijnde opslag (af) met hout erin, of null. */
-  private opslagMetHout(bij: Punt): Bouwwerk | null {
+  private opslagMetHout(bij: Punt, o: Overlevende): Bouwwerk | null {
     let beste: Bouwwerk | null = null;
     let afstand = Infinity;
     for (const b of this.w.bouw.opslagen) {
-      if (b.inhoud < instellingen.dragen.houtPerStam) continue;
+      if (b.inhoud < instellingen.dragen.houtPerStam || o.overslaan.has(b)) continue;
       const d = (b.x - bij.x) ** 2 + (b.y - bij.y) ** 2;
       if (d < afstand) {
         afstand = d;
@@ -372,30 +412,49 @@ export class Taken {
 
   // ---------------------------------------------------------------- looter
 
+  /** De wapenkamer waar hij buit heen kan brengen (er is er een en hij is niet onbereikbaar), of null. */
+  private wapenkamerVoor(o: Overlevende): Bouwwerk | null {
+    const wk = this.w.bouw.wapenkamer;
+    return wk && !o.overslaan.has(wk) ? wk : null;
+  }
+
+  /** Kan hij eten kwijt (er is plek in de proviand en hij kan er komen)? */
+  private proviandVoor(o: Overlevende): boolean {
+    return !o.overslaan.has(this.w.proviand) && this.w.proviand.eten < this.w.proviand.max;
+  }
+
   private kiesLooter(o: Overlevende, post: Bouwwerk): WerkStap | null {
     const b = o.buit;
     if (b) {
-      if (b.eten > 0) return { soort: 'afgeven', naar: 'proviand', klok: 0 };
-      if ((b.kogels > 0 || b.bijlen > 0 || b.pistolen > 0) && this.w.bouw.wapenkamer) return { soort: 'afgeven', naar: 'wapenkamer', klok: 0 };
+      if (b.eten > 0) {
+        if (!o.overslaan.has(this.w.proviand)) return { soort: 'afgeven', naar: 'proviand', klok: 0 };
+        b.eten = 0; // kan hij niet kwijt: laten liggen
+      }
+      if (b.kogels > 0 || b.bijlen > 0 || b.pistolen > 0) {
+        const wk = this.wapenkamerVoor(o);
+        if (wk) return { soort: 'afgeven', naar: 'wapenkamer', wk, klok: 0 };
+        this.laatVallen(o, 'wapenkamer');
+      }
       if (b.lappen > 0 || b.munten > 0) return { soort: 'afgeven', naar: 'post', klok: 0 };
       o.buit = null;
     }
     const bezet = new Set<Lichaam>();
     for (const m of this.mensen()) if (m !== o && m.werk?.soort === 'looten') bezet.add(m.werk.lichaam);
-    const l = this.w.lichamen.dichtstbij(post.x, post.y, instellingen.taken.zoekAfstand, (x) => !bezet.has(x) && x !== o.overslaan && this.iets(x));
+    const l = this.w.lichamen.dichtstbij(post.x, post.y, instellingen.taken.zoekAfstand, (x) => !bezet.has(x) && !o.overslaan.has(x) && this.iets(x, o));
     return l ? { soort: 'looten', lichaam: l, klok: 0 } : null;
   }
 
-  /** Is er iets in dit lichaam dat een looter mee kan nemen? */
-  private iets(l: Lichaam): boolean {
+  /** Is er iets in dit lichaam dat deze looter mee kan nemen én kwijt kan? */
+  private iets(l: Lichaam, o: Overlevende): boolean {
     if (!l.doorzocht) return true;
-    if (l.eten > 0 && this.w.proviand.eten < this.w.proviand.max) return true;
-    return !!this.w.bouw.wapenkamer && (l.kogels > 0 || l.bijl || l.pistool);
+    if (l.eten > 0 && this.proviandVoor(o)) return true;
+    return !!this.wapenkamerVoor(o) && (l.kogels > 0 || l.bijl || l.pistool);
   }
 
   /**
    * De buit uit een lichaam: lappen en munten (de eerste keer), eten zoveel als in de proviand past, en kogels, wapens
-   * en gereedschap alleen als er een wapenkamer is. Is het lichaam leeg, dan verdwijnt het.
+   * en gereedschap alleen als hij ze ergens kwijt kan (een wapenkamer). Wat hij niet mee kan nemen, blijft liggen.
+   * Is het lichaam leeg, dan verdwijnt het.
    */
   private neemBuit(o: Overlevende, l: Lichaam): void {
     const b = o.buit ?? legeBuit();
@@ -406,11 +465,13 @@ export class Taken {
       l.lappen = 0;
       l.doorzocht = true;
     }
-    const plek = Math.max(0, this.w.proviand.max - this.w.proviand.eten);
-    const eten = Math.min(l.eten, plek);
-    b.eten += eten;
-    l.eten -= eten;
-    if (this.w.bouw.wapenkamer) {
+    if (this.proviandVoor(o)) {
+      const plek = Math.max(0, this.w.proviand.max - this.w.proviand.eten);
+      const eten = Math.min(l.eten, plek);
+      b.eten += eten;
+      l.eten -= eten;
+    }
+    if (this.wapenkamerVoor(o)) {
       b.kogels += l.kogels;
       l.kogels = 0;
       if (l.bijl) b.bijlen++;
@@ -420,6 +481,25 @@ export class Taken {
     }
     o.buit = b;
     if (l.kogels <= 0 && l.eten <= 0 && !l.bijl && !l.pistool) this.w.lichamen.weg(l);
+  }
+
+  /** Buit die hij niet kwijt kan (de plek is weg, vol of onbereikbaar): laten vallen, zodat hij verder kan. */
+  private laatVallen(o: Overlevende, wat: 'proviand' | 'wapenkamer' | 'post'): void {
+    const b = o.buit;
+    if (!b) return;
+    if (wat === 'proviand') {
+      b.eten = 0;
+      o.overslaan.add(this.w.proviand);
+    } else if (wat === 'wapenkamer') {
+      b.kogels = 0;
+      b.bijlen = 0;
+      b.pistolen = 0;
+      const wk = this.w.bouw.wapenkamer;
+      if (wk) o.overslaan.add(wk);
+    } else {
+      // Lappen en munten horen bij het kamp (de tellers): die komen er altijd, ook als hij de post niet haalt.
+      this.geefAf(o, 'post');
+    }
   }
 
   /** De buit afgeven op de plek waar hij nu is. */
@@ -496,10 +576,7 @@ export class Taken {
         return s.lichaam;
       case 'afgeven':
         if (s.naar === 'proviand') return this.w.proviand.standPlek(nummer);
-        if (s.naar === 'wapenkamer') {
-          const wk = this.w.bouw.wapenkamer;
-          return wk ? this.voor(wk, nummer) : null;
-        }
+        if (s.naar === 'wapenkamer') return this.voor(s.wk, nummer);
         return g ? this.voor(g, nummer) : null;
       case 'wachten':
         return g ? this.voor(g, nummer) : null;

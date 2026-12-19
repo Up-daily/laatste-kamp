@@ -310,6 +310,7 @@ export class SpelScene extends Phaser.Scene {
       lichamen: this.lichamen,
       proviand: this.proviand,
       hak: (boom, van) => this.hak(boom, van),
+      zwaai: (o) => this.overlevenden.zwaai(o),
       lappen: () => this.held.lappen,
       neemLappen: (aantal) => {
         const n = Math.max(0, Math.min(aantal, this.held.lappen));
@@ -1155,8 +1156,31 @@ export class SpelScene extends Phaser.Scene {
   bijlGehad = false;
 
   /** De held geeft zijn hakbijl af aan een houthakkershut (sinds 0.21.0). Geeft false als hij er geen heeft. */
+  /**
+   * Welke werkplekken van een houthakkershut een hakbijl hebben (sinds 0.23.0: elke houthakker heeft zijn eigen bijl
+   * nodig). Eerst de werkers die er een dragen, daarna de bijlen die in de hut liggen (voor wie er nog geen heeft, en
+   * anders voor een lege werkplek).
+   */
+  hutBijlen(hut: Bouwwerk): boolean[] {
+    const werkers = this.overlevenden.bezetting(hut);
+    const plekken: boolean[] = [];
+    for (let i = 0; i < instellingen.taken.werkplekken; i++) {
+      const o = werkers[i];
+      plekken.push(!!o && o.bijl && o.werkGebouw === hut);
+    }
+    let los = hut.bijlen ?? 0;
+    for (let i = 0; i < plekken.length && los > 0; i++) {
+      if (plekken[i]) continue;
+      plekken[i] = true;
+      los--;
+    }
+    return plekken;
+  }
+
   geefBijlAan(hut: Bouwwerk): boolean {
-    if (hut.soort !== 'houthakkershut' || !this.held.verlies('bijl')) return false;
+    // Alle werkplekken hebben al een bijl: hij houdt de zijne.
+    if (hut.soort !== 'houthakkershut' || this.hutBijlen(hut).every((b) => b)) return false;
+    if (!this.held.verlies('bijl')) return false;
     hut.bijlen = (hut.bijlen ?? 0) + 1;
     geluid.speel('houtLeggen', hut);
     return true;

@@ -15,6 +15,7 @@ import { palet, zeldzaamheidKleur } from '../stijl/palet';
 import { letters } from '../stijl/letters';
 import { teksten, taal, vasteParen, zetTaal } from '../teksten/taal';
 import { uiterlijk, type KleineBalk, type Levensbalk, type MuntenTeller, type Teller, type Vakje } from '../uiterlijk/uiterlijk';
+import { tekenPistool } from '../uiterlijk/vormen';
 import { icoon, type IcoonNaam } from '../uiterlijk/iconen';
 import { isErEenNieuweVersie, laadNieuweVersie, versie, versieDatum } from '../systemen/versie';
 import { wapens, zeldzaamheden, type WapenNaam, type Zeldzaamheid } from '../config/wapens';
@@ -29,7 +30,8 @@ import { meting, zetRust } from '../systemen/zuinig';
 import type { Bouwwerk, GebouwSoort, Vorm } from '../systemen/Bouwwerken';
 import { isTaak, TAAK_SOORTEN } from '../systemen/taaksoort';
 import { scherm, isDwars, SCHERM_VERANDERD, zetToetsenbordOpen } from '../scherm';
-import { Invoervelden } from '../menu/Invoervelden';
+import { Invoervelden, Naamveld } from '../menu/Invoervelden';
+import type { Overlevende } from '../systemen/Overlevenden';
 import { ditApparaat, verstuur } from '../systemen/feedback';
 import { isTestmodus, kiesManifest, zetTestmodusAan, zetTestmodusUit } from '../systemen/proefomgeving';
 import {
@@ -193,6 +195,10 @@ export class HudScene extends Phaser.Scene {
   private afbreekBord: Phaser.GameObjects.Container | null = null;
   /** Het aanstel-bord van een taakgebouw (sinds 0.21.0). */
   private aanstelBord: Phaser.GameObjects.Container | null = null;
+  /** Het bordje van één overlevende (sinds 0.23.0): zijn naam (aan te passen) en waar hij werkt. */
+  private mensBord: Phaser.GameObjects.Container | null = null;
+  private mensNaam: Naamveld | null = null;
+  private mensVan: Overlevende | null = null;
   /** De bouwstand: tekenen met één duim op een vlak over het spel (zo start de joystick niet). */
   private bouwStand: {
     modus: 'muur' | GebouwSoort | 'weg' | 'poort';
@@ -355,7 +361,7 @@ export class HudScene extends Phaser.Scene {
     if (this.bouwStand && isGebouw(this.bouwStand.modus)) this.toonOpslag();
     if (this.bouwStand?.muurVuil) this.werkMuurBij();
     // Zuinig: staat het spel stil (pauze, een bord, game over), dan rustig aan (weinig beelden per seconde).
-    zetRust(this.gepauzeerd || this.heldBord !== null || this.bouwBord !== null || this.afbreekBord !== null || this.aanstelBord !== null || this.spel.isOver);
+    zetRust(this.gepauzeerd || this.heldBord !== null || this.bouwBord !== null || this.afbreekBord !== null || this.aanstelBord !== null || this.mensBord !== null || this.spel.isOver);
     this.werkAftellingBij();
 
     // De joystick werkt niet als de telefoon dwars is, bij game over, bij pauze,
@@ -896,6 +902,12 @@ export class HudScene extends Phaser.Scene {
       this.sluitProviandBord();
       return;
     }
+    if (this.mensBord) {
+      // Tik naast het bordje: klaar met typen, of (als je niet typte) dicht.
+      if (document.activeElement === this.mensNaam?.veld) this.mensNaam?.veld.blur();
+      else if (!this.mensBord.getBounds().contains(p.x, p.y)) this.sluitMensBord();
+      return;
+    }
     if (this.gepauzeerd || this.heldBord || this.bouwBord || this.afbreekBord || this.aanstelBord || this.bouwStand || this.spel.isOver) return;
     const hier = this.cameras.main.getWorldPoint(p.x, p.y);
     const plek = this.opKaart(hier.x, hier.y);
@@ -909,10 +921,14 @@ export class HudScene extends Phaser.Scene {
       this.toonAanstelBord(huis);
       return;
     }
+    // Overdag (sinds 0.23.0): tik op een overlevende voor zijn bordje (naam en werk).
     // 's Nachts (sinds 0.18.0): tik op een overlevende om hem te kiezen, en daarna op de muur om hem erheen te sturen.
     const ov = this.spel.overlevenden;
-    if (this.spel.fase !== 'nacht') return;
     const wie = ov.bij(plek, instellingen.overlevenden.tikBereik / this.spel.zoom);
+    if (this.spel.fase !== 'nacht') {
+      if (wie && wie.stand !== 'wacht') this.toonMensBord(wie);
+      return;
+    }
     if (wie) {
       ov.kies(ov.gekozen === wie ? null : wie);
       return;
@@ -1287,7 +1303,9 @@ export class HudScene extends Phaser.Scene {
   /**
    * Het aanstel-bord van een taakgebouw (tik op het gebouw): bovenaan de werkplekken (wie er werkt, met "Weg"; een
    * wissel die pas na het slapen ingaat, staat erbij), daaronder iedereen die je kunt kiezen. Wat niet kan, is grijs.
-   * Bij de houthakkershut ook de hakbijlen die erin liggen en een knop om je eigen hakbijl af te geven.
+   * Bij de houthakkershut (sinds 0.23.0) per werkplek een hakbijl (vol of vaag: wel of geen bijl) en een knop om je
+   * eigen hakbijl af te geven. Bij de barak (sinds 0.23.0) bovenaan een pistool met het aantal vrije wapens in de
+   * wapenkamer ("0" in het rood): zonder wapen zijn de namen grijs.
    */
   toonAanstelBord(b: Bouwwerk): void {
     this.sluitAanstelBord();
@@ -1302,10 +1320,12 @@ export class HudScene extends Phaser.Scene {
     const vol = werkers.length >= plekken;
     const kandidaten = ov.lijst.filter((o) => o.stand !== 'wacht' && !werkers.includes(o));
     const hut = b.soort === 'houthakkershut';
+    const barak = b.soort === 'barak';
+    const bijlen = hut ? spel.hutBijlen(b) : [];
     const kolommen = 3;
     const kandidaatRijen = Math.ceil(kandidaten.length / kolommen);
     const breedte = 340;
-    const hoogte = 70 + (hut ? 84 : 0) + plekken * 50 + 12 + kandidaatRijen * 46 + 10 + 46 + 22;
+    const hoogte = 70 + (hut ? 58 : 0) + (barak ? 46 : 0) + plekken * 50 + 12 + kandidaatRijen * 46 + 10 + 46 + 22;
     const kop = this.tekst(teksten.bouwen[b.soort], letters.marker, 26, palet.gloed.hex).setShadow(1, 2, palet.nachtzwart.hex, 0, false, true);
     const bord = uiterlijk.bord(this, breedte, hoogte, kop);
     const boven = -hoogte / 2;
@@ -1313,14 +1333,23 @@ export class HudScene extends Phaser.Scene {
     const delen: Phaser.GameObjects.GameObject[] = [bord];
     let y = boven + 70;
     if (hut) {
-      delen.push(this.tekst(t.bijlen(b.bijlen ?? 0), letters.marker, 20, palet.oudPapier.hex).setOrigin(0.5).setPosition(0, y + 8));
       const geef = this.knop(t.geefBijl, 240, 46, 18, () => {
         if (spel.geefBijlAan(b)) this.toonAanstelBord(b);
-      }).setPosition(0, y + 50);
+      }).setPosition(0, y + 23);
       this.metIcoon(geef, 'hakbijl', 240, 40);
-      if (!spel.held.heeft('bijl')) geef.setAlpha(0.35).disableInteractive();
+      if (!spel.held.heeft('bijl') || bijlen.every((x) => x)) geef.setAlpha(0.35).disableInteractive();
       delen.push(geef);
-      y += 84;
+      y += 58;
+    }
+    if (barak) {
+      // Hoeveel wapens er vrij zijn: een pistool met het getal (rood als het 0 is).
+      const vrij = spel.bouw.wapenkamer?.pistolen ?? 0;
+      delen.push(tekenPistool(this.add.graphics()).setScale(1.3).setPosition(-22, y + 18));
+      const getal = this.tekst(String(vrij), letters.stencil, 30, vrij > 0 ? palet.oudPapier.hex : palet.roest.hex).setOrigin(0, 0.5).setPosition(8, y + 18);
+      // Rood op hout is donker: een lichte rand eromheen maakt de 0 goed leesbaar.
+      if (vrij <= 0) getal.setStroke(palet.oudPapier.hex, 4);
+      delen.push(getal);
+      y += 46;
     }
     // De werkplekken.
     for (let i = 0; i < plekken; i++) {
@@ -1328,12 +1357,15 @@ export class HudScene extends Phaser.Scene {
       const ry = y + 21;
       const vak = this.add.rectangle(0, ry, breedte - 60, 42, palet.nachtzwart.getal, 0.35).setStrokeStyle(2, palet.nachtzwart.getal, 0.6);
       delen.push(vak);
+      // Houthakkershut: een hakbijl per werkplek (vaag als er geen is).
+      if (hut) delen.push(icoon(this, 'hakbijl', 30).setPosition(-breedte / 2 + 50, ry).setAlpha(bijlen[i] ? 1 : 0.22));
+      const naamX = -breedte / 2 + (hut ? 72 : 44);
       if (!o) {
         delen.push(this.tekst(t.vrij, letters.marker, 20, palet.oudPapier.hex).setAlpha(0.5).setOrigin(0.5).setPosition(0, ry));
       } else {
         const wissel = o.gepland !== undefined;
-        delen.push(this.tekst(o.naam, letters.stencil, 20, palet.oudPapier.hex).setOrigin(0, 0.5).setPosition(-breedte / 2 + 44, wissel ? ry - 8 : ry));
-        if (wissel) delen.push(this.tekst(t.naSlapen, letters.marker, 15, palet.gloed.hex).setOrigin(0, 0.5).setPosition(-breedte / 2 + 44, ry + 11));
+        delen.push(this.pasIn(this.tekst(o.naam, letters.stencil, 20, palet.oudPapier.hex).setOrigin(0, 0.5).setPosition(naamX, wissel ? ry - 8 : ry), breedte / 2 - 125 - naamX));
+        if (wissel) delen.push(this.tekst(t.naSlapen, letters.marker, 15, palet.gloed.hex).setOrigin(0, 0.5).setPosition(naamX, ry + 11));
         delen.push(this.knop(t.weg, 86, 34, 16, () => {
           ov.haalWeg(o);
           this.toonAanstelBord(b);
@@ -1357,6 +1389,74 @@ export class HudScene extends Phaser.Scene {
     delen.push(this.knop(t.sluiten, 160, 46, 18, () => this.sluitAanstelBord()).setY(y + 23));
     const { breedte: sb, hoogte: sh } = scherm;
     this.aanstelBord = this.add.container(sb / 2, sh / 2, delen).setDepth(99).setScale(Math.min(1, (sb - 16) / breedte, (sh - 40) / hoogte));
+  }
+
+  /**
+   * Het bordje van één overlevende: zijn naam in een tekstvak (aan te passen, zoals bij de feedback) en daaronder waar
+   * hij werkt (het icoon en de naam van het gebouw, of "geen taak"; een wissel die nog komt staat erbij). Geen uitleg.
+   */
+  toonMensBord(o: Overlevende): void {
+    this.sluitMensBord();
+    const ov = this.spel.overlevenden;
+    const t = teksten.taken;
+    this.joystick.loslaten();
+    this.toonBouwLaag();
+    const breedte = 290;
+    const hoogte = 214;
+    const boven = -hoogte / 2;
+    const leeg = this.tekst('', letters.marker, 10, palet.oudPapier.hex);
+    const bord = uiterlijk.bord(this, breedte, hoogte, leeg);
+    const delen: Phaser.GameObjects.GameObject[] = [bord];
+    // Waar hij werkt (en waar hij na het slapen gaat werken).
+    const werk = o.werkGebouw;
+    const wy = boven + 104;
+    if (werk && isTaak(werk.soort)) {
+      delen.push(icoon(this, werk.soort, 34).setPosition(-breedte / 2 + 44, wy));
+      delen.push(this.pasIn(this.tekst(teksten.bouwen[werk.soort], letters.marker, 22, palet.oudPapier.hex).setOrigin(0, 0.5).setPosition(-breedte / 2 + 70, wy), breedte - 100));
+    } else {
+      delen.push(this.tekst(t.geenTaak, letters.marker, 22, palet.oudPapier.hex).setAlpha(0.6).setOrigin(0.5).setPosition(0, wy));
+    }
+    const straks = ov.doelGebouw(o);
+    if (o.gepland !== undefined && straks !== werk) {
+      const naar = straks && isTaak(straks.soort) ? teksten.bouwen[straks.soort] : t.geenTaak;
+      delen.push(this.pasIn(this.tekst(`${t.naSlapen}: ${naar}`, letters.marker, 16, palet.gloed.hex).setOrigin(0.5).setPosition(0, wy + 28), breedte - 40));
+    }
+    delen.push(this.knop(t.sluiten, 140, 46, 18, () => this.sluitMensBord()).setY(boven + hoogte - 38));
+    const { breedte: sb, hoogte: sh } = scherm;
+    const schaal = Math.min(1, (sb - 16) / breedte, (sh - 40) / hoogte);
+    // Bovenin (onder de inkeping), zodat het toetsenbord van de telefoon het niet bedekt.
+    const y = scherm.veiligBoven + 12 + (hoogte / 2) * schaal;
+    this.mensBord = this.add.container(sb / 2, y, delen).setDepth(99).setScale(schaal);
+    this.mensVan = o;
+    if (!this.mensNaam) {
+      this.mensNaam = new Naamveld(instellingen.taken.maxNaam);
+      this.mensNaam.veld.addEventListener('focus', () => zetToetsenbordOpen(true));
+      this.mensNaam.veld.addEventListener('blur', () => {
+        zetToetsenbordOpen(false);
+        this.bewaarNaam();
+      });
+    }
+    const vb = (breedte - 50) * schaal;
+    this.mensNaam.veld.placeholder = t.naam;
+    this.mensNaam.toon({ x: sb / 2 - vb / 2, y: y + (boven + 26) * schaal, breedte: vb, hoogte: 44 * schaal }, o.naam);
+  }
+
+  /** De naam uit het tekstvak bewaren (leeg: hij houdt zijn oude naam). */
+  private bewaarNaam(): void {
+    const o = this.mensVan;
+    if (!o || !this.mensNaam) return;
+    const naam = this.mensNaam.veld.value.trim().slice(0, instellingen.taken.maxNaam);
+    if (naam) o.naam = naam;
+  }
+
+  private sluitMensBord(): void {
+    if (!this.mensBord) return;
+    this.bewaarNaam();
+    this.mensNaam?.verberg();
+    this.mensBord.destroy();
+    this.mensBord = null;
+    this.mensVan = null;
+    if (!this.bouwBord && !this.afbreekBord && !this.aanstelBord) this.bouwLaag?.setVisible(false);
   }
 
   private sluitAanstelBord(): void {

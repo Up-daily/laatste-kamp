@@ -145,6 +145,8 @@ export const teksten: Teksten = {
     bijlen: (n: number) => `axes: ${n}`,
     geenWapen: 'no weapon',
     sluiten: 'Close',
+    geenTaak: 'no task',
+    naam: 'Name',
   },
   namen: ['Ada', 'Bram', 'Cor', 'Dina', 'Eef', 'Frits', 'Gijs', 'Hanna', 'Ivo', 'Joke', 'Kees', 'Lot', 'Mats', 'Noor', 'Otto', 'Pien', 'Rik', 'Sem', 'Tess', 'Wim'],
   haalbaarheid: {

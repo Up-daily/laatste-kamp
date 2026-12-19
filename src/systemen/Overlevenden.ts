@@ -46,6 +46,8 @@ import Phaser from 'phaser';
 import { instellingen } from '../config/instellingen';
 import { palet } from '../stijl/palet';
 import { uiterlijk } from '../uiterlijk/uiterlijk';
+import { icoonTextuur } from '../uiterlijk/iconen';
+import { scherm } from '../scherm';
 import type { Bos } from './Bos';
 import type { Tent, Tenten } from './Tenten';
 import type { Proviand } from './Proviand';
@@ -95,7 +97,6 @@ export interface Overlevende {
   beeld: Phaser.GameObjects.Image;
   /** Het lege blikje boven zijn hoofd (honger) en het hongerbalkje. */
   hongerTeken: Phaser.GameObjects.Container;
-  balk: KleineBalk;
   /** Leven (sinds 0.17.0) en het balkje dat je ziet als hij gewond is. */
   leven: number;
   max: number;
@@ -146,10 +147,23 @@ export interface Overlevende {
   stammen: number;
   lappen: number;
   buit: Buit | null;
-  /** Vastgelopen op weg naar zijn werk: hoe lang al, waar hij vorig beeld was, en wat hij daarom overslaat. */
+  /**
+   * Vastgelopen op weg naar zijn werk (sinds 0.23.0 gemeten aan of hij dichter bij zijn doel komt, niet of hij beweegt:
+   * tegen een hoek aan wiebelt hij wel, maar komt hij nergens): hoe lang al, de kleinste afstand tot het doel tot nu
+   * toe, voor welk doel, en wat hij de rest van de dag overslaat (bomen, stammen, lichamen en gebouwen die hij niet
+   * kon bereiken).
+   */
+  /**
+   * Wat je op hem ziet (sinds 0.23.0): de stammen op zijn rug en de hakbijl die hij zwaait. Pas gemaakt als hij voor
+   * het eerst iets draagt; daarna alleen opnieuw opgebouwd als het aantal stammen of de bijl verandert.
+   */
+  drager: Phaser.GameObjects.Container | null;
+  dragerStammen: number;
+  dragerBijl: Phaser.GameObjects.Image | null;
   vastKlok: number;
-  vorig: Punt;
-  overslaan: object | null;
+  vastBest: number;
+  vastDoel: Punt;
+  overslaan: Set<object>;
 }
 
 /** Wat er gebeurde in één stap (voor meldingen en geluid in SpelScene). */
@@ -188,6 +202,8 @@ export class Overlevenden {
   /** Wie de speler gekozen heeft (om naar de muur te sturen), en de ring om hem heen. */
   gekozen: Overlevende | null = null;
   private ring: Phaser.GameObjects.Arc | null = null;
+  /** Is het nu nacht (tussen nieuweNacht en nieuweDag)? */
+  private isNacht = false;
   /** Het dagwerk (sinds 0.21.0); SpelScene maakt het. */
   taken: Taken | null = null;
   /** Een gereedschap of wapen komt terug als iemand zijn taak verliest (SpelScene legt het in de wapenkamer of de hut). */
@@ -308,19 +324,16 @@ export class Overlevenden {
   private maak(x: number, y: number, tent: Tent | null, plek: number): Overlevende {
     const beeld = uiterlijk.overlevende(this.scene).setPosition(x, y).setDepth(this.diepte).setRotation(Math.random() * Math.PI * 2);
     const hongerTeken = uiterlijk.hongerTeken(this.scene).setDepth(this.diepte + 1).setVisible(false);
-    const balk = uiterlijk.hongerBalk(this.scene);
-    balk.beeld.setDepth(this.diepte + 1).setVisible(false);
-    balk.zet(1);
     const levenBalk = uiterlijk.heldBalk(this.scene);
     levenBalk.beeld.setDepth(this.diepte + 1).setVisible(false).setScale(0.7);
     levenBalk.zet(1);
     const { leven, kogelsDragen } = instellingen.overlevenden;
     return {
-      x, y, stand: 'wacht', tent, plek, honger: volleBalk(), wilEten: false, naar: 'tent', denk: Math.random() * 0.5, doel: { x, y }, beeld, hongerTeken, balk,
+      x, y, stand: 'wacht', tent, plek, honger: volleBalk(), wilEten: false, naar: 'tent', denk: Math.random() * 0.5, doel: { x, y }, beeld, hongerTeken,
       leven, max: leven, levenBalk, kogels: kogelsDragen, schietKlok: 0, taak: 'thuis', post: null, route: [], opMuur: false, doelZombie: null,
       buiten: 'zit', wachtDagen: 0, handmatig: false, omMuur: null, muurKlok: 0, muurDoel: { x: 0, y: 0 },
       naam: teksten.namen[this.naamTeller++ % teksten.namen.length], werkGebouw: null, gepland: undefined, slaapt: false, bijl: false, pistool: false,
-      werk: null, voor: null, stammen: 0, lappen: 0, buit: null, vastKlok: 0, vorig: { x, y }, overslaan: null,
+      werk: null, voor: null, stammen: 0, lappen: 0, buit: null, drager: null, dragerStammen: 0, dragerBijl: null, vastKlok: 0, vastBest: Infinity, vastDoel: { x: 0, y: 0 }, overslaan: new Set(),
     };
   }
 
@@ -358,9 +371,12 @@ export class Overlevenden {
    * (zonder dat hij gerekruteerd is), vertrekt het bos in.
    */
   nieuweDag(): void {
+    this.isNacht = false;
     for (const o of this.lijst) {
       if (o.stand !== 'wacht') {
         o.wilEten = true;
+        // Een nieuwe dag: wat gisteren onbereikbaar was, probeert hij opnieuw (sinds 0.23.0).
+        o.overslaan.clear();
         // Wie 's nachts sliep (iedereen behalve de bewakers), wordt wakker: een geplande taak gaat nu in (sinds 0.21.0).
         if (this.baan(o) !== 'bewaker') {
           this.pasToe(o);
@@ -388,6 +404,7 @@ export class Overlevenden {
    * honger hebben.
    */
   nieuweNacht(): number {
+    this.isNacht = true;
     // Bewakers sliepen overdag: hun slaap is om, een geplande taak gaat nu in (sinds 0.21.0). Dagwerkers stoppen en gaan
     // naar hun tent om te slapen.
     for (const o of this.lijst) {
@@ -462,8 +479,9 @@ export class Overlevenden {
   }
 
   /**
-   * Iemand aanstellen in een taakgebouw. Gaat pas in na zijn volgende slaap (`meteen`: nu, voor het testmenu en de
-   * tests). Geeft false als het niet kan: alle werkplekken bezet, of (barak) geen wapen in de wapenkamer.
+   * Iemand aanstellen in een taakgebouw. Had hij nog geen taak, dan begint hij meteen (sinds 0.23.0); een wissel van
+   * taak gaat pas in na zijn volgende slaap (`meteen`: toch nu, voor het testmenu en de tests). Geeft false als het niet
+   * kan: alle werkplekken bezet, of (barak) geen wapen in de wapenkamer.
    */
   stelAan(o: Overlevende, b: Bouwwerk, meteen = false): boolean {
     if (o.stand === 'wacht' || !isTaak(b.soort)) return false;
@@ -475,7 +493,15 @@ export class Overlevenden {
     // Een wapen dat hij voor een andere (geplande) barak kreeg, gaat meteen terug.
     if (o.pistool && b.soort !== 'barak' && this.baan(o) !== 'bewaker') this.geefWapenTerug(o);
     o.gepland = b === o.werkGebouw ? undefined : b;
-    if (meteen) this.pasToe(o);
+    if (meteen || !o.werkGebouw) {
+      this.pasToe(o);
+      // Midden in de nacht bewaker geworden: wakker worden, kogels mee en een post kiezen.
+      if (this.isNacht && this.baan(o) === 'bewaker') {
+        this.zetSlaap(o, false);
+        if (!this.wapenkamer()) o.kogels = Math.max(o.kogels, instellingen.overlevenden.kogelsDragen);
+        this.verdeelPosten();
+      }
+    }
     return true;
   }
 
@@ -527,9 +553,9 @@ export class Overlevenden {
     if (o.slaapt === slaapt) return;
     o.slaapt = slaapt;
     o.beeld.setVisible(!slaapt);
+    o.drager?.setVisible(!slaapt);
     if (slaapt) {
       o.hongerTeken.setVisible(false);
-      o.balk.beeld.setVisible(false);
       o.levenBalk.beeld.setVisible(false);
       if (this.gekozen === o) this.kies(null);
     }
@@ -865,7 +891,7 @@ export class Overlevenden {
     o.leven = 0; // zombies die op hem afgingen, laten hem los
     o.beeld.destroy();
     o.hongerTeken.destroy();
-    o.balk.beeld.destroy();
+    o.drager?.destroy();
     o.levenBalk.beeld.destroy();
     this.lijst.splice(this.lijst.indexOf(o), 1);
   }
@@ -882,7 +908,7 @@ export class Overlevenden {
     u.vertrokken.length = 0;
     u.gevlucht.length = 0;
     const { snelheid, beslisSeconden, verBeslisSeconden, nachtBeslisSeconden, herstelPerSeconde } = instellingen.overlevenden;
-    const { sterfSeconden, toonOnder } = instellingen.honger;
+    const { sterfSeconden } = instellingen.honger;
     const nacht = fase === 'nacht';
     for (const o of this.lijst) {
       if (o.stand !== 'wacht') {
@@ -930,31 +956,39 @@ export class Overlevenden {
       // Dagwerk (sinds 0.21.0): komt hij op weg naar zijn werk niet verder (iets staat in de weg)? Is hij er bijna,
       // dan is het goed zo; anders slaat hij dit doel over en kiest hij iets anders.
       if (!nacht && o.werk && o.stand === 'loopt' && o.route.length === 0 && this.taken) {
-        const bewogen = Math.hypot(o.x - o.vorig.x, o.y - o.vorig.y);
-        o.vastKlok = bewogen < snelheid * dt * 0.25 ? o.vastKlok + dt : 0;
+        const afstand = Math.hypot(o.doel.x - o.x, o.doel.y - o.y);
+        if (o.vastDoel.x !== o.doel.x || o.vastDoel.y !== o.doel.y) {
+          // Een nieuw doel: opnieuw meten.
+          o.vastDoel.x = o.doel.x;
+          o.vastDoel.y = o.doel.y;
+          o.vastBest = afstand;
+          o.vastKlok = 0;
+        } else if (afstand < o.vastBest - instellingen.taken.vastVooruit) {
+          o.vastBest = afstand;
+          o.vastKlok = 0;
+        } else o.vastKlok += dt;
         if (o.vastKlok > instellingen.taken.vastSeconden) {
           o.vastKlok = 0;
-          if (Math.hypot(o.doel.x - o.x, o.doel.y - o.y) < instellingen.taken.bijnaAfstand) o.stand = 'thuis';
+          o.vastBest = Infinity;
+          if (afstand < instellingen.taken.bijnaAfstand) o.stand = 'thuis';
           else this.taken.geefOp(o);
         }
       }
-      o.vorig.x = o.x;
-      o.vorig.y = o.y;
       // Dagwerk (sinds 0.21.0): op de plek van zijn stap loopt het klokje (hakken, oppakken, looten, ...).
       if (!nacht && o.werk && this.taken) {
         if (aan) this.taken.stap(o, 0);
         else if (o.stand === 'thuis') this.taken.stap(o, dt);
       }
+      if (o.stammen !== o.dragerStammen) this.zetRug(o);
+      if (o.drager) o.drager.setRotation(o.beeld.rotation);
       // Beslissen: een paar keer per seconde, buiten beeld minder vaak.
       o.denk -= dt;
       if (o.denk > 0) continue;
       o.denk = zicht.contains(o.x, o.y) ? (nacht ? nachtBeslisSeconden : beslisSeconden) : verBeslisSeconden;
       this.beslis(o, !nacht);
-      // Honger zichtbaar: het balkje onder de helft, het lege blikje als hij honger heeft, en hij wordt bleker
-      // naarmate zijn leven zakt.
+      // Honger zichtbaar: alleen het lege blikje als hij honger heeft (sinds 0.23.0 geen balkje meer, dat leek op een
+      // levensbalk), en hij wordt bleker naarmate zijn leven zakt.
       const honger = heeftHonger(o.honger);
-      o.balk.zet(o.honger.balk);
-      o.balk.beeld.setVisible(!o.slaapt && o.honger.balk < toonOnder);
       o.hongerTeken.setVisible(!o.slaapt && honger);
       o.beeld.setAlpha(honger ? 0.45 + 0.55 * (1 - o.honger.leeg / sterfSeconden) : 1);
     }
@@ -1201,10 +1235,46 @@ export class Overlevenden {
     o.y = this.vuur.y + ny * ring + nx * kant * 2;
   }
 
+  /** De stammen op zijn rug (dwars over zijn schouders, zoals bij de held), alleen als het aantal verandert. */
+  private zetRug(o: Overlevende): void {
+    o.dragerStammen = o.stammen;
+    const d = this.drager(o);
+    const zichtbaar = Math.min(3, o.stammen);
+    // (De bijl blijft het laatste kind; de stammen staan ervoor.)
+    let stammen = d.list.filter((x) => x !== o.dragerBijl) as Phaser.GameObjects.Image[];
+    while (stammen.length < zichtbaar) {
+      const i = stammen.length;
+      const stam = uiterlijk.stam(this.scene).setPosition(-8 - i * 4, (i % 2) * 2 - 1).setRotation(Math.PI / 2 + (i % 2 ? 0.08 : -0.08));
+      d.addAt(stam.setScale(stam.scaleX * 0.85), 0);
+      stammen = d.list.filter((x) => x !== o.dragerBijl) as Phaser.GameObjects.Image[];
+    }
+    stammen.forEach((s, i) => s.setVisible(i < zichtbaar));
+    d.setVisible(o.beeld.visible);
+  }
+
+  private drager(o: Overlevende): Phaser.GameObjects.Container {
+    if (!o.drager) o.drager = this.scene.add.container(o.x, o.y).setDepth(this.diepte + 0.5);
+    return o.drager;
+  }
+
+  /** Een houthakker slaat met zijn bijl (sinds 0.23.0): een korte zwaai langs zijn voorkant, zoals de held. */
+  zwaai(o: Overlevende): void {
+    if (!o.beeld.visible) return;
+    const d = this.drager(o);
+    if (!o.dragerBijl) {
+      o.dragerBijl = this.scene.add.image(0, 0, icoonTextuur(this.scene, 'hakbijl', 40 * scherm.scherpte)).setDisplaySize(20, 20).setOrigin(0.2, 0.8);
+      d.add(o.dragerBijl);
+    }
+    const bijl = o.dragerBijl;
+    this.scene.tweens.killTweensOf(bijl);
+    bijl.setVisible(true).setPosition(8, 0).setRotation(-1.2);
+    this.scene.tweens.add({ targets: bijl, rotation: 1.1, duration: 260, ease: 'Cubic.easeIn', onComplete: () => bijl.setVisible(false) });
+  }
+
   private zetBeeld(o: Overlevende): void {
     o.beeld.setPosition(o.x, o.y);
+    o.drager?.setPosition(o.x, o.y).setRotation(o.beeld.rotation).setVisible(o.beeld.visible);
     o.hongerTeken.setPosition(o.x, o.y - 30);
-    o.balk.beeld.setPosition(o.x, o.y - 17);
     o.levenBalk.beeld.setPosition(o.x, o.y - 23);
   }
 

@@ -62,8 +62,9 @@ describe('wapens', () => {
     expect(wk.pistolen).toBe(0);
     // Het enige wapen is weg: de tweede kan niet.
     expect(ov.stelAan(b, barak)).toBe(false);
-    // Weghalen (nog voor de wissel is ingegaan): het wapen gaat meteen terug.
-    ov.haalWeg(a);
+    // Hij had nog geen taak: hij is meteen bewaker (sinds 0.23.0). Weghalen gaat in na zijn slaap; hier meteen.
+    expect(ov.baan(a)).toBe('bewaker');
+    ov.haalWeg(a, true);
     expect(a.pistool).toBe(false);
     expect(wk.pistolen).toBe(1);
   });
