@@ -14,6 +14,7 @@ import { instellingen } from '../config/instellingen';
 import { palet, zeldzaamheidKleur } from '../stijl/palet';
 import { letters } from '../stijl/letters';
 import { teksten, taal, vasteParen, zetTaal } from '../teksten/taal';
+import { nieuws } from '../teksten/nieuws';
 import { uiterlijk, type KleineBalk, type Levensbalk, type MuntenTeller, type Teller, type Vakje } from '../uiterlijk/uiterlijk';
 import { tekenPistool } from '../uiterlijk/vormen';
 import { icoon, type IcoonNaam } from '../uiterlijk/iconen';
@@ -140,6 +141,9 @@ export class HudScene extends Phaser.Scene {
   private pauzeKnop!: Phaser.GameObjects.Container;
   private pauzeLaag!: Phaser.GameObjects.Rectangle;
   private pauzeBord!: Phaser.GameObjects.Container;
+  /** Het bord "Wat is er nieuw" (sinds 0.24.2), alleen zolang het open is. */
+  private nieuwsBord: Phaser.GameObjects.Container | null = null;
+  private nieuwsMasker: Phaser.GameObjects.Graphics | null = null;
   private gepauzeerd = false;
   private kogelTeller!: Teller;
   private kogelsGetoond = -1;
@@ -2099,7 +2103,104 @@ export class HudScene extends Phaser.Scene {
     const taalKnop = this.knop(teksten.taal, 210, 44, 18, () => this.wisselTaal()).setY(93);
     // Feedback (sinds 0.22.0): een bordje om een idee of opmerking te sturen.
     const feedbackKnop = this.knop(teksten.feedback.knop, 170, 44, 18, () => this.openFeedback()).setY(143);
-    this.pauzeBord = this.add.container(0, 0, [bord, verder, held, geluidKnop, muziekKnop, taalKnop, feedbackKnop, versieTekst]).setDepth(97).setVisible(false);
+    // Het versienummer is aan te tikken (sinds 0.24.2): dan opent "Wat is er nieuw". Een streepje eronder laat zien
+    // dat het een knop is; het vak om te tikken is ruimer dan de tekst (goed te raken met een duim).
+    versieTekst.setAlpha(0.9);
+    const streep = this.add.rectangle(0, 199, 120, 1.5, palet.oudPapier.getal, 0.6);
+    const versieVak = this.add.rectangle(0, 191, 200, 34, palet.nachtzwart.getal, 0.001).setInteractive({ useHandCursor: true });
+    versieVak.on(Phaser.Input.Events.GAMEOBJECT_POINTER_UP, () => this.openNieuws());
+    this.pauzeBord = this.add.container(0, 0, [bord, verder, held, geluidKnop, muziekKnop, taalKnop, feedbackKnop, versieTekst, streep, versieVak]).setDepth(97).setVisible(false);
+  }
+
+  // ---------------------------------------------------------------- wat is er nieuw (sinds 0.24.2)
+
+  /**
+   * "Wat is er nieuw": per versie een kopje en 1 tot 3 korte regels (uit teksten/nieuws.ts, in de gekozen taal),
+   * nieuwste bovenaan, te scrollen met je duim (of het muiswiel). Gemaakt bij het openen en weggegooid bij het sluiten:
+   * zo kost het niets zolang het dicht is. Het spel staat ondertussen op pauze.
+   */
+  private openNieuws(): void {
+    if (!this.gepauzeerd || this.nieuwsBord || this.feedbackOpen) return;
+    this.pauzeBord.setVisible(false);
+    this.meetBlok?.setVisible(false);
+    const { breedte: sb, hoogte: sh } = scherm;
+    const breedte = 320;
+    const hoogte = Math.max(380, Math.min(600, sh - scherm.veiligBoven - 40));
+    const schaal = Math.min(1, (sb - 16) / breedte, (sh - scherm.veiligBoven - 24) / hoogte);
+    const boven = -hoogte / 2;
+    const kop = this.tekst(teksten.nieuws.kop, letters.marker, 26, palet.gloed.hex).setShadow(1, 2, palet.nachtzwart.hex, 0, false, true);
+    const bord = uiterlijk.bord(this, breedte, hoogte, kop);
+    kop.setY(boven + 32);
+    // De lijst.
+    const ruimte = breedte - 48;
+    const lijst = this.add.container(0, 0);
+    let y = 0;
+    const welke = taal();
+    for (const n of nieuws) {
+      lijst.add(this.tekst(`v${n.versie}`, letters.stencil, 18, palet.gloed.hex).setOrigin(0, 0).setPosition(-ruimte / 2, y));
+      y += 24;
+      for (const regel of n[welke]) {
+        const t = this.tekst(`- ${regel}`, letters.typemachine, 13, palet.oudPapier.hex)
+          .setOrigin(0, 0)
+          .setPosition(-ruimte / 2, y)
+          .setAlign('left')
+          .setLineSpacing(2)
+          .setWordWrapWidth(ruimte, true);
+        lijst.add(t);
+        y += t.height + 6;
+      }
+      y += 12;
+    }
+    const vakBoven = boven + 62;
+    const vakHoogte = hoogte - 62 - 76;
+    lijst.setY(vakBoven);
+    const terug = this.knop(teksten.nieuws.terug, 150, 46, 18, () => this.sluitNieuws()).setY(hoogte / 2 - 40);
+    // Een vak over de lijst vangt het slepen (scrollen).
+    const vang = this.add.rectangle(0, vakBoven + vakHoogte / 2, breedte - 20, vakHoogte, palet.nachtzwart.getal, 0.001).setInteractive();
+    const c = this.add.container(sb / 2, scherm.veiligBoven + 12 + (hoogte / 2) * schaal, [bord, lijst, vang, terug]).setDepth(98).setScale(schaal);
+    // Alleen de lijst binnen het vak laten zien (een masker in schermpunten).
+    const masker = this.make.graphics({}, false);
+    masker.fillStyle(palet.oudPapier.getal).fillRect(c.x - (ruimte / 2 + 6) * schaal, c.y + vakBoven * schaal, (ruimte + 12) * schaal, vakHoogte * schaal);
+    lijst.setMask(masker.createGeometryMask());
+    this.nieuwsMasker = masker;
+    this.nieuwsBord = c;
+    const maxScroll = Math.max(0, y - vakHoogte);
+    let scroll = 0;
+    const zet = (s: number) => {
+      scroll = Phaser.Math.Clamp(s, 0, maxScroll);
+      lijst.setY(vakBoven - scroll);
+    };
+    let sleep: { y: number; scroll: number } | null = null;
+    vang.on(Phaser.Input.Events.GAMEOBJECT_POINTER_DOWN, (p: Phaser.Input.Pointer) => {
+      sleep = { y: this.cameras.main.getWorldPoint(p.x, p.y).y, scroll };
+    });
+    const beweeg = (p: Phaser.Input.Pointer) => {
+      if (!sleep || !p.isDown) return;
+      zet(sleep.scroll - (this.cameras.main.getWorldPoint(p.x, p.y).y - sleep.y) / schaal);
+    };
+    const los = () => {
+      sleep = null;
+    };
+    const wiel = (_p: Phaser.Input.Pointer, _o: unknown, _dx: number, dy: number) => zet(scroll + dy * 0.5);
+    this.input.on(Phaser.Input.Events.POINTER_MOVE, beweeg);
+    this.input.on(Phaser.Input.Events.POINTER_UP, los);
+    this.input.on(Phaser.Input.Events.POINTER_WHEEL, wiel);
+    c.once(Phaser.GameObjects.Events.DESTROY, () => {
+      this.input.off(Phaser.Input.Events.POINTER_MOVE, beweeg);
+      this.input.off(Phaser.Input.Events.POINTER_UP, los);
+      this.input.off(Phaser.Input.Events.POINTER_WHEEL, wiel);
+    });
+  }
+
+  /** Terug naar het pauzebord (of helemaal dicht als het spel niet meer op pauze staat). */
+  private sluitNieuws(): void {
+    if (!this.nieuwsBord) return;
+    this.nieuwsBord.destroy();
+    this.nieuwsBord = null;
+    this.nieuwsMasker?.destroy();
+    this.nieuwsMasker = null;
+    this.pauzeBord.setVisible(this.gepauzeerd);
+    this.meetBlok?.setVisible(true);
   }
 
   // ---------------------------------------------------------------- feedback
@@ -2320,6 +2421,7 @@ export class HudScene extends Phaser.Scene {
   private hervat(): void {
     if (!this.gepauzeerd) return;
     this.gepauzeerd = false;
+    this.sluitNieuws();
     geluid.zetPauze(false);
     this.scene.resume('spel');
     this.pauzeLaag.setVisible(false);
@@ -2886,6 +2988,11 @@ export class HudScene extends Phaser.Scene {
     this.pauzeLaag.input?.hitArea.setTo(0, 0, breedte, hoogte);
     this.pauzeBord.setPosition(breedte / 2, hoogte / 2);
     this.schikFeedback();
+    // "Wat is er nieuw" opnieuw opbouwen in de nieuwe maat (sinds 0.24.2).
+    if (this.nieuwsBord) {
+      this.sluitNieuws();
+      this.openNieuws();
+    }
     // Na een maatverandering opnieuw meten.
     if (this.meetBlok) this.toonMeetBlok();
     // Net boven het midden, zodat je het vuur (midden in beeld) nog ziet.

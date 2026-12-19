@@ -18,6 +18,10 @@ export const teksten: Teksten = {
   muziekAan: 'Music: on',
   muziekUit: 'Music: off',
   taal: 'Language: English',
+  nieuws: {
+    kop: "What's new",
+    terug: 'Back',
+  },
   feedback: {
     knop: 'Feedback',
     kop: 'Feedback',
