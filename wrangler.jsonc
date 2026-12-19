@@ -1,15 +1,28 @@
 // Cloudflare Workers: serveert de gebouwde map dist als statische website.
-// Er is geen eigen servercode; Cloudflare stuurt alleen de bestanden uit dist.
+// Sinds 0.22.0 is er een klein stukje servercode (worker/index.ts), alleen voor adressen die met /api/ beginnen
+// (feedback van spelers). Alle andere adressen stuurt Cloudflare rechtstreeks uit dist, zonder de Worker.
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "laatste-kamp",
+  "main": "worker/index.ts",
   "compatibility_date": "2026-11-01",
   // Geen gebruiksgegevens naar Cloudflare sturen vanaf deze computer.
   "send_metrics": false,
   "assets": {
     "directory": "./dist",
+    "binding": "ASSETS",
     // Onbekend adres? Dan het spel zelf tonen in plaats van een foutpagina.
-    "not_found_handling": "single-page-application"
+    "not_found_handling": "single-page-application",
+    // Alleen deze adressen gaan langs de Worker; de rest komt rechtstreeks uit dist.
+    "run_worker_first": ["/api/*"]
   },
+  // De feedback van spelers (sinds 0.22.0). Zonder database_id maakt Cloudflare de database zelf aan bij de eerste
+  // deploy (automatisch aanmaken door wrangler), en gebruikt hem daarna steeds opnieuw.
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "laatste-kamp-feedback"
+    }
+  ],
   "previews": {}
 }

@@ -647,6 +647,21 @@ export const instellingen = {
     muntmagneet: { bereikProcent: 50 },
   },
   /**
+   * Feedback van spelers (sinds 0.22.0): het bordje op het pauzebord en het eindpunt in de Worker (worker/index.ts).
+   * De Worker gebruikt dezelfde getallen, zodat spel en server altijd gelijk controleren.
+   */
+  feedback: {
+    adres: '/api/feedback', // waar het spel het bericht heen stuurt (dezelfde site)
+    maxTekens: 1000, //       langste bericht
+    maxNaam: 40, //           langste naam
+    perUur: 3, //             hooguit zoveel berichten per toestel per uur (spamgrens)
+    perDag: 300, //           hooguit zoveel berichten per dag van alle spelers samen (noodrem tegen een vloed)
+    wachtrijMax: 10, //       hooguit zoveel berichten bewaard op de telefoon als er geen internet is
+    wachtSeconden: 8, //      zo lang wachten op de server; daarna "later versturen"
+    bedanktSeconden: 1.6, //  zo lang staat "Bedankt!" in beeld
+  },
+
+  /**
    * Geluid (sinds 0.13.0). De meeste geluiden zijn met code gemaakt (src/systemen/geluidMaker.ts); sinds 0.13.1
    * komen kreunen, vuur en mes uit opnames (CC0, public/geluid/, herkomst in docs/GELUID-HERKOMST.md).
    * Per soort: volume (0 tot 1), hooguit zoveel tegelijk, een beetje verschil in toonhoogte (variatie), en de

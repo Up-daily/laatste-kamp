@@ -21,6 +21,20 @@ export const teksten = {
   muziekUit: 'Muziek: uit',
   /** De taalknop op het pauzebord (sinds 0.19.1): hij noemt de taal die nu aan staat. */
   taal: 'Taal: Nederlands',
+  /** Het feedbackbordje (sinds 0.22.0), te openen vanaf het pauzebord. */
+  feedback: {
+    knop: 'Feedback',
+    kop: 'Feedback',
+    intro: 'Laatste Kamp is nog in vroege ontwikkeling en verre van compleet. Je ideeën en opmerkingen zijn al heel welkom!',
+    voorbeeld: 'Je idee of opmerking…',
+    naam: 'Naam (niet verplicht)',
+    bewaard: 'We bewaren: je bericht, je naam als je die invult, de versie, dag/nacht en het soort apparaat. Geen e-mail, geen locatie.',
+    versturen: 'Versturen',
+    terug: 'Terug',
+    bedankt: 'Bedankt!',
+    later: 'Geen verbinding.\nJe bericht wordt later verstuurd.',
+    teVeel: 'Even wachten: je hebt al veel verstuurd.\nProbeer het later nog eens.',
+  },
   pauzeKnop: 'II',
   testmodusAan: 'Testmodus aan',
   /** Op het pauzebord, bijvoorbeeld "v0.2.0 · 17 dec". */

@@ -50,7 +50,7 @@ GTA 2 ziet er van bovenaf uit, maar gebouwen lijken hoogte te hebben. Dat kunnen
 
 ### Besluit: Cloudflare Workers met statische bestanden (gratis)
 
-Het spel draait op **Cloudflare Workers**, niet op Cloudflare Pages. Er is geen eigen servercode: Cloudflare stuurt alleen de gebouwde bestanden uit de map `dist` naar de speler. De instellingen daarvoor staan in `wrangler.jsonc` in de repository.
+Het spel draait op **Cloudflare Workers**, niet op Cloudflare Pages. Cloudflare stuurt de gebouwde bestanden uit de map `dist` naar de speler. De instellingen daarvoor staan in `wrangler.jsonc` in de repository. Sinds 0.22.0 is er een klein stukje servercode (`worker/index.ts`) voor de feedback van spelers; dat draait alleen voor adressen die met `/api/` beginnen (zie `docs/FEEDBACK.md`).
 
 1. Het Cloudflare-account is gekoppeld aan de GitHub-repository `Up-daily/laatste-kamp`. De instellingen in Cloudflare zijn:
    - bouwcommando `npm run build`;
@@ -520,6 +520,14 @@ Hier is alleen gelezen; er is niets gerepareerd. De volledige uitleg staat in he
   - **Hout oppakken:** 0,6 seconde (`dragen.oppakSeconden`, was 1,2).
   - **Testmenu:** "Geef pistool" (zet zo nodig eerst een wapenkamer) en "Bouw taakgebouwen" (alle vier, meteen af).
   - **Tests:** `tests/taken.test.ts` (aanstellen, wissel na het slapen, ritme, houthakker met en zonder bijl, looter), `tests/hakbijlen.test.ts`, `tests/wapens.test.ts`.
+- Versie 0.22.0: feedbackknop voor spelers.
+  - **Bordje:** op het pauzebord de knop "Feedback". Het bord staat bovenin (zodat het toetsenbord de vakken niet bedekt), met de uitleg, een tekstvak (hooguit 1000 tekens), "Naam (niet verplicht)", een regel over wat er bewaard wordt, en "Versturen" (grijs zolang het tekstvak leeg is) en "Terug". De vakken zijn echte tekstvakken van de browser in de stijl van het spel (`src/menu/Invoervelden.ts`), zodat het toetsenbord van de iPhone werkt, ook in de app. Het spel blijft op pauze.
+  - **Bewaard:** bericht, naam (als ingevuld), versie, "dag N" of "nacht N" en een grof soort apparaat (bijvoorbeeld "iPhone (app)"). Geen e-mail, geen locatie, geen IP-adres.
+  - **Opslag:** een kleine D1-database bij de Worker (`laatste-kamp-feedback`, binding `DB`). De Worker (`worker/index.ts`) draait alleen voor adressen die met `/api/` beginnen; de rest blijft rechtstreeks uit `dist`. Uitleg en het instellen van de leessleutel: `docs/FEEDBACK.md`.
+  - **Spamgrens:** hooguit 3 berichten per toestel per uur (een willekeurige toestelcode, een dag bewaard, los van de berichten) en hooguit 300 per dag van iedereen samen (`feedback.perUur`, `feedback.perDag`).
+  - **Geen internet:** het bericht blijft op de telefoon (hooguit 10) en gaat later alsnog: bij het starten, als de verbinding terugkomt en na een gelukt bericht. De speler ziet "Geen verbinding. Je bericht wordt later verstuurd."
+  - **Uitlezen:** `npm run feedback` zet alles in `_verslag/FEEDBACK.md` (nieuwste bovenaan), met een leessleutel die alleen in Cloudflare en in een eigen geheimenbestand staat.
+  - **Tests:** `tests/feedback.test.ts` (lengte, lege naam, wachtrij, spamgrens, uitlezen met sleutel).
 - Versie 0.19.1 (deel E): Engelse vertaling. Alle teksten staan nu ook in `src/teksten/en.ts` (lappen = Rags); de code haalt ze uit `src/teksten/taal.ts`. Op het pauzebord de knop "Taal: Nederlands / Language: English", onthouden op het toestel, Nederlands is standaard. Wisselen kan midden in het spel: niets begint opnieuw, alles wat op het scherm staat wordt meteen omgezet. Een nieuwe tekst zet je in beide bestanden.
 - Versie 0.19.1 (deel D): zuiniger tekenen. De held (lijf, mes, bijl, vuurflits, zwaaispoor), de lichamen, het hongerteken en de levens- en lootbalkjes zijn vaste plaatjes (één keer gemaakt) in plaats van Graphics die elk beeld opnieuw werden opgebouwd. Balkjes werken alleen bij als ze zichtbaar veranderen. Er ziet niets anders uit.
 - Versie 0.19.1 (deel C): automatische tests (`npm run test`, Vitest, het echte spel zonder scherm, map `tests/`).

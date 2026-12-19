@@ -85,6 +85,20 @@ function onthul(): void {
   el.style.opacity = '0';
 }
 
+/**
+ * Staat er een toetsenbord open (sinds 0.22.0, het feedbackbordje)? Dan verandert op sommige telefoons de maat van
+ * het scherm. Dat negeren we: anders gaat het donkere scherm eroverheen en springt het bord weg. Gaat het toetsenbord
+ * dicht, dan kijken we één keer of de maat echt anders is.
+ */
+let toetsenbordOpen = false;
+let naToetsenbord: (() => void) | null = null;
+
+export function zetToetsenbordOpen(open: boolean): void {
+  if (toetsenbordOpen === open) return;
+  toetsenbordOpen = open;
+  if (!open) naToetsenbord?.();
+}
+
 /** Past het spel aan zodra het scherm van maat verandert. */
 export function volgScherm(spel: Phaser.Game): void {
   const { draaiWachtSeconden, draaiMaxWachtSeconden } = instellingen.scherm;
@@ -138,7 +152,10 @@ export function volgScherm(spel: Phaser.Game): void {
     controleer();
   };
 
-  const maatSignaal = (): void => begin(false);
+  const maatSignaal = (): void => {
+    if (!toetsenbordOpen) begin(false);
+  };
+  naToetsenbord = maatSignaal;
   const draaiSignaal = (): void => begin(true);
 
   // Het vak zelf verandert van maat (draaien, adresbalk): het betrouwbaarste signaal.
