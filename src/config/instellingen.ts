@@ -303,12 +303,13 @@ export const instellingen = {
   },
 
   /**
-   * Lappen (B5): loot je van zombies, vanaf nacht 2. Daar maak je tenten van (B6). De held draagt alle lappen mee
-   * (ze zijn licht). Balans in het plan: na nacht 2 ongeveer 7, na nacht 3 ongeveer 16: genoeg voor één tent op dag 3.
+   * Lappen (B5): loot je van zombies. Daar maak je tenten van (B6), en sinds 0.19.0 ook muren en fakkels. De held
+   * draagt alle lappen mee (ze zijn licht). Sinds 0.20.0 heeft elke verslagen zombie 1 lap bij zich (elke zombie draagt
+   * kleding), vanaf nacht 1.
    */
   lappen: {
-    vanafNacht: 2, //      vanaf deze nacht laten zombies lappen achter
-    kans: 0.5, //          kans op 1 lap per lichaam
+    vanafNacht: 1, //      vanaf deze nacht laten zombies lappen achter (was 2 tot 0.20.0)
+    kans: 1, //            kans op 1 lap per lichaam (was 0.5 tot 0.20.0)
     perTent: 12, //        zoveel lappen kost een tent
     legSeconden: 0.12, //  zo snel legt de held één lap bij een tent-tekening
   },
@@ -318,10 +319,11 @@ export const instellingen = {
     bereik: 34, //                  zo dicht moet de held bij het lichaam staan (midden tot midden)
     /**
      * Kogels in een lichaam: gemiddeld evenveel als je nodig had om zo'n zombie neer te schieten
-     * (leven / schade van het pistool, naar boven afgerond), keer kogelsPerSchot. 1.1 = iets meer, voor missers.
+     * (leven / schade van het pistool, naar boven afgerond), keer kogelsPerSchot. 1.3 = wat meer, voor missers
+     * (was 1.1 tot 0.20.0; de balans-simulatie liet zien dat kogels vanaf nacht 3 opraakten).
      * Per lichaam wisselt het: van (1 - spreiding) tot (1 + spreiding) keer dat gemiddelde.
      */
-    kogelsPerSchot: 1.1,
+    kogelsPerSchot: 1.3,
     kogelSpreiding: 0.5,
     muntKans: 0.5, //               kans op munten per lichaam (munten vind je alleen nog door te looten)
     munten: [1, 2] as const, //     zoveel munten (kleinste, grootste)
@@ -377,6 +379,15 @@ export const instellingen = {
     botsStraal: 26, //        hoe dicht de held en zombies bij het vuur kunnen komen
     kleinsteVlam: 0.35, //    zo klein is de vlam vlak voor hij dooft (1 = volle vlam)
     oplichtSeconden: 0.15, // zo lang licht het vuur op als het geraakt wordt
+    /**
+     * Herstellen (sinds 0.20.0). Overdag groeit het vuur langzaam vanzelf terug, maar niet verder dan de helft.
+     * Met hout maak je het weer vol: loopt de held met een stam bij het vuur, dan gaat die erin (ook 's nachts).
+     * Hij gooit er pas een stam in als er minstens een halve stam aan leven ontbreekt (zo verspil je geen hout).
+     */
+    vanzelfPerSeconde: 1, //  overdag zoveel leven per seconde erbij (van 0 tot de helft: ruim 4 minuten van de dag van 5)
+    vanzelfTot: 0.5, //       vanzelf herstellen stopt bij dit deel van het leven
+    houtHerstel: 50, //       één stam in het vuur: zoveel leven erbij (van de helft tot vol: 5 stammen)
+    legBereik: 64, //         zo dicht bij het midden van het vuur gooit de held er vanzelf een stam in
   },
 
   /**
@@ -591,6 +602,8 @@ export const instellingen = {
     snelleTrekker: { schotenProcent: 20 },
     extraSchutter: { extraKogels: 1 },
     lichteSchoenen: { snelheidProcent: 15 },
+    // Niet meer in gebruik (sinds K-koerswijziging, besluit 1): de ochtend-upgradekeuze is vervangen door ervaringspunten.
+    // groterVuur was een van de kaarten waaruit je 's ochtends koos: het vuur kreeg 100 leven extra en was weer helemaal heel.
     groterVuur: { extraLeven: 100 }, //       en het vuur is weer helemaal heel
     sterkeMuren: { levenProcent: 30 },
     betereTorens: { schadeProcent: 20 },
