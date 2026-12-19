@@ -39,13 +39,14 @@ import type { Bos } from './Bos';
 import type { Kamp, VerschijnVerbod } from './Kamp';
 import type { VastDeel } from './vastVlak';
 import { type Gedraaid, wereld, omhulsel, midden, totGedraaid, lijnLokaal, eigenVlak, raken } from './draai';
+import { isHuis, isTaak, type HuisSoort, type TaakSoort } from './taaksoort';
 
-export type BouwSoort = 'muur' | 'opslag' | 'tent' | 'proviand' | 'wapenkamer' | 'fakkel';
+export type BouwSoort = 'muur' | 'opslag' | 'tent' | 'proviand' | HuisSoort | 'fakkel';
 /**
  * Een gebouw dat je als geheel neerzet (geen muur). 'proviand' is de proviandhut (sinds 0.15.0), 'wapenkamer' sinds
- * 0.18.0, 'fakkel' (een losse fakkel, klein) sinds 0.19.0.
+ * 0.18.0, 'fakkel' (een losse fakkel, klein) sinds 0.19.0, de taakgebouwen sinds 0.21.0.
  */
-export type GebouwSoort = 'opslag' | 'tent' | 'proviand' | 'wapenkamer' | 'fakkel';
+export type GebouwSoort = 'opslag' | 'tent' | 'proviand' | HuisSoort | 'fakkel';
 
 /**
  * Licht van een fakkel (sinds 0.19.0): een losse fakkel (`los`, die zombies kapotslaan) of een fakkel op een stuk
@@ -121,6 +122,12 @@ export interface Bouwwerk extends Vorm {
   fakkel?: { beeld: Phaser.GameObjects.Image | null };
   /** Met `Direct bouwen` of de testommuring gebouwd, zonder hout (sinds 0.18.2): weghalen geeft dan niets terug. */
   gratis?: boolean;
+  /**
+   * Gereedschap en wapens die erin liggen (sinds 0.21.0): in de wapenkamer hakbijlen en pistolen, in een
+   * houthakkershut de hakbijlen die de held daar afgaf (en die nog geen houthakker heeft).
+   */
+  bijlen?: number;
+  pistolen?: number;
   /** Opslag: het getal "12/30" en de stammen die erin liggen. */
   bordje?: Phaser.GameObjects.Text;
   stapel?: Phaser.GameObjects.Image[];
@@ -314,6 +321,29 @@ export class Bouwwerken implements VerschijnVerbod {
   get wapenkamer(): Bouwwerk | null {
     return this.lijst.find((b) => b.soort === 'wapenkamer' && b.af) ?? null;
   }
+
+  /** De taakgebouwen van deze soort die af zijn (sinds 0.21.0). */
+  taakgebouwen(soort?: TaakSoort): Bouwwerk[] {
+    return this.lijst.filter((b) => b.af && (soort ? b.soort === soort : isTaak(b.soort)));
+  }
+
+  /** Het taakgebouw (af) bij p, binnen bereik; anders null (om erop te tikken). */
+  taakgebouwBij(p: Punt, bereik: number): Bouwwerk | null {
+    let beste: Bouwwerk | null = null;
+    let afstand = bereik;
+    for (const b of this.lijst) {
+      if (!b.af || !isTaak(b.soort)) continue;
+      const d = this.afstandTot(b, p);
+      if (d <= afstand) {
+        afstand = d;
+        beste = b;
+      }
+    }
+    return beste;
+  }
+
+  /** Een taakgebouw (of de wapenkamer) is weggehaald (sinds 0.21.0): SpelScene laat de werkers los. */
+  gebouwWeg: (b: Bouwwerk) => void = () => {};
 
   /** Staat er al een wapenkamer (af of als tekening)? */
   get wapenkamerGepland(): boolean {
@@ -603,10 +633,11 @@ export class Bouwwerken implements VerschijnVerbod {
       const h = instellingen.fakkel.maat / 2;
       return { cx, cy, hoek, lax: -h, lay: -h, lbx: h, lby: h };
     }
-    const vakjes = soort === 'wapenkamer' ? instellingen.wapenkamer.vakjes : instellingen.opslag.vakjes;
+    const vakjes = soort === 'wapenkamer' ? instellingen.wapenkamer.vakjes : isTaak(soort) ? instellingen.taken.vakjes : instellingen.opslag.vakjes;
     const half = (vakjes / 2) * this.vakje;
-    // De wapenkamer is sinds 0.18.1 vast, met rechts een vrije strook vóór de ingang (zoals de tent).
-    const strook = soort === 'wapenkamer' ? instellingen.wapenkamer.ingangStrook : 0;
+    // De wapenkamer is sinds 0.18.1 vast, met rechts een vrije strook vóór de ingang (zoals de tent); de taakgebouwen
+    // sinds 0.21.0 ook.
+    const strook = soort === 'wapenkamer' ? instellingen.wapenkamer.ingangStrook : isTaak(soort) ? instellingen.taken.ingangStrook : 0;
     return { cx, cy, hoek, lax: -half, lay: -half, lbx: half + strook, lby: half };
   }
 
@@ -754,9 +785,9 @@ export class Bouwwerken implements VerschijnVerbod {
   }
 
   /** De opslag als bouwtekening neerzetten. Geeft hem, of null als het hier niet kan. */
-  plaatsOpslag(gx: number, gy: number, hoek = 0, soort: 'opslag' | 'wapenkamer' = 'opslag'): Bouwwerk | null {
+  plaatsOpslag(gx: number, gy: number, hoek = 0, soort: 'opslag' | HuisSoort = 'opslag'): Bouwwerk | null {
     if (!this.kanGebouw(soort, gx, gy, hoek)) return null;
-    const hout = soort === 'wapenkamer' ? instellingen.wapenkamer.hout : instellingen.opslag.hout;
+    const hout = soort === 'wapenkamer' ? instellingen.wapenkamer.hout : isTaak(soort) ? instellingen.taken.kosten[soort].hout : instellingen.opslag.hout;
     const b = this.maak(soort, this.gebouwDraai(soort, gx, gy, hoek), hout, 1);
     const bordje = this.scene.add
       .text(b.x, b.ay - 2, '', { fontFamily: letters.marker, fontSize: '22px', color: palet.gloed.hex, resolution: scherm.scherpte * 2 })
@@ -901,6 +932,7 @@ export class Bouwwerken implements VerschijnVerbod {
     if (soort === 'fakkel') return this.plaatsFakkel(gx, gy);
     if (soort === 'proviand') return this.plaatsProviandhut(gx, gy, hoek);
     if (soort === 'wapenkamer') return this.wapenkamerGepland ? null : this.plaatsOpslag(gx, gy, hoek, 'wapenkamer');
+    if (isTaak(soort)) return this.plaatsOpslag(gx, gy, hoek, soort);
     return soort === 'tent' ? this.plaatsTent(gx, gy, hoek) : this.plaatsOpslag(gx, gy, hoek);
   }
 
@@ -970,7 +1002,8 @@ export class Bouwwerken implements VerschijnVerbod {
     const opDraaipunt = soort === 'tent' || soort === 'proviand';
     const m = draai ? midden(draai) : { x: (v.ax + v.bx) / 2, y: (v.ay + v.by) / 2 };
     // Sinds 0.19.0 kosten een stuk muur en een losse fakkel ook lappen.
-    const lappenNodig = soort === 'muur' ? instellingen.muur.lappenPerStuk : soort === 'fakkel' ? instellingen.fakkel.lappen : 0;
+    // Een taakgebouw (sinds 0.21.0) kan ook lappen kosten.
+    const lappenNodig = soort === 'muur' ? instellingen.muur.lappenPerStuk : soort === 'fakkel' ? instellingen.fakkel.lappen : isTaak(soort) ? instellingen.taken.kosten[soort].lappen : 0;
     const b: Bouwwerk = { soort, ax: v.ax, ay: v.ay, bx: v.bx, by: v.by, x: m.x, y: m.y, nodig, hout: 0, lappenNodig, lappen: 0, af: false, leven, max: leven, inhoud: 0, plan, echt, draai };
     if (draai) {
       // Een gebouw: de plaatjes draaien mee. De tekening ligt op het midden van het hele vlak (bij een tent met de
@@ -1306,7 +1339,10 @@ export class Bouwwerken implements VerschijnVerbod {
     // Lappen die al bij een tekening lagen (muur, losse fakkel; sinds 0.19.0), gaan terug naar de held.
     if (!b.af && !b.gratis && b.lappen > 0) this.lappenTerug(b.lappen);
     // Gratis gebouwd (Direct bouwen, testommuring): er komt geen hout terug, dus ook geen stammen op de grond.
-    const terug = b.gratis ? b.inhoud : (b.af ? Math.floor(b.nodig * instellingen.bouwen.afbreekTerug) : b.hout) + b.inhoud;
+    // (Alleen de opslag heeft hout als inhoud; de kogels in de wapenkamer worden geen stammen, sinds 0.21.0.)
+    const inhoud = b.soort === 'opslag' ? b.inhoud : 0;
+    const terug = b.gratis ? inhoud : (b.af ? Math.floor(b.nodig * instellingen.bouwen.afbreekTerug) : b.hout) + inhoud;
+    if (isHuis(b.soort)) this.gebouwWeg(b);
     this.verwijderBeeld(b);
     if (b.af) this.werkMuurVakBij();
     if (b.soort === 'muur') {
@@ -1413,13 +1449,16 @@ export class Bouwwerken implements VerschijnVerbod {
 
   // ---------------------------------------------------------------- botsen en kapotslaan
 
-  /** De vaste gebouwen hiervan (sinds 0.18.1 de wapenkamer, als hij af is): je loopt eromheen. */
+  /** De vaste gebouwen hiervan (sinds 0.18.1 de wapenkamer, sinds 0.21.0 ook de taakgebouwen, als ze af zijn): je loopt eromheen. */
   readonly vast: VastDeel[] = [];
 
   private werkVastBij(): void {
     this.vast.length = 0;
-    const half = (instellingen.wapenkamer.vakjes / 2) * this.vakje;
-    for (const b of this.lijst) if (b.soort === 'wapenkamer' && b.af && b.draai) this.vast.push({ ...omhulsel(b.draai), draai: b.draai, vastLbx: half });
+    for (const b of this.lijst) {
+      if (!isHuis(b.soort) || !b.af || !b.draai) continue;
+      const vakjes = b.soort === 'wapenkamer' ? instellingen.wapenkamer.vakjes : instellingen.taken.vakjes;
+      this.vast.push({ ...omhulsel(b.draai), draai: b.draai, vastLbx: (vakjes / 2) * this.vakje });
+    }
   }
 
   private werkMuurVakBij(): void {

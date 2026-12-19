@@ -1,0 +1,517 @@
+// Dagwerk van overlevenden met een taak (sinds 0.21.0, takensysteem deel 1).
+// - Houthakker (houthakkershut): haalt eerst een hakbijl (uit de hut, waar de held er een afgaf, of uit de wapenkamer).
+//   Hakt dan bomen in de buurt van de hut, pakt de stammen op en brengt ze naar een opslag met plek. Is er geen opslag
+//   (of zijn ze allemaal vol), dan legt hij ze bij de hut neer; ligt daar al een stapeltje, dan wacht hij.
+// - Bouwer (werkplaats): zoekt een bouwtekening die nog iets nodig heeft. Hout haalt hij uit een opslag (of hij pakt
+//   een losse stam op), lappen haalt hij bij de werkplaats uit de gezamenlijke voorraad (de lappen van het kamp).
+//   Hij legt ze bij de tekening, zoals de held. Bouwers houden rekening met wat een andere bouwer al brengt.
+// - Looter (verzamelpost): doorzoekt de lichamen van de vorige nacht in de buurt van de post en brengt de buit weg:
+//   eten naar de proviand, kogels, wapens en gereedschap naar de wapenkamer, lappen en munten naar de verzamelpost
+//   (het kamp). Zonder wapenkamer laat hij kogels, wapens en gereedschap in het lichaam.
+// - Zuinig: kiezen wat hij gaat doen gebeurt alleen als hij klaar is met een stap, of bij een beslissing (een paar keer
+//   per seconde, buiten beeld minder vaak; zie Overlevenden). Elk beeld loopt alleen het klokje van de stap waar hij is.
+
+import { instellingen } from '../config/instellingen';
+import type { Boom, Bos } from './Bos';
+import type { Stam, Stammen } from './Stammen';
+import { stofVan, type Bouwwerk, type Bouwwerken } from './Bouwwerken';
+import type { Lichaam, Lichamen } from './Lichamen';
+import type { Proviand } from './Proviand';
+import type { Overlevende } from './Overlevenden';
+import { wereld } from './draai';
+import { baanVan, isTaak } from './taaksoort';
+
+interface Punt {
+  x: number;
+  y: number;
+}
+
+/** Wat een werker nu doet. `klok` telt de seconden op de plek zelf. */
+export type WerkStap =
+  | { soort: 'bijlHalen'; van: Bouwwerk }
+  | { soort: 'hakken'; boom: Boom; klok: number }
+  | { soort: 'oppakken'; stam: Stam; klok: number }
+  | { soort: 'wegbrengen'; naar: Bouwwerk | null; klok: number }
+  | { soort: 'halen'; van: Bouwwerk; stof: 'hout' | 'lappen'; aantal: number; klok: number }
+  | { soort: 'bouwen'; plan: Bouwwerk; klok: number }
+  | { soort: 'looten'; lichaam: Lichaam; klok: number }
+  | { soort: 'afgeven'; naar: 'proviand' | 'wapenkamer' | 'post'; klok: number }
+  | { soort: 'wachten' };
+
+/** Wat een looter van een lichaam meeneemt. */
+export interface Buit {
+  eten: number;
+  kogels: number;
+  lappen: number;
+  munten: number;
+  bijlen: number;
+  pistolen: number;
+}
+
+export function legeBuit(): Buit {
+  return { eten: 0, kogels: 0, lappen: 0, munten: 0, bijlen: 0, pistolen: 0 };
+}
+
+/** Wat het dagwerk van de rest van het spel nodig heeft (SpelScene vult het in). */
+export interface TakenWereld {
+  bos: Bos;
+  stammen: Stammen;
+  bouw: Bouwwerken;
+  lichamen: Lichamen;
+  proviand: Proviand;
+  /** Eén slag met de bijl op een boom (snippers, geluid; valt hij om, dan komen er stammen). */
+  hak: (boom: Boom, van: Punt) => void;
+  /** De gezamenlijke lappen (die van het kamp). */
+  lappen: () => number;
+  neemLappen: (aantal: number) => number;
+  geefLappen: (aantal: number) => void;
+  /** Munten naar de teller (vanaf x, y). */
+  geefMunten: (aantal: number, x: number, y: number) => void;
+}
+
+export class Taken {
+  /** Iedereen in het kamp (om te zien wat een ander al doet). */
+  mensen: () => readonly Overlevende[] = () => [];
+
+  constructor(private readonly w: TakenWereld) {}
+
+  /** Kies (opnieuw) wat hij gaat doen, als zijn stap klaar of niet meer geldig is. */
+  kies(o: Overlevende): void {
+    if (o.werk && o.werk.soort !== 'wachten' && this.geldig(o.werk)) return;
+    o.werk = null;
+    o.voor = null;
+    const g = o.werkGebouw;
+    if (!g || !isTaak(g.soort)) return;
+    const baan = baanVan[g.soort];
+    o.werk = (baan === 'houthakker' ? this.kiesHouthakker(o, g) : baan === 'bouwer' ? this.kiesBouwer(o, g) : baan === 'looter' ? this.kiesLooter(o, g) : null) ?? { soort: 'wachten' };
+    this.zetDoel(o);
+  }
+
+  /** Vastgelopen op weg naar zijn doel: dit doel slaat hij (een keer) over, en hij kiest iets anders. */
+  geefOp(o: Overlevende): void {
+    const s = o.werk;
+    o.overslaan = !s ? null : s.soort === 'hakken' ? s.boom : s.soort === 'oppakken' ? s.stam : s.soort === 'looten' ? s.lichaam : null;
+    o.werk = null;
+    o.voor = null;
+    this.kies(o);
+  }
+
+  /** Is de stap nog zinvol (de boom staat nog, het lichaam ligt er nog, de tekening is nog niet af)? */
+  private geldig(s: WerkStap): boolean {
+    switch (s.soort) {
+      case 'hakken':
+        return s.boom.staat === 'staat';
+      case 'oppakken':
+        return this.w.stammen.lijst.includes(s.stam);
+      case 'looten':
+        return this.w.lichamen.lijst.includes(s.lichaam);
+      case 'bouwen':
+        return !s.plan.af && this.w.bouw.lijst.includes(s.plan);
+      case 'bijlHalen':
+      case 'halen':
+        return this.w.bouw.lijst.includes(s.van);
+      case 'wegbrengen':
+        return !s.naar || this.w.bouw.lijst.includes(s.naar);
+      default:
+        return true;
+    }
+  }
+
+  /** Eén stap (elk beeld): is hij op de plek, dan loopt het klokje van wat hij daar doet. */
+  stap(o: Overlevende, dt: number): void {
+    const s = o.werk;
+    if (!s || o.stand !== 'thuis') return;
+    if (!this.geldig(s)) {
+      o.werk = null;
+      this.kies(o);
+      return;
+    }
+    const t = instellingen.taken;
+    switch (s.soort) {
+      case 'bijlHalen': {
+        if ((s.van.bijlen ?? 0) > 0) {
+          s.van.bijlen = (s.van.bijlen ?? 0) - 1;
+          o.bijl = true;
+        }
+        return this.klaar(o);
+      }
+      case 'hakken': {
+        s.klok += dt;
+        o.beeld.setRotation(Math.atan2(s.boom.y - o.y, s.boom.x - o.x));
+        if (s.klok < t.hakSlagSeconden) return;
+        s.klok = 0;
+        this.w.hak(s.boom, o);
+        if (s.boom.staat !== 'staat') this.klaar(o);
+        return;
+      }
+      case 'oppakken': {
+        s.klok += dt;
+        if (s.klok < instellingen.dragen.oppakSeconden) return;
+        this.w.bouw.vlieg(s.stam, o, () => {});
+        this.w.stammen.pak(s.stam);
+        o.stammen++;
+        return this.klaar(o);
+      }
+      case 'wegbrengen': {
+        s.klok += dt;
+        if (s.klok < t.legSeconden) return;
+        s.klok = 0;
+        if (s.naar) {
+          if (this.w.bouw.opslagVol(s.naar)) return this.klaar(o);
+          this.w.bouw.legInOpslag(s.naar, o);
+        } else {
+          this.w.stammen.strooi(o.x, o.y, 1);
+        }
+        o.stammen--;
+        if (o.stammen <= 0) this.klaar(o);
+        return;
+      }
+      case 'halen': {
+        s.klok += dt;
+        if (s.klok < t.legSeconden) return;
+        s.klok = 0;
+        if (s.stof === 'lappen') {
+          o.lappen += this.w.neemLappen(s.aantal);
+          return this.klaar(o);
+        }
+        if (o.stammen >= s.aantal || !this.w.bouw.haalUitOpslag(s.van, o)) return this.klaar(o);
+        o.stammen++;
+        if (o.stammen >= s.aantal) this.klaar(o);
+        return;
+      }
+      case 'bouwen': {
+        s.klok += dt;
+        if (s.klok < t.legSeconden) return;
+        s.klok = 0;
+        const b = s.plan;
+        if (o.lappen > 0 && this.heeftNodig(b, 'lappen') > 0) {
+          o.lappen--;
+          this.w.bouw.legLap(b, o);
+        } else if (o.stammen > 0 && this.heeftNodig(b, 'hout') > 0) {
+          o.stammen--;
+          this.w.bouw.legHout(b, o);
+        } else {
+          this.klaar(o);
+        }
+        return;
+      }
+      case 'looten': {
+        s.klok += dt;
+        if (s.klok < t.lootSeconden) return;
+        this.neemBuit(o, s.lichaam);
+        return this.klaar(o);
+      }
+      case 'afgeven': {
+        s.klok += dt;
+        if (s.klok < t.legSeconden) return;
+        this.geefAf(o, s.naar);
+        return this.klaar(o);
+      }
+      default:
+        return;
+    }
+  }
+
+  /** Klaar met deze stap: meteen de volgende kiezen. */
+  private klaar(o: Overlevende): void {
+    o.werk = null;
+    this.kies(o);
+  }
+
+  // ---------------------------------------------------------------- houthakker
+
+  private kiesHouthakker(o: Overlevende, hut: Bouwwerk): WerkStap | null {
+    const t = instellingen.taken;
+    if (!o.bijl) {
+      if ((hut.bijlen ?? 0) > 0) return { soort: 'bijlHalen', van: hut };
+      const wk = this.w.bouw.wapenkamer;
+      if (wk && (wk.bijlen ?? 0) > 0) return { soort: 'bijlHalen', van: wk };
+      return null;
+    }
+    const opslag = this.opslagMetPlek(hut);
+    if (o.stammen >= t.draagStammen) return { soort: 'wegbrengen', naar: opslag, klok: 0 };
+    // Losse stammen in de buurt (niet het stapeltje bij de hut zelf, dat is voor bouwers en de held).
+    const stam = this.losseStam(hut, true, o);
+    if (stam) return { soort: 'oppakken', stam, klok: 0 };
+    if (o.stammen > 0) return { soort: 'wegbrengen', naar: opslag, klok: 0 };
+    // Geen opslag met plek en er ligt al een stapeltje bij de hut: wachten (niet het hele bos omhakken).
+    if (!opslag && this.stapelBij(hut) >= 6) return null;
+    const bezet = new Set<Boom>();
+    for (const m of this.mensen()) if (m !== o && m.werk?.soort === 'hakken') bezet.add(m.werk.boom);
+    const boom = this.w.bos.boomBij(hut.x, hut.y, t.hakAfstand, (b) => !bezet.has(b) && b !== o.overslaan);
+    return boom ? { soort: 'hakken', boom, klok: 0 } : null;
+  }
+
+  /** Een losse stam binnen hakAfstand van `bij` waar nog niemand heen gaat. `nietBijHut`: niet het stapeltje bij de hut. */
+  private losseStam(bij: Bouwwerk, nietBijHut: boolean, o: Overlevende): Stam | null {
+    const bezet = new Set<Stam>();
+    for (const m of this.mensen()) if (m.werk?.soort === 'oppakken') bezet.add(m.werk.stam);
+    let beste: Stam | null = null;
+    let afstand = instellingen.taken.hakAfstand ** 2;
+    for (const s of this.w.stammen.lijst) {
+      if (bezet.has(s) || s === o.overslaan) continue;
+      const d = (s.x - bij.x) ** 2 + (s.y - bij.y) ** 2;
+      if (nietBijHut && d < 90 * 90) continue;
+      if (d < afstand) {
+        afstand = d;
+        beste = s;
+      }
+    }
+    return beste;
+  }
+
+  /** Zoveel losse stammen liggen er vlak bij dit gebouw. */
+  private stapelBij(b: Bouwwerk): number {
+    let n = 0;
+    for (const s of this.w.stammen.lijst) if ((s.x - b.x) ** 2 + (s.y - b.y) ** 2 < 90 * 90) n++;
+    return n;
+  }
+
+  /** De dichtstbijzijnde opslag (af) waar nog plek in is, of null. */
+  private opslagMetPlek(bij: Punt): Bouwwerk | null {
+    let beste: Bouwwerk | null = null;
+    let afstand = Infinity;
+    for (const b of this.w.bouw.opslagen) {
+      if (this.w.bouw.opslagVol(b)) continue;
+      const d = (b.x - bij.x) ** 2 + (b.y - bij.y) ** 2;
+      if (d < afstand) {
+        afstand = d;
+        beste = b;
+      }
+    }
+    return beste;
+  }
+
+  // ---------------------------------------------------------------- bouwer
+
+  /** Zoveel hout (of lappen) heeft deze tekening nog nodig. Een tent rekent zijn lappen als hout (zie stofVan). */
+  private heeftNodig(b: Bouwwerk, stof: 'hout' | 'lappen'): number {
+    if (b.af) return 0;
+    if (stofVan(b.soort) === 'lappen') return stof === 'lappen' ? b.nodig - b.hout : 0;
+    return stof === 'hout' ? b.nodig - b.hout : b.lappenNodig - b.lappen;
+  }
+
+  /** Wat andere bouwers al naar deze tekening brengen (of gaan halen). */
+  private onderweg(b: Bouwwerk, stof: 'hout' | 'lappen', behalve: Overlevende): number {
+    let n = 0;
+    for (const m of this.mensen()) {
+      if (m === behalve || m.voor !== b) continue;
+      n += stof === 'hout' ? m.stammen : m.lappen;
+      if (m.werk?.soort === 'halen' && m.werk.stof === stof) n += m.werk.aantal;
+    }
+    return n;
+  }
+
+  /** De dichtstbijzijnde tekening die (na wat anderen brengen) nog `stof` nodig heeft. */
+  private tekeningDie(stof: 'hout' | 'lappen', bij: Punt, o: Overlevende): Bouwwerk | null {
+    let beste: Bouwwerk | null = null;
+    let afstand = Infinity;
+    for (const b of this.w.bouw.lijst) {
+      if (b.af || this.heeftNodig(b, stof) - this.onderweg(b, stof, o) <= 0) continue;
+      const d = (b.x - bij.x) ** 2 + (b.y - bij.y) ** 2;
+      if (d < afstand) {
+        afstand = d;
+        beste = b;
+      }
+    }
+    return beste;
+  }
+
+  private kiesBouwer(o: Overlevende, wp: Bouwwerk): WerkStap | null {
+    const t = instellingen.taken;
+    if (o.lappen > 0) {
+      const plan = o.voor && this.heeftNodig(o.voor, 'lappen') > 0 ? o.voor : this.tekeningDie('lappen', o, o);
+      if (plan) {
+        o.voor = plan;
+        return { soort: 'bouwen', plan, klok: 0 };
+      }
+      this.w.geefLappen(o.lappen);
+      o.lappen = 0;
+    }
+    if (o.stammen > 0) {
+      const plan = o.voor && this.heeftNodig(o.voor, 'hout') > 0 ? o.voor : this.tekeningDie('hout', o, o);
+      if (plan) {
+        o.voor = plan;
+        return { soort: 'bouwen', plan, klok: 0 };
+      }
+      return { soort: 'wegbrengen', naar: this.opslagMetPlek(o), klok: 0 };
+    }
+    // Iets halen voor een tekening: eerst lappen (licht), dan hout.
+    const lapPlan = this.w.lappen() > 0 ? this.tekeningDie('lappen', wp, o) : null;
+    if (lapPlan) {
+      o.voor = lapPlan;
+      const aantal = Math.min(4, this.heeftNodig(lapPlan, 'lappen') - this.onderweg(lapPlan, 'lappen', o));
+      return { soort: 'halen', van: wp, stof: 'lappen', aantal, klok: 0 };
+    }
+    const houtPlan = this.tekeningDie('hout', wp, o);
+    if (!houtPlan) return null;
+    const aantal = Math.min(t.draagStammen, this.heeftNodig(houtPlan, 'hout') - this.onderweg(houtPlan, 'hout', o));
+    const opslag = this.opslagMetHout(houtPlan);
+    o.voor = houtPlan;
+    if (opslag) return { soort: 'halen', van: opslag, stof: 'hout', aantal, klok: 0 };
+    const stam = this.losseStam(wp, false, o);
+    if (stam) return { soort: 'oppakken', stam, klok: 0 };
+    o.voor = null;
+    return null;
+  }
+
+  /** De dichtstbijzijnde opslag (af) met hout erin, of null. */
+  private opslagMetHout(bij: Punt): Bouwwerk | null {
+    let beste: Bouwwerk | null = null;
+    let afstand = Infinity;
+    for (const b of this.w.bouw.opslagen) {
+      if (b.inhoud < instellingen.dragen.houtPerStam) continue;
+      const d = (b.x - bij.x) ** 2 + (b.y - bij.y) ** 2;
+      if (d < afstand) {
+        afstand = d;
+        beste = b;
+      }
+    }
+    return beste;
+  }
+
+  // ---------------------------------------------------------------- looter
+
+  private kiesLooter(o: Overlevende, post: Bouwwerk): WerkStap | null {
+    const b = o.buit;
+    if (b) {
+      if (b.eten > 0) return { soort: 'afgeven', naar: 'proviand', klok: 0 };
+      if ((b.kogels > 0 || b.bijlen > 0 || b.pistolen > 0) && this.w.bouw.wapenkamer) return { soort: 'afgeven', naar: 'wapenkamer', klok: 0 };
+      if (b.lappen > 0 || b.munten > 0) return { soort: 'afgeven', naar: 'post', klok: 0 };
+      o.buit = null;
+    }
+    const bezet = new Set<Lichaam>();
+    for (const m of this.mensen()) if (m !== o && m.werk?.soort === 'looten') bezet.add(m.werk.lichaam);
+    const l = this.w.lichamen.dichtstbij(post.x, post.y, instellingen.taken.zoekAfstand, (x) => !bezet.has(x) && x !== o.overslaan && this.iets(x));
+    return l ? { soort: 'looten', lichaam: l, klok: 0 } : null;
+  }
+
+  /** Is er iets in dit lichaam dat een looter mee kan nemen? */
+  private iets(l: Lichaam): boolean {
+    if (!l.doorzocht) return true;
+    if (l.eten > 0 && this.w.proviand.eten < this.w.proviand.max) return true;
+    return !!this.w.bouw.wapenkamer && (l.kogels > 0 || l.bijl || l.pistool);
+  }
+
+  /**
+   * De buit uit een lichaam: lappen en munten (de eerste keer), eten zoveel als in de proviand past, en kogels, wapens
+   * en gereedschap alleen als er een wapenkamer is. Is het lichaam leeg, dan verdwijnt het.
+   */
+  private neemBuit(o: Overlevende, l: Lichaam): void {
+    const b = o.buit ?? legeBuit();
+    if (!l.doorzocht) {
+      const { muntKans, munten } = instellingen.looten;
+      if (Math.random() < muntKans) b.munten += munten[0] + Math.floor(Math.random() * (munten[1] - munten[0] + 1));
+      b.lappen += l.lappen;
+      l.lappen = 0;
+      l.doorzocht = true;
+    }
+    const plek = Math.max(0, this.w.proviand.max - this.w.proviand.eten);
+    const eten = Math.min(l.eten, plek);
+    b.eten += eten;
+    l.eten -= eten;
+    if (this.w.bouw.wapenkamer) {
+      b.kogels += l.kogels;
+      l.kogels = 0;
+      if (l.bijl) b.bijlen++;
+      if (l.pistool) b.pistolen++;
+      l.bijl = false;
+      l.pistool = false;
+    }
+    o.buit = b;
+    if (l.kogels <= 0 && l.eten <= 0 && !l.bijl && !l.pistool) this.w.lichamen.weg(l);
+  }
+
+  /** De buit afgeven op de plek waar hij nu is. */
+  private geefAf(o: Overlevende, naar: 'proviand' | 'wapenkamer' | 'post'): void {
+    const b = o.buit;
+    if (!b) return;
+    if (naar === 'proviand') {
+      this.w.proviand.leg(b.eten);
+      b.eten = 0; // (wat niet meer past, is verloren; hij nam alleen mee wat paste)
+    } else if (naar === 'wapenkamer') {
+      const wk = this.w.bouw.wapenkamer;
+      if (!wk) return;
+      wk.inhoud += b.kogels;
+      wk.bijlen = (wk.bijlen ?? 0) + b.bijlen;
+      wk.pistolen = (wk.pistolen ?? 0) + b.pistolen;
+      b.kogels = 0;
+      b.bijlen = 0;
+      b.pistolen = 0;
+      this.w.bouw.toonInhoud(wk);
+    } else {
+      if (b.lappen > 0) this.w.geefLappen(b.lappen);
+      if (b.munten > 0) this.w.geefMunten(b.munten, o.x, o.y);
+      b.lappen = 0;
+      b.munten = 0;
+    }
+  }
+
+  // ---------------------------------------------------------------- waar hij heen loopt
+
+  /** Zet zijn doel voor deze stap (en of hij moet lopen). */
+  private zetDoel(o: Overlevende): void {
+    const p = this.plekVoor(o);
+    if (!p) return;
+    o.doel.x = p.x;
+    o.doel.y = p.y;
+    o.route.length = 0;
+    o.stand = Math.hypot(p.x - o.x, p.y - o.y) > 4 ? 'loopt' : 'thuis';
+  }
+
+  private plekVoor(o: Overlevende): Punt | null {
+    const s = o.werk;
+    const g = o.werkGebouw;
+    if (!s) return null;
+    const nummer = this.mensen().indexOf(o);
+    switch (s.soort) {
+      case 'bijlHalen':
+        return this.voor(s.van, nummer);
+      case 'hakken': {
+        // Vlak naast de stam, aan zijn kant.
+        const d = Math.hypot(o.x - s.boom.x, o.y - s.boom.y) || 1;
+        const r = instellingen.bos.hakBereik - 6;
+        return { x: s.boom.x + ((o.x - s.boom.x) / d) * r, y: s.boom.y + ((o.y - s.boom.y) / d) * r };
+      }
+      case 'oppakken':
+        return s.stam;
+      case 'wegbrengen':
+        return s.naar ? { x: s.naar.x, y: s.naar.y } : g ? this.voor(g, nummer) : null;
+      case 'halen':
+        return s.stof === 'hout' ? { x: s.van.x, y: s.van.y } : this.voor(s.van, nummer);
+      case 'bouwen': {
+        const b = s.plan;
+        if (b.soort !== 'muur') return { x: b.x, y: b.y };
+        // Een stuk muur: het punt van de lijn het dichtst bij hem, een stukje ervoor (aan zijn kant).
+        const lx = b.bx - b.ax;
+        const ly = b.by - b.ay;
+        const t = Math.max(0, Math.min(1, ((o.x - b.ax) * lx + (o.y - b.ay) * ly) / (lx * lx + ly * ly || 1)));
+        const px = b.ax + lx * t;
+        const py = b.ay + ly * t;
+        const d = Math.hypot(o.x - px, o.y - py) || 1;
+        const r = instellingen.muur.dikte / 2 + 12;
+        return { x: px + ((o.x - px) / d) * r, y: py + ((o.y - py) / d) * r };
+      }
+      case 'looten':
+        return s.lichaam;
+      case 'afgeven':
+        if (s.naar === 'proviand') return this.w.proviand.standPlek(nummer);
+        if (s.naar === 'wapenkamer') {
+          const wk = this.w.bouw.wapenkamer;
+          return wk ? this.voor(wk, nummer) : null;
+        }
+        return g ? this.voor(g, nummer) : null;
+      case 'wachten':
+        return g ? this.voor(g, nummer) : null;
+    }
+  }
+
+  /** Een plek vóór de ingang van een huisje (in de strook), per werker een beetje anders. */
+  voor(b: Bouwwerk, nummer: number): Punt {
+    if (!b.draai) return { x: b.x, y: b.y };
+    const vakjes = b.soort === 'wapenkamer' ? instellingen.wapenkamer.vakjes : instellingen.taken.vakjes;
+    const strook = b.soort === 'wapenkamer' ? instellingen.wapenkamer.ingangStrook : instellingen.taken.ingangStrook;
+    const half = (vakjes / 2) * instellingen.kaart.vakjeGrootte;
+    return wereld(half + strook - 4, ((nummer % 5) - 2) * 16, b.draai);
+  }
+}

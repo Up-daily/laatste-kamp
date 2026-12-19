@@ -30,6 +30,7 @@ import { Tenten, type Tent } from '../systemen/Tenten';
 import { Overlevenden, type Overlevende } from '../systemen/Overlevenden';
 import { Proviand } from '../systemen/Proviand';
 import { Muurloop } from '../systemen/Muurloop';
+import { Taken } from '../systemen/Taken';
 import { type Hongerbalk, volleBalk, zakHonger, eet, heeftHonger, bijnaLeeg } from '../systemen/honger';
 import { icoonTextuur, laadIconen, type IcoonNaam } from '../uiterlijk/iconen';
 import { geluid } from '../systemen/Geluid';
@@ -295,7 +296,51 @@ export class SpelScene extends Phaser.Scene {
       this.kogels.vuur(o.x + Math.cos(hoek) * 12, o.y + Math.sin(hoek) * 12, hoek, o.opMuur, w.schade, w.bereik);
       geluid.speel('schot', o, instellingen.overlevenden.schotVolume);
     };
-    this.zombies.mensen = () => ov.lijst;
+    // Taken (sinds 0.21.0): dagwerk, gereedschap en wapens. Wie slaapt (in zijn tent), laten zombies met rust.
+    const taken = new Taken({
+      bos: this.bos,
+      stammen: this.stammen,
+      bouw: this.bouw,
+      lichamen: this.lichamen,
+      proviand: this.proviand,
+      hak: (boom, van) => this.hak(boom, van),
+      lappen: () => this.held.lappen,
+      neemLappen: (aantal) => {
+        const n = Math.max(0, Math.min(aantal, this.held.lappen));
+        this.held.lappen -= n;
+        return n;
+      },
+      geefLappen: (aantal) => (this.held.lappen += aantal),
+      geefMunten: (aantal) => (this.muntenTotaal += aantal),
+    });
+    taken.mensen = () => ov.lijst;
+    ov.taken = taken;
+    ov.wapenVrij = () => (this.bouw.wapenkamer?.pistolen ?? 0) > 0;
+    ov.neemWapen = () => {
+      const wk = this.bouw.wapenkamer;
+      if (!wk || (wk.pistolen ?? 0) <= 0) return false;
+      wk.pistolen = (wk.pistolen ?? 0) - 1;
+      return true;
+    };
+    ov.wapenTerug = () => {
+      const wk = this.bouw.wapenkamer;
+      if (wk) wk.pistolen = (wk.pistolen ?? 0) + 1;
+    };
+    // Een hakbijl die een houthakker niet meer nodig heeft: naar de wapenkamer, anders terug in zijn hut.
+    ov.bijlTerug = (o) => {
+      const naar = this.bouw.wapenkamer ?? (o.werkGebouw?.soort === 'houthakkershut' ? o.werkGebouw : this.bouw.taakgebouwen('houthakkershut')[0]);
+      if (naar) naar.bijlen = (naar.bijlen ?? 0) + 1;
+    };
+    this.bouw.gebouwWeg = (b) => {
+      ov.gebouwWeg(b);
+      // Bijlen en wapens die erin lagen, gaan naar de wapenkamer (als die er nog is).
+      const wk = this.bouw.wapenkamer;
+      if (wk && wk !== b) {
+        wk.bijlen = (wk.bijlen ?? 0) + (b.bijlen ?? 0);
+        wk.pistolen = (wk.pistolen ?? 0) + (b.pistolen ?? 0);
+      }
+    };
+    this.zombies.mensen = () => ov.wakker;
     this.zombies.raakMens = (wie, schade) => ov.raak(wie as Overlevende, schade);
     this.rekruteerBalk = uiterlijk.lootBalk(this);
     this.rekruteerBalk.beeld.setDepth(DIEPTE.lootBalk).setVisible(false);
@@ -441,8 +486,8 @@ export class SpelScene extends Phaser.Scene {
   }
 
   /** Eén slag met de bijl op een boom: houtsnippers, de boom schudt, en na een paar slagen valt hij om (stammen erbij). */
-  private hak(boom: Boom): void {
-    const hoek = Math.atan2(boom.y - this.held.y, boom.x - this.held.x);
+  private hak(boom: Boom, van: { x: number; y: number } = this.held): void {
+    const hoek = Math.atan2(boom.y - van.y, boom.x - van.x);
     const { snippersBlijvenSeconden, snippersVervaagSeconden } = instellingen.raakgevoel;
     this.houtsnippers.strooi(boom.x - Math.cos(hoek) * 6, boom.y - Math.sin(hoek) * 6, hoek + Math.PI, {
       aantal: 4,
@@ -802,7 +847,8 @@ export class SpelScene extends Phaser.Scene {
     this.events.emit(BUIT, x, y, kogels, munten, lichaam.kogels > 0, eten, lichaam.eten > 0, lappen);
     geluid.speel('looten', this.held);
     // Het eerste lichaam dat je op dag 5 (of later) loot, heeft gegarandeerd een hakbijl (besluit 15).
-    if (this.fase !== 'nacht' && this.nacht >= instellingen.held.bijlOpDag) this.geefBijl();
+    // (Sinds 0.21.0 maar één keer: geeft hij hem af aan een houthakkershut, dan vindt hij hem niet opnieuw.)
+    if (this.fase !== 'nacht' && this.nacht >= instellingen.held.bijlOpDag && !this.bijlGehad) this.geefBijl();
     this.eersteKeer('looten');
   }
 
@@ -1033,7 +1079,23 @@ export class SpelScene extends Phaser.Scene {
 
   /** De hakbijl krijgen (bij het eerste lichaam dat je op dag 5 loot, of via het testmenu), als hij hem nog niet heeft. */
   geefBijl(): void {
-    if (this.held.krijg('bijl')) this.events.emit(GEREEDSCHAP, 'bijl');
+    if (!this.held.krijg('bijl')) return;
+    this.bijlGehad = true;
+    this.events.emit(GEREEDSCHAP, 'bijl');
+  }
+
+  /**
+   * Heeft de held ooit een hakbijl gehad (sinds 0.21.0)? Dan blijft het bouwen van hout open, ook als hij zijn bijl
+   * aan een houthakkershut gaf.
+   */
+  bijlGehad = false;
+
+  /** De held geeft zijn hakbijl af aan een houthakkershut (sinds 0.21.0). Geeft false als hij er geen heeft. */
+  geefBijlAan(hut: Bouwwerk): boolean {
+    if (hut.soort !== 'houthakkershut' || !this.held.verlies('bijl')) return false;
+    hut.bijlen = (hut.bijlen ?? 0) + 1;
+    geluid.speel('houtLeggen', hut);
+    return true;
   }
 
   /** Seintje EERSTE_KEER, één keer per soort actie (bijvoorbeeld 'looten' of 'wisselen'). */
@@ -1215,6 +1277,7 @@ export class SpelScene extends Phaser.Scene {
     this.munten.ruimOp();
     this.lichamen.ruimOp();
     this.muntenTotaal = instellingen.start.munten;
+    this.bijlGehad = false;
     this.held.kogels = instellingen.start.kogels;
     this.held.beginOpnieuw();
     // Game over: ervaringspunten en verbeteringen voorlopig terug naar nul (besluit 10: alleen kaarten blijven).

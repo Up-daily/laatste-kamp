@@ -84,12 +84,23 @@ describe('kogels', () => {
     expect(t.binnen.held.kogels).toBe(77);
   });
 
-  test('zonder wapenkamer krijgt een overlevende elke nacht 12 kogels en kan hij niet aanvullen', async () => {
+  test('zonder wapenkamer krijgt een bewaker elke nacht 12 kogels en kan hij niet aanvullen', async () => {
     const t = await startSpel();
     t.dag(2);
     t.spel.overlevendenErbij();
     const ov = t.binnen.overlevenden;
     const o = ov.lijst[0];
+    // Sinds 0.21.0 vechten alleen bewakers (barak, met een wapen uit de wapenkamer). Daarna gaat de wapenkamer weg.
+    const bouw = t.binnen.bouw;
+    const wk = wapenkamer(t);
+    wk.pistolen = 1;
+    bouw.directBouwen = true;
+    const plek = bouw.beginPlekGebouw('barak', { x: t.binnen.vuur.x - 260, y: t.binnen.vuur.y });
+    const barak = bouw.plaatsOpslag(plek.gx, plek.gy, 0, 'barak');
+    bouw.directBouwen = false;
+    expect(ov.stelAan(o, barak, true)).toBe(true);
+    bouw.weg(wk);
+    expect(o.pistool).toBe(true);
     o.kogels = 0;
     t.binnen.held.kogels = 77;
     t.spel.startNacht();

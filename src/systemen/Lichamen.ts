@@ -18,6 +18,9 @@ export interface Lichaam {
   eten: number;
   /** Zoveel lappen zitten erin (B5). De held neemt ze altijd allemaal mee. */
   lappen: number;
+  /** Sinds 0.21.0: een hakbijl of een pistool zit erin (zeldzame buit). */
+  bijl: boolean;
+  pistool: boolean;
   /** Al doorzocht (munten en voorwerpen zijn eruit; er zitten alleen nog kogels in, want de held was vol). */
   doorzocht: boolean;
   beeld: Phaser.GameObjects.Container;
@@ -59,13 +62,15 @@ export class Lichamen {
     const hergebruik = this.vrij.findIndex((l) => l.soort === soort);
     let lichaam = hergebruik >= 0 ? this.vrij.splice(hergebruik, 1)[0] : undefined;
     if (!lichaam) {
-      lichaam = { x, y, soort, kogels, eten, lappen, doorzocht: false, beeld: uiterlijk.lichaam(this.scene, zombieSoorten[soort].kleur).setDepth(this.diepte) };
+      lichaam = { x, y, soort, kogels, eten, lappen, bijl: false, pistool: false, doorzocht: false, beeld: uiterlijk.lichaam(this.scene, zombieSoorten[soort].kleur).setDepth(this.diepte) };
     }
     lichaam.x = x;
     lichaam.y = y;
     lichaam.kogels = kogels;
     lichaam.eten = eten;
     lichaam.lappen = lappen;
+    lichaam.bijl = false;
+    lichaam.pistool = false;
     lichaam.doorzocht = false;
     // Neervallen: even doorschuiven in de richting van de klap, en dan stil liggen.
     lichaam.beeld.setPosition(x, y).setRotation(hoek).setVisible(true).setAlpha(0).setScale(1.15);

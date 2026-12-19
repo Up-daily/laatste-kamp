@@ -246,6 +246,22 @@ export class Held {
     return true;
   }
 
+  /**
+   * Iets afgeven (sinds 0.21.0: de hakbijl aan een houthakkershut). Hield hij het vast, dan pakt hij wat hij hiervoor
+   * had (of het eerste wat hij nog heeft). Geeft false als hij het niet had.
+   */
+  verlies(naam: WapenNaam): boolean {
+    const i = this.spullen.indexOf(naam);
+    if (i < 0) return false;
+    this.spullen.splice(i, 1);
+    if (this.vorige === naam) this.vorige = null;
+    if (this.gekozen === naam) {
+      this.gekozen = this.vorige && this.heeft(this.vorige) ? this.vorige : this.spullen[0];
+      this.vorige = null;
+    }
+    return true;
+  }
+
   /** Game over en opnieuw: alleen de spullen uit het begin, het pistool in de hand. */
   beginOpnieuw(): void {
     this.spullen.splice(0, this.spullen.length, ...instellingen.held.spullen);

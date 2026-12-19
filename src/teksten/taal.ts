@@ -16,6 +16,8 @@ let huidig: Taal = lees(SLEUTEL) === 'en' ? 'en' : 'nl';
 /** Een diepe kopie die we later kunnen overschrijven (functies worden gewoon meegenomen). */
 function kopie<T>(bron: T): T {
   if (typeof bron !== 'object' || bron === null) return bron;
+  // (Een lijst blijft een lijst, sinds 0.21.0: de namen van overlevenden.)
+  if (Array.isArray(bron)) return bron.map((x) => kopie(x)) as T;
   const uit: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(bron)) uit[k] = kopie(v);
   return uit as T;
