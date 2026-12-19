@@ -63,21 +63,32 @@ describe('muren', () => {
     for (const tr of trappen) expect(tr.ny).toBeGreaterThan(0);
   });
 
-  test('de poort staat overdag open en is \'s nachts dicht', async () => {
+  test('de poort is altijd dicht en gaat open als de held erdoor wil (sinds 0.26.4)', async () => {
     const t = await startSpel();
     t.dag(3);
     t.spel.ommuringRondVuur();
+    const s = t.binnen;
+    s.held.x = s.vuur.x + 60;
+    s.held.y = s.vuur.y + 60;
     t.stap(2);
-    const poorten = t.binnen.bouw.lijst.filter((b: { poort?: unknown }) => b.poort);
+    const poorten = s.bouw.lijst.filter((b: { poort?: unknown }) => b.poort);
     expect(poorten.length).toBeGreaterThan(0);
-    for (const p of poorten) expect(p.poort.open).toBe(true);
+    // Overdag dicht als er niemand bij is.
+    for (const p of poorten) expect(p.poort.open).toBe(false);
+    // De held vlak bij de poort: open.
+    const p = poorten[0];
+    s.held.x = (p.ax + p.bx) / 2 + (s.vuur.x - (p.ax + p.bx) / 2) * 0.1;
+    s.held.y = (p.ay + p.by) / 2 + (s.vuur.y - (p.ay + p.by) / 2) * 0.1;
+    t.stap(2);
+    expect(p.poort.open).toBe(true);
+    // Weer weg: na een korte tijd vanzelf dicht.
+    s.held.x = s.vuur.x + 60;
+    s.held.y = s.vuur.y + 60;
+    t.stap(90);
+    expect(p.poort.open).toBe(false);
+    // 's Nachts ook dicht.
     t.spel.startNacht();
     t.stap(2);
-    for (const p of poorten) expect(p.poort.open).toBe(false);
-    t.spel.nachtKlaar();
-    t.stap(3);
-    t.spel.naarDag();
-    t.stap(2);
-    for (const p of poorten) expect(p.poort.open).toBe(true);
+    for (const q of poorten) expect(q.poort.open).toBe(false);
   });
 });

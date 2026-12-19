@@ -39,7 +39,7 @@ import { icoon, type IcoonNaam } from '../uiterlijk/iconen';
 import type { Bos } from './Bos';
 import type { Kamp, VerschijnVerbod } from './Kamp';
 import type { VastDeel } from './vastVlak';
-import { type Gedraaid, wereld, omhulsel, midden, totGedraaid, totIngang, lijnLokaal, eigenVlak, raken } from './draai';
+import { type Gedraaid, wereld, lokaal, omhulsel, midden, totGedraaid, totIngang, lijnLokaal, eigenVlak, raken, hoeken, vastDeelVan, afstandTussen, lijnTotRechthoek } from './draai';
 import { isHuis, isTaak, type HuisSoort, type TaakSoort } from './taaksoort';
 import type { BewaardStuk } from './bewaren';
 import { landschap, BERG, RIVIER } from './landschap';
@@ -148,7 +148,7 @@ export interface Bouwwerk extends Vorm {
    * breed (twee deuren); `scharnierB`: de deur hangt aan de b-kant van het stuk. `heel`: een poort van één stuk
    * (een muur van maar één stuk), met twee kleine deuren.
    */
-  poort?: { open: boolean; scharnierB: boolean; heel: boolean };
+  poort?: { open: boolean; scharnierB: boolean; heel: boolean; klok?: number };
   /** Muur (sinds 0.19.0): op dit stuk staat een fakkel (het spel zet ze zelf, zoals de trappen); `beeld` het plaatje. */
   fakkel?: { beeld: Phaser.GameObjects.Image | null };
   /** Met `Direct bouwen` of de testommuring gebouwd, zonder hout (sinds 0.18.2): weghalen geeft dan niets terug. */
@@ -311,6 +311,10 @@ export class Bouwwerken implements VerschijnVerbod {
   private grensStraal = 0;
   /** Andere dingen waar niets op gebouwd mag worden (de tenten, B3). */
   extraBezet: () => readonly Gedraaid[] = () => [];
+  /** De vaste delen buiten deze lijst (tenten en de proviand, sinds 0.26.4): voor de regel "geen smal gat". */
+  extraVast: () => readonly VastDeel[] = () => [];
+  /** Ronde vaste dingen (de rotsen, sinds 0.26.4): ook voor "geen smal gat". */
+  extraRondjes: () => readonly { x: number; y: number; r: number }[] = () => [];
   /** Een tent is af (B6): maak hier (midden van de tent zelf, in deze hoek) een echte tent. */
   tentAf: (x: number, y: number, hoek: number) => void = () => {};
   /** Een proviandhut is af (sinds 0.15.0): SpelScene laat de proviand verhuizen. */
@@ -1081,7 +1085,109 @@ export class Bouwwerken implements VerschijnVerbod {
     }
     // Niet over een tent heen (met een klein beetje ruimte ertussen).
     for (const t of this.extraBezet()) if (raken(g, t, 4)) return false;
+    // Geen smal gat waar je wel in maar niet uit kunt (sinds 0.26.4).
+    const rechts = this.vastRechts(soort);
+    if (rechts !== null && this.smalGat(vastDeelVan(g, rechts))) return false;
     return true;
+  }
+
+  /**
+   * Tot waar loopt het vaste deel van dit soort gebouw (rechts in zijn eigen assenstelsel, zonder de strook vóór de
+   * ingang)? Null als je er gewoon doorheen loopt (opslag, fakkel, brug): dan kan er geen smal gat ontstaan.
+   */
+  vastRechts(soort: GebouwSoort | BouwSoort): number | null {
+    if (soort === 'tent') return instellingen.tent.breedte / 2;
+    if (soort === 'proviand') return instellingen.proviand.hut.breedte / 2;
+    if (soort === 'wapenkamer') return (instellingen.wapenkamer.vakjes / 2) * this.vakje;
+    if (isTaak(soort)) return (instellingen.taken.vakjes / 2) * this.vakje;
+    return null;
+  }
+
+  /** Alle vaste delen die er staan of getekend zijn (tenten, proviand, wapenkamers, taakgebouwen), behalve `niet`. */
+  private alleVasteDelen(niet?: Bouwwerk): { draai: Gedraaid; vast: Gedraaid }[] {
+    const uit: { draai: Gedraaid; vast: Gedraaid }[] = [];
+    for (const o of this.lijst) {
+      if (o === niet || !o.draai) continue;
+      const r = this.vastRechts(o.soort);
+      if (r !== null) uit.push({ draai: o.draai, vast: vastDeelVan(o.draai, r) });
+    }
+    for (const d of this.extraVast()) uit.push({ draai: d.draai, vast: vastDeelVan(d.draai, d.vastLbx) });
+    return uit;
+  }
+
+  /**
+   * Geen smal gat (sinds 0.26.4): ligt er tussen het vaste deel `vast` en iets anders vasts een opening die niet dicht
+   * is en ook niet breed genoeg om door te lopen? Dan kan iemand erin lopen maar er moeilijk uit (zo liep een
+   * overlevende vast tussen twee schuine tenten). Een rots en het vuur zijn rond: daar moet het altijd breed genoeg zijn.
+   */
+  private smalGat(vast: Gedraaid): boolean {
+    const { doorgang, dicht } = instellingen.bouwen;
+    const smal = (d: number) => d > dicht && d < doorgang;
+    if (totGedraaid(this.vuur.x, this.vuur.y, vast) - instellingen.kampvuur.botsStraal < doorgang) return true;
+    for (const c of this.extraRondjes()) if (totGedraaid(c.x, c.y, vast) - c.r < doorgang) return true;
+    for (const o of this.alleVasteDelen()) if (smal(afstandTussen(vast, o.vast))) return true;
+    const half = instellingen.muur.dikte / 2;
+    for (const o of this.lijst) if (o.soort === 'muur' && smal(lijnTotRechthoek(o, vast) - half)) return true;
+    return false;
+  }
+
+  /**
+   * Netjes aansluiten (sinds 0.26.4): staat een vast gebouw bijna even gedraaid als een ander vast gebouw (of langs een
+   * stuk muur) en is de opening ertussen te smal, dan schuift hij er tegenaan (de opening is dan dicht). De tekening
+   * volgt je vinger verder soepel; alleen vlak bij een buur springt hij het laatste stukje. Geeft de plek (gx, gy).
+   */
+  sluitAan(soort: GebouwSoort, gx: number, gy: number, hoek = 0): { gx: number; gy: number } {
+    const rechts = this.vastRechts(soort);
+    if (rechts === null) return { gx, gy };
+    const g = vastDeelVan(this.gebouwDraai(soort, gx, gy, hoek), rechts);
+    const { doorgang, aansluitHoek } = instellingen.bouwen;
+    const marge = Phaser.Math.DegToRad(aansluitHoek);
+    const recht = (a: number) => Math.abs(Phaser.Math.Angle.Wrap(a * 4) / 4) <= marge; // even gedraaid op een kwart slag na
+    // Het tussenruimte die overblijft als hij aansluit: net te smal om door te lopen, net breed genoeg om niet te raken.
+    const tussen = 5;
+    let beste: { dx: number; dy: number; d: number } | null = null;
+    const neem = (dx: number, dy: number, d: number) => {
+      if (!beste || d < beste.d) beste = { dx, dy, d };
+    };
+    // Andere vaste gebouwen: in het eigen assenstelsel van de buur zijn beide (bijna) rechte rechthoeken.
+    for (const o of this.alleVasteDelen()) {
+      const b = o.vast;
+      if (!recht(g.hoek - b.hoek)) continue;
+      const h = hoeken(g).map((p) => lokaal(p.x, p.y, b));
+      const x0 = Math.min(...h.map((p) => p.x));
+      const x1 = Math.max(...h.map((p) => p.x));
+      const y0 = Math.min(...h.map((p) => p.y));
+      const y1 = Math.max(...h.map((p) => p.y));
+      // Positief = zoveel ruimte ertussen in die richting (links/rechts, boven/onder).
+      const sx = Math.max(b.lax - x1, x0 - b.lbx);
+      const sy = Math.max(b.lay - y1, y0 - b.lby);
+      const d = sx > 0 && sy > 0 ? Math.hypot(sx, sy) : Math.max(sx, sy);
+      if (d <= instellingen.bouwen.dicht || d >= doorgang) continue;
+      let lx = 0;
+      let ly = 0;
+      if (sx > 0) lx = (x0 > b.lbx ? -1 : 1) * (sx - tussen);
+      if (sy > 0) ly = (y0 > b.lby ? -1 : 1) * (sy - tussen);
+      const c = Math.cos(b.hoek);
+      const s = Math.sin(b.hoek);
+      neem(lx * c - ly * s, lx * s + ly * c, d);
+    }
+    // Stukken muur: langs de muur (bijna evenwijdig) tot net tegen de muurrand.
+    const half = instellingen.muur.dikte / 2;
+    for (const o of this.lijst) {
+      if (o.soort !== 'muur') continue;
+      const lengte = Math.hypot(o.bx - o.ax, o.by - o.ay);
+      if (lengte < 1 || !recht(g.hoek - Math.atan2(o.by - o.ay, o.bx - o.ax))) continue;
+      const d = lijnTotRechthoek(o, g) - half;
+      if (d <= instellingen.bouwen.dicht || d >= doorgang) continue;
+      // Loodrecht op de muur, naar de muur toe.
+      const nx = -(o.by - o.ay) / lengte;
+      const ny = (o.bx - o.ax) / lengte;
+      const kant = (g.cx - o.ax) * nx + (g.cy - o.ay) * ny >= 0 ? 1 : -1;
+      neem(-nx * kant * (d - tussen), -ny * kant * (d - tussen), d);
+    }
+    const b = beste as { dx: number; dy: number; d: number } | null;
+    if (!b) return { gx, gy };
+    return { gx: gx + b.dx / this.vakje, gy: gy + b.dy / this.vakje };
   }
 
   /** Een plek voor de opslag dicht bij `bij` (en niet te ver van het vuur), om mee te beginnen. */
@@ -1296,7 +1402,7 @@ export class Bouwwerken implements VerschijnVerbod {
       if (s.trap) b.trap = { kant: s.trap.kant, hand: s.trap.hand, beeld: null };
       if (s.fakkel) b.fakkel = { beeld: null };
       if (s.poort) {
-        b.poort = { open: this.poortenOpen, scharnierB: s.poort.scharnierB, heel: s.poort.heel };
+        b.poort = { open: false, scharnierB: s.poort.scharnierB, heel: s.poort.heel };
         b.plan.setTexture(uiterlijk.poortTextuur(this.scene, 'plan'));
         this.zetNeer(b.plan, b);
         this.toonPoort(b);
@@ -1317,9 +1423,7 @@ export class Bouwwerken implements VerschijnVerbod {
     if (this.lijst.some((b) => b.poort)) this.poortVeranderd();
   }
 
-  /** Staan de poorten open (overdag) of dicht ('s nachts)? */
-  private poortenOpen = true;
-  /** Een poort ging open of dicht, of kwam erbij (voor de routes van overlevenden). */
+  /** Een poort kwam erbij, ging kapot of weg (voor de routes van zombies en overlevenden). Niet bij open en dicht. */
   poortVeranderd: () => void = () => {};
 
   /**
@@ -1350,7 +1454,7 @@ export class Bouwwerken implements VerschijnVerbod {
     }
     for (const { stuk, scharnierB } of deuren) {
       const wasAf = stuk.af;
-      stuk.poort = { open: this.poortenOpen, scharnierB, heel: !buur };
+      stuk.poort = { open: false, scharnierB, heel: !buur };
       stuk.nodig = instellingen.poort.hout;
       stuk.hout = 0;
       stuk.lappen = 0;
@@ -1398,18 +1502,60 @@ export class Bouwwerken implements VerschijnVerbod {
     if (b.af || b.hout > 0) this.toonVoortgang(b);
   }
 
-  /** Overdag gaan alle poorten open, 's nachts dicht (sinds 0.18.1). */
-  zetPoorten(open: boolean): void {
-    if (this.poortenOpen === open) return;
-    this.poortenOpen = open;
-    let erWas = false;
+  /** Alle poorten dicht (bij het begin van de dag en de nacht, en na laden). Sinds 0.26.4 zijn ze altijd dicht. */
+  sluitPoorten(): void {
     for (const b of this.lijst) {
-      if (!b.poort) continue;
-      b.poort.open = open;
+      if (!b.poort?.open) continue;
+      b.poort.open = false;
+      b.poort.klok = 0;
       this.toonPoort(b);
-      erWas = true;
     }
-    if (erWas) this.poortVeranderd();
+  }
+
+  /**
+   * De poort (sinds 0.26.4): altijd dicht, dag en nacht. Wil de held of een overlevende erdoor (hij staat op de grond
+   * vlak voor of in de poort), dan gaat die deur open, en een tel nadat er niemand meer staat weer dicht. Een zombie die
+   * op dat moment vlakbij is, kan meeglippen. Open en dicht verandert de routes niet: zombies zien een poort altijd als
+   * dicht (en slaan erop), mensen altijd als doorgang (hij gaat voor ze open). Elk beeld, maar alleen langs de poorten.
+   */
+  werkPoortenBij(groepen: readonly (readonly { x: number; y: number; opMuur?: boolean }[])[], dt: number): void {
+    const { openAfstand, sluitNa } = instellingen.poort;
+    const half = instellingen.muur.dikte / 2;
+    for (const b of this.lijst) {
+      const p = b.poort;
+      if (!p || !b.af) continue;
+      const lengte = Math.hypot(b.bx - b.ax, b.by - b.ay) || 1;
+      const ux = (b.bx - b.ax) / lengte;
+      const uy = (b.by - b.ay) / lengte;
+      let wil = false;
+      for (const groep of groepen) {
+        for (const m of groep) {
+          if (m.opMuur) continue;
+          const rx = m.x - b.ax;
+          const ry = m.y - b.ay;
+          const langs = rx * ux + ry * uy;
+          if (langs < -half || langs > lengte + half) continue;
+          if (Math.abs(rx * -uy + ry * ux) <= half + openAfstand) {
+            wil = true;
+            break;
+          }
+        }
+        if (wil) break;
+      }
+      if (wil) {
+        p.klok = sluitNa;
+        if (!p.open) {
+          p.open = true;
+          this.toonPoort(b);
+        }
+      } else if (p.open) {
+        p.klok = (p.klok ?? 0) - dt;
+        if (p.klok <= 0) {
+          p.open = false;
+          this.toonPoort(b);
+        }
+      }
+    }
   }
 
   /** Testmenu "Direct bouwen" (sinds 0.18.0): alles wat je plaatst is meteen af, zonder hout of lappen. */
@@ -2233,7 +2379,7 @@ export class Bouwwerken implements VerschijnVerbod {
    * Staat er een stuk muur (af) tussen a en b (sinds 0.16.0)? Voor kogels en zicht: kogels gaan niet door muren,
    * en zombies zien en ruiken niet door muren heen. Kijkt alleen in de vakjes langs de lijn.
    */
-  muurTussen(ax: number, ay: number, bx: number, by: number): boolean {
+  muurTussen(ax: number, ay: number, bx: number, by: number, doorPoort = false): boolean {
     const r = this.muurVak;
     if (r.width === 0 || Math.max(ax, bx) < r.x || Math.min(ax, bx) > r.right || Math.max(ay, by) < r.y || Math.min(ay, by) > r.bottom) return false;
     const v = this.vakje;
@@ -2249,7 +2395,8 @@ export class Bouwwerken implements VerschijnVerbod {
       vorige = sleutel;
       const bakje = this.muurBakjes.get(sleutel);
       if (!bakje) continue;
-      for (const b of bakje) if (!b.poort?.open && snijden(lijn, b)) return true;
+      // `doorPoort` (sinds 0.26.4): voor de route van mensen telt een poort als doorgang (hij gaat voor ze open).
+      for (const b of bakje) if (!(doorPoort ? b.poort : b.poort?.open) && snijden(lijn, b)) return true;
     }
     return false;
   }

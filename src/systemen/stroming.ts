@@ -6,7 +6,8 @@
 // - Rivier (zonder brug), berg en vaste gebouwen (tenten en dergelijke): daar loopt hij omheen. Muren en dichte poorten kunnen wel, maar zijn duur:
 //   hoe meer leven het stuk nog heeft, hoe duurder. Is de weg om de muur heen niet veel verder, dan loopt hij
 //   eromheen; anders slaat hij zich door het zwakste of dichtstbijzijnde stuk. Bomen houden niemand tegen.
-// - Alleen opnieuw uitrekenen als er iets verandert: een stuk muur af, kapot of weg, een poort open of dicht, een brug.
+// - Alleen opnieuw uitrekenen als er iets verandert: een stuk muur af, kapot of weg, een poort erbij of weg, een brug.
+//   (Een poort telt altijd als dicht; open gaat hij alleen even voor mensen, en dan glipt een zombie er soms mee door.)
 //   Niet elk beeld. Zuinig: één raster voor alle zombies, en per zombie alleen een paar buurvakjes lezen.
 // - Puur rekenwerk, zonder Phaser (WERKAFSPRAKEN punt 10): later kan dit op een server draaien.
 
@@ -26,7 +27,7 @@ export interface StroomMuur {
   /** Is het stuk af (een tekening houdt niemand tegen)? */
   af: boolean;
   leven: number;
-  /** Een poort die open staat houdt niemand tegen. */
+  /** Een poort (sinds 0.26.4 voor zombies altijd dicht: open staat hij alleen even, voor mensen). */
   poort?: { open: boolean };
 }
 
@@ -297,7 +298,8 @@ export class Stroming {
     const { muurKost, muurPerLeven } = instellingen.stroming;
     const r = instellingen.muur.dikte / 2 + cel * 0.5;
     for (const b of this.muren()) {
-      if (!b.af || b.poort?.open) continue;
+      // Een poort telt altijd als dicht (sinds 0.26.4: hij gaat alleen even open voor de held en overlevenden).
+      if (!b.af) continue;
       const extra = 2 + Math.round(muurKost + Math.max(0, b.leven) * muurPerLeven);
       const x0 = Math.max(0, Math.floor((Math.min(b.ax, b.bx) - r) / cel));
       const x1 = Math.min(breed - 1, Math.floor((Math.max(b.ax, b.bx) + r) / cel));

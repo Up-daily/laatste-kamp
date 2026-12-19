@@ -56,10 +56,10 @@ describe('0.24.1: testnotities', () => {
     const wk = bouwMeteen(t, 'wapenkamer', 300, 200);
     s.held.x = s.vuur.x;
     s.held.y = s.vuur.y;
-    expect(s.heldBijIngang(wk)).toBe(false);
+    expect(s.heldBijGebouw(wk)).toBe(false);
     s.held.x = voorDeur(wk).x;
     s.held.y = voorDeur(wk).y;
-    expect(s.heldBijIngang(wk)).toBe(true);
+    expect(s.heldBijGebouw(wk)).toBe(true);
   });
 
   test('vastzitten: komt hij niet vooruit, dan een omweg (afwisselend links en rechts); vooruit = geen omweg', () => {

@@ -174,6 +174,12 @@ export const instellingen = {
     legSeconden: 0.3, //      zo lang duurt één stam neerleggen
     boomAfstand: 14, //       zo dicht mag een bouwwerk niet bij een stam van een boom komen
     vuurAfstand: 30, //       zoveel ruimte blijft er tussen een bouwwerk en de rand van het vuur (de held past erdoor)
+    // Geen smal gat (sinds 0.26.4): tussen een vast gebouw (tent, proviand, wapenkamer, taakgebouw) en iets anders vasts
+    // (een ander gebouw, een muur, het vuur, een rots) is de opening dicht of breed genoeg om door te lopen. Staat een
+    // gebouw recht naast een ander (bijna even gedraaid) of langs een muur, dan schuift hij er netjes tegenaan.
+    doorgang: 48, //          zo breed is een opening minstens (een overlevende met wat ruimte past erdoor)
+    dicht: 6, //              een opening tot zo breed telt als dicht (er past niemand door)
+    aansluitHoek: 4, //       scheelt de draaiing hooguit zoveel graden, dan sluit het gebouw netjes aan (anders rood als het te smal is)
     verschijnAfstand: 300, // zo dicht bij een bouwwerk verschijnen geen zombies
     afbreekTerug: 0.5, //     een af bouwwerk afbreken: dit deel van het hout komt terug (als stammen op de grond)
     opWegHoek: 45, //         loopt de held binnen deze hoek naar een bouwtekening die hout nodig heeft, dan legt hij niets in de opslag
@@ -201,7 +207,7 @@ export const instellingen = {
      * volgende. Kogels, wapens (pistolen) en gereedschap (hakbijlen) tellen apart.
      */
     max: { kogels: 300, wapens: 6, gereedschap: 6 },
-    bereik: 40, //     zo dicht erbij legt hij kogels erin en vult hij aan
+    bereik: 40, //     zo dicht erbij legt hij kogels erin en vult hij aan (sinds 0.26.4 aan elke kant van het gebouw, niet alleen de voorkant)
   },
   /**
    * Taakgebouwen (sinds 0.21.0, takensysteem deel 1). Elk gebouw is een klein huisje zoals de wapenkamer (vast, met een
@@ -317,6 +323,7 @@ export const instellingen = {
     verBeslisSeconden: 2, //   en zo vaak buiten beeld
     // Samen de nacht door (B8, sinds 0.17.0).
     straal: 10, //             hoe groot een overlevende is (voor zombies die hem slaan)
+    geenWegSeconden: 3, //     kan hij niet bij zijn doel komen (sinds 0.26.4), dan blijft hij staan en kijkt hij zo vaak opnieuw
     leven: 60, //              zijn leven (de held: 100)
     herstelPerSeconde: 1, //   overdag komt er zoveel leven per seconde bij
     wapen: { schade: 8, aanvallenPerSeconde: 1.2, bereik: 220 }, // zijn wapen (iets zwakker en trager dan het pistool van de held)
@@ -645,6 +652,9 @@ export const instellingen = {
   poort: {
     hout: 10, //   zoveel hout kost één deur (een poort heeft er twee, samen 20 hout; een stuk muur kost 8)
     leven: 160, // zoveel leven heeft één deur (een stuk muur: 120)
+    // Sinds 0.26.4 altijd dicht; hij gaat open als de held of een overlevende erdoor wil.
+    openAfstand: 30, // staat iemand (op de grond) zo dicht voor de poort (vanaf de muurrand), dan gaat de deur open
+    sluitNa: 0.8, //    seconden nadat er niemand meer voor staat, gaat hij weer dicht
   },
 
   /**
@@ -659,6 +669,10 @@ export const instellingen = {
     maat: 22, //             zo groot is een losse fakkel (bij botsen en plaatsen)
     licht: 260, //           straal van het licht van een fakkel 's nachts (het kampvuur: 300). Sinds 0.23.0 dubbel (was 130)
     lokAfstand: 380, //      een zombie die licht ziet binnen deze afstand, loopt erheen (losse fakkel: hij slaat hem kapot)
+    // Volgorde (sinds 0.26.4): de held dichtbij gaat voor alles, daarna het kampvuur als dat dichtbij is, pas daarna een
+    // fakkel. Een zombie binnen vuurVoorrang van het vuur laat fakkels links liggen, behalve als hij er vlak langs loopt.
+    vuurVoorrang: 520, //    binnen deze afstand van het kampvuur gaat een zombie naar het vuur, niet naar een fakkel
+    langsAfstand: 110, //    behalve een fakkel binnen deze afstand (hij loopt er vlak langs): die slaat hij toch
     muurAfstand: 230, //     om de zoveel beeldpunten zet het spel een fakkel op een muur (minstens één per getrokken muur). Sinds 0.19.1 in beeldpunten (was 3,5 trapafstanden, ongeveer 900): de testring van 23 stukken krijgt er nu 6
   },
 

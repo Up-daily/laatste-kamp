@@ -68,16 +68,47 @@ describe('Stromingskaart', () => {
     expect(geraakt.size).toBe(0);
   });
 
-  it('zombies vinden een open poort in een ommuring', async () => {
+  it('een poort is dicht, maar een zombie glipt mee als hij net open staat (sinds 0.26.4)', async () => {
     const { t, s, z } = await nachtMetZombie((t) => t.spel.ommuringRondVuur());
-    // De poort 's nachts toch open (alsof de speler hem open liet).
-    s.bouw.zetPoorten(true);
-    t.stap(1);
-    z.x = s.vuur.x - 330;
-    z.y = s.vuur.y;
-    const { geraakt, dichtst } = loopNaarVuur(t, z, 60);
-    expect(dichtst).toBeLessThan(120);
-    expect(geraakt.size).toBe(0);
+    const p = s.bouw.lijst.find((b: any) => b.poort);
+    const mx = (p.ax + p.bx) / 2;
+    const my = (p.ay + p.by) / 2;
+    const l = Math.hypot(p.bx - p.ax, p.by - p.ay);
+    // De kant naar buiten (weg van het vuur).
+    let nx = -(p.by - p.ay) / l;
+    let ny = (p.bx - p.ax) / l;
+    if ((mx - s.vuur.x) * nx + (my - s.vuur.y) * ny < 0) {
+      nx = -nx;
+      ny = -ny;
+    }
+    // Niemand bij de poort: dicht, ook 's nachts.
+    s.held.x = s.vuur.x + 60;
+    s.held.y = s.vuur.y + 60;
+    z.x = s.vuur.x + 2000;
+    t.stap(5);
+    expect(p.poort.open).toBe(false);
+    s.stroming.werkBij();
+    const keer = s.stroming.keer;
+    // De held net binnen de poort: hij gaat open (en de stromingskaart blijft zoals hij was).
+    const zet = () => {
+      s.held.x = mx - nx * 40;
+      s.held.y = my - ny * 40;
+    };
+    zet();
+    t.stap(3);
+    expect(p.poort.open).toBe(true);
+    // Een zombie vlak buiten: hij loopt naar de held en glipt mee naar binnen.
+    z.x = mx + nx * 70;
+    z.y = my + ny * 70;
+    let binnen = false;
+    for (let i = 0; i < 300 && !binnen; i++) {
+      zet();
+      t.stap(1);
+      binnen = (z.x - mx) * nx + (z.y - my) * ny < -5;
+    }
+    expect(binnen).toBe(true);
+    s.stroming.werkBij();
+    expect(s.stroming.keer).toBe(keer);
   });
 
   it('is er geen weg, dan slaat hij zich door het zwakste stuk in de buurt', async () => {
@@ -105,7 +136,16 @@ describe('Stromingskaart', () => {
     const keer = s.stroming.keer;
     t.stap(120);
     expect(s.stroming.keer).toBe(keer);
-    s.bouw.zetPoorten(true);
+    // Een poort die open en dicht gaat (sinds 0.26.4 telkens als iemand erdoor wil): niet opnieuw uitrekenen.
+    const p = s.bouw.lijst.find((b: any) => b.poort);
+    s.bouw.werkPoortenBij([[{ x: (p.ax + p.bx) / 2, y: (p.ay + p.by) / 2 }]], 0.1);
+    expect(p.poort.open).toBe(true);
+    s.bouw.werkPoortenBij([[]], 5);
+    expect(p.poort.open).toBe(false);
+    t.stap(2);
+    expect(s.stroming.keer).toBe(keer);
+    // Een stuk muur weg: wel (één keer).
+    s.bouw.weg(s.bouw.lijst.find((b: any) => b.soort === 'muur' && !b.poort));
     t.stap(2);
     expect(s.stroming.keer).toBe(keer + 1);
     // Zuinig: één keer uitrekenen blijft ruim onder een beeld.
