@@ -13,7 +13,7 @@ Een opdracht kan kort zijn: "Volg docs/WERKAFSPRAKEN.md". Dan gelden deze regels
    - Alle teksten in `src/teksten/nl.ts`, en sinds 0.19.1 dezelfde tekst in het Engels in `src/teksten/en.ts` (de code haalt ze uit `src/teksten/taal.ts`).
    - Alle kleuren uit het palet.
    - Tekst moet altijd binnen knoppen en borden passen, in beide talen.
-4. **Versienummer** 0.STAP.REPARATIE in `package.json`: een nieuwe stap = middelste getal +1, een reparatie = laatste getal +1.
+4. **Versienummer** 0.STAP.REPARATIE in `package.json`: een nieuwe stap = middelste getal +1, een reparatie = laatste getal +1. Elke nieuwe versie krijgt een blok bovenaan in `src/teksten/nieuws.ts` ("Wat is er nieuw" op het pauzebord): 1 tot 3 korte regels voor spelers, in het Nederlands én het Engels, zonder technische woorden. Kleine reparaties mogen samen als "Kleine fouten opgelost".
 5. **Testen.**
    - Bouwen (`npm run build`) en de stijlcontrole (`npm run stijl`) moeten slagen.
    - De automatische tests (`npm run test`, sinds 0.19.1) moeten slagen voordat je samenvoegt. Ze spelen het echte spel zonder scherm (map `tests/`). Gaat een test mis door een echte fout in het spel, meld die dan in het verslag. Verandert een spelregel bewust, pas dan de test mee aan.

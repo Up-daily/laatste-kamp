@@ -1,7 +1,7 @@
 {
   "name": "laatste-kamp",
   "private": true,
-  "version": "0.24.1",
+  "version": "0.24.2",
   "type": "module",
   "description": "Hobbyproject: zombie-overlevingsspel voor de telefoon.",
   "engines": {

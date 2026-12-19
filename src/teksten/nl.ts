@@ -22,6 +22,11 @@ export const teksten = {
   /** De taalknop op het pauzebord (sinds 0.19.1): hij noemt de taal die nu aan staat. */
   taal: 'Taal: Nederlands',
   /** Het feedbackbordje (sinds 0.22.0), te openen vanaf het pauzebord. */
+  /** "Wat is er nieuw" (sinds 0.24.2); de regels zelf staan in teksten/nieuws.ts. */
+  nieuws: {
+    kop: 'Wat is er nieuw',
+    terug: 'Terug',
+  },
   feedback: {
     knop: 'Feedback',
     kop: 'Feedback',

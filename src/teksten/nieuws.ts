@@ -1,0 +1,189 @@
+// "Wat is er nieuw" (sinds 0.24.2): per versie 1 tot 3 korte regels voor spelers, in het Nederlands en het Engels.
+// Nieuwste bovenaan. Een nieuwe versie = één nieuw blok bovenaan deze lijst (zie WERKAFSPRAKEN). Geen technische
+// woorden: wat je merkt in het spel. Kleine reparaties samen in één regel.
+
+export interface Nieuws {
+  versie: string;
+  nl: readonly string[];
+  en: readonly string[];
+}
+
+export const nieuws: readonly Nieuws[] = [
+  {
+    versie: '0.24.2',
+    nl: ['Tik op het versienummer op het pauzebord: dan zie je wat er nieuw is.'],
+    en: ['Tap the version number on the pause board to see what is new.'],
+  },
+  {
+    versie: '0.24.1',
+    nl: [
+      'Overlevenden die niet vechten, rennen weg als een zombie ze slaat. Zombies en overlevenden lopen om gebouwen heen als ze vastzitten.',
+      'Kogels pakken of je hakbijl afgeven kan alleen als je bij het gebouw staat. Bij het kiezen van een werker zie je waar hij al werkt.',
+      'Kogels gaan over de opslag heen. Kleine fouten opgelost.',
+    ],
+    en: [
+      'Survivors who do not fight now run away when a zombie hits them. Zombies and survivors walk around buildings when they get stuck.',
+      'Taking bullets or handing over your hatchet only works when you stand at the building. When choosing a worker you see where he already works.',
+      'Bullets fly over the woodpile. Small fixes.',
+    ],
+  },
+  {
+    versie: '0.24.0',
+    nl: [
+      'Herstellen: breng stammen naar een beschadigde muur, tent of gebouw. Bouwers in de werkplaats herstellen ook.',
+      'Schade zie je aan donker hout met scheuren. Bij het bouwen zie je waar de ingang van een gebouw is.',
+      'De eerste hakbijl vind je al op dag 1.',
+    ],
+    en: [
+      'Repairing: bring logs to a damaged wall, tent or building. Builders in the workshop repair too.',
+      'Damage shows as dark, cracked wood. When building you see where the entrance is.',
+      'You find your first hatchet on day 1.',
+    ],
+  },
+  {
+    versie: '0.23.1',
+    nl: ['Een tik op het wapenvakje wisselt meteen van wapen, ook bij de start.'],
+    en: ['A tap on the weapon slot switches weapons right away, also at the start.'],
+  },
+  {
+    versie: '0.23.0',
+    nl: [
+      'Geef overlevenden een naam. Houthakkers dragen stammen en hebben elk hun eigen bijl nodig.',
+      'Lappen gaan in de opslag. In de wapenkamer kies je met een schuifbalk hoeveel kogels je meeneemt.',
+      'Kogels gaan niet door tenten en gebouwen. Fakkels geven meer licht.',
+    ],
+    en: [
+      'Give survivors a name. Woodcutters carry logs and each need their own hatchet.',
+      'Rags go into the woodpile. In the armory a slider sets how many bullets you take.',
+      'Bullets do not go through tents and buildings. Torches give more light.',
+    ],
+  },
+  {
+    versie: '0.22.0',
+    nl: ['Op het pauzebord staat een knop "Feedback": stuur je ideeën en opmerkingen.'],
+    en: ['The pause board has a "Feedback" button: send us your ideas and comments.'],
+  },
+  {
+    versie: '0.21.0',
+    nl: [
+      'Taken: houthakkershut, werkplaats, barak en verzamelpost. Zet overlevenden aan het werk.',
+      'Hakbijlen en pistolen vind je nu ook als buit.',
+    ],
+    en: [
+      'Jobs: woodcutter hut, workshop, barracks and scavenger post. Put survivors to work.',
+      'Hatchets and pistols can now be looted too.',
+    ],
+  },
+  {
+    versie: '0.20.0',
+    nl: ['Het kampvuur herstelt overdag vanzelf een beetje; met een stam maak je het weer vol.', 'Elke zombie laat een lap achter, en je vindt meer kogels.'],
+    en: ['The campfire slowly recovers by day; a log fills it back up.', 'Every zombie drops a rag, and you find more bullets.'],
+  },
+  {
+    versie: '0.19.1',
+    nl: ['Het spel is er nu ook in het Engels (knop op het pauzebord).', 'Meer fakkels op de muur. Het spel is zuiniger.'],
+    en: ['The game is now also in English (button on the pause board).', 'More torches on the wall. The game uses less battery.'],
+  },
+  {
+    versie: '0.19.0',
+    nl: ['Fakkels: zet ze los neer of krijg ze op je muur. Ze geven licht en lokken zombies.', 'Een stuk muur kost nu ook een lap.'],
+    en: ['Torches: place them anywhere or get them on your wall. They give light and lure zombies.', 'A piece of wall now also costs a rag.'],
+  },
+  {
+    versie: '0.18.2',
+    nl: ['Bouwen werkt prettiger: draaien met twee vingers, en je raakt een tekening niet meer kwijt.'],
+    en: ['Building feels better: rotate with two fingers, and you no longer lose a blueprint.'],
+  },
+  {
+    versie: '0.18.1',
+    nl: ['De poort: overdag open, \'s nachts dicht. Overlevenden lopen door de poort.'],
+    en: ['The gate: open by day, closed at night. Survivors walk through it.'],
+  },
+  {
+    versie: '0.18.0',
+    nl: [
+      'Om de paar nachten komen er nieuwe overlevenden naar het vuur. De wapenkamer bewaart je kogels.',
+      'Stuur overlevenden op de muur naar een plek. Gebouwen plaatsen gaat soepel.',
+    ],
+    en: [
+      'Every few nights new survivors come to the fire. The armory stores your bullets.',
+      'Send survivors on the wall to a spot. Placing buildings is smooth.',
+    ],
+  },
+  {
+    versie: '0.17.0',
+    nl: ['Overlevenden verdedigen \'s nachts het kamp: op de muur of bij hun tent.'],
+    en: ['Survivors defend the camp at night: on the wall or at their tent.'],
+  },
+  {
+    versie: '0.16.0',
+    nl: ['Muren zijn dikker: via trappen loop je erop en schiet je eroverheen.'],
+    en: ['Walls are thicker: climb the stairs, walk on top and shoot over them.'],
+  },
+  {
+    versie: '0.15.1',
+    nl: ['Nieuwe icoontjes. De held houdt zelf twee blikjes eten bij zich.'],
+    en: ['New icons. The hero keeps two cans of food with him.'],
+  },
+  {
+    versie: '0.15.0',
+    nl: ['De proviandkist bij het vuur bewaart het eten. Een hongerbalk laat zien wanneer iemand moet eten.'],
+    en: ['The supply crate by the fire stores the food. A hunger bar shows when someone needs to eat.'],
+  },
+  {
+    versie: '0.14.0',
+    nl: ['Rekruteer overlevenden voor je tenten. Draai gebouwen met twee vingers.'],
+    en: ['Recruit survivors for your tents. Rotate buildings with two fingers.'],
+  },
+  {
+    versie: '0.13.2',
+    nl: ['Rustiger kampvuur en zachtere muziek. Kleine fouten opgelost.'],
+    en: ['A calmer campfire and softer music. Small fixes.'],
+  },
+  {
+    versie: '0.13.1',
+    nl: ['Betere geluiden en overdag een rustig muziekje (knop "Muziek").'],
+    en: ['Better sounds and calm music by day ("Music" button).'],
+  },
+  {
+    versie: '0.13.0',
+    nl: ['Het spel heeft nu geluid.'],
+    en: ['The game now has sound.'],
+  },
+  {
+    versie: '0.12.1',
+    nl: ['Rustiger bovenin het scherm. De dag duurt 5 minuten. Kleine fouten opgelost.'],
+    en: ['A calmer top of the screen. A day lasts 5 minutes. Small fixes.'],
+  },
+  {
+    versie: '0.12.0',
+    nl: ['Loot lappen van zombies en maak er een tent van.'],
+    en: ['Loot rags from zombies and make a tent from them.'],
+  },
+  {
+    versie: '0.11.0',
+    nl: ['Honger: de held moet eten. Tellers bovenin op één rij.'],
+    en: ['Hunger: the hero has to eat. Counters at the top in one row.'],
+  },
+  {
+    versie: '0.10.1',
+    nl: ['Een snelheidstest in het testmenu.'],
+    en: ['A speed test in the test menu.'],
+  },
+  {
+    versie: '0.10.0',
+    nl: ['Je eigen tent naast het vuur. Loot eten van zombies.'],
+    en: ['Your own tent next to the fire. Loot food from zombies.'],
+  },
+  {
+    versie: '0.1 - 0.9',
+    nl: [
+      'Het begin: overleef de nacht bij het kampvuur, schiet zombies en loot hun spullen.',
+      'Daarna: bomen hakken, hout dragen, een opslag en muren bouwen, en levels voor de held.',
+    ],
+    en: [
+      'The start: survive the night by the campfire, shoot zombies and loot their stuff.',
+      'Then: chopping trees, carrying wood, building a woodpile and walls, and levels for the hero.',
+    ],
+  },
+];
