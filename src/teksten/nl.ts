@@ -75,6 +75,8 @@ export const teksten = {
   },
   /** Bij zonsopgang na nacht 1. */
   bijlGevonden: 'Hakbijl gevonden!',
+  /** Sinds 0.21.0: hij draagt er al een en er is geen wapenkamer; de bijl blijft in het lichaam. */
+  bijlBlijft: 'Je draagt al een hakbijl',
   /** De zeldzaamheid onder een gevonden voorwerp. */
   zeldzaamheid: {
     gewoon: 'Gewoon',

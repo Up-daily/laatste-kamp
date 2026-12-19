@@ -181,6 +181,12 @@ export class Held {
   etenMee = 0;
   /** Kogels die hij meeneemt voor de wapenkamer (sinds 0.18.0: wat niet meer in zijn eigen 100 past). */
   kogelsMee = 0;
+  /**
+   * Gereedschap en wapens die hij meeneemt voor de wapenkamer (sinds 0.21.0): hij draagt maar één hakbijl zelf, en
+   * maar één pistool.
+   */
+  bijlenMee = 0;
+  pistolenMee = 0;
   /** Zoveel lappen draagt hij mee (B5): alles wat hij vindt (ze zijn licht). Hij legt ze vanzelf bij een tent-tekening. */
   lappen = 0;
 
@@ -271,6 +277,8 @@ export class Held {
     this.eten = 0;
     this.etenMee = 0;
     this.kogelsMee = 0;
+    this.bijlenMee = 0;
+    this.pistolenMee = 0;
     this.lappen = 0;
     this.zetHonger(false);
     this.zetVerbeteringen(0, 1);

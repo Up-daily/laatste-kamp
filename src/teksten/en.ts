@@ -65,6 +65,7 @@ export const teksten: Teksten = {
     bijl: 'Hatchet',
   },
   bijlGevonden: 'Hatchet found!',
+  bijlBlijft: 'You already carry a hatchet',
   zeldzaamheid: {
     gewoon: 'Common',
     ongewoon: 'Uncommon',
