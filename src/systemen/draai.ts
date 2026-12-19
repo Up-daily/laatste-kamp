@@ -76,6 +76,17 @@ export function totGedraaid(px: number, py: number, g: Gedraaid): number {
   return Math.sqrt(dx * dx + dy * dy);
 }
 
+/**
+ * Afstand van (px, py) tot de strook vóór de ingang (sinds 0.24.0): de rechterkant van het gebouw, `strook` breed.
+ * Zo gaat iemand aan de voorkant naar binnen, niet aan de achterkant.
+ */
+export function totIngang(px: number, py: number, g: Gedraaid, strook: number): number {
+  const p = lokaal(px, py, g);
+  const dx = Math.max(g.lbx - strook - p.x, 0, p.x - g.lbx);
+  const dy = Math.max(g.lay - p.y, 0, p.y - g.lby);
+  return Math.sqrt(dx * dx + dy * dy);
+}
+
 /** Een lijnstuk (muur) in het eigen assenstelsel van het gebouw. */
 export function lijnLokaal(s: Vorm, g: Gedraaid): Vorm {
   const a = lokaal(s.ax, s.ay, g);

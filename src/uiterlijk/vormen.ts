@@ -999,6 +999,63 @@ export const vormen: Uiterlijk = {
     return scene.add.image(0, 0, sleutel).setScale(1 / FIJN);
   },
 
+  ingangPijl(scene) {
+    // Twee punthaken achter elkaar (>>), licht met een donkere rand: goed te zien op de blauwe tekening.
+    const sleutel = 'vormen-ingangpijl';
+    if (!scene.textures.exists(sleutel)) {
+      const w = 22;
+      const h = 18;
+      const doek = scene.textures.createCanvas(sleutel, w * FIJN, h * FIJN);
+      const ctx = doek?.getContext();
+      if (doek && ctx) {
+        ctx.scale(FIJN, FIJN);
+        const haak = (x: number) => {
+          ctx.beginPath();
+          ctx.moveTo(x, 3);
+          ctx.lineTo(x + 7, h / 2);
+          ctx.lineTo(x, h - 3);
+        };
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        for (const x of [4, 11]) {
+          haak(x);
+          ctx.strokeStyle = doorzichtig(palet.nachtzwart, 0.8);
+          ctx.lineWidth = 5;
+          ctx.stroke();
+          haak(x);
+          ctx.strokeStyle = palet.oudPapier.hex;
+          ctx.lineWidth = 2.6;
+          ctx.stroke();
+        }
+        doek.refresh();
+      }
+    }
+    return scene.add.image(0, 0, sleutel).setScale(1 / FIJN);
+  },
+
+  drempel(scene, lengte) {
+    // Een lichte plank met een donkere rand en een schaduw: hier is de deur.
+    const l = Math.round(lengte);
+    const sleutel = `vormen-drempel-${l}`;
+    if (!scene.textures.exists(sleutel)) {
+      const w = 6;
+      const doek = scene.textures.createCanvas(sleutel, (w + 2) * FIJN, (l + 2) * FIJN);
+      const ctx = doek?.getContext();
+      if (doek && ctx) {
+        ctx.scale(FIJN, FIJN);
+        ctx.fillStyle = doorzichtig(palet.nachtzwart, 0.45);
+        ctx.fillRect(1.5, 1.5, w, l);
+        ctx.fillStyle = meng(palet.hout, palet.oudPapier, 0.3);
+        ctx.fillRect(0.5, 0.5, w, l);
+        ctx.strokeStyle = doorzichtig(palet.nachtzwart, 0.8);
+        ctx.lineWidth = 0.8;
+        ctx.strokeRect(0.5, 0.5, w, l);
+        doek.refresh();
+      }
+    }
+    return scene.add.image(0, 0, sleutel).setScale(1 / FIJN);
+  },
+
   scheuren(scene, maat, zwaar) {
     // Donkere, hoekige scheuren met een lichte rand (gebroken hout), zoals een kras in een plank. Vaste vorm (geen
     // toeval): elk beschadigd bouwwerk krijgt hetzelfde plaatje, maar gedraaid en geschaald naar zijn maat.

@@ -2,7 +2,7 @@
 // wapenkamer blijft een tweede in het lichaam, met wapenkamer neemt hij hem mee daarheen.
 import { describe, test, expect } from 'vitest';
 import { instellingen } from '../src/config/instellingen';
-import { startSpel, type TestSpel } from './spel';
+import { startSpel, type TestSpel, voorDeur } from './spel';
 
 const bijlDag = instellingen.held.bijlOpDag;
 
@@ -57,8 +57,8 @@ describe('hakbijlen', () => {
     expect(l.bijl).toBe(false);
     expect(t.binnen.held.bijlenMee).toBe(1);
     // Langs de wapenkamer: de bijl gaat erin.
-    t.binnen.held.x = wk.x;
-    t.binnen.held.y = wk.y;
+    t.binnen.held.x = voorDeur(wk).x;
+    t.binnen.held.y = voorDeur(wk).y;
     t.binnen.werkWapenkamerBij();
     expect(t.binnen.held.bijlenMee).toBe(0);
     expect(wk.bijlen).toBe(1);

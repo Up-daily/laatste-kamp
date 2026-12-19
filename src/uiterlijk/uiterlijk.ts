@@ -159,6 +159,10 @@ export interface Uiterlijk {
   overloop(scene: Phaser.Scene, maat: number): Phaser.GameObjects.Image;
   /** Scheuren in hout (sinds 0.24.0): over een beschadigd bouwwerk, `maat` breed. `zwaar`: meer en grotere scheuren. */
   scheuren(scene: Phaser.Scene, maat: number, zwaar: boolean): Phaser.GameObjects.Image;
+  /** Een pijl (sinds 0.24.0) die naar rechts wijst: in een bouwtekening de ingang (gedraaid zodat hij naar binnen wijst). */
+  ingangPijl(scene: Phaser.Scene): Phaser.GameObjects.Image;
+  /** Een drempel (sinds 0.24.0): een plank vóór de ingang van een gebouw dat af is, `lengte` lang (staand). */
+  drempel(scene: Phaser.Scene, lengte: number): Phaser.GameObjects.Image;
   /** De bouwgrens: een cirkel (midden in (0, 0)), alleen te zien tijdens het bouwen. */
   bouwGrens(scene: Phaser.Scene, straal: number): Phaser.GameObjects.Image;
   /** Een houtsnipper bij het hakken (nummer = welke soort). */

@@ -60,3 +60,12 @@ export async function startSpel(): Promise<TestSpel> {
   };
   return t;
 }
+
+/** Een punt vóór de ingang van een gebouw (sinds 0.24.0 gaat de held aan de voorkant naar binnen). */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function voorDeur(b: any): { x: number; y: number } {
+  const d = b.draai;
+  if (!d) return { x: b.x, y: b.y };
+  const lx = d.lbx - 6;
+  return { x: d.cx + Math.cos(d.hoek) * lx, y: d.cy + Math.sin(d.hoek) * lx };
+}
