@@ -197,6 +197,8 @@ export class HudScene extends Phaser.Scene {
   private aanstelBord: Phaser.GameObjects.Container | null = null;
   /** Het bordje van één overlevende (sinds 0.23.0): zijn naam (aan te passen) en waar hij werkt. */
   private mensBord: Phaser.GameObjects.Container | null = null;
+  /** Het wapenkamerbord (sinds 0.23.0): kogels meenemen of erin leggen met een schuifbalk. */
+  private wapenkamerBord: Phaser.GameObjects.Container | null = null;
   private mensNaam: Naamveld | null = null;
   private mensVan: Overlevende | null = null;
   /** De bouwstand: tekenen met één duim op een vlak over het spel (zo start de joystick niet). */
@@ -361,7 +363,7 @@ export class HudScene extends Phaser.Scene {
     if (this.bouwStand && isGebouw(this.bouwStand.modus)) this.toonOpslag();
     if (this.bouwStand?.muurVuil) this.werkMuurBij();
     // Zuinig: staat het spel stil (pauze, een bord, game over), dan rustig aan (weinig beelden per seconde).
-    zetRust(this.gepauzeerd || this.heldBord !== null || this.bouwBord !== null || this.afbreekBord !== null || this.aanstelBord !== null || this.mensBord !== null || this.spel.isOver);
+    zetRust(this.gepauzeerd || this.heldBord !== null || this.bouwBord !== null || this.afbreekBord !== null || this.aanstelBord !== null || this.mensBord !== null || this.wapenkamerBord !== null || this.spel.isOver);
     this.werkAftellingBij();
 
     // De joystick werkt niet als de telefoon dwars is, bij game over, bij pauze,
@@ -452,7 +454,8 @@ export class HudScene extends Phaser.Scene {
           teller: this.kogelTeller,
           getoond: () => Math.max(0, spel().held.kogels),
           // Sinds 0.18.0: bij je, en in de wapenkamer (met de kogels die hij erheen brengt).
-          verdeling: () => ({ bijJe: Math.max(0, spel().held.kogels) + spel().held.kogelsMee, inKamp: spel().bouw.wapenkamer?.inhoud ?? 0 }),
+          // (Sinds 0.23.0 alle wapenkamers samen.)
+          verdeling: () => ({ bijJe: Math.max(0, spel().held.kogels) + spel().held.kogelsMee, inKamp: spel().bouw.inWapenkamers('kogels') }),
           kamp: 'wapenkamer',
           kleur: (n) => (n > 0 ? palet.oudPapier.hex : palet.roest.hex),
         },
@@ -460,7 +463,13 @@ export class HudScene extends Phaser.Scene {
         { teller: etenTeller, getoond: () => spel().held.etenBijJe, verdeling: () => ({ bijJe: spel().held.etenBijJe, inKamp: spel().proviand.eten }), kamp: 'proviand' },
         { teller: houtTeller, getoond: () => spel().bouw.houtInOpslag, verdeling: () => ({ bijJe: houtBijJe(), inKamp: spel().bouw.houtInOpslag }) },
         { teller: { beeld: this.teller.beeld, icoon: this.teller.blikje, getal: this.teller.getal } },
-        { teller: lappenTeller, getoond: () => spel().held.lappen },
+        // Lappen (sinds 0.23.0): alles wat je hebt; een tik toont bij je en in de opslag.
+        {
+          teller: lappenTeller,
+          getoond: () => spel().held.lappenBijJe + spel().bouw.lappenInOpslag,
+          verdeling: () => ({ bijJe: spel().held.lappenBijJe, inKamp: spel().bouw.lappenInOpslag }),
+          kamp: 'opslag',
+        },
       ],
       40,
       (inhoud) => this.tekst(inhoud, letters.stencil, 18, palet.oudPapier.hex).setShadow(1, 1, palet.nachtzwart.hex, 0, false, true),
@@ -902,10 +911,15 @@ export class HudScene extends Phaser.Scene {
       this.sluitProviandBord();
       return;
     }
+    if (this.wapenkamerBord) {
+      const w = this.cameras.main.getWorldPoint(p.x, p.y);
+      if (!this.wapenkamerBord.getBounds().contains(w.x, w.y)) this.sluitWapenkamerBord();
+      return;
+    }
     if (this.mensBord) {
       // Tik naast het bordje: klaar met typen, of (als je niet typte) dicht.
       if (document.activeElement === this.mensNaam?.veld) this.mensNaam?.veld.blur();
-      else if (!this.mensBord.getBounds().contains(p.x, p.y)) this.sluitMensBord();
+      else if (!this.mensBord.getBounds().contains(this.cameras.main.getWorldPoint(p.x, p.y).x, this.cameras.main.getWorldPoint(p.x, p.y).y)) this.sluitMensBord();
       return;
     }
     if (this.gepauzeerd || this.heldBord || this.bouwBord || this.afbreekBord || this.aanstelBord || this.bouwStand || this.spel.isOver) return;
@@ -913,6 +927,12 @@ export class HudScene extends Phaser.Scene {
     const plek = this.opKaart(hier.x, hier.y);
     if (this.spel.proviand.bij(plek, instellingen.proviand.tikBereik / this.spel.zoom)) {
       this.toonProviandBord();
+      return;
+    }
+    // Een wapenkamer (sinds 0.23.0): kogels meenemen of erin leggen.
+    const wk = this.spel.bouw.wapenkamerBij(plek, instellingen.taken.tikBereik / this.spel.zoom);
+    if (wk) {
+      this.toonWapenkamerBord(wk);
       return;
     }
     // Een taakgebouw (sinds 0.21.0): het aanstel-bord.
@@ -1343,7 +1363,7 @@ export class HudScene extends Phaser.Scene {
     }
     if (barak) {
       // Hoeveel wapens er vrij zijn: een pistool met het getal (rood als het 0 is).
-      const vrij = spel.bouw.wapenkamer?.pistolen ?? 0;
+      const vrij = spel.bouw.inWapenkamers('pistolen');
       delen.push(tekenPistool(this.add.graphics()).setScale(1.3).setPosition(-22, y + 18));
       const getal = this.tekst(String(vrij), letters.stencil, 30, vrij > 0 ? palet.oudPapier.hex : palet.roest.hex).setOrigin(0, 0.5).setPosition(8, y + 18);
       // Rood op hout is donker: een lichte rand eromheen maakt de 0 goed leesbaar.
@@ -1459,6 +1479,101 @@ export class HudScene extends Phaser.Scene {
     if (!this.bouwBord && !this.afbreekBord && !this.aanstelBord) this.bouwLaag?.setVisible(false);
   }
 
+  /**
+   * Het wapenkamerbord (sinds 0.23.0): bovenaan wat erin ligt (pistolen en hakbijlen), daaronder de kogels "bij je" en
+   * "in de wapenkamer" (alle wapenkamers samen) met een schuifbalk: schuif naar rechts om kogels mee te nemen (hooguit
+   * held.maxKogels), naar links om ze erin te leggen. Het werkt meteen, terwijl je schuift.
+   */
+  toonWapenkamerBord(wk: Bouwwerk): void {
+    this.sluitWapenkamerBord();
+    const spel = this.spel;
+    const t = teksten.wapenkamerBord;
+    this.joystick.loslaten();
+    this.toonBouwLaag();
+    const breedte = 320;
+    const hoogte = 300;
+    const boven = -hoogte / 2;
+    const kop = this.tekst(teksten.bouwen.wapenkamer, letters.marker, 26, palet.gloed.hex).setShadow(1, 2, palet.nachtzwart.hex, 0, false, true);
+    const bord = uiterlijk.bord(this, breedte, hoogte, kop);
+    kop.setY(boven + 34);
+    const delen: Phaser.GameObjects.GameObject[] = [bord];
+    // Wat er verder in ligt: pistolen en hakbijlen.
+    const vy = boven + 74;
+    delen.push(tekenPistool(this.add.graphics()).setScale(1.1).setPosition(-70, vy));
+    delen.push(this.tekst(String(spel.bouw.inWapenkamers('pistolen')), letters.stencil, 22, palet.oudPapier.hex).setOrigin(0, 0.5).setPosition(-48, vy));
+    delen.push(icoon(this, 'hakbijl', 30).setPosition(30, vy));
+    delen.push(this.tekst(String(spel.bouw.inWapenkamers('bijlen')), letters.stencil, 22, palet.oudPapier.hex).setOrigin(0, 0.5).setPosition(50, vy));
+    // De kogels: bij je en in de wapenkamer.
+    const links = -breedte / 2 + 30;
+    const bijJe = this.tekst('', letters.stencil, 22, palet.oudPapier.hex).setOrigin(1, 0.5).setPosition(breedte / 2 - 30, boven + 116);
+    const inKamer = this.tekst('', letters.stencil, 22, palet.oudPapier.hex).setOrigin(1, 0.5).setPosition(breedte / 2 - 30, boven + 148);
+    delen.push(this.tekst(t.bijJe, letters.marker, 20, palet.oudPapier.hex).setOrigin(0, 0.5).setPosition(links, boven + 116), bijJe);
+    delen.push(this.tekst(t.inWapenkamer, letters.marker, 20, palet.oudPapier.hex).setOrigin(0, 0.5).setPosition(links, boven + 148), inKamer);
+    // De schuifbalk: van 0 tot hooguit held.maxKogels (of minder als er niet zoveel zijn).
+    const baan = breedte - 70;
+    const sy = boven + 196;
+    const rail = this.add.graphics();
+    rail.fillStyle(palet.nachtzwart.getal, 0.55).fillRect(-baan / 2, sy - 5, baan, 10);
+    rail.lineStyle(2, palet.nachtzwart.getal, 0.8).strokeRect(-baan / 2, sy - 5, baan, 10);
+    const vol = this.add.rectangle(-baan / 2, sy, 0, 10, palet.kampvuur.getal, 0.9).setOrigin(0, 0.5);
+    const knop = this.add.rectangle(0, sy, 26, 36, palet.hout.getal, 1).setStrokeStyle(3, palet.gloed.getal, 1);
+    delen.push(rail, vol, knop);
+    const maxKogels = instellingen.held.maxKogels;
+    const toon = () => {
+      const h = spel.held.kogels;
+      const totaal = Math.min(maxKogels, h + spel.bouw.inWapenkamers('kogels'));
+      bijJe.setText(String(h));
+      inKamer.setText(String(spel.bouw.inWapenkamers('kogels')));
+      const x = -baan / 2 + baan * (h / maxKogels);
+      knop.setX(x);
+      vol.width = x + baan / 2;
+      // Het deel dat je niet kunt halen (er zijn niet genoeg kogels): de knop komt daar niet.
+      rail.setData('totaal', totaal);
+    };
+    toon();
+    delen.push(this.knop(teksten.taken.sluiten, 160, 46, 18, () => this.sluitWapenkamerBord()).setY(boven + hoogte - 40));
+    const { breedte: sb, hoogte: sh } = scherm;
+    const schaal = Math.min(1, (sb - 16) / breedte, (sh - 40) / hoogte);
+    const c = this.add.container(sb / 2, sh / 2, delen).setDepth(99).setScale(schaal);
+    this.wapenkamerBord = c;
+    // Slepen: een strook rond de balk vangt de vinger (ruim, zodat hij met een duim goed te raken is).
+    const vang = this.add.rectangle(0, sy, baan + 40, 56, palet.nachtzwart.getal, 0.001).setInteractive();
+    c.add(vang);
+    let sleept = false;
+    const zet = (p: Phaser.Input.Pointer) => {
+      // (De vinger in HUD-punten: het canvas heeft echte schermpixels, de camera zet dat om.)
+      const lx = (this.cameras.main.getWorldPoint(p.x, p.y).x - c.x) / schaal;
+      const deel = Phaser.Math.Clamp((lx + baan / 2) / baan, 0, 1);
+      spel.verschuifKogels(wk, deel * maxKogels);
+      toon();
+    };
+    vang.on(Phaser.Input.Events.GAMEOBJECT_POINTER_DOWN, (p: Phaser.Input.Pointer) => {
+      sleept = true;
+      zet(p);
+    });
+    const beweeg = (p: Phaser.Input.Pointer) => {
+      if (sleept && p.isDown) zet(p);
+    };
+    // Loslaten: de plek waar de vinger losliet telt ook (anders mist een snelle veeg zijn laatste stukje).
+    const los = (p: Phaser.Input.Pointer) => {
+      if (sleept) zet(p);
+      sleept = false;
+    };
+    this.input.on(Phaser.Input.Events.POINTER_MOVE, beweeg);
+    this.input.on(Phaser.Input.Events.POINTER_UP, los);
+    c.once(Phaser.GameObjects.Events.DESTROY, () => {
+      this.input.off(Phaser.Input.Events.POINTER_MOVE, beweeg);
+      this.input.off(Phaser.Input.Events.POINTER_UP, los);
+    });
+  }
+
+  private sluitWapenkamerBord(): void {
+    if (!this.wapenkamerBord) return;
+    this.wapenkamerBord.destroy();
+    this.wapenkamerBord = null;
+    if (!this.bouwBord && !this.afbreekBord && !this.aanstelBord && !this.mensBord) this.bouwLaag?.setVisible(false);
+  }
+
   private sluitAanstelBord(): void {
     if (!this.aanstelBord) return;
     this.aanstelBord.destroy();
@@ -1517,8 +1632,8 @@ export class HudScene extends Phaser.Scene {
     rij(links, y(3), t.poort, bijl && bouw.lijst.some((b) => b.soort === 'muur' && !b.poort), () => this.startBouwstand('poort'), 'poort');
     // De proviandhut (0.15.0): de kist uitbouwen. Eén keer: grijs als hij er al is of al getekend staat.
     rij(links, y(4), t.proviandhut, bijl && this.spel.proviand.soort === 'kist' && !bouw.proviandhutGepland, () => this.startBouwstand('proviand'), 'proviand');
-    // De wapenkamer (0.18.0): één per kamp, met de hakbijl.
-    rij(links, y(5), t.wapenkamer, bijl && !bouw.wapenkamerGepland, () => this.startBouwstand('wapenkamer'), 'wapenkamer');
+    // De wapenkamer (0.18.0), met de hakbijl. Sinds 0.23.0 mag je er meer bouwen.
+    rij(links, y(5), t.wapenkamer, bijl, () => this.startBouwstand('wapenkamer'), 'wapenkamer');
     // De losse fakkel (0.19.0): 1 hout en 1 lap, dus pas met de hakbijl.
     rij(rechts, y(0), t.fakkel, bijl, () => this.startBouwstand('fakkel'), 'fakkel');
     // De taakgebouwen (0.21.0), van hout.

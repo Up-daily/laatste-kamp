@@ -154,6 +154,11 @@ export const teksten = {
     verzamelpost: 'Verzamelpost',
   },
   /** Taken (sinds 0.21.0): het aanstel-bord van een taakgebouw. Kort, zonder uitleg. */
+  /** Het wapenkamerbord (sinds 0.23.0). */
+  wapenkamerBord: {
+    bijJe: 'bij je',
+    inWapenkamer: 'in de wapenkamer',
+  },
   taken: {
     vrij: 'vrij',
     weg: 'Weg',

@@ -60,6 +60,8 @@ export interface FakkelLicht {
 }
 /** Waar een bouwwerk van gemaakt wordt. */
 export type Stof = 'hout' | 'lappen';
+/** Wat er in een wapenkamer ligt (sinds 0.23.0): kogels, wapens (pistolen) en gereedschap (hakbijlen). */
+export type Wapenvoorraad = 'kogels' | 'pistolen' | 'bijlen';
 
 /** Van welke stof een bouwwerk gemaakt wordt. */
 export function stofVan(soort: BouwSoort): Stof {
@@ -128,6 +130,8 @@ export interface Bouwwerk extends Vorm {
    */
   bijlen?: number;
   pistolen?: number;
+  /** Opslag: de lappen die erin liggen (sinds 0.23.0; lappen zijn licht, er past altijd meer bij). */
+  lapVoorraad?: number;
   /** Opslag: het getal "12/30" en de stammen die erin liggen. */
   bordje?: Phaser.GameObjects.Text;
   stapel?: Phaser.GameObjects.Image[];
@@ -316,10 +320,141 @@ export class Bouwwerken implements VerschijnVerbod {
     return n;
   }
 
+  /** Alle lappen in alle opslagplaatsen samen (sinds 0.23.0). */
+  get lappenInOpslag(): number {
+    let n = 0;
+    for (const b of this.lijst) if (b.soort === 'opslag' && b.af) n += b.lapVoorraad ?? 0;
+    return n;
+  }
+
+  /** De opslag (af) die het dichtst bij p ligt, of null. */
+  dichtsteOpslag(p: Punt, metLappen = false): Bouwwerk | null {
+    let beste: Bouwwerk | null = null;
+    let afstand = Infinity;
+    for (const b of this.lijst) {
+      if (b.soort !== 'opslag' || !b.af || (metLappen && !(b.lapVoorraad ?? 0))) continue;
+      const d = Math.hypot(b.x - p.x, b.y - p.y);
+      if (d < afstand) {
+        afstand = d;
+        beste = b;
+      }
+    }
+    return beste;
+  }
+
+  /** Lappen uit de opslag halen (eerst `eerst`, dan de dichtstbijzijnde). Geeft hoeveel er waren. */
+  neemLappenUitOpslag(aantal: number, p: Punt, eerst?: Bouwwerk): number {
+    let nog = aantal;
+    while (nog > 0) {
+      const b = eerst && (eerst.lapVoorraad ?? 0) > 0 ? eerst : this.dichtsteOpslag(p, true);
+      if (!b) break;
+      const eruit = Math.min(nog, b.lapVoorraad ?? 0);
+      b.lapVoorraad = (b.lapVoorraad ?? 0) - eruit;
+      nog -= eruit;
+    }
+    return aantal - nog;
+  }
+
   /** De dichtstbijzijnde opslag die af is, binnen `bereik` van p; anders null. */
-  /** De wapenkamer (sinds 0.18.0; er is er hooguit één), als hij af is. */
+  /**
+   * Een wapenkamer die af is (de eerste), of null. Sinds 0.23.0 mag je er meer bouwen: gebruik dit alleen om te kijken
+   * óf er een is; voor wat erin ligt de functies hieronder (die tellen alle wapenkamers samen).
+   */
   get wapenkamer(): Bouwwerk | null {
     return this.lijst.find((b) => b.soort === 'wapenkamer' && b.af) ?? null;
+  }
+
+  /** Alle wapenkamers die af zijn (sinds 0.23.0). */
+  get wapenkamers(): Bouwwerk[] {
+    return this.lijst.filter((b) => b.soort === 'wapenkamer' && b.af);
+  }
+
+  /** Zoveel ligt er van deze soort in één wapenkamer. */
+  static inWapenkamer(b: Bouwwerk, wat: Wapenvoorraad): number {
+    return wat === 'kogels' ? b.inhoud : wat === 'pistolen' ? (b.pistolen ?? 0) : (b.bijlen ?? 0);
+  }
+
+  /** Zoveel past er van deze soort in één wapenkamer (instellingen.wapenkamer.max). */
+  static wapenkamerMax(wat: Wapenvoorraad): number {
+    const m = instellingen.wapenkamer.max;
+    return wat === 'kogels' ? m.kogels : wat === 'pistolen' ? m.wapens : m.gereedschap;
+  }
+
+  private static zetInWapenkamer(b: Bouwwerk, wat: Wapenvoorraad, n: number): void {
+    if (wat === 'kogels') b.inhoud = n;
+    else if (wat === 'pistolen') b.pistolen = n;
+    else b.bijlen = n;
+  }
+
+  /** Alles van deze soort in alle wapenkamers samen. */
+  inWapenkamers(wat: Wapenvoorraad): number {
+    let n = 0;
+    for (const b of this.wapenkamers) n += Bouwwerken.inWapenkamer(b, wat);
+    return n;
+  }
+
+  /** De wapenkamers, de dichtstbijzijnde (bij p) eerst. */
+  private wapenkamersBij(p?: Punt): Bouwwerk[] {
+    const lijst = this.wapenkamers;
+    if (p) lijst.sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y));
+    return lijst;
+  }
+
+  /** De dichtstbijzijnde wapenkamer waar iets van deze soort in ligt (of null). */
+  wapenkamerMet(wat: Wapenvoorraad, p?: Punt): Bouwwerk | null {
+    return this.wapenkamersBij(p).find((b) => Bouwwerken.inWapenkamer(b, wat) > 0) ?? null;
+  }
+
+  /**
+   * Iets in de wapenkamers leggen (sinds 0.23.0): eerst in `eerst` (de wapenkamer waar je bent) of de dichtstbijzijnde,
+   * en is die vol, dan in de volgende. Geeft hoeveel er paste (wat niet past, houdt de gever). `altijd`: wat nergens
+   * meer past, toch in de eerste (voor een wapen dat een bewaker terugbrengt: dat mag nooit verdwijnen).
+   */
+  legInWapenkamers(wat: Wapenvoorraad, aantal: number, p?: Punt, eerst?: Bouwwerk, altijd = false): number {
+    const lijst = this.wapenkamersBij(p ?? eerst);
+    if (eerst && lijst.includes(eerst)) lijst.splice(lijst.indexOf(eerst), 1), lijst.unshift(eerst);
+    const max = Bouwwerken.wapenkamerMax(wat);
+    let over = aantal;
+    for (const b of lijst) {
+      if (over <= 0) break;
+      const nu = Bouwwerken.inWapenkamer(b, wat);
+      const erin = Math.min(over, Math.max(0, max - nu));
+      if (erin <= 0) continue;
+      Bouwwerken.zetInWapenkamer(b, wat, nu + erin);
+      over -= erin;
+      this.toonInhoud(b);
+    }
+    if (altijd && over > 0 && lijst[0]) {
+      Bouwwerken.zetInWapenkamer(lijst[0], wat, Bouwwerken.inWapenkamer(lijst[0], wat) + over);
+      this.toonInhoud(lijst[0]);
+      over = 0;
+    }
+    return aantal - over;
+  }
+
+  /** Iets uit de wapenkamers halen (de dichtstbijzijnde eerst). Geeft hoeveel er echt was. */
+  neemUitWapenkamers(wat: Wapenvoorraad, aantal: number, p?: Punt, eerst?: Bouwwerk): number {
+    const lijst = this.wapenkamersBij(p ?? eerst);
+    if (eerst && lijst.includes(eerst)) lijst.splice(lijst.indexOf(eerst), 1), lijst.unshift(eerst);
+    let nog = aantal;
+    for (const b of lijst) {
+      if (nog <= 0) break;
+      const nu = Bouwwerken.inWapenkamer(b, wat);
+      const eruit = Math.min(nog, nu);
+      if (eruit <= 0) continue;
+      Bouwwerken.zetInWapenkamer(b, wat, nu - eruit);
+      nog -= eruit;
+      this.toonInhoud(b);
+    }
+    return aantal - nog;
+  }
+
+  /** Hoeveel past er nog van deze soort in alle wapenkamers samen? */
+  plekInWapenkamers(wat: Wapenvoorraad): number {
+    const max = Bouwwerken.wapenkamerMax(wat);
+    let n = 0;
+    for (const b of this.wapenkamers) n += Math.max(0, max - Bouwwerken.inWapenkamer(b, wat));
+    return n;
   }
 
   /** De taakgebouwen van deze soort die af zijn (sinds 0.21.0). */
@@ -342,10 +477,24 @@ export class Bouwwerken implements VerschijnVerbod {
     return beste;
   }
 
+  /** De wapenkamer (af) bij p, binnen bereik; anders null (om erop te tikken; sinds 0.23.0). */
+  wapenkamerBij(p: Punt, bereik: number): Bouwwerk | null {
+    let beste: Bouwwerk | null = null;
+    let afstand = bereik;
+    for (const b of this.wapenkamers) {
+      const d = this.afstandTot(b, p);
+      if (d <= afstand) {
+        afstand = d;
+        beste = b;
+      }
+    }
+    return beste;
+  }
+
   /** Een taakgebouw (of de wapenkamer) is weggehaald (sinds 0.21.0): SpelScene laat de werkers los. */
   gebouwWeg: (b: Bouwwerk) => void = () => {};
 
-  /** Staat er al een wapenkamer (af of als tekening)? */
+  /** Staat er al een wapenkamer (af of als tekening)? (Sinds 0.23.0 mag je er meer bouwen; nog voor het testmenu.) */
   get wapenkamerGepland(): boolean {
     return this.lijst.some((b) => b.soort === 'wapenkamer');
   }
@@ -1351,6 +1500,11 @@ export class Bouwwerken implements VerschijnVerbod {
     // Gratis gebouwd (Direct bouwen, testommuring): er komt geen hout terug, dus ook geen stammen op de grond.
     // (Alleen de opslag heeft hout als inhoud; de kogels in de wapenkamer worden geen stammen, sinds 0.21.0.)
     const inhoud = b.soort === 'opslag' ? b.inhoud : 0;
+    // Lappen in de opslag (sinds 0.23.0) gaan terug naar de held (of een andere opslag).
+    if (b.soort === 'opslag' && (b.lapVoorraad ?? 0) > 0) {
+      this.lappenTerug(b.lapVoorraad ?? 0);
+      b.lapVoorraad = 0;
+    }
     const terug = b.gratis ? inhoud : (b.af ? Math.floor(b.nodig * instellingen.bouwen.afbreekTerug) : b.hout) + inhoud;
     if (isHuis(b.soort)) this.gebouwWeg(b);
     this.verwijderBeeld(b);

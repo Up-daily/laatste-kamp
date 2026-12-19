@@ -137,6 +137,10 @@ export const teksten: Teksten = {
     barak: 'Barracks',
     verzamelpost: 'Salvage post',
   },
+  wapenkamerBord: {
+    bijJe: 'with you',
+    inWapenkamer: 'in the armory',
+  },
   taken: {
     vrij: 'free',
     weg: 'Off',

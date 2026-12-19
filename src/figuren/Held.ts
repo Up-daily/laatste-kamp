@@ -187,8 +187,33 @@ export class Held {
    */
   bijlenMee = 0;
   pistolenMee = 0;
-  /** Zoveel lappen draagt hij mee (B5): alles wat hij vindt (ze zijn licht). Hij legt ze vanzelf bij een tent-tekening. */
+  /**
+   * Zijn eigen lappen (B5; sinds 0.23.0 hooguit instellingen.lappen.dragen). Hij legt ze vanzelf bij een tekening die
+   * lappen nodig heeft.
+   */
   lappen = 0;
+  /** Lappen die hij meeneemt voor de opslag (sinds 0.23.0: wat niet meer in zijn eigen lappen past). */
+  lappenMee = 0;
+
+  /** Alle lappen die hij bij zich heeft. */
+  get lappenBijJe(): number {
+    return this.lappen + this.lappenMee;
+  }
+
+  /** Lappen erbij: eerst zijn eigen (tot lappen.dragen), de rest neemt hij mee voor de opslag. */
+  krijgLappen(aantal: number): void {
+    const eigen = Math.max(0, Math.min(aantal, instellingen.lappen.dragen - this.lappen));
+    this.lappen += eigen;
+    this.lappenMee += aantal - eigen;
+  }
+
+  /** Eén lap gebruiken (voor een tekening): eerst van wat hij meeneemt, dan van zijn eigen. */
+  gebruikLap(): boolean {
+    if (this.lappenMee > 0) this.lappenMee--;
+    else if (this.lappen > 0) this.lappen--;
+    else return false;
+    return true;
+  }
 
   /** Kan hij nog eten dragen (in zijn eigen voorraad of mee voor de proviand)? */
   get etenVol(): boolean {
@@ -280,6 +305,7 @@ export class Held {
     this.bijlenMee = 0;
     this.pistolenMee = 0;
     this.lappen = 0;
+    this.lappenMee = 0;
     this.zetHonger(false);
     this.zetVerbeteringen(0, 1);
   }

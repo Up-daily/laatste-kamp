@@ -196,6 +196,11 @@ export const instellingen = {
     vakjes: 2, //      zo groot (2 x 2 vakjes)
     ingangStrook: 26, // sinds 0.18.1 vast, met deze vrije strook vóór de ingang (rechts in zijn eigen assenstelsel)
     meeDragen: 200, // zoveel kogels neemt de held hooguit mee voor de wapenkamer (bovenop zijn eigen voorraad)
+    /**
+     * Zoveel past er in één wapenkamer (sinds 0.23.0; je mag er meer bouwen). Is er een vol, dan gaat de rest naar de
+     * volgende. Kogels, wapens (pistolen) en gereedschap (hakbijlen) tellen apart.
+     */
+    max: { kogels: 300, wapens: 6, gereedschap: 6 },
     bereik: 40, //     zo dicht erbij legt hij kogels erin en vult hij aan
   },
   /**
@@ -344,6 +349,7 @@ export const instellingen = {
     vanafNacht: 1, //      vanaf deze nacht laten zombies lappen achter (was 2 tot 0.20.0)
     kans: 1, //            kans op 1 lap per lichaam (was 0.5 tot 0.20.0)
     perTent: 12, //        zoveel lappen kost een tent
+    dragen: 10, //         zoveel lappen draagt de held zelf (sinds 0.23.0); wat hij meer vindt, brengt hij naar de opslag
     legSeconden: 0.12, //  zo snel legt de held één lap bij een tent-tekening
   },
 

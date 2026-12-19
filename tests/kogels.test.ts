@@ -53,7 +53,7 @@ describe('kogels', () => {
     expect(wk.inhoud).toBe(20);
   });
 
-  test('bij de wapenkamer vult de held zijn eigen voorraad aan tot 100', async () => {
+  test('bij de wapenkamer vult de held niet meer vanzelf aan; de schuifbalk verschuift kogels (sinds 0.23.0)', async () => {
     const t = await startSpel();
     t.dag(3);
     const wk = wapenkamer(t);
@@ -63,8 +63,18 @@ describe('kogels', () => {
     held.x = wk.x;
     held.y = wk.y;
     t.binnen.werkWapenkamerBij();
-    expect(held.kogels).toBe(max);
+    expect(held.kogels).toBe(70);
+    expect(wk.inhoud).toBe(50);
+    // Schuif naar 100: er komen 30 uit de wapenkamer.
+    expect(t.spel.verschuifKogels(wk, 100)).toBe(max);
     expect(wk.inhoud).toBe(20);
+    // Schuif naar 40: er gaan 60 terug.
+    expect(t.spel.verschuifKogels(wk, 40)).toBe(40);
+    expect(wk.inhoud).toBe(80);
+    // Meer dan er is: hij krijgt wat er ligt.
+    held.kogels = 0;
+    wk.inhoud = 25;
+    expect(t.spel.verschuifKogels(wk, 100)).toBe(25);
   });
 
   test('overlevenden halen kogels uit de wapenkamer, nooit van de held', async () => {
