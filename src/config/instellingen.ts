@@ -426,6 +426,18 @@ export const instellingen = {
     verschijnRand: 28, //   zo ver van rivier en berg verschijnen zombies minstens
   },
 
+  /**
+   * De stromingskaart (sinds 0.26.0, stap K19): één routekaart voor alle zombies, vanaf het vuur uitgerekend. Alleen
+   * opnieuw als er een muur, poort of brug verandert. Kosten in tienden van een vakje (10 = één vakje verder lopen).
+   */
+  stroming: {
+    cel: 32, //            vakjes van zoveel beeldpunten (128 x 128 over de hele kaart)
+    vooruit: 3, //         een zombie mikt zoveel vakjes vooruit langs de route (vloeiender lopen)
+    muurKost: 120, //      een vakje muur kost zoveel extra (12 vakjes omlopen) ...
+    muurPerLeven: 1.5, //  ... plus dit per punt leven van het stuk (een vol stuk muur: 120 + 180 = 30 vakjes omlopen)
+    randKost: 8, //        een vakje vlak naast een muur, rivier of berg kost zoveel extra (ze houden wat afstand)
+  },
+
   /** Het kampvuur in het midden. Gaat het uit, dan is het game over. */
   kampvuur: {
     leven: 500,

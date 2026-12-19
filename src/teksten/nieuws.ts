@@ -10,6 +10,17 @@ export interface Nieuws {
 
 export const nieuws: readonly Nieuws[] = [
   {
+    versie: '0.26.1',
+    nl: [
+      'Zombies zoeken hun weg: om de rivier, bergen en gebouwen heen, naar een opening of open poort.',
+      'Is er geen weg, dan slaan ze zich door het zwakste stuk muur in de buurt.',
+    ],
+    en: [
+      'Zombies find their way: around the river, mountains and buildings, to a gap or an open gate.',
+      'If there is no way through, they smash the weakest piece of wall nearby.',
+    ],
+  },
+  {
     versie: '0.26.0',
     nl: [
       'Nieuwe kaart: een rivier, bergen en heuvels. Niemand komt door water of over een berg; zombies ook niet.',
