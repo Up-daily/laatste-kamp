@@ -51,6 +51,13 @@ export class Zombie {
   prooi: Prooi | null = null;
   /** Ziet (of ruikt) hij de held, of staat er een muur tussen (sinds 0.16.0)? Niet elk beeld opnieuw bekeken. */
   zietHeld = true;
+  /** Kan hij recht naar het vuur lopen (geen muur, rivier of berg ertussen)? Zo niet, dan volgt hij de stromingskaart. */
+  vrijeWeg = true;
+  /** Het punt op de route waar hij nu heen loopt (hergebruikt, geen nieuw object per beeld). */
+  readonly route = { x: 0, y: 0 };
+  /** Voor welk vakje (en welke uitrekening van de kaart) de route geldt; -1 = geen route (zuinig: niet elk beeld zoeken). */
+  routeVak = -1;
+  routeGoed = false;
   zichtKlok = 0;
   /** Komt hij vooruit (sinds 0.24.1)? Zo niet, dan loopt hij even om het obstakel heen. */
   readonly voortgang: Voortgang = nieuweVoortgang(0, 0);
@@ -97,6 +104,8 @@ export class Zombie {
     this.doel = 'vuur';
     this.licht = null;
     this.zietHeld = true;
+    this.vrijeWeg = true;
+    this.routeVak = -1;
     this.prooi = null;
     this.zichtKlok = Math.random() * instellingen.zombies.zichtSeconden;
     Object.assign(this.voortgang, nieuweVoortgang(x, y));

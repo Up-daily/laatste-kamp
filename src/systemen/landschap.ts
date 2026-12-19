@@ -114,6 +114,9 @@ export class Landschap implements VerschijnVerbod {
     return s === RIVIER && !this.opBrug(x, y);
   }
 
+  /** Gaat omhoog als er iets aan de bruggen verandert (dan moet wie het landschap onthoudt, opnieuw kijken). */
+  versie = 0;
+
   heuvel(x: number, y: number): boolean {
     return this.op(x, y) === HEUVEL;
   }
@@ -127,6 +130,7 @@ export class Landschap implements VerschijnVerbod {
 
   /** De bruggen die af zijn (Bouwwerken meldt ze na elke verandering). */
   zetBruggen(bruggen: readonly BrugVlak[]): void {
+    this.versie++;
     this.bruggen = bruggen.slice();
     this.brugVak.fill(0);
     for (const b of this.bruggen) {
@@ -334,9 +338,14 @@ export class Landschap implements VerschijnVerbod {
         vy += sy;
         ty += tdy;
       }
-      if (this.vakSoort(vx, vy) === zoek) return true;
+      if (zoek < 0 ? this.vakHard(vx, vy) : this.vakSoort(vx, vy) === zoek) return true;
     }
     return false;
+  }
+
+  /** Ligt er iets hards (rivier zonder brug, of berg) op de rechte lijn van a naar b? (Lopen kan er dan niet recht.) */
+  hardTussen(ax: number, ay: number, bx: number, by: number): boolean {
+    return this.lijnDoor(ax, ay, bx, by, -1);
   }
 
   /** Staat er een berg tussen a en b? (Kogels en zicht gaan er niet doorheen.) */

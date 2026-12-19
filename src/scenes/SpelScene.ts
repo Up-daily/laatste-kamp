@@ -38,10 +38,11 @@ import { icoonTextuur, laadIconen, type IcoonNaam } from '../uiterlijk/iconen';
 import { geluid } from '../systemen/Geluid';
 import type { Stam } from '../systemen/Stammen';
 import { besturing } from '../systemen/invoer';
-import { lijnDoorDelen } from '../systemen/vastVlak';
+import { lijnDoorDelen, puntInDeel } from '../systemen/vastVlak';
 import { OPSLAG_VERSIE, heeftOpslag, schrijfOpslag, wisOpslag, type Opgeslagen } from '../systemen/bewaren';
 import { versie } from '../systemen/versie';
 import { landschap } from '../systemen/landschap';
+import { Stroming } from '../systemen/stroming';
 
 /** Seintjes van de speelwereld naar de HUD. */
 export const GAME_OVER = 'game-over';
@@ -123,6 +124,8 @@ export class SpelScene extends Phaser.Scene {
   lichamen!: Lichamen;
   /** Op de muur lopen, trappen en de binnenkant van ommuringen (sinds 0.16.0). */
   muurloop!: Muurloop;
+  /** De stromingskaart (sinds 0.26.0): één routekaart voor alle zombies. */
+  stroming!: Stroming;
   bos!: Bos;
   kamp!: Kamp;
   stammen!: Stammen;
@@ -264,8 +267,42 @@ export class SpelScene extends Phaser.Scene {
     this.proviand = new Proviand(this, DIEPTE.bouw, this.vuur.x + pp.dx, this.vuur.y + pp.dy);
     this.tenten.ook = () => this.proviand.vast;
     this.tenten.ookMeer = () => this.bouw.vast;
+    // De stromingskaart (sinds 0.26.0): alleen de stukken muur tellen (af, en niet een open poort).
+    const bouw = this.bouw;
+    // (Vaste lijsten: één keer gemaakt, niet per beeld.)
+    const delenLijst = [this.tenten.lijst, this.proviand.vast, this.bouw.vast];
+    const gebouwDelen = () => delenLijst;
+    this.stroming = new Stroming(
+      this.vuur,
+      landschap,
+      function* () {
+        for (const b of bouw.lijst) if (b.soort === 'muur') yield b;
+      },
+      {
+        vakken: (cel, markeer) => {
+          for (const delen of gebouwDelen()) {
+            for (const d of delen) {
+              const x0 = Math.floor(Math.min(d.ax, d.bx) / cel);
+              const x1 = Math.floor(Math.max(d.ax, d.bx) / cel);
+              const y0 = Math.floor(Math.min(d.ay, d.by) / cel);
+              const y1 = Math.floor(Math.max(d.ay, d.by) / cel);
+              for (let vy = y0; vy <= y1; vy++) {
+                for (let vx = x0; vx <= x1; vx++) if (puntInDeel(d, (vx + 0.5) * cel, (vy + 0.5) * cel)) markeer(vx, vy);
+              }
+            }
+          }
+        },
+        kenmerk: () => {
+          let k = 0;
+          for (const delen of gebouwDelen()) for (const d of delen) k += d.ax * 3 + d.ay * 7 + d.bx * 11 + d.by * 13 + 1;
+          return k;
+        },
+      },
+    );
+    this.zombies.stroming = this.stroming;
     this.bouw.poortVeranderd = () => {
       this.muurloop.grondVeranderd();
+      this.stroming.veranderd();
       this.overlevenden?.poortVeranderd();
     };
     this.bouw.extraBezet = () => [...this.tenten.vlakken, this.proviand.draai];
@@ -279,9 +316,13 @@ export class SpelScene extends Phaser.Scene {
     ], DIEPTE.bouw);
     this.muurloop.held = this.held;
     this.held.klim = this.muurloop;
-    this.bouw.muurVorm = () => this.muurloop.vormVeranderd();
+    this.bouw.muurVorm = () => {
+      this.muurloop.vormVeranderd();
+      this.stroming.veranderd();
+    };
     this.bouw.muurStaat = (b, kapot) => {
       this.muurloop.stukStaat(b, kapot);
+      this.stroming.veranderd();
       if (kapot) this.overlevenden.stukKapot(b);
     };
     this.zombies.stukOnderHeld = () => this.muurloop.stukOnderHeld;

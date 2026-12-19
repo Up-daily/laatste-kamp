@@ -149,3 +149,16 @@ export function omwegVan(delen: readonly VastDeel[], p: Punt, doel: Punt, straal
   }
   return null;
 }
+
+/** Ligt het punt (x, y) in het vaste deel van een van deze gebouwen (sinds 0.26.0, voor de stromingskaart)? */
+export function puntInDelen(delen: readonly VastDeel[], x: number, y: number): boolean {
+  for (const d of delen) if (puntInDeel(d, x, y)) return true;
+  return false;
+}
+
+/** Ligt het punt (x, y) in het vaste deel van dit gebouw? */
+export function puntInDeel(d: VastDeel, x: number, y: number): boolean {
+  if (x < Math.min(d.ax, d.bx) || x > Math.max(d.ax, d.bx) || y < Math.min(d.ay, d.by) || y > Math.max(d.ay, d.by)) return false;
+  const p = lokaal(x, y, d.draai);
+  return p.x >= d.draai.lax && p.x <= d.vastLbx && p.y >= d.draai.lay && p.y <= d.draai.lby;
+}

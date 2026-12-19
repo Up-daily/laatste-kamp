@@ -14,6 +14,7 @@ import type { Bouwwerk, Bouwwerken } from './Bouwwerken';
 import type { Tenten } from './Tenten';
 import { volgVoortgang, stuurRichting } from './vastzitten';
 import { landschap } from './landschap';
+import type { Stroming } from './stroming';
 
 interface Punt {
   x: number;
@@ -48,6 +49,8 @@ export class Zombies {
   kamp: Kamp | null = null;
   /** Muren: zombies kunnen er niet door en slaan ze kapot. */
   muren: Bouwwerken | null = null;
+  /** De stromingskaart (sinds 0.26.0): de route om muren, rivier en bergen heen naar het vuur. */
+  stroming: Stroming | null = null;
   /** Het stuk muur onder de held als hij op de muur staat (sinds 0.16.0): daar slaan zombies op in plaats van op hem. */
   stukOnderHeld: () => Bouwwerk | null = () => null;
   /** De overlevenden (sinds 0.17.0): op de grond gaan zombies ook op hen af en slaan ze hen. */
@@ -168,6 +171,7 @@ export class Zombies {
   /** Eén stap. dt in seconden. Met `schadeAan` uit (testmenu) slaan zombies zonder schade te doen. */
   update(dt: number, held: Held, vuur: Kampvuur, schadeAan: boolean, zicht: Phaser.Geom.Rectangle): ZombieUitkomst {
     this.golf(dt);
+    this.stroming?.kijkGebouwen();
 
     const { straal, duwKracht } = instellingen.zombies;
     // Zombies horen het wapen van de held: binnen die afstand komen ze op hem af.
@@ -221,6 +225,8 @@ export class Zombies {
         z.prooi = mensen.length > 0 ? this.zoekProoi(z, mensen, mensAfstand) : null;
         // Verborgen (sinds 0.19.0): een domme zombie loopt naar licht in de buurt (een fakkel), niet naar het vuur.
         z.licht = this.muren && zombieSoorten[z.soort].lichtLokt ? this.muren.lichtBij(z.x, z.y, lokAfstand) : null;
+        // Kan hij recht naar het vuur (sinds 0.26.0)? Zo niet, dan volgt hij de stromingskaart.
+        z.vrijeWeg = !this.stroming || this.stroming.rechtVrij(z.x, z.y, vuur.x, vuur.y);
       }
       naarHeld = naarHeld && z.zietHeld;
       const prooi = !naarHeld && z.prooi && z.prooi.leven > 0 && !z.prooi.opMuur ? z.prooi : null;
@@ -238,8 +244,21 @@ export class Zombies {
       // Vastzitten (sinds 0.24.1): komt hij een tijdje nauwelijks vooruit, dan even schuin om het obstakel heen.
       const omweg = volgVoortgang(z.voortgang, z.x, z.y, !z.slaat && !sloegMuur && afstand > ring + 4, z.snelheid, dt);
       if (!z.slaat && afstand > 0.01) {
+        // Kan hij niet recht naar het vuur, dan langs de stromingskaart (om rivier, bergen en muren heen; sinds 0.26.0).
+        let naar: Punt = doel;
+        const st = this.stroming;
+        if (st && z.doel === 'vuur' && !z.vrijeWeg) {
+          // Alleen opnieuw zoeken als hij in een ander vakje staat of de kaart opnieuw is uitgerekend.
+          st.werkBij();
+          const v = st.vakVan(z.x, z.y);
+          if (v !== z.routeVak) {
+            z.routeVak = v;
+            z.routeGoed = st.volgende(z.x, z.y, z.route);
+          }
+          if (z.routeGoed) naar = z.route;
+        }
         // Staat er een tent in de weg, dan eerst naar een hoek ervan (om de tent heen).
-        const via = this.tenten ? this.tenten.omweg(z, doel, straal) : doel;
+        const via = this.tenten ? this.tenten.omweg(z, naar, straal) : naar;
         if (via !== doel || omweg) {
           const vx = via.x - z.x;
           const vy = via.y - z.y;
@@ -248,13 +267,14 @@ export class Zombies {
           const r = stuurRichting(z.voortgang, vx / lengte, vy / lengte);
           z.x += r.x * stap;
           z.y += r.y * stap;
+          if (naar !== doel) z.hoek = Math.atan2(vy, vx);
         } else {
           const stap = Math.min(z.snelheid * dt, afstand - ring);
           z.x += (dx / afstand) * stap;
           z.y += (dy / afstand) * stap;
         }
       }
-      if (afstand > 0.01) z.hoek = Math.atan2(dy, dx);
+      if (afstand > 0.01 && (z.vrijeWeg || z.doel !== 'vuur')) z.hoek = Math.atan2(dy, dx);
       z.duw(dt);
     }
 

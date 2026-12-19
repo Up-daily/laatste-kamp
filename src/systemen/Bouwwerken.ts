@@ -1885,21 +1885,29 @@ export class Bouwwerken implements VerschijnVerbod {
 
   /**
    * Iemand (held of zombie, met straal `straal`) mag niet door een stuk muur dat af is: duw hem terug naar de kant
-   * waar hij vandaan kwam. Geeft het stuk muur waar hij tegenaan staat, of null.
+   * waar hij vandaan kwam. Geeft het stuk muur waar hij tegenaan staat (bij meer stukken het zwakste), of null.
    */
   duwWeg(p: Punt, straal: number): Bouwwerk | null {
     if (!this.muurVak.contains(p.x, p.y)) return null;
     const half = instellingen.muur.dikte / 2;
     let geraakt: Bouwwerk | null = null;
+    let tegen = false;
+    // Een stuk binnen deze extra afstand telt ook als "waar hij tegenaan staat" (bij een knooppunt: het zwakste).
+    const speling = 10;
     const v = this.vakje;
     const bakje = this.muurBakjes.get(Math.floor(p.y / v) * 4096 + Math.floor(p.x / v)) ?? Bouwwerken.GEEN;
     for (const b of bakje) {
       if (b.poort?.open) continue; // een open poort: je loopt erdoor (sinds 0.18.1)
       const minimaal = straal + half;
-      if (p.x < Math.min(b.ax, b.bx) - minimaal || p.x > Math.max(b.ax, b.bx) + minimaal) continue;
-      if (p.y < Math.min(b.ay, b.by) - minimaal || p.y > Math.max(b.ay, b.by) + minimaal) continue;
+      const ruim = minimaal + speling;
+      if (p.x < Math.min(b.ax, b.bx) - ruim || p.x > Math.max(b.ax, b.bx) + ruim) continue;
+      if (p.y < Math.min(b.ay, b.by) - ruim || p.y > Math.max(b.ay, b.by) + ruim) continue;
       const { d, x, y } = totLijn(p.x, p.y, b.ax, b.ay, b.bx, b.by);
+      if (d >= ruim) continue;
+      // Staat hij tegen twee stukken (bij een knooppunt), dan telt het zwakste: daar slaat een zombie op (sinds 0.26.0).
+      if (!geraakt || b.leven < geraakt.leven) geraakt = b;
       if (d >= minimaal) continue;
+      tegen = true;
       let nx: number;
       let ny: number;
       if (d > 0.001) {
@@ -1913,9 +1921,8 @@ export class Bouwwerken implements VerschijnVerbod {
       }
       p.x = x + nx * minimaal;
       p.y = y + ny * minimaal;
-      geraakt = b;
     }
-    return geraakt;
+    return tegen ? geraakt : null;
   }
 
   /** Een zombie slaat op een stuk muur. Is het kapot, dan wordt het weer een lege tekening. Geeft true als het kapot is. */
