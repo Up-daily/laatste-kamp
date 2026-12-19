@@ -26,6 +26,8 @@ export type IcoonSoort = 'kogels' | 'eten' | 'hout' | 'munten' | 'lappen' | 'ste
 export const GELADEN = [
   'kogels', 'eten', 'hout', 'munten', 'lappen',
   'tent', 'opslag', 'proviand', 'muur', 'wapenkamer', 'poort', 'fakkel',
+  // Sinds 0.21.0: de taakgebouwen op het bouwbord.
+  'houthakkershut', 'werkplaats', 'barak', 'verzamelpost',
   'mes', 'hakbijl',
   'knop-pauze',
 ] as const;
@@ -35,8 +37,6 @@ export const LATER = [
   // Sinds 0.18.0 niet meer op de knoppen (alleen tekst): knop-held, knop-geluid, knop-muziek, knop-level.
   'knop-held', 'knop-geluid', 'knop-muziek', 'knop-level',
   'steen', 'hut', 'muurtoren', 'uitkijktoren', 'omroepmast',
-  // Sinds 0.21.0: de taakgebouwen (geladen zodra ze op het bouwbord staan).
-  'houthakkershut', 'werkplaats', 'barak', 'verzamelpost',
   'houweel', 'hamer', 'schep',
   'taak-bewaken', 'taak-fakkels', 'taak-hakken', 'taak-looten', 'taak-verkennen',
   'lantaarn', 'radio', 'kogelriem', 'jas', 'laarzen', 'helm', 'verband', 'schroot',

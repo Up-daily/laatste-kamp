@@ -7,6 +7,7 @@ import { flakker } from '../stijl/gevoel';
 import { instellingen } from '../config/instellingen';
 import { scherm } from '../scherm';
 import type { ProviandBeeld, TentBeeld, Uiterlijk, Voorwerp } from './uiterlijk';
+import { isHuis, isTaak, type HuisSoort, type TaakSoort } from '../systemen/taaksoort';
 
 const GLOED = 'vormen-gloed';
 const VONK = 'vormen-vonk';
@@ -34,6 +35,7 @@ export const MUUR_OVERLAP = 4;
 export const NAAD_LENGTE = 16;
 const OPSLAG_MAAT = instellingen.kaart.vakjeGrootte * instellingen.opslag.vakjes;
 const WAPENKAMER_MAAT = instellingen.kaart.vakjeGrootte * instellingen.wapenkamer.vakjes;
+const TAAK_MAAT = instellingen.kaart.vakjeGrootte * instellingen.taken.vakjes;
 /** Een stam is zo lang en zo dik (in de wereld). */
 const STAM_LENGTE = 30;
 const STAM_DIKTE = 9;
@@ -166,7 +168,98 @@ function zombieTextuur(scene: Phaser.Scene, kleur: Kleur): string {
 /** De plaatjes van een poort: dicht of open, een hele poort van één stuk of één deur (vleugel) van een dubbele. */
 export type PoortStijl = 'hout' | 'plan' | 'fout' | 'open' | 'vleugel' | 'vleugelOpen';
 
-function bouwTextuur(scene: Phaser.Scene, soort: 'muur' | 'opslag' | 'tent' | 'proviand' | 'wapenkamer' | 'poort' | 'fakkel', stijl: PoortStijl): string {
+/**
+ * Het dak van een taakgebouw (sinds 0.21.0): over het houten dak van het huisje een laag in een eigen kleur, zodat je
+ * ze uit elkaar houdt. Houthakkershut: bemost hout. Werkplaats: golfplaat. Barak: teerdak. Verzamelpost: een zeil.
+ */
+function huisDak(ctx: CanvasRenderingContext2D, soort: TaakSoort, m: number): void {
+  const laag: Record<TaakSoort, [Kleur, number]> = {
+    houthakkershut: [palet.mosgrauw, 0.35],
+    werkplaats: [palet.beton, 0.6],
+    barak: [palet.asfalt, 0.55],
+    verzamelpost: [palet.oudPapier, 0.4],
+  };
+  const [kleur, sterkte] = laag[soort];
+  ctx.fillStyle = doorzichtig(kleur, sterkte);
+  ctx.fillRect(0, 0, m, m);
+  // Het licht komt van linksboven: de bovenste helft iets lichter.
+  ctx.fillStyle = doorzichtig(palet.oudPapier, 0.08);
+  ctx.fillRect(0, 0, m, m / 2);
+  if (soort === 'werkplaats') {
+    // Golfplaat: dunne lichte lijnen dwars op de nok.
+    ctx.strokeStyle = doorzichtig(palet.oudPapier, 0.18);
+    ctx.lineWidth = 1;
+    for (let p = 4; p < m - 1; p += 5) ctx.beginPath(), ctx.moveTo(p, 1), ctx.lineTo(p, m - 1), ctx.stroke();
+  }
+  if (soort === 'verzamelpost') {
+    // Het zeil is met touw vastgemaakt: twee lijnen schuin over het dak.
+    ctx.strokeStyle = doorzichtig(palet.nachtzwart, 0.5);
+    ctx.lineWidth = 1;
+    ctx.beginPath(), ctx.moveTo(2, 2), ctx.lineTo(m - 2, m - 2), ctx.stroke();
+    ctx.beginPath(), ctx.moveTo(m - 2, 2), ctx.lineTo(2, m - 2), ctx.stroke();
+  }
+}
+
+/** Wat er vóór de deur van een taakgebouw staat (in de strook rechts van het huisje, vanaf x = m). */
+function huisDetails(ctx: CanvasRenderingContext2D, soort: TaakSoort, m: number): void {
+  const rand = (x: number, y: number, b: number, h: number) => {
+    ctx.strokeStyle = doorzichtig(palet.nachtzwart, 0.8);
+    ctx.lineWidth = 1;
+    ctx.strokeRect(x, y, b, h);
+  };
+  if (soort === 'houthakkershut') {
+    // Een stapeltje stammen (van opzij: drie rondjes met jaarringen) en een hakblok.
+    for (const [x, y] of [[m + 8, 8], [m + 16, 8], [m + 12, 15]] as const) {
+      ctx.fillStyle = palet.hout.hex;
+      ctx.beginPath(), ctx.arc(x, y, 4, 0, Math.PI * 2), ctx.fill();
+      ctx.strokeStyle = doorzichtig(palet.nachtzwart, 0.7);
+      ctx.lineWidth = 0.8;
+      ctx.stroke();
+      ctx.fillStyle = doorzichtig(palet.oudPapier, 0.45);
+      ctx.beginPath(), ctx.arc(x, y, 1.6, 0, Math.PI * 2), ctx.fill();
+    }
+    ctx.fillStyle = palet.aarde.hex;
+    ctx.beginPath(), ctx.arc(m + 13, m - 12, 5.5, 0, Math.PI * 2), ctx.fill();
+    ctx.strokeStyle = doorzichtig(palet.nachtzwart, 0.8);
+    ctx.stroke();
+  } else if (soort === 'werkplaats') {
+    // Een zaagbok met een plank erop.
+    ctx.fillStyle = palet.hout.hex;
+    ctx.fillRect(m + 5, 8, 16, 4);
+    rand(m + 5, 8, 16, 4);
+    ctx.strokeStyle = palet.aarde.hex;
+    ctx.lineWidth = 2;
+    ctx.beginPath(), ctx.moveTo(m + 7, 18), ctx.lineTo(m + 19, 28), ctx.stroke();
+    ctx.beginPath(), ctx.moveTo(m + 19, 18), ctx.lineTo(m + 7, 28), ctx.stroke();
+    ctx.fillStyle = doorzichtig(palet.oudPapier, 0.6);
+    ctx.fillRect(m + 6, m - 16, 14, 3);
+  } else if (soort === 'barak') {
+    // Zandzakken op een rij.
+    for (const [x, y] of [[m + 4, 6], [m + 4, 15], [m + 4, m - 22], [m + 4, m - 13]] as const) {
+      ctx.fillStyle = palet.aarde.hex;
+      ctx.beginPath();
+      ctx.ellipse(x + 8, y + 3.5, 8, 4, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = doorzichtig(palet.nachtzwart, 0.7);
+      ctx.lineWidth = 0.8;
+      ctx.stroke();
+    }
+  } else {
+    // Een paar zakken en een kist met buit.
+    for (const [x, y] of [[m + 10, 10], [m + 16, 18]] as const) {
+      ctx.fillStyle = meng(palet.oudPapier, palet.aarde, 0.55);
+      ctx.beginPath(), ctx.ellipse(x, y, 5, 6, 0.3, 0, Math.PI * 2), ctx.fill();
+      ctx.strokeStyle = doorzichtig(palet.nachtzwart, 0.7);
+      ctx.lineWidth = 0.8;
+      ctx.stroke();
+    }
+    ctx.fillStyle = palet.hout.hex;
+    ctx.fillRect(m + 6, m - 18, 12, 10);
+    rand(m + 6, m - 18, 12, 10);
+  }
+}
+
+function bouwTextuur(scene: Phaser.Scene, soort: 'muur' | 'opslag' | 'tent' | 'proviand' | HuisSoort | 'poort' | 'fakkel', stijl: PoortStijl): string {
   const sleutel = `${BOUW}-${soort}-${stijl}`;
   if (scene.textures.exists(sleutel)) return sleutel;
   const marge = 3;
@@ -176,9 +269,9 @@ function bouwTextuur(scene: Phaser.Scene, soort: 'muur' | 'opslag' | 'tent' | 'p
   const tentH = soort === 'proviand' ? instellingen.proviand.hut.hoogte : instellingen.tent.hoogte;
   const ingangStrook = soort === 'proviand' ? instellingen.proviand.ingangStrook : instellingen.tent.ingangStrook;
   // Een stuk muur is sinds 0.16.0 precies zo lang als het stuk (plus een klein beetje): op elke knik staat een paal.
-  const vierkant = soort === 'wapenkamer' ? WAPENKAMER_MAAT : OPSLAG_MAAT + 8;
+  const vierkant = soort === 'wapenkamer' ? WAPENKAMER_MAAT : isTaak(soort) ? TAAK_MAAT : OPSLAG_MAAT + 8;
   const alsMuur = soort === 'muur' || soort === 'poort';
-  const wkStrook = soort === 'wapenkamer' ? instellingen.wapenkamer.ingangStrook : 0;
+  const wkStrook = soort === 'wapenkamer' ? instellingen.wapenkamer.ingangStrook : isTaak(soort) ? instellingen.taken.ingangStrook : 0;
   // Een fakkel (sinds 0.19.0): klein, met wat ruimte rond de vlam.
   const fakkel = instellingen.fakkel.maat + 8;
   const lang = alsMuur ? MUUR_LENGTE + MUUR_OVERLAP : metStrook ? tentB + ingangStrook : soort === 'fakkel' ? fakkel : vierkant + wkStrook;
@@ -359,9 +452,10 @@ function bouwTextuur(scene: Phaser.Scene, soort: 'muur' | 'opslag' | 'tent' | 'p
       ctx.arc(m - 1, m - 1.5, 1.8, 0, Math.PI * 2);
       ctx.fill();
     }
-  } else if (soort === 'wapenkamer') {
+  } else if (isHuis(soort)) {
     // De wapenkamer (sinds 0.18.0): een klein houten huisje van boven gezien (een dak van planken met een nok),
-    // met vóór de deur twee kogelkistjes.
+    // met vóór de deur twee kogelkistjes. De taakgebouwen (sinds 0.21.0) zijn hetzelfde huisje met een ander dak en
+    // iets anders vóór de deur (zie huisDetails).
     const m = vierkant;
     if (stijl !== 'hout') {
       plankenRij(0, 0, m, m, true);
@@ -386,6 +480,7 @@ function bouwTextuur(scene: Phaser.Scene, soort: 'muur' | 'opslag' | 'tent' | 'p
         ctx.beginPath(), ctx.moveTo(p, 1), ctx.lineTo(p, m - 1), ctx.stroke();
       }
       // De nok.
+      if (soort !== 'wapenkamer') huisDak(ctx, soort, m);
       ctx.fillStyle = doorzichtig(palet.nachtzwart, 0.55);
       ctx.fillRect(0, m / 2 - 1.5, m, 3);
       ctx.strokeStyle = doorzichtig(palet.nachtzwart, 0.8);
@@ -396,7 +491,8 @@ function bouwTextuur(scene: Phaser.Scene, soort: 'muur' | 'opslag' | 'tent' | 'p
       ctx.fillRect(m - 3, m / 2 - 12, 4, 24);
       ctx.fillStyle = doorzichtig(palet.aarde, 0.35);
       ctx.fillRect(m + 1, m / 2 - 14, 6, 28);
-      for (const [kx, ky] of [[m + 6, 6], [m + 8, m - 16]] as const) {
+      if (soort !== 'wapenkamer') huisDetails(ctx, soort, m);
+      else for (const [kx, ky] of [[m + 6, 6], [m + 8, m - 16]] as const) {
         ctx.fillStyle = palet.mosgrauw.hex;
         ctx.fillRect(kx, ky, 10, 8);
         ctx.fillStyle = doorzichtig(palet.oudPapier, 0.5);

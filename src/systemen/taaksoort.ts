@@ -1,0 +1,32 @@
+// Taakgebouwen en taken (sinds 0.21.0, takensysteem deel 1): de soorten, los van de rest, zodat zowel het tekenen
+// (vormen.ts) als de bouwwerken en de overlevenden ze kunnen gebruiken.
+
+/** De vier taakgebouwen. */
+export const TAAK_SOORTEN = ['houthakkershut', 'werkplaats', 'barak', 'verzamelpost'] as const;
+export type TaakSoort = (typeof TAAK_SOORTEN)[number];
+
+/** Een klein huisje (vast, met een strook vóór de ingang, draaibaar): de wapenkamer en de taakgebouwen. */
+export type HuisSoort = 'wapenkamer' | TaakSoort;
+
+/** De taak die bij een taakgebouw hoort. */
+export type Baan = 'houthakker' | 'bouwer' | 'bewaker' | 'looter';
+
+export const baanVan: Readonly<Record<TaakSoort, Baan>> = {
+  houthakkershut: 'houthakker',
+  werkplaats: 'bouwer',
+  barak: 'bewaker',
+  verzamelpost: 'looter',
+};
+
+export function isTaak(soort: string): soort is TaakSoort {
+  return (TAAK_SOORTEN as readonly string[]).includes(soort);
+}
+
+export function isHuis(soort: string): soort is HuisSoort {
+  return soort === 'wapenkamer' || isTaak(soort);
+}
+
+/** Werkt deze taak 's nachts (en slaapt hij overdag)? Alleen de bewaker. */
+export function isNachtBaan(baan: Baan | null): boolean {
+  return baan === 'bewaker';
+}

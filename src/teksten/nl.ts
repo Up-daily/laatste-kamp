@@ -131,7 +131,23 @@ export const teksten = {
     wapenkamerInhoud: (kogels: number) => `${kogels}`,
     wapenkamer: 'Wapenkamer',
     poort: 'Poort',
+    houthakkershut: 'Houthakkershut',
+    werkplaats: 'Werkplaats',
+    barak: 'Barak',
+    verzamelpost: 'Verzamelpost',
   },
+  /** Taken (sinds 0.21.0): het aanstel-bord van een taakgebouw. Kort, zonder uitleg. */
+  taken: {
+    vrij: 'vrij',
+    weg: 'Weg',
+    naSlapen: 'na het slapen',
+    geefBijl: 'Geef je hakbijl',
+    bijlen: (n: number) => `hakbijlen: ${n}`,
+    geenWapen: 'geen wapen',
+    sluiten: 'Sluiten',
+  },
+  /** Namen van overlevenden (sinds 0.21.0), om ze op het aanstel-bord uit elkaar te houden. */
+  namen: ['Ada', 'Bram', 'Cor', 'Dina', 'Eef', 'Frits', 'Gijs', 'Hanna', 'Ivo', 'Joke', 'Kees', 'Lot', 'Mats', 'Noor', 'Otto', 'Pien', 'Rik', 'Sem', 'Tess', 'Wim'],
   /** Haalbaarheidstest (0.10.1): de losse testopstelling. */
   haalbaarheid: {
     licht: 'Licht',

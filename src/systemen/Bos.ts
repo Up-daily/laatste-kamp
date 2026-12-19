@@ -195,12 +195,15 @@ export class Bos {
     return onder;
   }
 
-  /** De dichtstbijzijnde volgroeide boom binnen `bereik` van (x, y) (gemeten tot de stam), of null. */
-  boomBij(x: number, y: number, bereik: number): Boom | null {
+  /**
+   * De dichtstbijzijnde volgroeide boom binnen `bereik` van (x, y) (gemeten tot de stam), of null. Met `mag` alleen
+   * bomen die daaraan voldoen (sinds 0.21.0: een houthakker slaat bomen over waar een ander al op hakt).
+   */
+  boomBij(x: number, y: number, bereik: number, mag?: (boom: Boom) => boolean): Boom | null {
     let beste: Boom | null = null;
     let afstand = bereik * bereik;
     this.rondom(x, y, bereik, (boom) => {
-      if (boom.staat !== 'staat') return;
+      if (boom.staat !== 'staat' || (mag && !mag(boom))) return;
       const d = (boom.x - x) ** 2 + (boom.y - y) ** 2;
       if (d <= afstand) {
         afstand = d;

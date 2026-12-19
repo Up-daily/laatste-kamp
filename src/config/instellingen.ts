@@ -137,6 +137,7 @@ export const instellingen = {
      */
     spullen: ['pistool', 'mes'] as readonly WapenNaam[],
     bijlOpDag: 3, //             de hakbijl zit in het eerste lichaam dat je op deze dag (of later) loot (besluit 15)
+    tweedeBijlNaDagen: 1, //     sinds 0.21.0: zoveel dagen later zit er gegarandeerd nog een hakbijl in een lichaam
   },
 
   /**
@@ -196,6 +197,36 @@ export const instellingen = {
     ingangStrook: 26, // sinds 0.18.1 vast, met deze vrije strook vóór de ingang (rechts in zijn eigen assenstelsel)
     meeDragen: 200, // zoveel kogels neemt de held hooguit mee voor de wapenkamer (bovenop zijn eigen voorraad)
     bereik: 40, //     zo dicht erbij legt hij kogels erin en vult hij aan
+  },
+  /**
+   * Taakgebouwen (sinds 0.21.0, takensysteem deel 1). Elk gebouw is een klein huisje zoals de wapenkamer (vast, met een
+   * vrije strook vóór de ingang, draaibaar) met een paar werkplekken. Een overlevende aanstellen: tik op het gebouw.
+   * Een nieuwe taak gaat pas in na de volgende slaap.
+   * - Houthakkershut (dag): hakt bomen in de buurt van de hut en brengt de stammen naar de opslag. Heeft een hakbijl nodig.
+   * - Werkplaats (dag): brengt hout uit de opslag en lappen naar bouwtekeningen en maakt ze zo af.
+   * - Barak (nacht): bewakers slapen overdag en verdedigen 's nachts. Heeft een wapen uit de wapenkamer nodig.
+   * - Verzamelpost (dag): doorzoekt de lichamen van de vorige nacht en brengt de buit naar de juiste plek.
+   */
+  taken: {
+    werkplekken: 2, //      zoveel werkplekken heeft elk taakgebouw (later uit te bouwen)
+    vakjes: 2, //           zo groot (2 x 2 vakjes, zoals de wapenkamer)
+    ingangStrook: 26, //    de vrije strook vóór de ingang
+    kosten: {
+      houthakkershut: { hout: 12, lappen: 0 },
+      werkplaats: { hout: 12, lappen: 2 },
+      barak: { hout: 16, lappen: 4 },
+      verzamelpost: { hout: 10, lappen: 2 },
+    },
+    tikBereik: 40, //       zo dicht bij een taakgebouw moet je tikken om het aanstel-bord te openen (schermpunten)
+    hakAfstand: 520, //     een houthakker hakt bomen binnen deze afstand van zijn hut
+    hakSlagSeconden: 0.9, // zo vaak slaat een houthakker met zijn bijl (de held: 1,5 slag per seconde)
+    draagStammen: 2, //     zoveel stammen draagt een houthakker of bouwer tegelijk (zoals de held aan het begin)
+    legSeconden: 0.4, //    zo lang duurt één stam (of lap) neerleggen
+    lootSeconden: 3, //     zo lang doorzoekt een looter een lichaam (zoals de held)
+    zoekAfstand: 1400, //   een looter zoekt lichamen binnen deze afstand van de verzamelpost
+    bereik: 34, //          zo dicht moet een werker bij iets staan om het te pakken of neer te leggen
+    vastSeconden: 1.5, //   komt een werker zo lang niet verder, dan is hij er (binnen bijnaAfstand) of slaat hij dit doel over
+    bijnaAfstand: 90,
   },
 
   opslag: {
@@ -326,6 +357,10 @@ export const instellingen = {
     kogelsPerSchot: 1.3,
     kogelSpreiding: 0.5,
     muntKans: 0.5, //               kans op munten per lichaam (munten vind je alleen nog door te looten)
+    // Gereedschap en wapens als buit (sinds 0.21.0): af en toe zit er een hakbijl of een pistool in een lichaam.
+    bijlKans: 0.03, //              kans op een hakbijl per lichaam (pas vanaf de nacht van held.bijlOpDag)
+    pistoolKans: 0.04, //           kans op een pistool per lichaam
+    pistoolVanafNacht: 2, //        pistolen zitten pas vanaf deze nacht in lichamen
     munten: [1, 2] as const, //     zoveel munten (kleinste, grootste)
   },
 

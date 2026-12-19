@@ -27,6 +27,7 @@ import { Voorraden, VOORRADEN_SCHIK } from '../menu/Voorraden';
 import { geluid } from '../systemen/Geluid';
 import { meting, zetRust } from '../systemen/zuinig';
 import type { Bouwwerk, GebouwSoort, Vorm } from '../systemen/Bouwwerken';
+import { isTaak, TAAK_SOORTEN } from '../systemen/taaksoort';
 import { scherm, isDwars, SCHERM_VERANDERD } from '../scherm';
 import { isTestmodus, kiesManifest, zetTestmodusAan, zetTestmodusUit } from '../systemen/proefomgeving';
 import {
@@ -55,7 +56,7 @@ import {
 
 /** Is deze bouwstand een gebouw (tent, opslag of proviandhut) dat je als geheel sleept en draait? */
 function isGebouw(modus: 'muur' | GebouwSoort | 'weg' | 'poort'): modus is GebouwSoort {
-  return modus === 'opslag' || modus === 'tent' || modus === 'proviand' || modus === 'wapenkamer' || modus === 'fakkel';
+  return modus === 'opslag' || modus === 'tent' || modus === 'proviand' || modus === 'wapenkamer' || modus === 'fakkel' || isTaak(modus);
 }
 
 const BALK_BREEDTE = 250;
@@ -174,6 +175,8 @@ export class HudScene extends Phaser.Scene {
   private bouwLaag: Phaser.GameObjects.Rectangle | null = null;
   private bouwBord: Phaser.GameObjects.Container | null = null;
   private afbreekBord: Phaser.GameObjects.Container | null = null;
+  /** Het aanstel-bord van een taakgebouw (sinds 0.21.0). */
+  private aanstelBord: Phaser.GameObjects.Container | null = null;
   /** De bouwstand: tekenen met één duim op een vlak over het spel (zo start de joystick niet). */
   private bouwStand: {
     modus: 'muur' | GebouwSoort | 'weg' | 'poort';
@@ -332,7 +335,7 @@ export class HudScene extends Phaser.Scene {
     if (this.bouwStand && isGebouw(this.bouwStand.modus)) this.toonOpslag();
     if (this.bouwStand?.muurVuil) this.werkMuurBij();
     // Zuinig: staat het spel stil (pauze, een bord, game over), dan rustig aan (weinig beelden per seconde).
-    zetRust(this.gepauzeerd || this.heldBord !== null || this.bouwBord !== null || this.afbreekBord !== null || this.spel.isOver);
+    zetRust(this.gepauzeerd || this.heldBord !== null || this.bouwBord !== null || this.afbreekBord !== null || this.aanstelBord !== null || this.spel.isOver);
     this.werkAftellingBij();
 
     // De joystick werkt niet als de telefoon dwars is, bij game over, bij pauze,
@@ -867,11 +870,17 @@ export class HudScene extends Phaser.Scene {
       this.sluitProviandBord();
       return;
     }
-    if (this.gepauzeerd || this.heldBord || this.bouwBord || this.afbreekBord || this.bouwStand || this.spel.isOver) return;
+    if (this.gepauzeerd || this.heldBord || this.bouwBord || this.afbreekBord || this.aanstelBord || this.bouwStand || this.spel.isOver) return;
     const hier = this.cameras.main.getWorldPoint(p.x, p.y);
     const plek = this.opKaart(hier.x, hier.y);
     if (this.spel.proviand.bij(plek, instellingen.proviand.tikBereik / this.spel.zoom)) {
       this.toonProviandBord();
+      return;
+    }
+    // Een taakgebouw (sinds 0.21.0): het aanstel-bord.
+    const huis = this.spel.bouw.taakgebouwBij(plek, instellingen.taken.tikBereik / this.spel.zoom);
+    if (huis) {
+      this.toonAanstelBord(huis);
       return;
     }
     // 's Nachts (sinds 0.18.0): tik op een overlevende om hem te kiezen, en daarna op de muur om hem erheen te sturen.
@@ -1247,6 +1256,90 @@ export class HudScene extends Phaser.Scene {
     ding.setVisible(false);
   }
 
+  // ---------------------------------------------------------------- aanstellen (sinds 0.21.0)
+
+  /**
+   * Het aanstel-bord van een taakgebouw (tik op het gebouw): bovenaan de werkplekken (wie er werkt, met "Weg"; een
+   * wissel die pas na het slapen ingaat, staat erbij), daaronder iedereen die je kunt kiezen. Wat niet kan, is grijs.
+   * Bij de houthakkershut ook de hakbijlen die erin liggen en een knop om je eigen hakbijl af te geven.
+   */
+  toonAanstelBord(b: Bouwwerk): void {
+    this.sluitAanstelBord();
+    if (!isTaak(b.soort)) return;
+    const spel = this.spel;
+    const ov = spel.overlevenden;
+    const t = teksten.taken;
+    this.joystick.loslaten();
+    this.toonBouwLaag();
+    const werkers = ov.bezetting(b);
+    const plekken = instellingen.taken.werkplekken;
+    const vol = werkers.length >= plekken;
+    const kandidaten = ov.lijst.filter((o) => o.stand !== 'wacht' && !werkers.includes(o));
+    const hut = b.soort === 'houthakkershut';
+    const kolommen = 3;
+    const kandidaatRijen = Math.ceil(kandidaten.length / kolommen);
+    const breedte = 340;
+    const hoogte = 70 + (hut ? 84 : 0) + plekken * 50 + 12 + kandidaatRijen * 46 + 10 + 46 + 22;
+    const kop = this.tekst(teksten.bouwen[b.soort], letters.marker, 26, palet.gloed.hex).setShadow(1, 2, palet.nachtzwart.hex, 0, false, true);
+    const bord = uiterlijk.bord(this, breedte, hoogte, kop);
+    const boven = -hoogte / 2;
+    kop.setY(boven + 34);
+    const delen: Phaser.GameObjects.GameObject[] = [bord];
+    let y = boven + 70;
+    if (hut) {
+      delen.push(this.tekst(t.bijlen(b.bijlen ?? 0), letters.marker, 20, palet.oudPapier.hex).setOrigin(0.5).setPosition(0, y + 8));
+      const geef = this.knop(t.geefBijl, 240, 46, 18, () => {
+        if (spel.geefBijlAan(b)) this.toonAanstelBord(b);
+      }).setPosition(0, y + 50);
+      this.metIcoon(geef, 'hakbijl', 240, 40);
+      if (!spel.held.heeft('bijl')) geef.setAlpha(0.35).disableInteractive();
+      delen.push(geef);
+      y += 84;
+    }
+    // De werkplekken.
+    for (let i = 0; i < plekken; i++) {
+      const o = werkers[i];
+      const ry = y + 21;
+      const vak = this.add.rectangle(0, ry, breedte - 60, 42, palet.nachtzwart.getal, 0.35).setStrokeStyle(2, palet.nachtzwart.getal, 0.6);
+      delen.push(vak);
+      if (!o) {
+        delen.push(this.tekst(t.vrij, letters.marker, 20, palet.oudPapier.hex).setAlpha(0.5).setOrigin(0.5).setPosition(0, ry));
+      } else {
+        const wissel = o.gepland !== undefined;
+        delen.push(this.tekst(o.naam, letters.stencil, 20, palet.oudPapier.hex).setOrigin(0, 0.5).setPosition(-breedte / 2 + 44, wissel ? ry - 8 : ry));
+        if (wissel) delen.push(this.tekst(t.naSlapen, letters.marker, 15, palet.gloed.hex).setOrigin(0, 0.5).setPosition(-breedte / 2 + 44, ry + 11));
+        delen.push(this.knop(t.weg, 86, 34, 16, () => {
+          ov.haalWeg(o);
+          this.toonAanstelBord(b);
+        }).setPosition(breedte / 2 - 80, ry));
+      }
+      y += 50;
+    }
+    y += 12;
+    // Wie je kunt kiezen (ook wie al een andere taak heeft).
+    const kanWapen = b.soort !== 'barak' || ov.wapenVrij();
+    kandidaten.forEach((o, i) => {
+      const kx = ((i % kolommen) - 1) * 104;
+      const ky = y + 19 + Math.floor(i / kolommen) * 46;
+      const knop = this.knop(o.naam, 98, 38, 16, () => {
+        if (ov.stelAan(o, b)) this.toonAanstelBord(b);
+      }).setPosition(kx, ky);
+      if (vol || (!kanWapen && !o.pistool)) knop.setAlpha(0.35).disableInteractive();
+      delen.push(knop);
+    });
+    y += kandidaatRijen * 46 + 10;
+    delen.push(this.knop(t.sluiten, 160, 46, 18, () => this.sluitAanstelBord()).setY(y + 23));
+    const { breedte: sb, hoogte: sh } = scherm;
+    this.aanstelBord = this.add.container(sb / 2, sh / 2, delen).setDepth(99).setScale(Math.min(1, (sb - 16) / breedte, (sh - 40) / hoogte));
+  }
+
+  private sluitAanstelBord(): void {
+    if (!this.aanstelBord) return;
+    this.aanstelBord.destroy();
+    this.aanstelBord = null;
+    if (!this.bouwBord && !this.afbreekBord) this.bouwLaag?.setVisible(false);
+  }
+
   // ---------------------------------------------------------------- bouwen (K9 en K10)
 
   /** Een donkere laag achter een bord, die tikken opvangt (zo start de joystick er niet doorheen). */
@@ -1272,35 +1365,42 @@ export class HudScene extends Phaser.Scene {
     const t = teksten.bouwen;
     const bouw = this.spel.bouw;
     const kop = this.tekst(t.kop, letters.marker, 30, palet.gloed.hex).setShadow(1, 2, palet.nachtzwart.hex, 0, false, true);
-    // Sinds 0.19.0 met de fakkel: een rij erbij (het bord is 54 hoger).
-    const bord = uiterlijk.bord(this, 300, 586, kop);
-    kop.setY(-262);
+    // Sinds 0.21.0 twee kolommen (met de vier taakgebouwen rechts): links het kamp, rechts de fakkel en de taakgebouwen.
+    const bord = uiterlijk.bord(this, 360, 520, kop);
+    kop.setY(-228);
     const delen: Phaser.GameObjects.GameObject[] = [bord];
     // Alleen knoppen (sinds 0.12.1): geen uitleg of prijzen. Wat (nog) niet kan, is grijs.
     // Sinds 0.15.1 met het icoon van het gebouw links op de knop.
-    const rij = (y: number, naam: string, kan: boolean, actie: () => void, plaatje?: IcoonNaam) => {
-      const knop = this.knop(naam, 200, 46, 19, actie).setPosition(0, y);
-      if (plaatje) this.metIcoon(knop, plaatje, 200, 40);
+    const knopBreedte = 164;
+    const rij = (x: number, y: number, naam: string, kan: boolean, actie: () => void, plaatje?: IcoonNaam) => {
+      const knop = this.knop(naam, knopBreedte, 46, 17, actie).setPosition(x, y);
+      if (plaatje) this.metIcoon(knop, plaatje, knopBreedte, 34);
       if (!kan) knop.setAlpha(0.35).disableInteractive();
       delen.push(knop);
     };
-    // B6: eerst de tent (van lappen). Opslag en muur zijn van hout: grijs tot je de hakbijl hebt.
-    const bijl = this.spel.held.heeft('bijl');
-    rij(-208, t.tent, true, () => this.startBouwstand('tent'), 'tent');
-    rij(-154, t.opslag, bijl, () => this.startBouwstand('opslag'), 'opslag');
-    rij(-100, t.muur, bijl, () => this.startBouwstand('muur'), 'muur');
+    const links = -86;
+    const rechts = 86;
+    const y = (n: number) => -166 + n * 54;
+    // B6: eerst de tent (van lappen). Wat van hout is: grijs tot je de hakbijl hebt (sinds 0.21.0: ooit had, want je
+    // kunt hem afgeven aan een houthakkershut).
+    const bijl = this.spel.held.heeft('bijl') || this.spel.bijlGehad;
+    rij(links, y(0), t.tent, true, () => this.startBouwstand('tent'), 'tent');
+    rij(links, y(1), t.opslag, bijl, () => this.startBouwstand('opslag'), 'opslag');
+    rij(links, y(2), t.muur, bijl, () => this.startBouwstand('muur'), 'muur');
     // De poort (0.18.1): tik op een stuk muur (gepland of af) en het wordt een poort.
-    rij(-46, t.poort, bijl && bouw.lijst.some((b) => b.soort === 'muur' && !b.poort), () => this.startBouwstand('poort'), 'poort');
+    rij(links, y(3), t.poort, bijl && bouw.lijst.some((b) => b.soort === 'muur' && !b.poort), () => this.startBouwstand('poort'), 'poort');
     // De proviandhut (0.15.0): de kist uitbouwen. Eén keer: grijs als hij er al is of al getekend staat.
-    rij(8, t.proviandhut, bijl && this.spel.proviand.soort === 'kist' && !bouw.proviandhutGepland, () => this.startBouwstand('proviand'), 'proviand');
+    rij(links, y(4), t.proviandhut, bijl && this.spel.proviand.soort === 'kist' && !bouw.proviandhutGepland, () => this.startBouwstand('proviand'), 'proviand');
     // De wapenkamer (0.18.0): één per kamp, met de hakbijl.
-    rij(62, t.wapenkamer, bijl && !bouw.wapenkamerGepland, () => this.startBouwstand('wapenkamer'), 'wapenkamer');
+    rij(links, y(5), t.wapenkamer, bijl && !bouw.wapenkamerGepland, () => this.startBouwstand('wapenkamer'), 'wapenkamer');
     // De losse fakkel (0.19.0): 1 hout en 1 lap, dus pas met de hakbijl.
-    rij(116, t.fakkel, bijl, () => this.startBouwstand('fakkel'), 'fakkel');
-    rij(170, t.weghalen, bouw.lijst.length > 0 || this.spel.tenten.lijst.some((x) => !x.eigen), () => this.startBouwstand('weg'));
-    delen.push(this.knop(t.sluiten, 140, 46, 19, () => this.sluitBouwBord()).setY(244));
+    rij(rechts, y(0), t.fakkel, bijl, () => this.startBouwstand('fakkel'), 'fakkel');
+    // De taakgebouwen (0.21.0), van hout.
+    TAAK_SOORTEN.forEach((soort, i) => rij(rechts, y(1 + i), t[soort], bijl, () => this.startBouwstand(soort), soort));
+    rij(links, 190, t.weghalen, bouw.lijst.length > 0 || this.spel.tenten.lijst.some((x) => !x.eigen), () => this.startBouwstand('weg'));
+    delen.push(this.knop(t.sluiten, knopBreedte, 46, 17, () => this.sluitBouwBord()).setPosition(rechts, 190));
     const { breedte, hoogte } = scherm;
-    this.bouwBord = this.add.container(breedte / 2, hoogte / 2, delen).setDepth(99).setScale(this.bordSchaal());
+    this.bouwBord = this.add.container(breedte / 2, hoogte / 2, delen).setDepth(99).setScale(Math.min(1, (breedte - 16) / 360));
   }
 
   private sluitBouwBord(): void {
@@ -1587,9 +1687,13 @@ export class HudScene extends Phaser.Scene {
           ? teksten.bouwen.lappen(instellingen.lappen.perTent)
           : s.modus === 'fakkel'
             ? teksten.bouwen.houtEnLappen(instellingen.fakkel.hout, instellingen.fakkel.lappen)
-            : teksten.bouwen.hout(
-              s.modus === 'proviand' ? instellingen.proviand.hut.hout : s.modus === 'wapenkamer' ? instellingen.wapenkamer.hout : instellingen.opslag.hout,
-            ),
+            : isTaak(s.modus)
+              ? instellingen.taken.kosten[s.modus].lappen > 0
+                ? teksten.bouwen.houtEnLappen(instellingen.taken.kosten[s.modus].hout, instellingen.taken.kosten[s.modus].lappen)
+                : teksten.bouwen.hout(instellingen.taken.kosten[s.modus].hout)
+              : teksten.bouwen.hout(
+                s.modus === 'proviand' ? instellingen.proviand.hut.hout : s.modus === 'wapenkamer' ? instellingen.wapenkamer.hout : instellingen.opslag.hout,
+              ),
       )
       .setColor(kan ? palet.gloed.hex : palet.roest.hex)
       .setPosition(boven.x, boven.y - 6)
