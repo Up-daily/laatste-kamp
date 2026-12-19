@@ -61,6 +61,7 @@ import type { Zombie } from '../figuren/Zombie';
 import type { Buit, Taken, WerkStap } from './Taken';
 import { baanVan, isTaak, type Baan } from './taaksoort';
 import { landschap } from './landschap';
+import { maatVan } from './gebouwMaat';
 import { teksten } from '../teksten/taal';
 import type { BewaardeOverlevende } from './bewaren';
 
@@ -716,7 +717,7 @@ export class Overlevenden {
     if (!wk) return null;
     // Sinds 0.18.1 is de wapenkamer vast: ze staan in de strook vóór de ingang, naast elkaar.
     if (!wk.draai) return { x: wk.x, y: wk.y };
-    const half = (instellingen.wapenkamer.vakjes / 2) * instellingen.kaart.vakjeGrootte;
+    const half = maatVan('wapenkamer').diep / 2;
     const rij = (this.lijst.indexOf(o) % 5) - 2;
     // Aan de buitenkant van de strook: zo blijven ze vrij van het gebouw (en lopen ze er niet tegenaan).
     return wereld(half + instellingen.wapenkamer.ingangStrook - 4, rij * 22, wk.draai);

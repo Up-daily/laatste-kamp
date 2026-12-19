@@ -14,6 +14,7 @@ import { uiterlijk, type TentBeeld } from '../uiterlijk/uiterlijk';
 import { type Gedraaid, wereld, omhulsel, totGedraaid } from './draai';
 import { type VastDeel, duwWegVan, omwegVan, vrijVan } from './vastVlak';
 import type { BewaardeTent } from './bewaren';
+import { maatVan } from './gebouwMaat';
 
 /** Eén tent. */
 export interface Tent extends VastDeel {
@@ -53,8 +54,8 @@ export class Tenten {
 
   /** Waar een overlevende (plek `nummer`) bij de tent staat: vlak vóór de ingang. */
   standPlek(t: Tent, nummer: number): { x: number; y: number; hoek: number } {
-    const { breedte, ingangStrook } = instellingen.tent;
-    const p = wereld(breedte / 2 + ingangStrook + 16, (nummer % 2 === 0 ? -1 : 1) * 16, t.draai);
+    const { ingangStrook } = instellingen.tent;
+    const p = wereld(maatVan('tent').diep / 2 + ingangStrook + 16, (nummer % 2 === 0 ? -1 : 1) * 16, t.draai);
     return { ...p, hoek: t.draai.hoek };
   }
 
@@ -123,8 +124,10 @@ export class Tenten {
   }
 
   private maak(x: number, y: number, eigen: boolean, hoek = 0): Tent {
-    const { breedte, hoogte, ingangStrook } = instellingen.tent;
-    const beeld = uiterlijk.tent(this.scene, breedte, hoogte);
+    const { ingangStrook } = instellingen.tent;
+    // Sinds 0.28.0: de maat uit gebouwMaten (1 x 1 vakje); diep naar de ingang, breed langs de voorkant.
+    const { diep: breedte, breed: hoogte } = maatVan('tent');
+    const beeld = uiterlijk.tent(this.scene, hoek);
     beeld.beeld.setPosition(x, y).setRotation(hoek).setDepth(this.diepte);
     const draai: Gedraaid = { cx: x, cy: y, hoek, lax: -breedte / 2, lay: -hoogte / 2, lbx: breedte / 2 + ingangStrook, lby: hoogte / 2 };
     const omtrek = omhulsel(draai);

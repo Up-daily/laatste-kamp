@@ -199,7 +199,6 @@ export const instellingen = {
    */
   wapenkamer: {
     hout: 20, //       zoveel hout kost hij
-    vakjes: 2, //      zo groot (2 x 2 vakjes)
     ingangStrook: 26, // sinds 0.18.1 vast, met deze vrije strook vóór de ingang (rechts in zijn eigen assenstelsel)
     meeDragen: 200, // zoveel kogels neemt de held hooguit mee voor de wapenkamer (bovenop zijn eigen voorraad)
     /**
@@ -220,7 +219,6 @@ export const instellingen = {
    */
   taken: {
     werkplekken: 2, //      zoveel werkplekken heeft elk taakgebouw (later uit te bouwen)
-    vakjes: 2, //           zo groot (2 x 2 vakjes, zoals de wapenkamer)
     ingangStrook: 26, //    de vrije strook vóór de ingang
     kosten: {
       houthakkershut: { hout: 12, lappen: 0 },
@@ -242,9 +240,26 @@ export const instellingen = {
     vastVooruit: 6, //      zoveel moet een werker in vastSeconden dichter bij zijn doel komen, anders loopt hij vast (sinds 0.23.0)
   },
 
+  /**
+   * De maten van gebouwen in vakjes (sinds 0.28.0): een vakje is kaart.vakjeGrootte (64 beeldpunten), een tent is
+   * 1 x 1. `breed`: langs de voorkant (de kant met de ingang), `diep`: van de achterkant naar de ingang. De strook
+   * vóór de ingang komt er nog bij (ingangStrook van het gebouw).
+   */
+  gebouwMaten: {
+    tent: { breed: 1, diep: 1 },
+    kist: { breed: 1, diep: 1 }, //          de proviandkist
+    proviand: { breed: 2, diep: 1 }, //      de proviandhut
+    uitkijktoren: { breed: 1, diep: 1 },
+    opslag: { breed: 2, diep: 2 },
+    houthakkershut: { breed: 2, diep: 2 },
+    wapenkamer: { breed: 2, diep: 2 },
+    verzamelpost: { breed: 2, diep: 2 },
+    werkplaats: { breed: 3, diep: 2 },
+    barak: { breed: 3, diep: 2 },
+  },
+
   opslag: {
     hout: 6, //      zoveel hout kost hij
-    vakjes: 2, //    zo groot (2 x 2 vakjes)
     inhoud: 50, //   zoveel hout past erin (later uit te breiden)
   },
 
@@ -254,8 +269,6 @@ export const instellingen = {
    * Sinds 0.15.0 zijn tenten alleen om te slapen: eten gaat in de proviand.
    */
   tent: {
-    breedte: 84, //        zo groot is een tent (beeldpunten, van boven gezien)
-    hoogte: 62,
     eigenPlek: { dx: -130, dy: -20 }, // waar je eigen tent staat, gezien vanaf het kampvuur
     slaapplekken: 2, //    zoveel overlevenden slapen in een nieuwe tent (de eigen tent: alleen de held)
     ingangStrook: 22, //   zo breed is de strook vóór de ingang (rechts): vrij om te lopen, niet om te bouwen
@@ -267,9 +280,9 @@ export const instellingen = {
    * en verdwijnt de kist. Beide zijn vast (je loopt eromheen) en hebben een vrije strook vóór de ingang (rechts).
    */
   proviand: {
-    plek: { dx: 90, dy: -110 }, // waar de kist staat, gezien vanaf het kampvuur
-    kist: { breedte: 34, hoogte: 26, eten: 6 }, //  zo groot (beeldpunten) en zoveel eten past erin
-    hut: { breedte: 70, hoogte: 56, eten: 20, hout: 15 }, // de proviandhut: maat, eten, en wat hij kost (hout)
+    plek: { dx: 100, dy: -84 }, // waar de kist staat, gezien vanaf het kampvuur (sinds 0.28.0 iets dichterbij: hij is groter)
+    kist: { eten: 6 }, //  zoveel eten past erin (de maat staat bij gebouwMaten)
+    hut: { eten: 20, hout: 15 }, // de proviandhut: zoveel eten past erin, en wat hij kost (hout)
     ingangStrook: 18, //  zo breed is de vrije strook vóór de ingang (rechts)
     legBereik: 34, //     zo dicht bij de proviand legt de held vanzelf eten erin (en eet hij eruit)
     tikBereik: 30, //     zo dicht bij de proviand moet je tikken voor het overzicht (schermpunten)

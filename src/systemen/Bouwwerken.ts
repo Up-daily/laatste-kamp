@@ -43,6 +43,8 @@ import { type Gedraaid, wereld, lokaal, omhulsel, midden, totGedraaid, totIngang
 import { isHuis, isTaak, type HuisSoort, type TaakSoort } from './taaksoort';
 import type { BewaardStuk } from './bewaren';
 import { landschap, BERG, RIVIER } from './landschap';
+import { maatVan } from './gebouwMaat';
+import type { GeschilderdSoort } from '../uiterlijk/gebouwVerf';
 
 export type BouwSoort = 'muur' | 'opslag' | 'tent' | 'proviand' | HuisSoort | 'fakkel' | 'brug';
 /**
@@ -172,6 +174,9 @@ export interface Bouwwerk extends Vorm {
   /** Opslag: het getal "12/30" en de stammen die erin liggen. */
   bordje?: Phaser.GameObjects.Text;
   stapel?: Phaser.GameObjects.Image[];
+  /** De blokken steen en de bundels lappen die je in een opslag ziet liggen (sinds 0.28.0). */
+  steenStapel?: Phaser.GameObjects.Image[];
+  lapStapel?: Phaser.GameObjects.Image[];
 }
 
 /** Afstand van p tot het lijnstuk a-b, en het dichtstbijzijnde punt erop. */
@@ -291,12 +296,23 @@ function totVlak(px: number, py: number, v: Vorm): number {
 /** Hooguit zoveel stammen te zien in de opslag (twee rijtjes). */
 /** De stapels in de opslag: waar ze staan (vanaf het midden), hoeveel stammen per laag en hoeveel lagen. */
 const STAPEL_PLEKKEN = [
-  { x: -38, y: -25 },
-  { x: 0, y: -25 },
-  { x: 38, y: -25 },
-  { x: -19, y: 28 },
-  { x: 19, y: 28 },
+  { x: -38, y: -32 },
+  { x: 0, y: -32 },
+  { x: 38, y: -32 },
+  { x: -38, y: 16 },
+  { x: 0, y: 16 },
 ];
+/**
+ * Sinds 0.28.0 liggen er ook steen en lappen in de opslag, naast het hout: de steen rechtsvoor (2 rijen van 4, twee
+ * lagen), de lappen vooraan (4 bundels, twee lagen). Eén blok steen staat voor STEEN_PER_BLOK steen, één bundel voor
+ * LAPPEN_PER_BUNDEL lappen: zo zie je aan de stapels ongeveer hoeveel erin ligt.
+ */
+const STEEN_PLEKKEN: { x: number; y: number }[] = [];
+for (let laag = 0; laag < 2; laag++) for (let i = 0; i < 8; i++) STEEN_PLEKKEN.push({ x: 30 + (i % 2) * 17 - laag * 2, y: Math.floor(i / 2) * 13 - laag * 3 });
+const LAP_PLEKKEN: { x: number; y: number }[] = [];
+for (let laag = 0; laag < 2; laag++) for (let i = 0; i < 4; i++) LAP_PLEKKEN.push({ x: -46 + i * 16 + laag, y: 47 - laag * 3 });
+const STEEN_PER_BLOK = 4;
+const LAPPEN_PER_BUNDEL = 3;
 const STAPEL_RIJ = 5;
 const STAPEL_LAGEN = 2;
 /** Zo ver liggen twee stammen naast elkaar uit elkaar (de dikte van een stam). */
@@ -477,6 +493,7 @@ export class Bouwwerken implements VerschijnVerbod {
       const eruit = Math.min(nog, b.lapVoorraad ?? 0);
       b.lapVoorraad = (b.lapVoorraad ?? 0) - eruit;
       nog -= eruit;
+      this.toonInhoud(b);
     }
     return aantal - nog;
   }
@@ -625,7 +642,7 @@ export class Bouwwerken implements VerschijnVerbod {
     return this.lijst.some((b) => b.soort === 'wapenkamer');
   }
 
-  /** Kogels in de wapenkamer erbij of eraf: het getal op het bordje bijwerken. */
+  /** Kogels in de wapenkamer, of lappen in de opslag (sinds 0.28.0), erbij of eraf: bordje en stapels bijwerken. */
   toonInhoud(b: Bouwwerk): void {
     this.toonVoortgang(b);
   }
@@ -1036,14 +1053,6 @@ export class Bouwwerken implements VerschijnVerbod {
   gebouwDraai(soort: GebouwSoort, gx: number, gy: number, hoek = 0): Gedraaid {
     const cx = gx * this.vakje;
     const cy = gy * this.vakje;
-    if (soort === 'tent') {
-      const { breedte, hoogte, ingangStrook } = instellingen.tent;
-      return { cx, cy, hoek, lax: -breedte / 2, lay: -hoogte / 2, lbx: breedte / 2 + ingangStrook, lby: hoogte / 2 };
-    }
-    if (soort === 'proviand') {
-      const { breedte, hoogte } = instellingen.proviand.hut;
-      return { cx, cy, hoek, lax: -breedte / 2, lay: -hoogte / 2, lbx: breedte / 2 + instellingen.proviand.ingangStrook, lby: hoogte / 2 };
-    }
     if (soort === 'fakkel') {
       const h = instellingen.fakkel.maat / 2;
       return { cx, cy, hoek, lax: -h, lay: -h, lbx: h, lby: h };
@@ -1052,12 +1061,10 @@ export class Bouwwerken implements VerschijnVerbod {
       const { lengte, breedte } = instellingen.brug;
       return { cx, cy, hoek, lax: -lengte / 2, lay: -breedte / 2, lbx: lengte / 2, lby: breedte / 2 };
     }
-    const vakjes = soort === 'wapenkamer' ? instellingen.wapenkamer.vakjes : isTaak(soort) ? instellingen.taken.vakjes : instellingen.opslag.vakjes;
-    const half = (vakjes / 2) * this.vakje;
-    // De wapenkamer is sinds 0.18.1 vast, met rechts een vrije strook vóór de ingang (zoals de tent); de taakgebouwen
-    // sinds 0.21.0 ook.
-    const strook = soort === 'wapenkamer' ? instellingen.wapenkamer.ingangStrook : isTaak(soort) ? instellingen.taken.ingangStrook : 0;
-    return { cx, cy, hoek, lax: -half, lay: -half, lbx: half + strook, lby: half };
+    // Sinds 0.28.0 staan de maten op één plek (gebouwMaten): diep naar de ingang (x), breed langs de voorkant (y). Rechts
+    // de vrije strook vóór de ingang (de opslag heeft er geen: daar loop je doorheen).
+    const { diep, breed } = maatVan(soort);
+    return { cx, cy, hoek, lax: -diep / 2, lay: -breed / 2, lbx: diep / 2 + strookVan(soort), lby: breed / 2 };
   }
 
   /** Kan een opslag hier (midden op rasterpunt gx, gy)? */
@@ -1096,10 +1103,7 @@ export class Bouwwerken implements VerschijnVerbod {
    * ingang)? Null als je er gewoon doorheen loopt (opslag, fakkel, brug): dan kan er geen smal gat ontstaan.
    */
   vastRechts(soort: GebouwSoort | BouwSoort): number | null {
-    if (soort === 'tent') return instellingen.tent.breedte / 2;
-    if (soort === 'proviand') return instellingen.proviand.hut.breedte / 2;
-    if (soort === 'wapenkamer') return (instellingen.wapenkamer.vakjes / 2) * this.vakje;
-    if (isTaak(soort)) return (instellingen.taken.vakjes / 2) * this.vakje;
+    if (soort === 'tent' || soort === 'proviand' || isHuis(soort)) return maatVan(soort).diep / 2;
     return null;
   }
 
@@ -1371,11 +1375,21 @@ export class Bouwwerken implements VerschijnVerbod {
    * poorten en fakkels). Zonder de regels voor plaatsen: wat er stond, mocht er staan. Daarna één keer de muren,
    * trappen, palen en het licht uitrekenen (zoals na een wijziging aan de muren).
    */
+  /**
+   * Een bewaard gebouw met de maten van nu (sinds 0.28.0 hebben de gebouwen andere maten): het midden en de hoek
+   * blijven, de maat komt uit gebouwMaten. Een gebouw dat daardoor over een ander heen komt, blijft gewoon staan (er
+   * verdwijnt niets); je kunt het zelf weghalen.
+   */
+  private metMaatVanNu(soort: BouwSoort, d: Gedraaid): Gedraaid {
+    if (soort === 'tent' || soort === 'proviand' || soort === 'opslag' || isHuis(soort)) return this.gebouwDraai(soort, d.cx / this.vakje, d.cy / this.vakje, d.hoek);
+    return { ...d };
+  }
+
   laad(stukken: readonly BewaardStuk[]): void {
     const groepen = new Map<number, Bouwwerk[]>();
     for (const s of stukken) {
       const soort = s.soort as BouwSoort;
-      const vorm: Vorm | Gedraaid = s.draai ? { ...s.draai } : { ax: s.ax, ay: s.ay, bx: s.bx, by: s.by };
+      const vorm: Vorm | Gedraaid = s.draai ? this.metMaatVanNu(soort, s.draai) : { ax: s.ax, ay: s.ay, bx: s.bx, by: s.by };
       const b = this.maak(soort, vorm, s.nodig, s.max);
       b.hout = s.hout;
       b.lappenNodig = s.lappenNodig;
@@ -1680,18 +1694,15 @@ export class Bouwwerken implements VerschijnVerbod {
     // De tekening ligt boven al het hout (sinds 0.11.0): een stuk dat nog niet af is, zie je altijd, ook als het
     // tussen twee stukken zit die al af zijn.
     const plan = uiterlijk.bouwStuk(this.scene, soort, 'plan').setDepth(this.diepte + 0.2);
-    // Een tent wordt het echte tentplaatje (dat groeit mee met de lappen).
+    // Sinds 0.28.0 zijn de gebouwen geschilderd (gebouwVerf.ts): het echte plaatje groeit mee met het hout (of de
+    // lappen) en ligt met zijn draaipunt op het midden van het gebouw zelf (zonder de strook).
+    const geschilderd = draai && (soort === 'tent' || soort === 'proviand' || soort === 'opslag' || isHuis(soort));
     const echt = (
-      soort === 'fakkel'
-        ? uiterlijk.bouwStuk(this.scene, 'fakkel', 'hout')
-        : soort === 'tent'
-        ? uiterlijk.tentPlaatje(this.scene, instellingen.tent.breedte, instellingen.tent.hoogte)
-        : soort === 'proviand'
-          ? uiterlijk.proviandPlaatje(this.scene)
-          : uiterlijk.bouwStuk(this.scene, soort, 'hout')
+      geschilderd && draai
+        ? uiterlijk.gebouw(this.scene, soort as GeschilderdSoort, draai.hoek)
+        : uiterlijk.bouwStuk(this.scene, soort === 'fakkel' ? 'fakkel' : soort, 'hout')
     ).setDepth(this.diepte);
-    // Een tent en een proviandhut liggen met het plaatje op het midden van het gebouw zelf (zonder de strook).
-    const opDraaipunt = soort === 'tent' || soort === 'proviand';
+    const opDraaipunt = !!geschilderd;
     const m = draai ? midden(draai) : { x: (v.ax + v.bx) / 2, y: (v.ay + v.by) / 2 };
     // Sinds 0.19.0 kosten een stuk muur en een losse fakkel ook lappen.
     // Een taakgebouw (sinds 0.21.0) kan ook lappen kosten.
@@ -1713,7 +1724,8 @@ export class Bouwwerken implements VerschijnVerbod {
       this.zetVoorkant(b.voorkant, soort, draai);
       if (isHuis(soort)) {
         const strook = strookVan(soort);
-        const drempel = uiterlijk.drempel(this.scene, (draai.lby - draai.lay) * 0.45).setDepth(this.diepte + 0.1);
+        // Zo breed als de deur (sinds 0.28.0 hooguit 34: een barak is breed, maar de deur niet).
+        const drempel = uiterlijk.drempel(this.scene, Math.min(34, (draai.lby - draai.lay) * 0.45)).setDepth(this.diepte + 0.1);
         const p = wereld(draai.lbx - strook + 3.5, 0, draai);
         b.drempel = drempel.setPosition(p.x, p.y).setRotation(draai.hoek);
       }
@@ -1825,6 +1837,29 @@ export class Bouwwerken implements VerschijnVerbod {
     }
     stapel.forEach((s, i) => s.setVisible(i < zichtbaar));
     b.stapel = stapel;
+    // Steen en lappen (sinds 0.28.0): een blok per STEEN_PER_BLOK, een bundel per LAPPEN_PER_BUNDEL.
+    const steen = b.af ? Math.min(STEEN_PLEKKEN.length, Math.ceil((b.steenVoorraad ?? 0) / STEEN_PER_BLOK)) : 0;
+    b.steenStapel = this.toonStukken(b, b.steenStapel ?? [], STEEN_PLEKKEN, steen, () => uiterlijk.steenBlok(this.scene));
+    const lappen = b.af ? Math.min(LAP_PLEKKEN.length, Math.ceil((b.lapVoorraad ?? 0) / LAPPEN_PER_BUNDEL)) : 0;
+    b.lapStapel = this.toonStukken(b, b.lapStapel ?? [], LAP_PLEKKEN, lappen, () => uiterlijk.lapBundel(this.scene));
+  }
+
+  /** Losse stukken in de opslag (steen, lappen): pas gemaakt als ze nodig zijn, daarna alleen aan of uit. */
+  private toonStukken(
+    b: Bouwwerk,
+    stukken: Phaser.GameObjects.Image[],
+    plekken: readonly { x: number; y: number }[],
+    zichtbaar: number,
+    maak: () => Phaser.GameObjects.Image,
+  ): Phaser.GameObjects.Image[] {
+    while (stukken.length < zichtbaar) {
+      const plek = plekken[stukken.length];
+      const laag = stukken.length >= plekken.length / 2 ? 1 : 0;
+      const p = b.draai ? wereld(plek.x, plek.y, b.draai) : { x: b.x + plek.x, y: b.y + plek.y };
+      stukken.push(maak().setDepth(this.diepte + 0.5 + laag * 0.1).setRotation(b.draai?.hoek ?? 0).setPosition(p.x, p.y));
+    }
+    stukken.forEach((s, i) => s.setVisible(i < zichtbaar));
+    return stukken;
   }
 
   // ---------------------------------------------------------------- tekening tijdens het slepen
@@ -2017,7 +2052,7 @@ export class Bouwwerken implements VerschijnVerbod {
         this.verwijderBeeld(b);
         const d = b.draai;
         if (d) this.tentAf(d.cx, d.cy, d.hoek);
-        else this.tentAf(b.ax + instellingen.tent.breedte / 2, b.y, 0);
+        else this.tentAf(b.ax + maatVan('tent').diep / 2, b.y, 0);
       },
     });
   }
@@ -2127,7 +2162,7 @@ export class Bouwwerken implements VerschijnVerbod {
       b.trap.overloop = null;
     }
     b.bordje?.destroy();
-    for (const s of b.stapel ?? []) s.destroy();
+    for (const s of [...(b.stapel ?? []), ...(b.steenStapel ?? []), ...(b.lapStapel ?? [])]) s.destroy();
     b.fakkel?.beeld?.destroy();
     if (b.fakkel) b.fakkel.beeld = null;
     b.scheur?.destroy();
@@ -2238,8 +2273,7 @@ export class Bouwwerken implements VerschijnVerbod {
     }
     for (const b of this.lijst) {
       if (!isHuis(b.soort) || !b.af || !b.draai) continue;
-      const vakjes = b.soort === 'wapenkamer' ? instellingen.wapenkamer.vakjes : instellingen.taken.vakjes;
-      this.vast.push({ ...omhulsel(b.draai), draai: b.draai, vastLbx: (vakjes / 2) * this.vakje });
+      this.vast.push({ ...omhulsel(b.draai), draai: b.draai, vastLbx: maatVan(b.soort).diep / 2 });
     }
   }
 

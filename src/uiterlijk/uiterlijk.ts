@@ -11,6 +11,7 @@ import type { Kleur } from '../stijl/palet';
 import type { HuisSoort } from '../systemen/taaksoort';
 import type { Landschap } from '../systemen/landschap';
 import { type PoortStijl, vormen } from './vormen';
+import type { GeschilderdSoort } from './gebouwVerf';
 
 /** Het kampvuur, met knoppen voor hoe het erbij staat. */
 export interface VuurBeeld {
@@ -174,8 +175,18 @@ export interface Uiterlijk {
   trap(scene: Phaser.Scene, lengte: number, breedte: number): Phaser.GameObjects.Image;
   /** De overloop bovenaan een trap (sinds 0.23.0): een klein vierkant blokje op de muur, `maat` breed. */
   overloop(scene: Phaser.Scene, maat: number): Phaser.GameObjects.Image;
-  /** Scheuren in hout (sinds 0.24.0): over een beschadigd bouwwerk, `maat` breed. `zwaar`: meer en grotere scheuren. */
-  scheuren(scene: Phaser.Scene, maat: number, zwaar: boolean): Phaser.GameObjects.Image;
+  /**
+   * Scheuren in hout (sinds 0.24.0): over een beschadigd bouwwerk, `breed` x `hoog` beeldpunten (sinds 0.28.0 zo groot
+   * als het gebouw, met meer scheuren op een groter gebouw). `zwaar`: meer en grotere scheuren.
+   */
+  scheuren(scene: Phaser.Scene, breed: number, hoog: number, zwaar: boolean): Phaser.GameObjects.Image;
+  /**
+   * Een gebouw zoals het af is (sinds 0.28.0), geschilderd: het draaipunt is het midden van het vaste deel, de ingang
+   * rechts. `hoek`: hoe het gedraaid staat (licht en schaduw komen dan van de goede kant).
+   */
+  gebouw(scene: Phaser.Scene, soort: GeschilderdSoort, hoek: number): Phaser.GameObjects.Image;
+  /** Een bundel opgevouwen lappen (sinds 0.28.0), voor in de opslag. Midden in (0, 0). */
+  lapBundel(scene: Phaser.Scene): Phaser.GameObjects.Image;
   /** Een pijl (sinds 0.24.0) die naar rechts wijst: in een bouwtekening de ingang (gedraaid zodat hij naar binnen wijst). */
   ingangPijl(scene: Phaser.Scene): Phaser.GameObjects.Image;
   /** Een drempel (sinds 0.24.0): een plank vóór de ingang van een gebouw dat af is, `lengte` lang (staand). */
@@ -210,14 +221,10 @@ export interface Uiterlijk {
   lappenTeller(scene: Phaser.Scene, getal: Phaser.GameObjects.Text): Teller;
   /** Eén lap stof (B5), klein, bijvoorbeeld als hij naar een tent vliegt. Midden in (0, 0). */
   lap(scene: Phaser.Scene): Phaser.GameObjects.Image;
-  /** Een tent van boven gezien (B3), `breedte` x `hoogte` beeldpunten. Eenmalig getekend, daarna een vast plaatje. */
-  tent(scene: Phaser.Scene, breedte: number, hoogte: number): TentBeeld;
-  /** Alleen het plaatje van een tent (zonder blikjes), midden in (0, 0): een tent in aanbouw (B6). */
-  tentPlaatje(scene: Phaser.Scene, breedte: number, hoogte: number): Phaser.GameObjects.Image;
+  /** Een tent van boven gezien (B3; sinds 0.28.0 geschilderd, 1 x 1 vakje), gedraaid over `hoek`. Midden in (0, 0). */
+  tent(scene: Phaser.Scene, hoek: number): TentBeeld;
   /** De proviand (sinds 0.15.0): de kist of de hut, midden in (0, 0), ingang rechts, met de blikjes erin. */
-  proviand(scene: Phaser.Scene, soort: 'kist' | 'hut'): ProviandBeeld;
-  /** Alleen het plaatje van de proviandhut (zonder blikjes), midden in (0, 0): een hut in aanbouw. */
-  proviandPlaatje(scene: Phaser.Scene): Phaser.GameObjects.Image;
+  proviand(scene: Phaser.Scene, soort: 'kist' | 'hut', hoek: number): ProviandBeeld;
   /**
    * Een klein hongerbalkje (sinds 0.15.0), even breed als het levensbalkje van de held. Zuinig: twee vaste plaatjes
    * (rand en vulling); `zet` rekt alleen de vulling uit, er wordt niets opnieuw getekend.

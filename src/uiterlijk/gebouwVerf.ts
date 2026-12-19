@@ -1,0 +1,908 @@
+// Gebouwen, geschilderd (sinds 0.28.0): in de stijl van het landschap en de iconen van Mike. Gouache: mat, gedempte
+// kleuren uit het palet, penseelstreken, een licht onregelmatige donkere omlijning en een zachte slagschaduw.
+//
+// Van boven gezien: je ziet vooral het dak. De ingang zit rechts (lokaal +x), met een duidelijke deur; vóór de deur ligt
+// de vrije strook. Elk gebouw heeft een eigen dakvorm en kleur, en iets van zijn functie is te zien.
+//
+// Het licht komt in de wereld altijd van linksboven. Een gebouw kan in elke hoek staan, dus is er per kwart een eigen
+// plaatje (zie lichtKant in gebouwMaat): het ontwerp blijft hetzelfde (zelfde toeval), alleen licht en schaduw draaien.
+// Elk plaatje wordt pas geschilderd als het nodig is, en daarna hergebruikt (zuinig: per beeld kost het niets).
+
+import Phaser from 'phaser';
+import { palet, type Kleur } from '../stijl/palet';
+import { instellingen } from '../config/instellingen';
+import { maatVan, lichtKant } from '../systemen/gebouwMaat';
+
+/** Zoveel keer zo fijn als in de wereld geschilderd (scherp genoeg op een telefoon, en zuinig met geheugen). */
+export const VERF = 3;
+
+export type GeschilderdSoort =
+  | 'tent'
+  | 'kist'
+  | 'proviand'
+  | 'uitkijktoren'
+  | 'opslag'
+  | 'houthakkershut'
+  | 'wapenkamer'
+  | 'verzamelpost'
+  | 'werkplaats'
+  | 'barak';
+
+// ---------------------------------------------------------------- kleuren (alles afgeleid van het palet)
+
+type Tint = number;
+const T = (k: Kleur): Tint => k.getal;
+
+/** Twee tinten gemengd (f = 0: alleen a). */
+function mix(a: Tint, b: Tint, f: number): Tint {
+  const m = (s: number) => Math.round(((a >> s) & 255) * (1 - f) + ((b >> s) & 255) * f);
+  return (m(16) << 16) | (m(8) << 8) | m(0);
+}
+
+function css(c: Tint, alpha = 1): string {
+  return `rgba(${(c >> 16) & 255}, ${(c >> 8) & 255}, ${c & 255}, ${alpha})`;
+}
+
+const ZWART = T(palet.nachtzwart);
+const PAPIER = T(palet.oudPapier);
+
+// ---------------------------------------------------------------- het doek en de penselen
+
+type P = [number, number];
+
+interface Doek {
+  ctx: CanvasRenderingContext2D;
+  /** Richting naar het licht, in het eigen assenstelsel van het gebouw (x, y) met de hoogte (z). */
+  L: [number, number, number];
+  r: () => number;
+}
+
+interface Vak {
+  /** Het vaste deel: x0 achter, x1 voor (de ingang), y0 en y1 de zijkanten. */
+  x0: number;
+  x1: number;
+  y0: number;
+  y1: number;
+  /** De vrije strook vóór de ingang (vanaf x1). */
+  strook: number;
+}
+
+function toeval(zaad: number): () => number {
+  let s = (zaad % 2147483646) + 1;
+  return () => (s = (s * 16807) % 2147483647) / 2147483647;
+}
+
+function rechthoek(x0: number, y0: number, x1: number, y1: number): P[] {
+  return [
+    [x0, y0],
+    [x1, y0],
+    [x1, y1],
+    [x0, y1],
+  ];
+}
+
+function ovaal(cx: number, cy: number, rx: number, ry: number, n = 18): P[] {
+  const uit: P[] = [];
+  for (let i = 0; i < n; i++) uit.push([cx + Math.cos((i / n) * Math.PI * 2) * rx, cy + Math.sin((i / n) * Math.PI * 2) * ry]);
+  return uit;
+}
+
+function omvang(pts: P[]): { x0: number; y0: number; x1: number; y1: number } {
+  let x0 = Infinity;
+  let y0 = Infinity;
+  let x1 = -Infinity;
+  let y1 = -Infinity;
+  for (const [x, y] of pts) {
+    x0 = Math.min(x0, x);
+    y0 = Math.min(y0, y);
+    x1 = Math.max(x1, x);
+    y1 = Math.max(y1, y);
+  }
+  return { x0, y0, x1, y1 };
+}
+
+/** Een met de hand getrokken rand: elke zijde in stukjes van ongeveer 6 beeldpunten, een klein beetje verschoven. */
+function bibber(d: Doek, pts: P[], sterkte = 0.6, dicht = true): P[] {
+  const uit: P[] = [];
+  const n = dicht ? pts.length : pts.length - 1;
+  for (let i = 0; i < n; i++) {
+    const [ax, ay] = pts[i];
+    const [bx, by] = pts[(i + 1) % pts.length];
+    const lang = Math.hypot(bx - ax, by - ay) || 1;
+    const stukken = Math.max(1, Math.round(lang / 6));
+    const nx = -(by - ay) / lang;
+    const ny = (bx - ax) / lang;
+    for (let k = 0; k < stukken; k++) {
+      const f = k / stukken;
+      const w = k === 0 ? 0 : (d.r() - 0.5) * 2 * sterkte;
+      uit.push([ax + (bx - ax) * f + nx * w, ay + (by - ay) * f + ny * w]);
+    }
+  }
+  if (!dicht) uit.push(pts[pts.length - 1]);
+  return uit;
+}
+
+function pad(d: Doek, pts: P[], dicht = true): void {
+  const c = d.ctx;
+  c.beginPath();
+  c.moveTo(pts[0][0], pts[0][1]);
+  for (let i = 1; i < pts.length; i++) c.lineTo(pts[i][0], pts[i][1]);
+  if (dicht) c.closePath();
+}
+
+function vul(d: Doek, pts: P[], kleur: string): void {
+  pad(d, pts);
+  d.ctx.fillStyle = kleur;
+  d.ctx.fill();
+}
+
+/** Iets tekenen, alleen binnen de vorm. */
+function binnen(d: Doek, pts: P[], teken: () => void): void {
+  d.ctx.save();
+  pad(d, pts);
+  d.ctx.clip();
+  teken();
+  d.ctx.restore();
+}
+
+/** Een lijn (open), bibberig, in een kleur. */
+function lijn(d: Doek, pts: P[], dikte: number, kleur: string): void {
+  const c = d.ctx;
+  c.lineJoin = 'round';
+  c.lineCap = 'round';
+  pad(d, bibber(d, pts, 0.35, false), false);
+  c.strokeStyle = kleur;
+  c.lineWidth = dikte;
+  c.stroke();
+}
+
+/** De donkere omlijning: twee keer een iets andere bibberlijn, zoals een penseel dat niet helemaal gelijk gaat. */
+function omlijn(d: Doek, pts: P[], dikte = 1.7): void {
+  const c = d.ctx;
+  c.lineJoin = 'round';
+  c.lineCap = 'round';
+  for (const [w, a] of [
+    [dikte, 0.85],
+    [dikte * 0.55, 0.4],
+  ] as const) {
+    pad(d, bibber(d, pts, 0.5));
+    c.strokeStyle = css(ZWART, a);
+    c.lineWidth = w * (0.85 + d.r() * 0.3);
+    c.stroke();
+  }
+}
+
+/** Korte, halfdoorzichtige penseelstreken in een iets lichtere en donkerdere tint: het gouache-gevoel. */
+function streken(d: Doek, pts: P[], basis: Tint, aantal: number, lengte: number, hoek: number | null = null): void {
+  const v = omvang(pts);
+  binnen(d, pts, () => {
+    const c = d.ctx;
+    c.lineCap = 'round';
+    for (let i = 0; i < aantal; i++) {
+      const x = v.x0 + d.r() * (v.x1 - v.x0);
+      const y = v.y0 + d.r() * (v.y1 - v.y0);
+      const h = (hoek ?? d.r() * Math.PI) + (d.r() - 0.5) * 0.5;
+      const l = lengte * (0.5 + d.r() * 0.7);
+      const licht = d.r() < 0.5;
+      c.strokeStyle = css(mix(basis, licht ? PAPIER : ZWART, 0.15 + d.r() * 0.2), 0.2 + d.r() * 0.2);
+      c.lineWidth = 0.9 + d.r() * 1.3;
+      c.beginPath();
+      c.moveTo(x, y);
+      c.lineTo(x + Math.cos(h) * l, y + Math.sin(h) * l);
+      c.stroke();
+    }
+  });
+}
+
+/** Fijne korrel, zoals de structuur van het papier onder de verf. */
+function korrel(d: Doek, pts: P[], aantal: number): void {
+  const v = omvang(pts);
+  binnen(d, pts, () => {
+    const c = d.ctx;
+    for (let i = 0; i < aantal; i++) {
+      c.fillStyle = css(d.r() < 0.5 ? ZWART : PAPIER, 0.08 + d.r() * 0.06);
+      c.fillRect(v.x0 + d.r() * (v.x1 - v.x0), v.y0 + d.r() * (v.y1 - v.y0), 0.8, 0.8);
+    }
+  });
+}
+
+/**
+ * Planken over een vorm: `richting` 'x' = de planken lopen langs x (ze liggen naast elkaar in y), 'y' andersom. Elke
+ * plank een eigen tint uit `tinten`, met donkere naden, nerf en hier en daar een stootvoeg.
+ */
+function planken(d: Doek, pts: P[], richting: 'x' | 'y', breedte: number, tinten: Tint[]): void {
+  const v = omvang(pts);
+  binnen(d, pts, () => {
+    const c = d.ctx;
+    const van = richting === 'x' ? v.y0 : v.x0;
+    const tot = richting === 'x' ? v.y1 : v.x1;
+    const lang0 = richting === 'x' ? v.x0 : v.y0;
+    const lang1 = richting === 'x' ? v.x1 : v.y1;
+    const rect = (p: number, b: number, a0: number, a1: number) =>
+      richting === 'x' ? c.fillRect(a0, p, a1 - a0, b) : c.fillRect(p, a0, b, a1 - a0);
+    const streep = (p: number, a0: number, a1: number) => {
+      c.beginPath();
+      if (richting === 'x') c.moveTo(a0, p), c.lineTo(a1, p + (d.r() - 0.5) * 0.6);
+      else c.moveTo(p, a0), c.lineTo(p + (d.r() - 0.5) * 0.6, a1);
+      c.stroke();
+    };
+    let p = van - d.r() * breedte * 0.5;
+    while (p < tot) {
+      const b = breedte * (0.8 + d.r() * 0.45);
+      const tint = mix(tinten[Math.floor(d.r() * tinten.length)], d.r() < 0.5 ? PAPIER : ZWART, d.r() * 0.12);
+      c.fillStyle = css(tint);
+      rect(p, b + 0.4, lang0 - 1, lang1 + 1);
+      // Nerf: een paar dunne streepjes langs de plank.
+      c.strokeStyle = css(mix(tint, ZWART, 0.4), 0.35);
+      c.lineWidth = 0.5;
+      for (let k = 0; k < 2; k++) streep(p + b * (0.25 + d.r() * 0.5), lang0 + d.r() * 6, lang1 - d.r() * 6);
+      // Soms een stootvoeg: de plank is daar in twee stukken.
+      if (d.r() < 0.45) {
+        const q = lang0 + (0.25 + d.r() * 0.5) * (lang1 - lang0);
+        c.strokeStyle = css(ZWART, 0.5);
+        c.lineWidth = 0.7;
+        c.beginPath();
+        if (richting === 'x') c.moveTo(q, p), c.lineTo(q, p + b);
+        else c.moveTo(p, q), c.lineTo(p + b, q);
+        c.stroke();
+      }
+      // De naad met de volgende plank.
+      c.strokeStyle = css(ZWART, 0.55);
+      c.lineWidth = 0.8;
+      streep(p, lang0 - 1, lang1 + 1);
+      p += b;
+    }
+  });
+}
+
+/** Lapjes stof over een vorm, met een stippellijntje als stiksel (de tent en het doek van de verzamelpost). */
+function lapjes(d: Doek, pts: P[], tinten: Tint[], aantal: number): void {
+  const v = omvang(pts);
+  binnen(d, pts, () => {
+    const c = d.ctx;
+    for (let i = 0; i < aantal; i++) {
+      const w = 10 + d.r() * 14;
+      const h = 8 + d.r() * 12;
+      const x = v.x0 + d.r() * Math.max(1, v.x1 - v.x0 - w);
+      const y = v.y0 + d.r() * Math.max(1, v.y1 - v.y0 - h);
+      const lap = bibber(d, rechthoek(x, y, x + w, y + h), 0.8);
+      vul(d, lap, css(tinten[Math.floor(d.r() * tinten.length)]));
+      c.setLineDash([1.6, 1.6]);
+      pad(d, lap);
+      c.strokeStyle = css(ZWART, 0.45);
+      c.lineWidth = 0.6;
+      c.stroke();
+      c.setLineDash([]);
+    }
+  });
+}
+
+type Kant = 'x-' | 'x+' | 'y-' | 'y+' | 'plat';
+
+/** De normaal van een dakvlak dat naar `kant` afloopt (helling: hoe steil, 0 = plat). */
+function normaal(kant: Kant, helling = 0.62): [number, number, number] {
+  if (kant === 'plat') return [0, 0, 1];
+  const z = Math.sqrt(1 - helling * helling);
+  const s = kant.endsWith('-') ? -helling : helling;
+  return kant.startsWith('x') ? [s, 0, z] : [0, s, z];
+}
+
+/** Licht en schaduw op een vlak: lichter als het naar het licht kijkt, donkerder als het ervan wegkijkt. */
+function belicht(d: Doek, pts: P[], n: [number, number, number], sterkte = 1): void {
+  const [lx, ly, lz] = d.L;
+  const v = n[0] * lx + n[1] * ly + n[2] * lz - lz;
+  if (Math.abs(v) < 0.01) return;
+  vul(d, pts, v > 0 ? css(PAPIER, Math.min(0.3, v * 1.7 * sterkte)) : css(ZWART, Math.min(0.42, -v * 0.85 * sterkte)));
+}
+
+/** Tegen het licht in (lokaal): daar valt de schaduw. */
+function schaduwKant(d: Doek): P {
+  const l = Math.hypot(d.L[0], d.L[1]) || 1;
+  return [-d.L[0] / l, -d.L[1] / l];
+}
+
+/** Een zachte slagschaduw op de grond, `lengte` beeldpunten tegen het licht in. */
+function slagschaduw(d: Doek, pts: P[], lengte: number): void {
+  const [sx, sy] = schaduwKant(d);
+  for (const [f, a] of [
+    [0.45, 0.2],
+    [0.8, 0.17],
+    [1.1, 0.12],
+  ] as const) {
+    vul(
+      d,
+      pts.map(([x, y]) => [x + sx * lengte * f, y + sy * lengte * f] as P),
+      css(ZWART, a),
+    );
+  }
+}
+
+/** Een dakvlak van planken: vullen, planken, streken, licht en schaduw. */
+function dakvlak(d: Doek, pts: P[], kant: Kant, richting: 'x' | 'y', breedte: number, tinten: Tint[], helling = 0.62): void {
+  vul(d, pts, css(tinten[0]));
+  planken(d, pts, richting, breedte, tinten);
+  streken(d, pts, tinten[0], Math.round(omvangOpp(pts) / 40), 7, richting === 'x' ? 0 : Math.PI / 2);
+  belicht(d, pts, normaal(kant, helling));
+}
+
+function omvangOpp(pts: P[]): number {
+  const v = omvang(pts);
+  return (v.x1 - v.x0) * (v.y1 - v.y0);
+}
+
+/**
+ * De ingang: een donkere deuropening aan de voorkant (x1) met een lichte houten lijst, en een uitgesleten plekje
+ * ervoor. `deur`: een dichte deur in die tint (anders een donkere opening).
+ */
+function ingang(d: Doek, x1: number, yc: number, b: number, deur: Tint | null = null): void {
+  vul(d, ovaal(x1 + 9, yc, 9, b * 0.62), css(T(palet.aarde), 0.3));
+  const lijst = rechthoek(x1 - 7, yc - b / 2 - 2, x1 + 1.5, yc + b / 2 + 2);
+  vul(d, lijst, css(mix(T(palet.hout), PAPIER, 0.25)));
+  const gat = rechthoek(x1 - 5.5, yc - b / 2, x1 + 0.5, yc + b / 2);
+  if (deur === null) vul(d, gat, css(ZWART, 0.92));
+  else {
+    vul(d, gat, css(deur));
+    planken(d, gat, 'x', 4, [deur, mix(deur, ZWART, 0.2)]);
+  }
+  omlijn(d, lijst, 1.1);
+}
+
+/** Een stam van boven gezien: rond (licht bovenop, donker eronder) met een lichte zaagkant aan het eind. */
+function stam(d: Doek, x0: number, x1: number, y: number, dik: number): void {
+  const r = dik / 2;
+  const lijf = rechthoek(x0, y - r, x1, y + r);
+  vul(d, lijf, css(mix(T(palet.hout), T(palet.aarde), 0.35)));
+  streken(d, lijf, T(palet.hout), 6, 6, 0);
+  const [, ly] = d.L;
+  vul(d, rechthoek(x0, ly < 0 ? y - r : y + r * 0.2, x1, ly < 0 ? y - r * 0.2 : y + r), css(PAPIER, 0.16));
+  vul(d, rechthoek(x0, ly < 0 ? y + r * 0.35 : y - r, x1, ly < 0 ? y + r : y - r * 0.35), css(ZWART, 0.28));
+  const kop = ovaal(x1, y, r * 0.55, r, 12);
+  vul(d, kop, css(mix(T(palet.bot), T(palet.hout), 0.35)));
+  lijn(d, ovaal(x1, y, r * 0.25, r * 0.5, 8).concat([[x1 + r * 0.25, y]]), 0.5, css(T(palet.hout), 0.8));
+  omlijn(d, lijf, 0.9);
+  omlijn(d, kop, 0.8);
+}
+
+/** Een kratje van boven: planken met een kruisschoor. */
+function krat(d: Doek, x: number, y: number, w: number, h: number): void {
+  const k = rechthoek(x, y, x + w, y + h);
+  slagschaduw(d, k, 3);
+  vul(d, k, css(mix(T(palet.hout), PAPIER, 0.2)));
+  planken(d, k, 'x', 4, [mix(T(palet.hout), PAPIER, 0.2), T(palet.hout), mix(T(palet.hout), T(palet.aarde), 0.3)]);
+  lijn(d, [[x + 1.5, y + 1.5], [x + w - 1.5, y + h - 1.5]], 1.4, css(mix(T(palet.hout), ZWART, 0.4)));
+  belicht(d, k, normaal('plat'));
+  omlijn(d, k, 1);
+}
+
+// ---------------------------------------------------------------- de gebouwen
+
+function tent(d: Doek, g: Vak): void {
+  const { x0, x1, y0, y1 } = g;
+  const lijf: P[] = [
+    [x0 + 5, y0 + 7],
+    [x1 - 1, y0 + 4],
+    [x1 - 1, y1 - 4],
+    [x0 + 5, y1 - 7],
+  ];
+  const haringen: P[] = [
+    [x0 - 3, y0 - 1],
+    [x1 + 5, y0 - 3],
+    [x1 + 5, y1 + 3],
+    [x0 - 3, y1 + 1],
+  ];
+  slagschaduw(d, lijf, 6);
+  lijf.forEach((p, i) => {
+    lijn(d, [p, haringen[i]], 0.7, css(T(palet.bot), 0.75));
+    vul(d, ovaal(haringen[i][0], haringen[i][1], 1.3, 1.3, 6), css(T(palet.hout)));
+  });
+  const doek = [mix(PAPIER, T(palet.aarde), 0.35), mix(T(palet.zombiegroen), T(palet.aarde), 0.45), mix(T(palet.roest), PAPIER, 0.25), mix(PAPIER, T(palet.aarde), 0.15)];
+  const boven: P[] = [lijf[0], lijf[1], [x1 - 1, 0], [x0 + 5, 0]];
+  const onder: P[] = [[x0 + 5, 0], [x1 - 1, 0], lijf[2], lijf[3]];
+  for (const [helft, kant] of [
+    [boven, 'y-'],
+    [onder, 'y+'],
+  ] as const) {
+    vul(d, helft, css(doek[0]));
+    lapjes(d, helft, doek.slice(1), 3);
+    streken(d, helft, doek[0], 26, 7);
+    belicht(d, helft, normaal(kant, 0.72));
+  }
+  // De nok: een paal die er voor en achter iets uitsteekt.
+  lijn(d, [[x0 + 1, 0], [x1 + 3, 0]], 2.8, css(mix(T(palet.hout), ZWART, 0.2)));
+  lijn(d, [[x0 + 2, -0.6], [x1 + 2, -0.6]], 0.8, css(PAPIER, 0.3));
+  // De ingang: een donkere driehoek aan de voorkant, met de flap opengeslagen.
+  vul(d, [[x1 - 1, -12], [x1 - 16, 0], [x1 - 1, 12]], css(ZWART, 0.88));
+  const flap: P[] = [
+    [x1 - 1, -12],
+    [x1 - 16, 0],
+    [x1 - 8, -19],
+  ];
+  vul(d, flap, css(mix(doek[0], PAPIER, 0.25)));
+  streken(d, flap, doek[0], 5, 5);
+  omlijn(d, flap, 1);
+  omlijn(d, lijf, 1.6);
+  korrel(d, lijf, 90);
+}
+
+function kist(d: Doek, g: Vak): void {
+  const { x0, x1, y0, y1 } = g;
+  const buiten = rechthoek(x0 + 5, y0 + 6, x1 - 4, y1 - 6);
+  const binnenVak = rechthoek(x0 + 12, y0 + 13, x1 - 11, y1 - 13);
+  slagschaduw(d, buiten, 5);
+  const hout = [T(palet.hout), mix(T(palet.hout), T(palet.aarde), 0.4), mix(T(palet.hout), PAPIER, 0.2)];
+  vul(d, buiten, css(mix(T(palet.aarde), ZWART, 0.3)));
+  planken(d, binnenVak, 'y', 7, [mix(T(palet.aarde), ZWART, 0.25), T(palet.aarde)]);
+  // De binnenkant aan de lichte kant ligt in de schaduw van de rand.
+  const [sx, sy] = schaduwKant(d);
+  vul(
+    d,
+    sy > 0 ? rechthoek(x0 + 12, y0 + 13, x1 - 11, y0 + 19) : rechthoek(x0 + 12, y1 - 19, x1 - 11, y1 - 13),
+    css(ZWART, 0.22),
+  );
+  vul(d, sx > 0 ? rechthoek(x0 + 12, y0 + 13, x0 + 17, y1 - 13) : rechthoek(x1 - 16, y0 + 13, x1 - 11, y1 - 13), css(ZWART, 0.18));
+  const randen = [
+    rechthoek(x0 + 5, y0 + 6, x1 - 4, y0 + 13),
+    rechthoek(x0 + 5, y1 - 13, x1 - 4, y1 - 6),
+    rechthoek(x0 + 5, y0 + 13, x0 + 12, y1 - 13),
+    rechthoek(x1 - 11, y0 + 13, x1 - 4, y1 - 13),
+  ];
+  randen.forEach((r, i) => {
+    vul(d, r, css(hout[i % hout.length]));
+    planken(d, r, i < 2 ? 'x' : 'y', 3.5, hout);
+    belicht(d, r, normaal('plat'));
+    omlijn(d, r, 0.9);
+  });
+  // IJzeren hoeken en een touwhendel aan de voorkant.
+  for (const [hx, hy] of [
+    [x0 + 5, y0 + 6],
+    [x1 - 9, y0 + 6],
+    [x0 + 5, y1 - 11],
+    [x1 - 9, y1 - 11],
+  ] as const) {
+    vul(d, rechthoek(hx, hy, hx + 5, hy + 5), css(mix(T(palet.beton), ZWART, 0.3)));
+  }
+  lijn(d, [[x1 - 3, -6], [x1 + 2, -3], [x1 + 2, 3], [x1 - 3, 6]], 1.4, css(T(palet.bot)));
+  omlijn(d, buiten, 1.6);
+}
+
+function proviandhut(d: Doek, g: Vak): void {
+  const { x0, x1, y0, y1 } = g;
+  const voorX = x1 - 16;
+  // De open voorkant: een vloer van planken waar het eten staat.
+  const vloer = rechthoek(voorX - 2, y0 + 2, x1 - 1, y1 - 2);
+  vul(d, vloer, css(T(palet.aarde)));
+  planken(d, vloer, 'y', 6, [T(palet.aarde), mix(T(palet.aarde), T(palet.hout), 0.4)]);
+  omlijn(d, vloer, 1);
+  // Het dak: één vlak dat naar achteren afloopt (een lessenaarsdak), roestig hout.
+  const dak = rechthoek(x0 + 1, y0 + 1, voorX, y1 - 1);
+  slagschaduw(d, dak, 8);
+  const tinten = [mix(T(palet.roest), T(palet.hout), 0.35), mix(T(palet.roest), T(palet.aarde), 0.3), mix(T(palet.hout), T(palet.roest), 0.3), mix(PAPIER, T(palet.roest), 0.5)];
+  dakvlak(d, dak, 'x-', 'x', 9, tinten, 0.4);
+  // De dakrand aan de voorkant: een dikke balk.
+  lijn(d, [[voorX, y0 + 2], [voorX, y1 - 2]], 3, css(mix(T(palet.hout), ZWART, 0.35)));
+  omlijn(d, dak, 1.7);
+  korrel(d, dak, 120);
+}
+
+function uitkijktoren(d: Doek, g: Vak): void {
+  const { x0, x1, y0, y1 } = g;
+  const cx = (x0 + x1) / 2;
+  const voet: P[] = [
+    [x0 + 4, y0 + 4],
+    [x1 - 4, y0 + 4],
+    [x1 - 4, y1 - 4],
+    [x0 + 4, y1 - 4],
+  ];
+  const top = rechthoek(cx - 21, -21, cx + 21, 21);
+  // Een lange schaduw: hij is hoog. De poten als dunne strepen, het dak als een vlak ver weg.
+  const [sx, sy] = schaduwKant(d);
+  const ver = 42;
+  for (const p of voet) lijn(d, [p, [p[0] + sx * ver, p[1] + sy * ver]], 2.4, css(ZWART, 0.16));
+  for (const [f, a] of [
+    [0.9, 0.14],
+    [1, 0.14],
+    [1.08, 0.1],
+  ] as const) {
+    vul(
+      d,
+      top.map(([x, y]) => [x + sx * ver * f, y + sy * ver * f] as P),
+      css(ZWART, a),
+    );
+  }
+  // Poten en schoren.
+  const poot = css(mix(T(palet.hout), ZWART, 0.25));
+  voet.forEach((p, i) => {
+    lijn(d, [p, top[i]], 4, poot);
+    lijn(d, [p, top[(i + 1) % 4]], 1.6, poot);
+  });
+  // Het platform en de ladder aan de voorkant.
+  const vloer = rechthoek(cx - 24, -24, cx + 24, 24);
+  const hout = [T(palet.hout), mix(T(palet.hout), PAPIER, 0.2), mix(T(palet.hout), T(palet.aarde), 0.3)];
+  vul(d, vloer, css(hout[0]));
+  planken(d, vloer, 'y', 6, hout);
+  omlijn(d, vloer, 1.3);
+  for (const ly of [-5, 5]) lijn(d, [[cx + 24, ly], [x1 + 1, ly]], 1.4, css(T(palet.hout)));
+  for (let x = cx + 27; x < x1; x += 3.5) lijn(d, [[x, -5], [x, 5]], 0.9, css(mix(T(palet.hout), PAPIER, 0.25)));
+  // Het dak: een piramide van vier vlakken, elk met zijn eigen licht.
+  const nok: P = [cx, 0];
+  const dak = [mix(T(palet.roest), T(palet.hout), 0.45), mix(T(palet.hout), T(palet.aarde), 0.25), mix(T(palet.roest), PAPIER, 0.25)];
+  const vlakken: [P[], Kant][] = [
+    [[top[0], top[1], nok], 'y-'],
+    [[top[1], top[2], nok], 'x+'],
+    [[top[2], top[3], nok], 'y+'],
+    [[top[3], top[0], nok], 'x-'],
+  ];
+  for (const [vlak, kant] of vlakken) {
+    vul(d, vlak, css(dak[0]));
+    planken(d, vlak, kant.startsWith('x') ? 'x' : 'y', 6, dak);
+    belicht(d, vlak, normaal(kant, 0.75));
+  }
+  for (const p of top) lijn(d, [p, nok], 1, css(ZWART, 0.55));
+  omlijn(d, top, 1.6);
+}
+
+function opslag(d: Doek, g: Vak): void {
+  const { x0, x1, y0, y1 } = g;
+  const r = 6;
+  // De grond binnen: aangestampte aarde.
+  const grond = rechthoek(x0 + 2, y0 + 2, x1 - 2, y1 - 2);
+  vul(d, grond, css(mix(T(palet.aarde), T(palet.mosgrauw), 0.25), 0.85));
+  streken(d, grond, T(palet.aarde), 90, 10);
+  korrel(d, grond, 200);
+  // Een laag hek van planken met palen.
+  const zijden: [P[], 'x' | 'y'][] = [
+    [rechthoek(x0, y0, x1, y0 + r), 'x'],
+    [rechthoek(x0, y1 - r, x1, y1), 'x'],
+    [rechthoek(x0, y0 + r, x0 + r, y1 - r), 'y'],
+    [rechthoek(x1 - r, y0 + r, x1, y1 - r), 'y'],
+  ];
+  for (const [z] of zijden) slagschaduw(d, z, 4);
+  const hout = [T(palet.hout), mix(T(palet.hout), T(palet.aarde), 0.35), mix(T(palet.hout), PAPIER, 0.15)];
+  for (const [z, richting] of zijden) {
+    vul(d, z, css(hout[0]));
+    planken(d, z, richting, 3, hout);
+    belicht(d, z, normaal('plat'));
+    omlijn(d, z, 1);
+  }
+  const xm = (x0 + x1) / 2;
+  const ym = (y0 + y1) / 2;
+  for (const px of [x0 + r / 2, xm, x1 - r / 2]) {
+    for (const py of [y0 + r / 2, ym, y1 - r / 2]) {
+      if (px === xm && py === ym) continue;
+      const paal = rechthoek(px - 4.5, py - 4.5, px + 4.5, py + 4.5);
+      slagschaduw(d, paal, 4);
+      vul(d, paal, css(mix(T(palet.aarde), ZWART, 0.15)));
+      vul(d, rechthoek(px - 4.5, py - 4.5, px + 4.5, py - 2), css(PAPIER, 0.18));
+      omlijn(d, paal, 1);
+    }
+  }
+}
+
+function houthakkershut(d: Doek, g: Vak): void {
+  const { x0, x1, y0, y1 } = g;
+  const stapelB = 30;
+  // De houtstapel langs de zijkant, met vooraan het hakblok.
+  const stapelVak = rechthoek(x0 + 2, y0 + 2, x1 - 28, y0 + stapelB);
+  slagschaduw(d, stapelVak, 5);
+  vul(d, stapelVak, css(mix(T(palet.aarde), ZWART, 0.25)));
+  for (let i = 0; i < 4; i++) stam(d, x0 + 4 + (i % 2) * 3, x1 - 31 - ((i * 7) % 5), y0 + 6 + i * 6.6, 7);
+  const blok = ovaal(x1 - 14, y0 + 15, 9, 9, 16);
+  slagschaduw(d, blok, 4);
+  vul(d, blok, css(mix(T(palet.bot), T(palet.hout), 0.45)));
+  for (const s of [6, 3.5]) lijn(d, ovaal(x1 - 14, y0 + 15, s, s, 12).concat([[x1 - 14 + s, y0 + 15]]), 0.5, css(T(palet.hout), 0.8));
+  omlijn(d, blok, 1.2);
+  // De bijl in het blok: een steel en een ijzeren kop.
+  lijn(d, [[x1 - 14, y0 + 15], [x1 - 1, y0 + 25]], 2, css(mix(T(palet.hout), PAPIER, 0.2)));
+  vul(d, [[x1 - 17, y0 + 11], [x1 - 11, y0 + 11], [x1 - 12, y0 + 19], [x1 - 16, y0 + 19]], css(T(palet.beton)));
+  omlijn(d, [[x1 - 17, y0 + 11], [x1 - 11, y0 + 11], [x1 - 12, y0 + 19], [x1 - 16, y0 + 19]], 0.8);
+  // Het hutje: een zadeldak met de nok van achter naar voor, bemost hout.
+  const yA = y0 + stapelB + 2;
+  const yB = y1 - 2;
+  const ym = (yA + yB) / 2;
+  const dak = rechthoek(x0 + 2, yA, x1 - 1, yB);
+  slagschaduw(d, dak, 9);
+  const tinten = [mix(T(palet.mosgrauw), T(palet.hout), 0.45), mix(T(palet.zombiegroen), T(palet.aarde), 0.5), mix(T(palet.hout), T(palet.aarde), 0.3), mix(T(palet.roest), T(palet.hout), 0.5)];
+  dakvlak(d, rechthoek(x0 + 2, yA, x1 - 1, ym), 'y-', 'y', 9, tinten, 0.66);
+  dakvlak(d, rechthoek(x0 + 2, ym, x1 - 1, yB), 'y+', 'y', 9, tinten, 0.66);
+  for (let i = 0; i < 5; i++) vul(d, ovaal(x0 + 12 + d.r() * 90, yA + 6 + d.r() * (yB - yA - 12), 4 + d.r() * 5, 3 + d.r() * 4, 10), css(T(palet.zombiegroen), 0.22));
+  lijn(d, [[x0 + 2, ym], [x1 - 1, ym]], 3, css(mix(T(palet.hout), ZWART, 0.3)));
+  ingang(d, x1 - 1, ym, 22);
+  omlijn(d, dak, 1.8);
+  korrel(d, dak, 160);
+}
+
+function wapenkamer(d: Doek, g: Vak): void {
+  const { x0, x1, y0, y1 } = g;
+  const xm = (x0 + x1) / 2;
+  const buiten = rechthoek(x0 + 1, y0 + 1, x1 - 1, y1 - 1);
+  slagschaduw(d, buiten, 9);
+  // Een schilddak (vier vlakken) van donker, stevig hout.
+  const n1: P = [xm, y0 + 38];
+  const n2: P = [xm, y1 - 38];
+  const tinten = [mix(T(palet.hout), ZWART, 0.4), mix(T(palet.hout), ZWART, 0.55), mix(T(palet.aarde), ZWART, 0.3), mix(T(palet.hout), ZWART, 0.3)];
+  const vlakken: [P[], Kant][] = [
+    [[[x0 + 1, y0 + 1], n1, n2, [x0 + 1, y1 - 1]], 'x-'],
+    [[[x1 - 1, y0 + 1], [x1 - 1, y1 - 1], n2, n1], 'x+'],
+    [[[x0 + 1, y0 + 1], [x1 - 1, y0 + 1], n1], 'y-'],
+    [[[x0 + 1, y1 - 1], n2, [x1 - 1, y1 - 1]], 'y+'],
+  ];
+  for (const [vlak, kant] of vlakken) dakvlak(d, vlak, kant, kant.startsWith('x') ? 'x' : 'y', 8, tinten, 0.7);
+  // IJzeren banden over het dak, met klinknagels.
+  const ijzer = mix(T(palet.beton), ZWART, 0.25);
+  for (const yb of [y0 + 26, y1 - 26]) {
+    const band = rechthoek(x0 + 1, yb - 2.5, x1 - 1, yb + 2.5);
+    vul(d, band, css(ijzer));
+    vul(d, rechthoek(x0 + 1, yb - 2.5, x1 - 1, yb - 1.2), css(PAPIER, 0.18));
+    for (let x = x0 + 6; x < x1 - 3; x += 10) vul(d, ovaal(x, yb, 0.9, 0.9, 6), css(PAPIER, 0.55));
+    omlijn(d, band, 0.8);
+  }
+  lijn(d, [[x0 + 1, y0 + 1], n1, [x1 - 1, y0 + 1]], 1, css(ZWART, 0.6));
+  lijn(d, [[x0 + 1, y1 - 1], n2, [x1 - 1, y1 - 1]], 1, css(ZWART, 0.6));
+  lijn(d, [n1, n2], 2.4, css(mix(T(palet.hout), ZWART, 0.6)));
+  // De zware deur, met ijzeren beslag en een ring.
+  const deur = mix(T(palet.hout), ZWART, 0.5);
+  ingang(d, x1 - 1, 0, 28, deur);
+  for (const yb of [-8, 8]) vul(d, rechthoek(x1 - 5.5, yb - 1.2, x1 + 0.5, yb + 1.2), css(ijzer));
+  lijn(d, ovaal(x1 - 1.5, 3, 1.6, 1.6, 8).concat([[x1 + 0.1, 3]]), 0.7, css(T(palet.bot)));
+  omlijn(d, buiten, 1.9);
+  korrel(d, buiten, 160);
+}
+
+function verzamelpost(d: Doek, g: Vak): void {
+  const { x0, x1, y0, y1 } = g;
+  const voorX = x1 - 34;
+  // De grond onder het afdak.
+  const grond = rechthoek(x0 + 2, y0 + 2, x1 - 2, y1 - 2);
+  vul(d, grond, css(mix(T(palet.aarde), T(palet.mosgrauw), 0.3), 0.6));
+  korrel(d, grond, 120);
+  // Vooraan: een tafel met spullen erop, en kratten aan beide kanten.
+  const tafel = rechthoek(voorX + 7, y0 + 26, voorX + 21, y1 - 26);
+  slagschaduw(d, tafel, 3);
+  const licht = [mix(T(palet.hout), PAPIER, 0.25), T(palet.hout), mix(T(palet.hout), PAPIER, 0.1)];
+  vul(d, tafel, css(licht[0]));
+  planken(d, tafel, 'y', 4.5, licht);
+  belicht(d, tafel, normaal('plat'));
+  omlijn(d, tafel, 1.1);
+  for (const [bx, by] of [
+    [voorX + 11, -14],
+    [voorX + 16, -4],
+    [voorX + 12, 9],
+  ] as const) {
+    vul(d, ovaal(bx, by, 2.6, 2.6, 8), css(T(palet.beton)));
+    omlijn(d, ovaal(bx, by, 2.6, 2.6, 8), 0.7);
+  }
+  const zak = ovaal(voorX + 14, 22, 5, 6.5, 12);
+  vul(d, zak, css(mix(T(palet.bot), T(palet.aarde), 0.3)));
+  omlijn(d, zak, 0.9);
+  krat(d, x1 - 16, y0 + 4, 13, 13);
+  krat(d, x1 - 19, y0 + 18, 11, 11);
+  krat(d, x1 - 16, y1 - 17, 13, 13);
+  // Het doek: banen stof over de achterkant, met een rafelige voorrand.
+  const doek: P[] = [
+    [x0 + 3, y0 + 4],
+    [voorX + 2, y0 + 2],
+    [voorX + 6, y1 - 2],
+    [x0 + 3, y1 - 4],
+  ];
+  slagschaduw(d, doek, 8);
+  // Gedempte kleuren (oud zeildoek): vaal geel, steenrood en grijsgroen.
+  const stof = [mix(PAPIER, T(palet.aarde), 0.42), mix(T(palet.roest), T(palet.aarde), 0.3), mix(T(palet.bot), T(palet.mosgrauw), 0.3)];
+  vul(d, doek, css(stof[0]));
+  planken(d, doek, 'x', 18, stof);
+  streken(d, doek, stof[0], 50, 8);
+  // Het doek hangt door in het midden: daar is het iets donkerder, naar de palen toe lichter.
+  const mx = (x0 + voorX) / 2;
+  binnen(d, doek, () => {
+    for (let i = 1; i <= 4; i++) vul(d, ovaal(mx, 0, ((voorX - x0) / 2) * (i / 4.4), ((y1 - y0) / 2) * (i / 4.4), 20), css(ZWART, 0.035));
+  });
+  belicht(d, doek, normaal('x-', 0.3));
+  // Palen op de hoeken en touwen naar haringen achter.
+  for (const [px, py] of doek) vul(d, ovaal(px, py, 2.4, 2.4, 8), css(mix(T(palet.hout), ZWART, 0.35)));
+  lijn(d, [[x0 + 3, y0 + 4], [x0 - 4, y0 - 2]], 0.7, css(T(palet.bot), 0.8));
+  lijn(d, [[x0 + 3, y1 - 4], [x0 - 4, y1 + 2]], 0.7, css(T(palet.bot), 0.8));
+  // De rafelige voorrand: kleine driehoekjes stof.
+  for (let y = y0 + 5; y < y1 - 6; y += 7) {
+    const x = voorX + 2 + ((y - y0) / (y1 - y0)) * 4;
+    vul(d, [[x, y], [x + 4, y + 3.5], [x, y + 7]], css(stof[Math.floor(d.r() * stof.length)]));
+  }
+  omlijn(d, doek, 1.7);
+  vul(d, ovaal(x1 + 8, 0, 8, 14), css(T(palet.aarde), 0.25));
+}
+
+function werkplaats(d: Doek, g: Vak): void {
+  const { x0, x1, y0, y1 } = g;
+  const voorX = x1 - 36;
+  // De open voorkant: een plankenvloer met een werkbank, een zaagbok en losse planken.
+  const vloer = rechthoek(voorX - 2, y0 + 2, x1 - 1, y1 - 2);
+  vul(d, vloer, css(T(palet.aarde)));
+  planken(d, vloer, 'x', 7, [T(palet.aarde), mix(T(palet.aarde), T(palet.hout), 0.35)]);
+  omlijn(d, vloer, 1);
+  const bank = rechthoek(voorX + 8, y0 + 28, voorX + 23, y1 - 48);
+  slagschaduw(d, bank, 3);
+  const licht = [mix(T(palet.hout), PAPIER, 0.3), mix(T(palet.hout), PAPIER, 0.15), T(palet.hout)];
+  vul(d, bank, css(licht[0]));
+  planken(d, bank, 'y', 5, licht);
+  belicht(d, bank, normaal('plat'));
+  omlijn(d, bank, 1.1);
+  // Een zaag op de bank: een ijzeren blad met tanden en een houten handvat.
+  const blad: P[] = [
+    [voorX + 11, -30],
+    [voorX + 17, -30],
+    [voorX + 19, 4],
+    [voorX + 12, 4],
+  ];
+  vul(d, blad, css(mix(T(palet.beton), PAPIER, 0.15)));
+  for (let y = -28; y < 3; y += 2.5) lijn(d, [[voorX + 11.5 + ((y + 30) / 34) * 1, y], [voorX + 10, y + 1.2]], 0.6, css(ZWART, 0.6));
+  omlijn(d, blad, 0.9);
+  vul(d, rechthoek(voorX + 11, 4, voorX + 20, 11), css(mix(T(palet.hout), ZWART, 0.15)));
+  omlijn(d, rechthoek(voorX + 11, 4, voorX + 20, 11), 0.8);
+  for (const y of [y0 + 36, y0 + 44]) {
+    const plank = rechthoek(voorX + 9, y, voorX + 22, y + 5);
+    vul(d, plank, css(mix(T(palet.bot), T(palet.hout), 0.4)));
+    omlijn(d, plank, 0.7);
+  }
+  // Losse planken vooraan in de hoek.
+  for (let i = 0; i < 3; i++) {
+    const plank = rechthoek(voorX + 6 + i * 2, y1 - 40 + i * 9, x1 - 4, y1 - 34 + i * 9);
+    slagschaduw(d, plank, 2);
+    vul(d, plank, css(mix(T(palet.bot), T(palet.hout), 0.3 + i * 0.1)));
+    omlijn(d, plank, 0.8);
+  }
+  // Het dak: een zadeldak met de nok in de lengte, licht hout.
+  const xm = (x0 + voorX) / 2;
+  const dak = rechthoek(x0 + 1, y0 + 1, voorX, y1 - 1);
+  slagschaduw(d, dak, 9);
+  const tinten = [mix(T(palet.bot), T(palet.hout), 0.45), mix(T(palet.hout), PAPIER, 0.3), mix(T(palet.hout), T(palet.aarde), 0.2), mix(T(palet.roest), T(palet.bot), 0.5)];
+  dakvlak(d, rechthoek(x0 + 1, y0 + 1, xm, y1 - 1), 'x-', 'x', 10, tinten, 0.62);
+  dakvlak(d, rechthoek(xm, y0 + 1, voorX, y1 - 1), 'x+', 'x', 10, tinten, 0.62);
+  lijn(d, [[xm, y0 + 1], [xm, y1 - 1]], 3, css(mix(T(palet.hout), ZWART, 0.3)));
+  omlijn(d, dak, 1.8);
+  korrel(d, dak, 200);
+  // Gereedschap aan de muur onder de dakrand: een hamer, een bijl, een tang en een zaag.
+  const ijzer = css(T(palet.beton));
+  const steel = css(mix(T(palet.hout), PAPIER, 0.2));
+  const plekken = [y0 + 14, y0 + 24, y1 - 30, y1 - 18];
+  plekken.forEach((y, i) => {
+    lijn(d, [[voorX, y], [voorX + 9, y]], 1.6, steel);
+    if (i === 0) vul(d, rechthoek(voorX + 8, y - 3, voorX + 11, y + 3), ijzer);
+    else if (i === 1) vul(d, [[voorX + 7, y - 4], [voorX + 11, y - 2], [voorX + 11, y + 2], [voorX + 7, y + 1]], ijzer);
+    else if (i === 2) lijn(d, [[voorX + 2, y - 2], [voorX + 9, y + 2]], 1.2, ijzer);
+    else vul(d, [[voorX + 3, y - 3], [voorX + 11, y - 2], [voorX + 11, y + 1], [voorX + 3, y + 3]], ijzer);
+  });
+  vul(d, ovaal(x1 + 8, 0, 8, 16), css(T(palet.aarde), 0.25));
+}
+
+function barak(d: Doek, g: Vak): void {
+  const { x0, x1, y0, y1 } = g;
+  const xm = (x0 + x1) / 2;
+  const buiten = rechthoek(x0 + 1, y0 + 1, x1 - 1, y1 - 1);
+  slagschaduw(d, buiten, 10);
+  // Een lang zadeldak met de nok in de lengte, bedekt met banen grijs dakleer.
+  const tinten = [mix(T(palet.beton), T(palet.mosgrauw), 0.3), mix(T(palet.beton), T(palet.asfalt), 0.45), mix(T(palet.beton), ZWART, 0.2), mix(T(palet.mosgrauw), T(palet.beton), 0.4)];
+  dakvlak(d, rechthoek(x0 + 1, y0 + 1, xm, y1 - 1), 'x-', 'y', 11, tinten, 0.62);
+  dakvlak(d, rechthoek(xm, y0 + 1, x1 - 1, y1 - 1), 'x+', 'y', 11, tinten, 0.62);
+  // Ramen in het dak: twee voor, twee achter.
+  const raam = (cx: number, cy: number) => {
+    const lijst = rechthoek(cx - 9, cy - 7, cx + 9, cy + 7);
+    vul(d, lijst, css(mix(T(palet.hout), PAPIER, 0.15)));
+    const glas = rechthoek(cx - 6.5, cy - 4.5, cx + 6.5, cy + 4.5);
+    vul(d, glas, css(mix(ZWART, T(palet.beton), 0.35)));
+    lijn(d, [[cx, cy - 4.5], [cx, cy + 4.5]], 1, css(T(palet.hout)));
+    lijn(d, [[cx - 5, cy + 3], [cx - 1, cy - 3]], 0.9, css(PAPIER, 0.45));
+    omlijn(d, lijst, 1);
+  };
+  for (const cy of [y0 + 40, y1 - 40]) {
+    raam(xm + 26, cy);
+    raam(xm - 28, cy);
+  }
+  // Een kachelpijp achterop.
+  vul(d, ovaal(x0 + 20, 6, 5, 5, 12), css(mix(T(palet.beton), ZWART, 0.2)));
+  vul(d, ovaal(x0 + 20, 6, 2.6, 2.6, 10), css(ZWART, 0.9));
+  omlijn(d, ovaal(x0 + 20, 6, 5, 5, 12), 1);
+  lijn(d, [[xm, y0 + 1], [xm, y1 - 1]], 3.2, css(mix(T(palet.beton), ZWART, 0.45)));
+  ingang(d, x1 - 1, 0, 24);
+  omlijn(d, buiten, 1.9);
+  korrel(d, buiten, 240);
+}
+
+const SCHILDERS: Record<GeschilderdSoort, (d: Doek, g: Vak) => void> = {
+  tent,
+  kist,
+  proviand: proviandhut,
+  uitkijktoren,
+  opslag,
+  houthakkershut,
+  wapenkamer,
+  verzamelpost,
+  werkplaats,
+  barak,
+};
+
+const ZAAD: Record<GeschilderdSoort, number> = {
+  tent: 11,
+  kist: 23,
+  proviand: 37,
+  uitkijktoren: 41,
+  opslag: 53,
+  houthakkershut: 67,
+  wapenkamer: 71,
+  verzamelpost: 83,
+  werkplaats: 97,
+  barak: 101,
+};
+
+/** De vrije strook vóór de ingang van een soort (de uitkijktoren en de opslag hebben er geen). */
+function strookVan(soort: GeschilderdSoort): number {
+  if (soort === 'tent') return instellingen.tent.ingangStrook;
+  if (soort === 'kist' || soort === 'proviand') return instellingen.proviand.ingangStrook;
+  if (soort === 'wapenkamer') return instellingen.wapenkamer.ingangStrook;
+  if (soort === 'opslag' || soort === 'uitkijktoren') return 0;
+  return instellingen.taken.ingangStrook;
+}
+
+export interface GebouwPlaatje {
+  sleutel: string;
+  /** Het draaipunt (het midden van het vaste deel) in het plaatje, van 0 tot 1. */
+  ox: number;
+  oy: number;
+}
+
+/**
+ * Het plaatje van een gebouw dat over `hoek` gedraaid staat (één keer geschilderd per soort en lichtkant). Het
+ * draaipunt van het plaatje is het midden van het vaste deel (zoals het draaipunt van het gebouw zelf).
+ */
+export function gebouwPlaatje(scene: Phaser.Scene, soort: GeschilderdSoort, hoek: number): GebouwPlaatje {
+  const { voor, spiegel } = lichtKant(hoek);
+  const sleutel = `gebouw-${soort}-${(voor ? 1 : 0) + (spiegel ? 2 : 0)}`;
+  const { diep, breed } = maatVan(soort);
+  const strook = strookVan(soort);
+  const marge = soort === 'uitkijktoren' ? 46 : 12;
+  const rechts = Math.max(marge, strook + 4);
+  const w = marge + diep + rechts;
+  const h = marge * 2 + breed;
+  const plaatje = { sleutel, ox: (marge + diep / 2) / w, oy: 0.5 };
+  if (scene.textures.exists(sleutel)) return plaatje;
+  const doek = scene.textures.createCanvas(sleutel, Math.ceil(w * VERF), Math.ceil(h * VERF));
+  const ctx = doek?.getContext();
+  if (!doek || !ctx) return plaatje;
+  ctx.scale(VERF, VERF);
+  ctx.translate(marge + diep / 2, h / 2);
+  const lx = voor ? Math.SQRT1_2 : -Math.SQRT1_2;
+  const ly = spiegel ? Math.SQRT1_2 : -Math.SQRT1_2;
+  const d: Doek = { ctx, L: [lx * 0.6, ly * 0.6, 0.8], r: toeval(ZAAD[soort]) };
+  SCHILDERS[soort](d, { x0: -diep / 2, x1: diep / 2, y0: -breed / 2, y1: breed / 2, strook });
+  doek.refresh();
+  doek.setFilter(Phaser.Textures.FilterMode.LINEAR);
+  return plaatje;
+}
+
+/** Het gebouw als plaatje in de wereld (het draaipunt in het midden van het vaste deel). */
+export function gebouwBeeld(scene: Phaser.Scene, soort: GeschilderdSoort, hoek: number): Phaser.GameObjects.Image {
+  const p = gebouwPlaatje(scene, soort, hoek);
+  return scene.add.image(0, 0, p.sleutel).setOrigin(p.ox, p.oy).setScale(1 / VERF);
+}
+
+/** Een bundel opgevouwen lappen (in de opslag), één keer geschilderd. */
+export function lapBundelTextuur(scene: Phaser.Scene): string {
+  const sleutel = 'gebouw-lapbundel';
+  if (scene.textures.exists(sleutel)) return sleutel;
+  const w = 22;
+  const h = 18;
+  const doek = scene.textures.createCanvas(sleutel, w * VERF, h * VERF);
+  const ctx = doek?.getContext();
+  if (!doek || !ctx) return sleutel;
+  ctx.scale(VERF, VERF);
+  ctx.translate(w / 2, h / 2);
+  const d: Doek = { ctx, L: [-0.42, -0.42, 0.8], r: toeval(7) };
+  // Van onder naar boven: vaal geel, grijsgroen, steenrood (het bovenste lapje zie je het best).
+  const stof = [mix(PAPIER, T(palet.aarde), 0.45), mix(T(palet.zombiegroen), T(palet.aarde), 0.35), mix(T(palet.roest), T(palet.aarde), 0.2)];
+  stof.forEach((k, i) => {
+    const laag = bibber(d, rechthoek(-8 + i * 0.7, -6 + i * 2.2 - 2.2, 8 - i * 0.5, 2 + i * 2.2 - 2.2), 0.4);
+    vul(d, laag, css(k));
+    streken(d, laag, k, 4, 4, 0);
+    omlijn(d, laag, 0.8);
+  });
+  doek.refresh();
+  doek.setFilter(Phaser.Textures.FilterMode.LINEAR);
+  return sleutel;
+}
