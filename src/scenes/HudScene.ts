@@ -2265,6 +2265,9 @@ export class HudScene extends Phaser.Scene {
       k(t.houtErbij(instellingen.testmenu.extraHout), () => this.spel.houtErbij(instellingen.testmenu.extraHout)),
       k(t.xpErbij(extraXp), () => this.spel.xpErbij(extraXp)),
       enDicht(t.geefBijl, () => this.spel.geefBijl()),
+      // Sinds 0.21.0.
+      enDicht(t.geefPistool, () => this.spel.geefPistool()),
+      enDicht(t.bouwTaakgebouwen, () => this.spel.bouwTaakgebouwen()),
       enDicht(t.haalbaarheid, () => this.startHaalbaarheid()),
       k(t.etenErbij(instellingen.testmenu.extraEten), () => this.spel.etenErbij(instellingen.testmenu.extraEten)),
       k(t.lappenErbij(instellingen.testmenu.extraLappen), () => this.spel.lappenErbij(instellingen.testmenu.extraLappen)),
