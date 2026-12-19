@@ -32,13 +32,15 @@ export const GELADEN = [
   'houthakkershut', 'werkplaats', 'barak', 'verzamelpost',
   'mes', 'hakbijl',
   'knop-pauze',
+  // Sinds 0.29.0: de torens op het bouwbord.
+  'muurtoren', 'uitkijktoren',
 ] as const;
 
 /** Klaar voor later: ze staan in public/iconen/, maar worden nog niet geladen. */
 export const LATER = [
   // Sinds 0.18.0 niet meer op de knoppen (alleen tekst): knop-held, knop-geluid, knop-muziek, knop-level.
   'knop-held', 'knop-geluid', 'knop-muziek', 'knop-level',
-  'hut', 'muurtoren', 'uitkijktoren', 'omroepmast',
+  'hut', 'omroepmast',
   'houweel', 'hamer', 'schep',
   'taak-bewaken', 'taak-fakkels', 'taak-hakken', 'taak-looten', 'taak-verkennen',
   'lantaarn', 'radio', 'kogelriem', 'jas', 'laarzen', 'helm', 'verband', 'schroot',

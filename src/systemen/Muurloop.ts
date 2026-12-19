@@ -23,6 +23,9 @@
 // - Boven sta je iets hoger: de held ziet er iets groter uit (instellingen.muur.opMuurSchaal).
 // - Gaat het stuk onder de held kapot en staat hij nergens anders op, dan komt hij aan de binnenkant van dat stuk
 //   op de grond (de kant van de trap: weg van de zombies die het kapot sloegen).
+// - Een muurtoren (sinds 0.29.0) staat midden op een stuk muur en steekt aan beide kanten uit: boven kun je over het
+//   hele vierkant lopen. Gaat de toren kapot, dan staat de held weer op de muur eronder; gaat ook dat stuk kapot, dan
+//   komt hij aan de binnenkant op de grond.
 
 import Phaser from 'phaser';
 import { instellingen, kaartMaat } from '../config/instellingen';
@@ -75,8 +78,13 @@ export interface TrapVorm {
 export class Muurloop {
   /** Staat de held boven (op een muur of een trap)? */
   boven = false;
-  /** Het stuk muur onder de held (ook als hij op de trap van dat stuk staat), of null. */
+  /**
+   * Het stuk muur onder de held (ook als hij op de trap van dat stuk staat), of null. Staat hij op een muurtoren
+   * (sinds 0.29.0), dan is dat de toren: zombies slaan dan de toren.
+   */
   stukOnderHeld: Bouwwerk | null = null;
+  /** De muurtoren waar de held op staat (sinds 0.29.0), of null. Daar schiet hij verder. */
+  opToren: Bouwwerk | null = null;
   /** Hoe lang het laatste uitrekenen van de binnenkant duurde (voor het verslag). */
   rekenMs = 0;
   held: Klimmer | null = null;
@@ -401,6 +409,7 @@ export class Muurloop {
     this.boven = false;
     this.opTrap = null;
     this.stukOnderHeld = null;
+    this.opToren = null;
     this.held?.zetHoogte(0);
     this.trappen.length = 0;
   }
@@ -475,6 +484,15 @@ export class Muurloop {
       this.boven = true;
       this.opTrap = t;
     }
+    // Op een muurtoren (sinds 0.29.0): het hele vierkant, tot vlak bij de rand.
+    const toren = this.bouw.torenOnder(h, instellingen.muur.opMuurMarge);
+    this.opToren = toren;
+    if (toren) {
+      this.opTrap = null;
+      this.stukOnderHeld = toren;
+      h.zetHoogte(1);
+      return true;
+    }
     const stuk = this.bouw.stukOnder(h, opMuur);
     if (stuk) {
       this.opTrap = null;
@@ -503,6 +521,7 @@ export class Muurloop {
     this.boven = false;
     this.opTrap = null;
     this.stukOnderHeld = null;
+    this.opToren = null;
     h.zetHoogte(0);
     return false;
   }
@@ -512,6 +531,24 @@ export class Muurloop {
     const h = this.held;
     if (!h || !this.boven || (this.stukOnderHeld !== b && this.opTrap?.stuk !== b)) return;
     const half = instellingen.muur.dikte / 2;
+    if (b.soort === 'muurtoren') {
+      // De muurtoren is kapot of weg (sinds 0.29.0). Staat het stuk muur eronder nog, dan staat hij weer op de muur;
+      // anders komt hij aan de binnenkant van dat stuk op de grond.
+      this.opToren = null;
+      const drager = b.drager;
+      const plek = !drager || drager.af ? this.dichtsteBovenPlek(h, half - instellingen.muur.opMuurMarge) : null;
+      if (plek) {
+        h.x = plek.x;
+        h.y = plek.y;
+        this.stukOnderHeld = this.bouw.stukOnder(h, half) ?? drager ?? null;
+        return;
+      }
+      const land = drager ? this.landPlek(drager, h, h.straal) : { x: h.x, y: h.y };
+      h.x = land.x;
+      h.y = land.y;
+      this.naarGrond(h);
+      return;
+    }
     const ander = this.bouw.stukOnder(h, half - instellingen.muur.opMuurMarge) ?? this.trapOnder(h, -half)?.stuk ?? null;
     if (ander) {
       this.stukOnderHeld = ander;
@@ -548,6 +585,12 @@ export class Muurloop {
   private dichtsteBovenPlek(h: Klimmer, opMuur: number): Punt | null {
     let beste: Punt | null = null;
     let afstand = 40;
+    // Een muurtoren (sinds 0.29.0) telt ook als plek om op te staan.
+    const toren = this.bouw.torenPlek(h, instellingen.muur.opMuurMarge, afstand);
+    if (toren) {
+      beste = toren;
+      afstand = Math.hypot(h.x - toren.x, h.y - toren.y);
+    }
     const stuk = this.bouw.stukOnder(h, opMuur + 40);
     if (stuk) {
       const lengte2 = (stuk.bx - stuk.ax) ** 2 + (stuk.by - stuk.ay) ** 2 || 1;
@@ -556,8 +599,11 @@ export class Muurloop {
       const py = stuk.ay + (stuk.by - stuk.ay) * t;
       const d = Math.hypot(h.x - px, h.y - py) || 1;
       const plek = { x: px + ((h.x - px) / d) * opMuur, y: py + ((h.y - py) / d) * opMuur };
-      afstand = Math.hypot(h.x - plek.x, h.y - plek.y);
-      beste = plek;
+      const a = Math.hypot(h.x - plek.x, h.y - plek.y);
+      if (!toren || a < afstand) {
+        afstand = a;
+        beste = plek;
+      }
     }
     const half = instellingen.muur.dikte / 2;
     for (const t of this.trappen) {

@@ -65,9 +65,14 @@ import {
 const FEEDBACK_BREED = 300;
 const FEEDBACK_HOOG = 470;
 
+/** De bouwstanden: muren trekken, een gebouw slepen, weghalen, of tikken op een stuk muur (poort, muurtoren). */
+type BouwModus = 'muur' | GebouwSoort | 'weg' | 'poort' | 'muurtoren';
+
 /** Is deze bouwstand een gebouw (tent, opslag of proviandhut) dat je als geheel sleept en draait? */
-function isGebouw(modus: 'muur' | GebouwSoort | 'weg' | 'poort'): modus is GebouwSoort {
-  return modus === 'opslag' || modus === 'tent' || modus === 'proviand' || modus === 'wapenkamer' || modus === 'fakkel' || modus === 'brug' || isTaak(modus);
+function isGebouw(modus: BouwModus): modus is GebouwSoort {
+  return (
+    modus === 'opslag' || modus === 'tent' || modus === 'proviand' || modus === 'wapenkamer' || modus === 'fakkel' || modus === 'brug' || modus === 'uitkijktoren' || isTaak(modus)
+  );
 }
 
 const BALK_BREEDTE = 250;
@@ -215,7 +220,7 @@ export class HudScene extends Phaser.Scene {
   private mensVan: Overlevende | null = null;
   /** De bouwstand: tekenen met één duim op een vlak over het spel (zo start de joystick niet). */
   private bouwStand: {
-    modus: 'muur' | GebouwSoort | 'weg' | 'poort';
+    modus: BouwModus;
     vlak: Phaser.GameObjects.Rectangle;
     balk: Phaser.GameObjects.Container;
     label: Phaser.GameObjects.Text;
@@ -953,6 +958,12 @@ export class HudScene extends Phaser.Scene {
       this.toonProviandBord();
       return;
     }
+    // Een uitkijktoren (sinds 0.29.0): even zien hoe ver hij kijkt.
+    const uitkijk = this.spel.bouw.uitkijktorenBij(plek, instellingen.taken.tikBereik / this.spel.zoom);
+    if (uitkijk) {
+      this.spel.toonZicht(uitkijk);
+      return;
+    }
     // Een wapenkamer (sinds 0.23.0): kogels meenemen of erin leggen.
     const wk = this.spel.bouw.wapenkamerBij(plek, instellingen.taken.tikBereik / this.spel.zoom);
     if (wk) {
@@ -1684,9 +1695,10 @@ export class HudScene extends Phaser.Scene {
     const bouw = this.spel.bouw;
     const kop = this.tekst(t.kop, letters.marker, 30, palet.gloed.hex).setShadow(1, 2, palet.nachtzwart.hex, 0, false, true);
     // Sinds 0.21.0 twee kolommen (met de vier taakgebouwen rechts): links het kamp, rechts de fakkel en de taakgebouwen.
-    // Sinds 0.26.0 een rij erbij (brug en stenen muur): iets hoger.
-    const bord = uiterlijk.bord(this, 360, 580, kop);
-    kop.setY(-258);
+    // Sinds 0.26.0 een rij erbij (brug en stenen muur), sinds 0.29.0 nog een (de torens): iets hoger.
+    const BORD_HOOG = 634;
+    const bord = uiterlijk.bord(this, 360, BORD_HOOG, kop);
+    kop.setY(-285);
     const delen: Phaser.GameObjects.GameObject[] = [bord];
     // Alleen knoppen (sinds 0.12.1): geen uitleg of prijzen. Wat (nog) niet kan, is grijs.
     // Sinds 0.15.1 met het icoon van het gebouw links op de knop.
@@ -1699,7 +1711,7 @@ export class HudScene extends Phaser.Scene {
     };
     const links = -86;
     const rechts = 86;
-    const y = (n: number) => -196 + n * 54;
+    const y = (n: number) => -223 + n * 54;
     // B6: eerst de tent (van lappen). Wat van hout is: grijs tot je de hakbijl hebt (sinds 0.21.0: ooit had, want je
     // kunt hem afgeven aan een houthakkershut).
     const bijl = this.spel.held.heeft('bijl') || this.spel.bijlGehad;
@@ -1720,10 +1732,13 @@ export class HudScene extends Phaser.Scene {
     TAAK_SOORTEN.forEach((soort, i) => rij(rechts, y(1 + i), t[soort], bijl, () => this.startBouwstand(soort), soort));
     // De brug (0.26.0), van hout. (Nog geen eigen icoon.)
     rij(rechts, y(1 + TAAK_SOORTEN.length), t.brug, bijl, () => this.startBouwstand('brug'));
-    rij(links, 214, t.weghalen, bouw.lijst.length > 0 || this.spel.tenten.lijst.some((x) => !x.eigen), () => this.startBouwstand('weg'));
-    delen.push(this.knop(t.sluiten, knopBreedte, 46, 17, () => this.sluitBouwBord()).setPosition(rechts, 214));
+    // De torens (0.29.0, K17): een muurtoren zet je met een tik op een stuk muur; een uitkijktoren sleep je los neer.
+    rij(rechts, y(6), t.muurtoren, bijl && bouw.lijst.some((b) => b.soort === 'muur' && !b.poort && !b.trap), () => this.startBouwstand('muurtoren'), 'muurtoren');
+    rij(rechts, y(7), t.uitkijktoren, bijl, () => this.startBouwstand('uitkijktoren'), 'uitkijktoren');
+    rij(links, 241, t.weghalen, bouw.lijst.length > 0 || this.spel.tenten.lijst.some((x) => !x.eigen), () => this.startBouwstand('weg'));
+    delen.push(this.knop(t.sluiten, knopBreedte, 46, 17, () => this.sluitBouwBord()).setPosition(rechts, 241));
     const { breedte, hoogte } = scherm;
-    this.bouwBord = this.add.container(breedte / 2, hoogte / 2, delen).setDepth(99).setScale(Math.min(1, (breedte - 16) / 360));
+    this.bouwBord = this.add.container(breedte / 2, hoogte / 2, delen).setDepth(99).setScale(Math.min(1, (breedte - 16) / 360, (hoogte - 16) / BORD_HOOG));
   }
 
   private sluitBouwBord(): void {
@@ -1733,7 +1748,7 @@ export class HudScene extends Phaser.Scene {
   }
 
   /** De bouwstand aan: uitzoomen naar het kamp, een balk met knoppen onderin, en tekenen met één duim. */
-  private startBouwstand(modus: 'muur' | GebouwSoort | 'weg' | 'poort', steen = false): void {
+  private startBouwstand(modus: BouwModus, steen = false): void {
     this.sluitBouwBord();
     // Een stenen muur (sinds 0.26.0): de muren die nu getrokken worden, zijn van steen.
     this.spel.bouw.steenModus = steen && modus === 'muur';
@@ -1882,7 +1897,7 @@ export class HudScene extends Phaser.Scene {
         gy: Phaser.Math.Clamp(s.opslagStart.gy + (kaart.y - s.start.y) / v, 2, vakjesHoog - 2),
       };
       this.toonOpslag();
-    } else if (s.modus === 'weg' || s.modus === 'poort' || isGebouw(s.modus)) {
+    } else if (s.modus === 'weg' || s.modus === 'poort' || s.modus === 'muurtoren' || isGebouw(s.modus)) {
       // Weghalen (sinds 0.11.0): slepen schuift het beeld (de kaart volgt je duim), zodat je ook gebouwen ver
       // buiten de bouwgrens kunt weghalen. Een korte tik zonder slepen kiest wat je wilt weghalen.
       if (!s.sleept && Math.hypot(hier.x - s.startScherm.x, hier.y - s.startScherm.y) > 16) s.sleept = true;
@@ -1941,6 +1956,14 @@ export class HudScene extends Phaser.Scene {
       if (s.sleept || Math.hypot(hier.x - s.startScherm.x, hier.y - s.startScherm.y) > 16) return;
       const ding = bouw.bij(this.opKaart(hier.x, hier.y), 26 / this.spel.zoom);
       if (ding && bouw.maakPoort(ding)) geluid.speel('houtLeggen');
+    } else if (s.modus === 'muurtoren') {
+      // Een muurtoren (sinds 0.29.0): een korte tik op een stuk muur zet er een toren op (midden op het stuk). Een tik
+      // op een toren die nog niet af is, haalt hem weer weg.
+      const hier = this.cameras.main.getWorldPoint(p.x, p.y);
+      if (s.sleept || Math.hypot(hier.x - s.startScherm.x, hier.y - s.startScherm.y) > 16) return;
+      const ding = bouw.bij(this.opKaart(hier.x, hier.y), 26 / this.spel.zoom);
+      if (ding?.soort === 'muurtoren' && !ding.af) bouw.weg(ding);
+      else if (ding && bouw.plaatsMuurtoren(ding)) geluid.speel('houtLeggen');
     } else if (s.modus === 'weg') {
       const hier = this.cameras.main.getWorldPoint(p.x, p.y);
       if (s.sleept || Math.hypot(hier.x - s.startScherm.x, hier.y - s.startScherm.y) > 16) return;
@@ -2968,6 +2991,8 @@ export class HudScene extends Phaser.Scene {
       // Sinds 0.21.0.
       enDicht(t.geefPistool, () => this.spel.geefPistool()),
       enDicht(t.bouwTaakgebouwen, () => this.spel.bouwTaakgebouwen()),
+      // Sinds 0.29.0: twee muurtorens (op een ommuring als er nog geen muur is) en een uitkijktoren.
+      enDicht(t.bouwTorens, () => this.spel.bouwTorens()),
       // Sinds 0.24.0: alle bouwwerken op de helft van hun leven, om herstellen te testen.
       enDicht(t.allesBeschadigen, () => this.spel.herstellen.allesBeschadigen()),
       // Sinds 0.25.0: het opgeslagen spel weg (bij het volgende bewaren komt er weer een).

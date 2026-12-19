@@ -217,6 +217,25 @@ export const instellingen = {
    * - Barak (nacht): bewakers slapen overdag en verdedigen 's nachts. Heeft een wapen uit de wapenkamer nodig.
    * - Verzamelpost (dag): doorzoekt de lichamen van de vorige nacht en brengt de buit naar de juiste plek.
    */
+  /**
+   * De houten muurtoren (sinds 0.29.0, K17): een vierkant platform midden op een stuk muur (maat in gebouwMaten). Wie
+   * erop staat (de held, een bewaker) schiet verder; zombies raken hem daar niet en slaan de toren. Plek voor 1 bewaker.
+   */
+  muurtoren: {
+    hout: 16, //       zoveel hout kost hij (een stuk muur: 8)
+    leven: 300, //     zoveel schade kan hij hebben (een stuk muur: 120); herstellen zoals andere bouwwerken
+    bereik: 1.35, //   wie erop staat, schiet zoveel verder (op een heuvel nog eens heuvelBereik erbij)
+    afstand: 100, //   zo ver (midden tot midden) moeten twee muurtorens uit elkaar staan
+  },
+  /**
+   * De uitkijktoren (sinds 0.29.0): los te bouwen, hoog op palen; zombies lopen eronder door. Hij ziet ver (vanaf een
+   * heuvel nog verder, heuvelBereik). Wachters komen later (deel F).
+   */
+  uitkijktoren: {
+    hout: 20, //       zoveel hout kost hij
+    zicht: 560, //     zo ver ziet hij (beeldpunten)
+    zichtTonen: 3, //  een tik op de toren laat zijn zicht zoveel seconden zien
+  },
   taken: {
     werkplekken: 2, //      zoveel werkplekken heeft elk taakgebouw (later uit te bouwen)
     ingangStrook: 26, //    de vrije strook vóór de ingang
@@ -256,6 +275,7 @@ export const instellingen = {
     verzamelpost: { breed: 2, diep: 2 },
     werkplaats: { breed: 3, diep: 2 },
     barak: { breed: 3, diep: 2 },
+    muurtoren: { breed: 0.875, diep: 0.875 }, // sinds 0.29.0: midden op een stuk muur, steekt aan beide kanten uit
   },
 
   opslag: {
@@ -643,6 +663,7 @@ export const instellingen = {
     fakkelsAantal: 10, //           knop "+10 fakkels" (sinds 0.19.0): zoveel losse fakkels in een kring rond het kamp
     fakkelsStraal: 420, //          zo ver van het vuur staat die kring
     taakgebouwenAfstand: 330, //    "Bouw taakgebouwen" (sinds 0.21.0): zo ver van het vuur (schuin, in vier richtingen)
+    uitkijkAfstand: 260, //        "Bouw torens" (sinds 0.29.0): de uitkijktoren zo ver rechtsboven het vuur
     ringStraal: 230, //             knop "Ommuring rond het vuur" (sinds 0.16.0): zo ver van het vuur staat de ring
     verschijnplekkenSeconden: 5, // en zo lang
     verschijnplekkenZoom: 0.15, //  zo ver uitgezoomd (verder dan normaal), zodat je ze ziet

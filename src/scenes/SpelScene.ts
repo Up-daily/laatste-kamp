@@ -18,6 +18,7 @@ import { Lichamen, type Lichaam } from '../systemen/Lichamen';
 import { Ervaring, type Verbetering } from '../systemen/Ervaring';
 import type { Zombie } from '../figuren/Zombie';
 import { Snippers, tril } from '../stijl/gevoel';
+import { palet } from '../stijl/palet';
 import { scherm, SCHERM_VERANDERD } from '../scherm';
 import { isTestmodus } from '../systemen/proefomgeving';
 import { Bos, type Boom } from '../systemen/Bos';
@@ -130,6 +131,8 @@ export class SpelScene extends Phaser.Scene {
   muurloop!: Muurloop;
   /** De stromingskaart (sinds 0.26.0): één routekaart voor alle zombies. */
   stroming!: Stroming;
+  /** Hoe ver een uitkijktoren kijkt (sinds 0.29.0; even zichtbaar na een tik). */
+  private zichtCirkel: Phaser.GameObjects.Graphics | null = null;
   bos!: Bos;
   /** Het geschilderde landschap (sinds 0.27.0): alleen wat in beeld is, wordt getekend. */
   private landBeeld!: LandschapBeeld;
@@ -272,6 +275,8 @@ export class SpelScene extends Phaser.Scene {
     this.munten = new Munten(this, DIEPTE.munten);
     this.lichamen = new Lichamen(this, DIEPTE.lichamen);
     this.bouw = new Bouwwerken(this, DIEPTE.bouw, this.bos, this.kamp, this.vuur, (x, y, n) => this.stammen.strooi(x, y, n));
+    // De uitkijktoren (sinds 0.29.0) is hoog: zombies en de held lopen eronder door, zoals onder een boomkruin.
+    this.bouw.hoogDiepte = DIEPTE.bomen;
     this.zombies.muren = this.bouw;
     this.bouw.legSteenBlokken = (x, y, n) => this.stammen.legSteen(x, y, n);
     // Een nieuw spel begint zonder bruggen (het landschap is gedeeld; sinds 0.26.0).
@@ -325,6 +330,12 @@ export class SpelScene extends Phaser.Scene {
               }
             }
           }
+          // De muurtorens (sinds 0.29.0): ze steken aan beide kanten uit de muur; daar lopen zombies omheen.
+          for (const d of bouw.torenDelen) {
+            for (let vy = Math.floor(d.ay / cel); vy <= Math.floor(d.by / cel); vy++) {
+              for (let vx = Math.floor(d.ax / cel); vx <= Math.floor(d.bx / cel); vx++) if (puntInDeel(d, (vx + 0.5) * cel, (vy + 0.5) * cel)) markeer(vx, vy);
+            }
+          }
         },
         kenmerk: gebouwKenmerk,
       },
@@ -345,8 +356,9 @@ export class SpelScene extends Phaser.Scene {
       this.vuur,
       ...this.tenten.lijst,
       this.proviand.midden,
-      // Losse fakkels tellen niet: die staan vaak buiten, als lokaas (sinds 0.19.0).
-      ...this.bouw.lijst.filter((b) => b.soort !== 'muur' && b.soort !== 'fakkel'),
+      // Losse fakkels tellen niet: die staan vaak buiten, als lokaas (sinds 0.19.0). Torens ook niet (sinds 0.29.0): een
+      // muurtoren staat op de muur zelf, een uitkijktoren vaak buiten.
+      ...this.bouw.lijst.filter((b) => b.soort !== 'muur' && b.soort !== 'fakkel' && b.soort !== 'muurtoren' && b.soort !== 'uitkijktoren'),
     ], DIEPTE.bouw);
     this.muurloop.held = this.held;
     // Het looprooster van mensen (sinds 0.26.4): ook gebouwen, het vuur en de rotsen, zodat overlevenden er echt omheen lopen.
@@ -406,7 +418,7 @@ export class SpelScene extends Phaser.Scene {
     ov.schiet = (o, z) => {
       const hoek = Math.atan2(z.y - o.y, z.x - o.x);
       const w = instellingen.overlevenden.wapen;
-      this.kogels.vuur(o.x + Math.cos(hoek) * 12, o.y + Math.sin(hoek) * 12, hoek, o.opMuur, w.schade, w.bereik * landschap.bereikFactor(o.x, o.y));
+      this.kogels.vuur(o.x + Math.cos(hoek) * 12, o.y + Math.sin(hoek) * 12, hoek, o.opMuur, w.schade, w.bereik * this.bouw.reikFactor(o.x, o.y, o.opMuur));
       geluid.speel('schot', o, instellingen.overlevenden.schotVolume);
     };
     // Taken (sinds 0.21.0): dagwerk, gereedschap en wapens. Wie slaapt (in zijn tent), laten zombies met rust.
@@ -511,7 +523,7 @@ export class SpelScene extends Phaser.Scene {
     const slag = nood ? wapens[nood] : wapen;
     if (actie === 'schiet') {
       const loop = this.held.loopPunt();
-      this.kogels.vuur(loop.x, loop.y, this.held.hoek, this.held.opMuur, vuurwapen.schade, vuurwapen.bereik * landschap.bereikFactor(this.held.x, this.held.y));
+      this.kogels.vuur(loop.x, loop.y, this.held.hoek, this.held.opMuur, vuurwapen.schade, vuurwapen.bereik * this.bouw.reikFactor(this.held.x, this.held.y, this.held.opMuur));
       geluid.speel('schot', this.held);
     } else if (actie === 'slag' && doel) {
       geluid.speel(slag === wapens.bijl ? 'bijl' : 'mes', this.held);
@@ -591,8 +603,9 @@ export class SpelScene extends Phaser.Scene {
    */
   private kiesDoel(): { doel: Zombie | null; nood: WapenNaam | null } {
     const { x, y } = this.held;
-    // Vanaf een heuvel schiet hij verder (verborgen, sinds 0.26.0). Het slagwapen reikt niet verder.
-    const bereik = this.held.wapen.soort === 'schiet' ? this.held.wapen.bereik * landschap.bereikFactor(x, y) : this.held.wapen.bereik;
+    // Vanaf een heuvel schiet hij verder (verborgen, sinds 0.26.0), en op een muurtoren ook (0.29.0). Het slagwapen
+    // reikt niet verder.
+    const bereik = this.held.wapen.soort === 'schiet' ? this.held.wapen.bereik * this.bouw.reikFactor(x, y, this.held.opMuur) : this.held.wapen.bereik;
     // Op de grond schiet of slaat hij niet over of door een muur; op de muur wel (sinds 0.16.0).
     // Sinds 0.23.0 ook niet door een tent of gebouw (daar blijft de kogel in steken). Nooit door een berg (0.26.0).
     const vrij =
@@ -1576,8 +1589,8 @@ export class SpelScene extends Phaser.Scene {
    * niet over of door een muur (dezelfde regel als de held); op de muur wel.
    */
   zombieInZicht(x: number, y: number, bereik: number, boven: boolean): Zombie | null {
-    // Vanaf een heuvel verder (verborgen, sinds 0.26.0); nooit door een berg.
-    bereik *= landschap.bereikFactor(x, y);
+    // Vanaf een heuvel verder (verborgen, sinds 0.26.0), op een muurtoren ook (0.29.0); nooit door een berg.
+    bereik *= this.bouw.reikFactor(x, y, boven);
     if (boven || (!this.bouw.erZijnMuren && !this.erZijnGebouwen)) return this.zombies.dichtstbij(x, y, bereik, (z) => !landschap.bergTussen(x, y, z.x, z.y));
     return this.zombies.dichtstbij(x, y, bereik, (z) => this.vrijeLijn(x, y, z.x, z.y));
   }
@@ -1656,6 +1669,28 @@ export class SpelScene extends Phaser.Scene {
     this.held.x = x;
     this.held.y = v.y;
     this.cameras.main.centerOn(x, v.y);
+  }
+
+  /** Testmenu (sinds 0.29.0): twee muurtorens op de muur (eerst een ommuring als er geen muur is) en een uitkijktoren. */
+  bouwTorens(): number {
+    return this.bouw.testTorens(this.vuur.x, this.vuur.y);
+  }
+
+  /**
+   * Een tik op een uitkijktoren (sinds 0.29.0): even zien hoe ver hij kijkt (vanaf een heuvel verder). Een cirkel die
+   * na een paar seconden vervaagt. Wachters die er 's nachts zombies mee spotten, komen later (deel F).
+   */
+  toonZicht(b: { x: number; y: number }): void {
+    const straal = this.bouw.zichtVan(b);
+    this.zichtCirkel ??= this.add.graphics().setDepth(DIEPTE.sfeer + 1);
+    const g = this.zichtCirkel;
+    this.tweens.killTweensOf(g);
+    g.clear();
+    g.fillStyle(palet.gloed.getal, 0.07).fillCircle(b.x, b.y, straal);
+    // Een even dikke rand op het scherm, ook als je ver uitzoomt.
+    g.lineStyle(2.5 / Math.max(0.2, this.cameras.main.zoom), palet.gloed.getal, 0.85).strokeCircle(b.x, b.y, straal);
+    g.setAlpha(1).setVisible(true);
+    this.tweens.add({ targets: g, alpha: 0, delay: instellingen.uitkijktoren.zichtTonen * 1000, duration: 600, onComplete: () => g.setVisible(false) });
   }
 
   /** Testmenu (sinds 0.21.0): een houthakkershut, werkplaats, barak en verzamelpost bij het kamp, meteen af. */

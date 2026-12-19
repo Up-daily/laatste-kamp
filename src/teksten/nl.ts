@@ -157,6 +157,9 @@ export const teksten = {
     steenMuur: 'Stenen muur',
     fakkel: 'Fakkel',
     brug: 'Brug',
+    // Sinds 0.29.0 (K17).
+    muurtoren: 'Muurtoren',
+    uitkijktoren: 'Uitkijktoren',
     afbreken: 'Afbreken?',
     afbrekenJa: 'Afbreken',
     afbrekenNee: 'Nee',
@@ -279,6 +282,7 @@ export const teksten = {
     geefBijl: 'Geef de hakbijl',
     geefPistool: 'Geef pistool',
     bouwTaakgebouwen: 'Bouw taakgebouwen',
+    bouwTorens: 'Bouw torens',
     allesBeschadigen: 'Alles beschadigen',
     opslagWissen: 'Opgeslagen spel wissen',
     naarRivier: 'Spring naar de rivier',
