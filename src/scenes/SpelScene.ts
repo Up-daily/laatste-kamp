@@ -71,8 +71,13 @@ export const OVERLEVENDE_DOOD = 'overlevende-dood';
 export const OVERLEVENDEN_WEG = 'overlevenden-weg';
 /** Een wachtende overlevende is aangevallen en weggerend (sinds 0.18.0). */
 export const OVERLEVENDE_GEVLUCHT = 'overlevende-gevlucht';
-/** Iets nieuws gevonden om vast te houden (bijvoorbeeld 'bijl'). */
+/**
+ * Iets nieuws gevonden (bijvoorbeeld 'bijl'). Tweede waarde (sinds 0.21.0): komt het in zijn handen (true) of neemt
+ * hij het mee voor de wapenkamer (false).
+ */
 export const GEREEDSCHAP = 'gereedschap';
+/** Een hakbijl die hij niet kan dragen, blijft in het lichaam liggen (sinds 0.21.0). */
+export const BIJL_BLIJFT = 'bijl-blijft';
 
 /** Wat het bord "De zon komt op" laat zien. */
 export interface NachtVerslag {
@@ -772,7 +777,11 @@ export class SpelScene extends Phaser.Scene {
       blijven: snippersBlijvenSeconden,
       vervagen: snippersVervaagSeconden,
     });
-    this.lichamen.leg(zombie.x, zombie.y, hoek, zombie.soort, this.kogelsInLichaam(zombie.volLeven), this.etenVanNacht(), this.lappenInLichaam());
+    const lichaam = this.lichamen.leg(zombie.x, zombie.y, hoek, zombie.soort, this.kogelsInLichaam(zombie.volLeven), this.etenVanNacht(), this.lappenInLichaam());
+    // Zeldzame buit (sinds 0.21.0): af en toe een hakbijl (vanaf de dag van de eerste bijl).
+    const l = instellingen.looten;
+    // (Pas na de dag van de eerste bijl, zodat die eerste echt op die dag komt.)
+    lichaam.bijl = this.nacht > instellingen.held.bijlOpDag && Math.random() < l.bijlKans;
     this.verslagen++;
     this.geefXp(instellingen.ervaring.perZombie, zombie.x, zombie.y);
     zombie.slaap();
@@ -787,7 +796,9 @@ export class SpelScene extends Phaser.Scene {
     // Een al doorzocht lichaam (met alleen nog kogels) doet pas weer mee als de held kogels kwijt is.
     // Net zo met eten: een lichaam met alleen nog eten doet weer mee als de held eten kwijt is.
     const kanKogels = !this.held.kogelsVol || (!!this.bouw.wapenkamer && this.held.kogelsMee < instellingen.wapenkamer.meeDragen);
-    const nogIets = (l: Lichaam) => !l.doorzocht || (l.kogels > 0 && kanKogels) || (l.eten > 0 && !this.held.etenVol);
+    // (Sinds 0.21.0 ook een hakbijl: als hij er geen draagt, of als hij hem mee kan nemen voor de wapenkamer.)
+    const kanBijl = !this.held.heeft('bijl') || !!this.bouw.wapenkamer;
+    const nogIets = (l: Lichaam) => !l.doorzocht || (l.kogels > 0 && kanKogels) || (l.eten > 0 && !this.held.etenVol) || (l.bijl && kanBijl);
     const lichaam = this.magLooten ? this.lichamen.dichtstbij(this.held.x, this.held.y, bereik, nogIets) : null;
     if (lichaam !== this.lootDoel) {
       this.lootDoel = lichaam;
@@ -837,9 +848,13 @@ export class SpelScene extends Phaser.Scene {
     const lappen = lichaam.lappen;
     this.held.lappen += lappen;
     lichaam.lappen = 0;
+    const eersteDoorzoeking = !lichaam.doorzocht;
     lichaam.doorzocht = true;
     for (let i = 0; i < munten; i++) this.muntGepakt(x, y);
-    if (lichaam.kogels <= 0 && lichaam.eten <= 0) this.lichamen.weg(lichaam);
+    // De gegarandeerde tweede hakbijl (sinds 0.21.0): in het eerste lichaam dat hij loot op de dag na de eerste bijl.
+    if (eersteDoorzoeking && this.fase !== 'nacht' && this.bijlGehad && !this.tweedeBijl && this.nacht >= this.eersteBijlNacht + instellingen.held.tweedeBijlNaDagen) lichaam.bijl = true;
+    if (lichaam.bijl) this.vondBijl(lichaam);
+    if (lichaam.kogels <= 0 && lichaam.eten <= 0 && !lichaam.bijl && !lichaam.pistool) this.lichamen.weg(lichaam);
     this.lootDoel = null;
     this.lootDeel = 0;
     this.lootBalk.beeld.setVisible(false);
@@ -950,6 +965,13 @@ export class SpelScene extends Phaser.Scene {
       wk.inhoud += h.kogelsMee;
       h.kogelsMee = 0;
       anders = true;
+    }
+    // Gereedschap en wapens die hij meenam (sinds 0.21.0).
+    if (h.bijlenMee > 0 || h.pistolenMee > 0) {
+      wk.bijlen = (wk.bijlen ?? 0) + h.bijlenMee;
+      wk.pistolen = (wk.pistolen ?? 0) + h.pistolenMee;
+      h.bijlenMee = 0;
+      h.pistolenMee = 0;
     }
     const tekort = instellingen.held.maxKogels - h.kogels;
     if (tekort > 0 && wk.inhoud > 0) {
@@ -1080,8 +1102,32 @@ export class SpelScene extends Phaser.Scene {
   /** De hakbijl krijgen (bij het eerste lichaam dat je op dag 5 loot, of via het testmenu), als hij hem nog niet heeft. */
   geefBijl(): void {
     if (!this.held.krijg('bijl')) return;
+    if (!this.bijlGehad) this.eersteBijlNacht = this.nacht;
     this.bijlGehad = true;
-    this.events.emit(GEREEDSCHAP, 'bijl');
+    this.events.emit(GEREEDSCHAP, 'bijl', true);
+  }
+
+  /** Op welke dag de eerste hakbijl kwam, en of de tweede (gegarandeerde) er al is (sinds 0.21.0). */
+  private eersteBijlNacht = 0;
+  private tweedeBijl = false;
+
+  /**
+   * Een hakbijl in een lichaam (sinds 0.21.0). Draagt de held er geen, dan pakt hij hem. Draagt hij er al een: met
+   * een wapenkamer neemt hij hem mee daarheen, zonder blijft hij in het lichaam liggen (een looter of de held haalt
+   * hem later).
+   */
+  private vondBijl(lichaam: Lichaam): void {
+    this.tweedeBijl ||= this.bijlGehad;
+    if (!this.held.heeft('bijl')) {
+      lichaam.bijl = false;
+      this.geefBijl();
+    } else if (this.bouw.wapenkamer) {
+      lichaam.bijl = false;
+      this.held.bijlenMee++;
+      this.events.emit(GEREEDSCHAP, 'bijl', false);
+    } else {
+      this.events.emit(BIJL_BLIJFT);
+    }
   }
 
   /**
@@ -1278,6 +1324,8 @@ export class SpelScene extends Phaser.Scene {
     this.lichamen.ruimOp();
     this.muntenTotaal = instellingen.start.munten;
     this.bijlGehad = false;
+    this.eersteBijlNacht = 0;
+    this.tweedeBijl = false;
     this.held.kogels = instellingen.start.kogels;
     this.held.beginOpnieuw();
     // Game over: ervaringspunten en verbeteringen voorlopig terug naar nul (besluit 10: alleen kaarten blijven).

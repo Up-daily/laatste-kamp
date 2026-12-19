@@ -57,7 +57,7 @@ export class Lichamen {
   }
 
   /** Een zombie valt dood neer op (x, y); hij viel in richting `hoek`. */
-  leg(x: number, y: number, hoek: number, soort: ZombieNaam, kogels: number, eten = 0, lappen = 0): void {
+  leg(x: number, y: number, hoek: number, soort: ZombieNaam, kogels: number, eten = 0, lappen = 0): Lichaam {
     if (this.lijst.length >= instellingen.zombies.maxLichamen) this.weg(this.lijst[0]);
     const hergebruik = this.vrij.findIndex((l) => l.soort === soort);
     let lichaam = hergebruik >= 0 ? this.vrij.splice(hergebruik, 1)[0] : undefined;
@@ -84,6 +84,7 @@ export class Lichamen {
       ease: 'Quad.easeOut',
     });
     this.lijst.push(lichaam);
+    return lichaam;
   }
 
   /** Eén lichaam weghalen (na het looten). */

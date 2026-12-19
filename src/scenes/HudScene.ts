@@ -43,6 +43,7 @@ import {
   OVERLEVENDEN_WEG,
   OVERLEVENDE_GEVLUCHT,
   GEREEDSCHAP,
+  BIJL_BLIJFT,
   XP,
   DAG_BEGONNEN,
   GAME_OVER,
@@ -278,6 +279,7 @@ export class HudScene extends Phaser.Scene {
       [BUIT, this.toonBuit],
       [XP, this.toonXp],
       [GEREEDSCHAP, this.ietsGevonden],
+      [BIJL_BLIJFT, this.bijlBlijft],
       [ETEN_GELEGD, this.etenGelegd],
       [GEGETEN, this.toonGegeten],
       [NIET_GEGETEN, this.toonNietGegeten],
@@ -678,9 +680,14 @@ export class HudScene extends Phaser.Scene {
   }
 
   /** Iets nieuws gevonden (de hakbijl): een melding, en het plaatje groot in beeld met een gloed (B2). */
-  private ietsGevonden(naam: WapenNaam): void {
-    if (naam === 'bijl') this.toonMelding(teksten.bijlGevonden);
-    this.toonVondst(naam, wapens[naam].zeldzaamheid, true);
+  /** Iets gevonden. `inHanden` (sinds 0.21.0): false = hij neemt het mee voor de wapenkamer (het gaat niet naar het vakje). */
+  private ietsGevonden(naam: WapenNaam, inHanden = true): void {
+    if (naam === 'bijl' && inHanden) this.toonMelding(teksten.bijlGevonden);
+    this.toonVondst(naam, wapens[naam].zeldzaamheid, inHanden);
+  }
+
+  private bijlBlijft(): void {
+    this.toonMelding(teksten.bijlBlijft);
   }
 
   /**
@@ -830,7 +837,8 @@ export class HudScene extends Phaser.Scene {
       dragen: t.dragen(ervaring.dragen),
     };
     // "Dragen" is verborgen tot de held de hakbijl heeft (besluit 15): daarvoor draagt hij geen stammen.
-    const zichtbaar = verbeteringen.filter((soort) => soort !== 'dragen' || this.spel.held.heeft('bijl'));
+    // (Sinds 0.21.0: zodra hij ooit een bijl had, ook als hij hem afgaf aan een houthakkershut.)
+    const zichtbaar = verbeteringen.filter((soort) => soort !== 'dragen' || this.spel.bijlGehad);
     zichtbaar.forEach((soort, i) => {
       const y = -38 + i * 52;
       const naam = this.pasIn(this.tekst(waarde[soort], letters.typemachine, 15, palet.oudPapier.hex).setOrigin(0, 0.5).setPosition(-132, y).setShadow(1, 1, palet.nachtzwart.hex, 0, false, true), 146);
