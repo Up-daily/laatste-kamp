@@ -104,6 +104,8 @@ export const teksten = {
     bijl: 'Hakbijl',
     /** Sinds 0.30.0: geen wapen, maar hij staat in dezelfde rij namen (vondst, kaart, verzamelmenu). */
     lantaarn: 'Lantaarn',
+    /** Sinds 0.31.0: voor een wachter in de uitkijktoren. */
+    radio: 'Radio',
   },
   /** De regels op een voorwerpkaart (sinds 0.30.0). */
   kaart: {
@@ -127,6 +129,8 @@ export const teksten = {
   /** Sinds 0.21.0: hij draagt er al een en er is geen wapenkamer; de bijl blijft in het lichaam. */
   bijlBlijft: 'Je draagt al een hakbijl',
   pistoolBlijft: 'Je draagt al een pistool',
+  /** Sinds 0.31.0: een radio blijft liggen (geen wapenkamer, of die is vol). */
+  radioBlijft: 'De radio blijft liggen: geen plek in een wapenkamer',
   /** De zeldzaamheid onder een gevonden voorwerp. */
   zeldzaamheid: {
     gewoon: 'Gewoon',
@@ -303,6 +307,7 @@ export const teksten = {
     bouwTaakgebouwen: 'Bouw taakgebouwen',
     bouwTorens: 'Bouw torens',
     geefLantaarn: 'Geef lantaarn',
+    geefRadio: 'Geef radio',
     allesBeschadigen: 'Alles beschadigen',
     opslagWissen: 'Opgeslagen spel wissen',
     naarRivier: 'Spring naar de rivier',

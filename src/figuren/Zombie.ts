@@ -41,6 +41,11 @@ export class Zombie {
   slaat = false;
   /** Bij zonsopgang: hij vlucht naar de rand van de kaart, valt niet meer aan en laat niets achter. */
   vluchtend = false;
+  /**
+   * Gemeld door een wachter met een radio (sinds 0.31.0, deel F): hij liep in het licht binnen het zicht van een
+   * uitkijktoren. Je ziet een groene pijl naar hem (en een tekentje erboven), ook als hij daarna het donker in loopt.
+   */
+  gemeld = false;
   /** Het stuk muur waar hij tegenaan staat (en op slaat), of null. */
   muur: Bouwwerk | null = null;
   /** Waar hij heen gaat: het vuur, of de held als die dichtbij is. */
@@ -103,6 +108,7 @@ export class Zombie {
     this.klappenPerSeconde = soort.klappenPerSeconde;
     this.slaat = false;
     this.vluchtend = false;
+    this.gemeld = false;
     this.doel = 'vuur';
     this.licht = null;
     this.zietHeld = true;

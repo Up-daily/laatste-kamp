@@ -33,7 +33,7 @@ import { Voorraden, VOORRADEN_SCHIK } from '../menu/Voorraden';
 import { geluid } from '../systemen/Geluid';
 import { meting, zetRust } from '../systemen/zuinig';
 import type { Bouwwerk, GebouwSoort, Vorm } from '../systemen/Bouwwerken';
-import { isTaak, TAAK_SOORTEN } from '../systemen/taaksoort';
+import { isTaak, isWerkplek, TAAK_SOORTEN } from '../systemen/taaksoort';
 import { scherm, isDwars, SCHERM_VERANDERD, zetToetsenbordOpen } from '../scherm';
 import { Invoervelden, Naamveld } from '../menu/Invoervelden';
 import type { Overlevende } from '../systemen/Overlevenden';
@@ -87,7 +87,7 @@ const VUUR_REGEL = 26;
 /** Breedte van de rij dagknoppen (Held, Bouwen, Start de nacht). */
 const DAG_RIJ = 380;
 /** De maat van het verzamelmenu (sinds 0.30.0). */
-const VERZAMEL_BORD = { breedte: 330, hoogte: 400 };
+const VERZAMEL_BORD = { breedte: 330, hoogte: 458 }; // (sinds 0.31.0 een rij hoger: de radio)
 /** Nooit meer munten tegelijk in de lucht naar de teller; de rest telt meteen. */
 const MAX_VLIEGENDE_MUNTEN = 60;
 /** De gewone breedte van het meldingbordje; een langere tekst maakt het breder. */
@@ -116,6 +116,9 @@ export class HudScene extends Phaser.Scene {
   private readonly vliegMunten: Phaser.GameObjects.Image[] = [];
   private rijOnder = 0;
   private readonly pijltjes: Phaser.GameObjects.Image[] = [];
+  /** Sinds 0.31.0: groene pijlen en tekentjes naar zombies die een wachter met een radio meldde (hergebruikt). */
+  private readonly meldPijlen: Phaser.GameObjects.Image[] = [];
+  private readonly meldTekens: Phaser.GameObjects.Image[] = [];
   /** Grote rode pijl naar het vuur, als het buiten beeld wordt aangevallen. */
   private vuurPijl!: Phaser.GameObjects.Image;
   /** Pijl aan de schermrand naar een overlevende die aan de rand van het bos wacht (B7). */
@@ -816,6 +819,8 @@ export class HudScene extends Phaser.Scene {
   /** De regels van een voorwerpkaart: per eigenschap een naam en een getal, op een donker plankje met een rand in de kleur van de zeldzaamheid. */
   private maakKaartRegels(naam: VoorwerpNaam, z: Zeldzaamheid): Phaser.GameObjects.Container {
     const regels = eigenschappen(naam, z);
+    // (Zonder getallen, zoals de radio: geen kaartje.)
+    if (regels.length === 0) return this.add.container(0, 0);
     const breedte = 176;
     const regel = 22;
     const hoog = regels.length * regel + 12;
@@ -837,8 +842,8 @@ export class HudScene extends Phaser.Scene {
     return taal() === 'nl' ? tekst.replace('.', ',') : tekst;
   }
 
-  private bijlBlijft(naam: WapenNaam): void {
-    this.toonMelding(naam === 'pistool' ? teksten.pistoolBlijft : teksten.bijlBlijft);
+  private bijlBlijft(naam: WapenNaam | 'radio'): void {
+    this.toonMelding(naam === 'pistool' ? teksten.pistoolBlijft : naam === 'radio' ? teksten.radioBlijft : teksten.bijlBlijft);
   }
 
   /**
@@ -1074,10 +1079,11 @@ export class HudScene extends Phaser.Scene {
       this.toonProviandBord();
       return;
     }
-    // Een uitkijktoren (sinds 0.29.0): even zien hoe ver hij kijkt.
+    // Een uitkijktoren (sinds 0.29.0): even zien hoe ver hij kijkt, en (sinds 0.31.0) wie er wachter is.
     const uitkijk = this.spel.bouw.uitkijktorenBij(plek, instellingen.taken.tikBereik / this.spel.zoom);
     if (uitkijk) {
       this.spel.toonZicht(uitkijk);
+      this.toonAanstelBord(uitkijk);
       return;
     }
     // Een wapenkamer (sinds 0.23.0): kogels meenemen of erin leggen.
@@ -1095,8 +1101,10 @@ export class HudScene extends Phaser.Scene {
     // Overdag (sinds 0.23.0): tik op een overlevende voor zijn bordje (naam en werk).
     // 's Nachts (sinds 0.18.0): tik op een overlevende om hem te kiezen, en daarna op de muur om hem erheen te sturen.
     const ov = this.spel.overlevenden;
-    const wie = ov.bij(plek, instellingen.overlevenden.tikBereik / this.spel.zoom);
-    if (this.spel.fase !== 'nacht') {
+    const dag = this.spel.fase !== 'nacht';
+    // (Overdag op iedereen die wakker is, sinds 0.31.0; 's nachts alleen op een bewaker.)
+    const wie = ov.bij(plek, instellingen.overlevenden.tikBereik / this.spel.zoom, !dag);
+    if (dag) {
       if (wie && wie.stand !== 'wacht') this.toonMensBord(wie);
       return;
     }
@@ -1493,14 +1501,16 @@ export class HudScene extends Phaser.Scene {
    */
   toonAanstelBord(b: Bouwwerk): void {
     this.sluitAanstelBord();
-    if (!isTaak(b.soort)) return;
+    if (!isWerkplek(b.soort)) return;
     const spel = this.spel;
     const ov = spel.overlevenden;
     const t = teksten.taken;
     this.joystick.loslaten();
     this.toonBouwLaag();
     const werkers = ov.bezetting(b);
-    const plekken = instellingen.taken.werkplekken;
+    // (Een uitkijktoren heeft één plek: de wachter, sinds 0.31.0.)
+    const plekken = ov.werkplekken(b);
+    const toren = b.soort === 'uitkijktoren';
     const vol = werkers.length >= plekken;
     const kandidaten = ov.lijst.filter((o) => o.stand !== 'wacht' && !werkers.includes(o));
     const hut = b.soort === 'houthakkershut';
@@ -1546,9 +1556,10 @@ export class HudScene extends Phaser.Scene {
       const ry = y + 21;
       const vak = this.add.rectangle(0, ry, breedte - 60, 42, palet.nachtzwart.getal, 0.35).setStrokeStyle(2, palet.nachtzwart.getal, 0.6);
       delen.push(vak);
-      // Houthakkershut: een hakbijl per werkplek (vaag als er geen is).
+      // Houthakkershut: een hakbijl per werkplek (vaag als er geen is). Uitkijktoren: heeft de wachter een radio?
       if (hut) delen.push(icoon(this, 'hakbijl', 30).setPosition(-breedte / 2 + 50, ry).setAlpha(bijlen[i] ? 1 : 0.22));
-      const naamX = -breedte / 2 + (hut ? 72 : 44);
+      if (toren) delen.push(icoon(this, 'radio', 30).setPosition(-breedte / 2 + 50, ry).setAlpha(o?.radio ? 1 : 0.22));
+      const naamX = -breedte / 2 + (hut || toren ? 72 : 44);
       if (!o) {
         delen.push(this.tekst(t.vrij, letters.marker, 20, palet.oudPapier.hex).setAlpha(0.5).setOrigin(0.5).setPosition(0, ry));
       } else {
@@ -1576,7 +1587,7 @@ export class HudScene extends Phaser.Scene {
       // Werkt hij al ergens (sinds 0.24.1)? Dan het icoon van dat gebouw op de hoek van zijn knop. Kies je hem toch,
       // dan stapt hij over (na het slapen, zoals altijd bij een wissel).
       const werk = ov.doelGebouw(o);
-      if (werk && isTaak(werk.soort)) {
+      if (werk && isWerkplek(werk.soort)) {
         const hoek = this.add.circle(kx + 42, ky - 15, 12, palet.nachtzwart.getal, 0.85).setStrokeStyle(2, palet.gloed.getal, 1);
         delen.push(hoek, icoon(this, werk.soort, 20).setPosition(kx + 42, ky - 15));
       }
@@ -1606,7 +1617,7 @@ export class HudScene extends Phaser.Scene {
     // Waar hij werkt (en waar hij na het slapen gaat werken).
     const werk = o.werkGebouw;
     const wy = boven + 104;
-    if (werk && isTaak(werk.soort)) {
+    if (werk && isWerkplek(werk.soort)) {
       delen.push(icoon(this, werk.soort, 34).setPosition(-breedte / 2 + 44, wy));
       delen.push(this.pasIn(this.tekst(teksten.bouwen[werk.soort], letters.marker, 22, palet.oudPapier.hex).setOrigin(0, 0.5).setPosition(-breedte / 2 + 70, wy), breedte - 100));
     } else {
@@ -1614,7 +1625,7 @@ export class HudScene extends Phaser.Scene {
     }
     const straks = ov.doelGebouw(o);
     if (o.gepland !== undefined && straks !== werk) {
-      const naar = straks && isTaak(straks.soort) ? teksten.bouwen[straks.soort] : t.geenTaak;
+      const naar = straks && isWerkplek(straks.soort) ? teksten.bouwen[straks.soort] : t.geenTaak;
       delen.push(this.pasIn(this.tekst(`${t.naSlapen}: ${naar}`, letters.marker, 16, palet.gloed.hex).setOrigin(0.5).setPosition(0, wy + 28), breedte - 40));
     }
     delen.push(this.knop(t.sluiten, 140, 46, 18, () => this.sluitMensBord()).setY(boven + hoogte - 38));
@@ -1675,12 +1686,14 @@ export class HudScene extends Phaser.Scene {
     const bord = uiterlijk.bord(this, breedte, hoogte, kop);
     kop.setY(boven + 34);
     const delen: Phaser.GameObjects.GameObject[] = [bord];
-    // Wat er verder in ligt: pistolen en hakbijlen.
+    // Wat er verder in ligt: pistolen, hakbijlen en (sinds 0.31.0) radio's.
     const vy = boven + 74;
-    delen.push(tekenPistool(this.add.graphics()).setScale(1.1).setPosition(-70, vy));
-    delen.push(this.tekst(String(spel.bouw.inWapenkamers('pistolen')), letters.stencil, 22, palet.oudPapier.hex).setOrigin(0, 0.5).setPosition(-48, vy));
-    delen.push(icoon(this, 'hakbijl', 30).setPosition(30, vy));
-    delen.push(this.tekst(String(spel.bouw.inWapenkamers('bijlen')), letters.stencil, 22, palet.oudPapier.hex).setOrigin(0, 0.5).setPosition(50, vy));
+    delen.push(tekenPistool(this.add.graphics()).setScale(1.1).setPosition(-106, vy));
+    delen.push(this.tekst(String(spel.bouw.inWapenkamers('pistolen')), letters.stencil, 22, palet.oudPapier.hex).setOrigin(0, 0.5).setPosition(-84, vy));
+    delen.push(icoon(this, 'hakbijl', 30).setPosition(-14, vy));
+    delen.push(this.tekst(String(spel.bouw.inWapenkamers('bijlen')), letters.stencil, 22, palet.oudPapier.hex).setOrigin(0, 0.5).setPosition(6, vy));
+    delen.push(icoon(this, 'radio', 30).setPosition(72, vy));
+    delen.push(this.tekst(String(spel.bouw.inWapenkamers('radios')), letters.stencil, 22, palet.oudPapier.hex).setOrigin(0, 0.5).setPosition(92, vy));
     // De kogels: bij je en in de wapenkamer.
     const links = -breedte / 2 + 30;
     const bijJe = this.tekst('', letters.stencil, 22, palet.oudPapier.hex).setOrigin(1, 0.5).setPosition(breedte / 2 - 30, boven + 116);
@@ -3248,6 +3261,7 @@ export class HudScene extends Phaser.Scene {
       // Sinds 0.29.0: twee muurtorens (op een ommuring als er nog geen muur is) en een uitkijktoren.
       enDicht(t.bouwTorens, () => this.spel.bouwTorens()),
       enDicht(t.geefLantaarn, () => this.spel.geefLantaarn()),
+      enDicht(t.geefRadio, () => this.spel.geefRadio()),
       // Sinds 0.24.0: alle bouwwerken op de helft van hun leven, om herstellen te testen.
       enDicht(t.allesBeschadigen, () => this.spel.herstellen.allesBeschadigen()),
       // Sinds 0.25.0: het opgeslagen spel weg (bij het volgende bewaren komt er weer een).
@@ -3338,13 +3352,25 @@ export class HudScene extends Phaser.Scene {
     // De TEST-knop linksonder: daar mogen geen pijltjes overheen vallen.
     const knop = this.testKnop ? this.testKnop.getBounds() : null;
     let n = 0;
+    // Gemelde zombies (sinds 0.31.0): een grote groene pijl aan de rand, en in beeld een tekentje erboven.
+    let gemeld = 0;
+    let tekens = 0;
+    const { maxTekens } = instellingen.wachter;
+    const alleenGemeld = instellingen.pijltjes.alleenGemeld;
 
     for (const z of this.spel.zombies.lijst) {
-      if (!z.actief) continue;
+      if (!z.actief || (alleenGemeld && !z.gemeld)) continue;
       // Op het scherm (rekening houdend met hoe ver de speler heeft gezoomd).
       const sx = (z.x - beeld.x) * this.spel.zoom;
       const sy = (z.y - beeld.y) * this.spel.zoom;
-      if (sx > -rand && sx < breedte + rand && sy > -rand && sy < hoogte + rand) continue;
+      if (sx > -rand && sx < breedte + rand && sy > -rand && sy < hoogte + rand) {
+        if (z.gemeld && tekens < maxTekens && sy > this.rijOnder) {
+          const teken = (this.meldTekens[tekens] ??= uiterlijk.meldTeken(this).setDepth(30));
+          teken.setPosition(sx, sy - (instellingen.zombies.straal + 6) * this.spel.zoom).setVisible(true);
+          tekens++;
+        }
+        continue;
+      }
 
       const dx = sx - mx;
       const dy = sy - my;
@@ -3359,19 +3385,24 @@ export class HudScene extends Phaser.Scene {
         else py = knop.top - marge - 4;
       }
 
-      let pijl = this.pijltjes[n];
-      if (!pijl) {
-        pijl = uiterlijk.pijltje(this).setDepth(30);
-        this.pijltjes.push(pijl);
+      let pijl: Phaser.GameObjects.Image;
+      if (z.gemeld) {
+        pijl = this.meldPijlen[gemeld] ??= uiterlijk.meldPijl(this).setDepth(30.5);
+        gemeld++;
+      } else {
+        pijl = this.pijltjes[n] ??= uiterlijk.pijltje(this).setDepth(30);
+        n++;
       }
-      n++;
 
       // Hoe dichterbij, hoe duidelijker.
       const buiten = Math.max(-sx, sx - breedte, -sy, sy - hoogte, 0);
       const alpha = 1 - Phaser.Math.Clamp(buiten / maxAfstand, 0, 1) * 0.65;
-      pijl.setPosition(px, py).setRotation(Math.atan2(dy, dx)).setAlpha(alpha).setVisible(true);
+      // (Een gemelde zombie altijd duidelijk.)
+      pijl.setPosition(px, py).setRotation(Math.atan2(dy, dx)).setAlpha(z.gemeld ? 1 : alpha).setVisible(true);
     }
     for (let i = n; i < this.pijltjes.length; i++) this.pijltjes[i].setVisible(false);
+    for (let i = gemeld; i < this.meldPijlen.length; i++) this.meldPijlen[i].setVisible(false);
+    for (let i = tekens; i < this.meldTekens.length; i++) this.meldTekens[i].setVisible(false);
   }
 
   // ---------------------------------------------------------------- schikken

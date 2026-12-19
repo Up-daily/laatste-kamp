@@ -27,7 +27,8 @@ import { Stammen } from '../systemen/Stammen';
 import { Rotsen, type Rots } from '../systemen/Rotsen';
 import { bewaar, lees } from '../systemen/opslag';
 import { wapens, zeldzaamheden, type WapenNaam, type Zeldzaamheid } from '../config/wapens';
-import { beter, kiesZeldzaamheid, trede } from '../systemen/voorwerpen';
+import { beter, kiesZeldzaamheid, RADIO_ZELD, trede } from '../systemen/voorwerpen';
+import { gezien, type Kijker, type Licht } from '../systemen/uitkijk';
 import { verzameling } from '../systemen/verzameling';
 import { leesZeld } from '../systemen/Lichamen';
 import { Bouwwerken, type Bouwwerk } from '../systemen/Bouwwerken';
@@ -450,6 +451,17 @@ export class SpelScene extends Phaser.Scene {
     ov.wapenTerug = (o) => {
       this.bouw.legInWapenkamers('pistolen', 1, o, undefined, true);
     };
+    // Radio's voor wachters (sinds 0.31.0): uit de wapenkamer waar hij staat, en terug als hij geen wachter meer is.
+    ov.wapenkamerMetRadio = (bij) => this.bouw.wapenkamerMet('radios', bij);
+    ov.neemRadio = (bij) => {
+      const wk = this.bouw.wapenkamerMet('radios', bij ?? undefined);
+      if (!wk || (bij && Math.hypot(bij.x - wk.x, bij.y - wk.y) > instellingen.wachter.pakAfstand)) return false;
+      return this.bouw.neemUitWapenkamers('radios', 1, undefined, wk) > 0;
+    };
+    ov.radioTerug = (o) => {
+      this.bouw.legInWapenkamers('radios', 1, o, undefined, true);
+    };
+    ov.torenDiepte = DIEPTE.bomen;
     // Een hakbijl die een houthakker niet meer nodig heeft: naar de wapenkamer, anders terug in zijn hut.
     ov.bijlTerug = (o) => {
       if (this.bouw.wapenkamer) {
@@ -467,6 +479,7 @@ export class SpelScene extends Phaser.Scene {
         if (b.soort === 'wapenkamer' && b.inhoud > 0) this.bouw.legInWapenkamers('kogels', b.inhoud, b, undefined, true);
         if (b.bijlen) this.bouw.legInWapenkamers('bijlen', b.bijlen, b, undefined, true);
         if (b.pistolen) this.bouw.legInWapenkamers('pistolen', b.pistolen, b, undefined, true);
+        if (b.radios) this.bouw.legInWapenkamers('radios', b.radios, b, undefined, true);
       }
     };
     this.zombies.mensen = () => ov.wakker;
@@ -553,6 +566,7 @@ export class SpelScene extends Phaser.Scene {
     if (!this.werkVuurBij(dt)) this.werkHoutBij(dt);
     this.werkEtenBij(dt);
     this.werkWapenkamerBij();
+    this.werkUitkijkBij(dt);
     this.werkLappenBij();
     this.werkRekruterenBij(dt);
     this.werkOverlevendenBij(dt);
@@ -1012,6 +1026,8 @@ export class SpelScene extends Phaser.Scene {
     lichaam.pistoolZeld = kiesZeldzaamheid(Math.random());
     const lt = instellingen.lantaarn;
     lichaam.lantaarn = this.nacht >= lt.vanafNacht && Math.random() < lt.kans ? kiesZeldzaamheid(Math.random()) : null;
+    // Sinds 0.31.0 (deel F): heel af en toe een radio, voor een wachter in de uitkijktoren.
+    lichaam.radio = this.nacht >= instellingen.radio.vanafNacht && Math.random() < instellingen.radio.kans;
     this.verslagen++;
     this.geefXp(instellingen.ervaring.perZombie, zombie.x, zombie.y);
     zombie.slaap();
@@ -1035,7 +1051,9 @@ export class SpelScene extends Phaser.Scene {
       (l.eten > 0 && !this.held.etenVol) ||
       (l.bijl && (kanBijl || beter(l.bijlZeld, this.held.zeld.bijl))) ||
       (l.pistool && (this.bouw.plekInWapenkamers('pistolen') > this.held.pistolenMee || beter(l.pistoolZeld, this.held.zeld.pistool))) ||
-      (l.lantaarn !== null && beter(l.lantaarn, this.held.lantaarn));
+      (l.lantaarn !== null && beter(l.lantaarn, this.held.lantaarn)) ||
+      // (Sinds 0.31.0 een radio, als hij hem mee kan nemen voor de wapenkamer.)
+      (l.radio && this.bouw.plekInWapenkamers('radios') > this.held.radiosMee);
     const lichaam = this.magLooten ? this.lichamen.dichtstbij(this.held.x, this.held.y, bereik, nogIets) : null;
     if (lichaam !== this.lootDoel) {
       this.lootDoel = lichaam;
@@ -1100,7 +1118,8 @@ export class SpelScene extends Phaser.Scene {
     if (lichaam.bijl) this.vondBijl(lichaam);
     if (lichaam.pistool) this.vondPistool(lichaam, eersteDoorzoeking);
     if (lichaam.lantaarn) this.vondLantaarn(lichaam);
-    if (lichaam.kogels <= 0 && lichaam.eten <= 0 && !lichaam.bijl && !lichaam.pistool && !lichaam.lantaarn) this.lichamen.weg(lichaam);
+    if (lichaam.radio) this.vondRadio(lichaam, eersteDoorzoeking);
+    if (lichaam.kogels <= 0 && lichaam.eten <= 0 && !lichaam.bijl && !lichaam.pistool && !lichaam.lantaarn && !lichaam.radio) this.lichamen.weg(lichaam);
     this.lootDoel = null;
     this.lootDeel = 0;
     this.lootBalk.beeld.setVisible(false);
@@ -1227,12 +1246,13 @@ export class SpelScene extends Phaser.Scene {
   private werkWapenkamerBij(): void {
     const h = this.held;
     if (this.over || !h.levend) return;
-    if (h.kogelsMee <= 0 && h.bijlenMee <= 0 && h.pistolenMee <= 0) return;
+    if (h.kogelsMee <= 0 && h.bijlenMee <= 0 && h.pistolenMee <= 0 && h.radiosMee <= 0) return;
     const wk = this.wapenkamerBijHeld();
     if (!wk) return;
     h.kogelsMee -= this.bouw.legInWapenkamers('kogels', h.kogelsMee, undefined, wk);
     h.bijlenMee -= this.bouw.legInWapenkamers('bijlen', h.bijlenMee, undefined, wk);
     h.pistolenMee -= this.bouw.legInWapenkamers('pistolen', h.pistolenMee, undefined, wk);
+    h.radiosMee -= this.bouw.legInWapenkamers('radios', h.radiosMee, undefined, wk);
   }
 
   /**
@@ -1431,6 +1451,82 @@ export class SpelScene extends Phaser.Scene {
     }
   }
 
+  /** Wachters met een radio (sinds 0.31.0, deel F): af en toe rondkijken (niet elk beeld). */
+  private kijkKlok = 0;
+  private readonly kijkers: Kijker[] = [];
+  private readonly uitkijkLichten: Licht[] = [];
+  private readonly uitkijkPool: Licht[] = [];
+
+  /**
+   * 's Nachts kijken de wachters met een radio rond (elke wachter.kijkSeconden): een zombie die in het licht loopt
+   * (kampvuur, fakkels, de lantaarn van de held) en binnen het zicht van hun toren komt, melden ze. Die blijft gemeld
+   * (de HUD tekent er een groene pijl bij), ook als hij daarna het donker in loopt.
+   */
+  private werkUitkijkBij(dt: number): void {
+    if (this.fase !== 'nacht' || this.over) return;
+    this.kijkKlok -= dt;
+    if (this.kijkKlok > 0) return;
+    this.kijkKlok = instellingen.wachter.kijkSeconden;
+    const melders = this.overlevenden.melders;
+    if (melders.length === 0) return;
+    const kijkers = this.kijkers;
+    kijkers.length = melders.length;
+    melders.forEach((o, i) => {
+      const toren = o.werkGebouw as Bouwwerk;
+      const k = (kijkers[i] ??= { x: 0, y: 0, zicht: 0 });
+      k.x = toren.x;
+      k.y = toren.y;
+      k.zicht = this.bouw.zichtVan(toren);
+    });
+    // De lichtjes (hergebruikt): het kampvuur, de fakkels en de lantaarn van de held.
+    const lichten = this.uitkijkLichten;
+    lichten.length = 0;
+    const zet = (x: number, y: number, straal: number) => {
+      const l = (this.uitkijkPool[lichten.length] ??= { x: 0, y: 0, straal: 0 });
+      l.x = x;
+      l.y = y;
+      l.straal = straal;
+      lichten.push(l);
+    };
+    zet(this.vuur.x, this.vuur.y, this.vuurLichtStraal());
+    for (const f of this.bouw.lichten) zet(f.x, f.y, instellingen.fakkel.licht);
+    if (this.held.lantaarn) zet(this.held.x, this.held.y, this.held.levend ? this.held.licht : this.held.licht * 0.6);
+    for (const z of this.zombies.lijst) {
+      if (!z.actief || z.gemeld || z.vluchtend) continue;
+      if (gezien(z.x, z.y, kijkers, lichten)) z.gemeld = true;
+    }
+  }
+
+  /**
+   * Een radio in een lichaam (sinds 0.31.0, deel F): zeldzaam. Zelf kan de held er niets mee; hij neemt hem mee voor de
+   * wapenkamer, waar een wachter hem pakt. Zonder wapenkamer (of als die vol is) blijft hij liggen; dat hoor je alleen
+   * de eerste keer.
+   */
+  private vondRadio(lichaam: Lichaam, eersteKeer: boolean): void {
+    const nieuw = verzameling.voegToe('radio', RADIO_ZELD);
+    if (this.bouw.plekInWapenkamers('radios') > this.held.radiosMee) {
+      lichaam.radio = false;
+      this.held.radiosMee++;
+      this.events.emit(GEREEDSCHAP, 'radio', false, RADIO_ZELD, nieuw);
+    } else if (eersteKeer) {
+      this.events.emit(GEREEDSCHAP, 'radio', false, RADIO_ZELD, nieuw);
+      this.events.emit(BIJL_BLIJFT, 'radio');
+    }
+  }
+
+  /**
+   * Testmenu (sinds 0.31.0): een radio in de wapenkamer (eerst een wapenkamer als die er niet is). Om snel te testen
+   * krijgt 's nachts een wachter in zijn toren zonder radio hem meteen (anders haalt hij hem morgen).
+   */
+  geefRadio(): void {
+    const v = this.vuur;
+    const wk = this.bouw.wapenkamer ?? (this.bouw.wapenkamerGepland ? null : this.bouw.testGebouw('wapenkamer', { x: v.x, y: v.y - 300 }));
+    if (!wk) return;
+    this.bouw.legInWapenkamers('radios', 1, undefined, wk, true);
+    if (this.fase === 'nacht') this.overlevenden.radioNaarWachter();
+    this.events.emit(GEREEDSCHAP, 'radio', false, RADIO_ZELD, verzameling.voegToe('radio', RADIO_ZELD));
+  }
+
   /** Testmenu (sinds 0.30.0): een lantaarn, of een betere als hij er al een heeft (tot oranje). */
   geefLantaarn(): void {
     const nu = this.held.lantaarn;
@@ -1558,15 +1654,20 @@ export class SpelScene extends Phaser.Scene {
     this.events.emit(EERSTE_KEER, wat);
   }
 
+  /** Hoe ver het licht van het kampvuur reikt: kleiner als het vuur zwakker wordt (zonder het flakkeren). */
+  private vuurLichtStraal(): number {
+    const { vuurLicht } = instellingen.dagNacht;
+    return this.vuur.brandt ? vuurLicht * (0.45 + 0.55 * this.vuur.deel) : vuurLicht * 0.2;
+  }
+
   /** Donker met licht rond het vuur (en de held, als hij later een lantaarn heeft), of warm daglicht. */
   private tekenSfeer(): void {
-    const { vuurLicht } = instellingen.dagNacht;
     const [vuur, held] = this.lichten;
     // Het vuurlicht wordt kleiner als het vuur zwakker wordt, en flakkert een beetje.
     const flakker = 1 + Math.sin(this.time.now / 90) * 0.015 + Math.sin(this.time.now / 37) * 0.01;
     vuur.x = this.vuur.x;
     vuur.y = this.vuur.y;
-    vuur.straal = this.vuur.brandt ? vuurLicht * (0.45 + 0.55 * this.vuur.deel) * flakker : vuurLicht * 0.2;
+    vuur.straal = this.vuurLichtStraal() * (this.vuur.brandt ? flakker : 1);
     held.x = this.held.x;
     held.y = this.held.y;
     // Sinds 0.30.0 de lantaarn aan zijn riem (zonder lantaarn heldLicht, 0).
@@ -1970,7 +2071,7 @@ export class SpelScene extends Phaser.Scene {
       vuur: this.vuur.leven,
       held: {
         x: Math.round(h.x), y: Math.round(h.y), leven: h.leven, kogels: h.kogels, spullen: [...h.spullen], gekozen: h.gekozen,
-        draagt: h.draagt, eten: h.eten, etenMee: h.etenMee, kogelsMee: h.kogelsMee, bijlenMee: h.bijlenMee, pistolenMee: h.pistolenMee,
+        draagt: h.draagt, eten: h.eten, etenMee: h.etenMee, kogelsMee: h.kogelsMee, bijlenMee: h.bijlenMee, pistolenMee: h.pistolenMee, radiosMee: h.radiosMee,
         lappen: h.lappen, lappenMee: h.lappenMee, steen: h.steen,
         zeld: { ...h.zeld }, lantaarn: h.lantaarn,
       },
@@ -2043,6 +2144,7 @@ export class SpelScene extends Phaser.Scene {
     h.kogelsMee = d.held.kogelsMee;
     h.bijlenMee = d.held.bijlenMee;
     h.pistolenMee = d.held.pistolenMee;
+    h.radiosMee = d.held.radiosMee ?? 0;
     h.lappen = d.held.lappen;
     h.lappenMee = d.held.lappenMee;
     h.steen = d.held.steen ?? 0;

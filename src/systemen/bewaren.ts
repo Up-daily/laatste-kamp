@@ -54,6 +54,8 @@ export interface BewaardStuk {
   gratis?: boolean;
   bijlen?: number;
   pistolen?: number;
+  /** Radio's in een wapenkamer (sinds 0.31.0). */
+  radios?: number;
   lapVoorraad?: number;
   /** Stenen muur (sinds 0.26.0): steen nodig en al gelegd. Opslag: de blokken steen erin. */
   stenen?: boolean;
@@ -94,6 +96,8 @@ export interface BewaardeOverlevende {
   lappen: number;
   /** Blokken steen die hij draagt (sinds 0.26.0; een bouwer). */
   steen?: number;
+  /** Een wachter met een radio (sinds 0.31.0). */
+  radio?: boolean;
 }
 
 export interface BewaardLichaam {
@@ -110,6 +114,8 @@ export interface BewaardLichaam {
   bijlZeld?: string;
   pistoolZeld?: string;
   lantaarn?: string | null;
+  /** Sinds 0.31.0: een radio erin (ontbreekt in oudere spellen en als er geen in zit). */
+  radio?: boolean;
 }
 
 /** De hele spelstand. */
@@ -147,6 +153,8 @@ export interface Opgeslagen {
     kogelsMee: number;
     bijlenMee: number;
     pistolenMee: number;
+    /** Radio's die hij meeneemt voor de wapenkamer (sinds 0.31.0). */
+    radiosMee?: number;
     lappen: number;
     lappenMee: number;
     /** Blokken steen op zijn rug (sinds 0.26.0). */

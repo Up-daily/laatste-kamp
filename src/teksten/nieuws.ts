@@ -10,6 +10,17 @@ export interface Nieuws {
 
 export const nieuws: readonly Nieuws[] = [
   {
+    versie: '0.31.0',
+    nl: [
+      'Nieuw: de wachter. Tik op een uitkijktoren en kies een overlevende. Hij slaapt overdag in de toren en staat \'s nachts veilig boven op wacht.',
+      'Nieuw: de radio, een zeldzame vondst voor de wapenkamer. De wachter haalt hem op en meldt dan zombies die hij in het licht ziet: een groene pijl wijst ze aan.',
+    ],
+    en: [
+      'New: the lookout. Tap a lookout tower and pick a survivor. They sleep in the tower by day and keep watch safely up top at night.',
+      'New: the radio, a rare find for the armory. The lookout fetches it and then reports zombies seen in the light: a green arrow points them out.',
+    ],
+  },
+  {
     versie: '0.30.0',
     nl: [
       'Voorwerpen hebben nu een zeldzaamheid, van wit tot oranje: hoe zeldzamer, hoe sterker. Een vondst toont zijn kaart; dubbel tikken op het vakje onderin ook.',

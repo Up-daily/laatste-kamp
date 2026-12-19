@@ -224,7 +224,7 @@ describe('verzamelmenu en kaarten (K15)', () => {
     expect(verzameling.heeft('mes', 'gewoon')).toBe(true);
     expect(verzameling.heeft('pistool', 'gewoon')).toBe(true);
     expect(verzameling.aantal.gevonden).toBe(2);
-    expect(verzameling.aantal.totaal).toBe(16);
+    expect(verzameling.aantal.totaal).toBe(17); // (sinds 0.31.0 met de radio)
     const t = await startSpel();
     const s = t.binnen;
     s.geefLantaarn();

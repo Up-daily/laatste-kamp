@@ -91,6 +91,7 @@ export const teksten: Teksten = {
     mes: 'Knife',
     bijl: 'Hatchet',
     lantaarn: 'Lantern',
+    radio: 'Radio',
   },
   kaart: {
     kracht: 'Power',
@@ -109,6 +110,7 @@ export const teksten: Teksten = {
   bijlGevonden: 'Hatchet found!',
   bijlBlijft: 'You already carry a hatchet',
   pistoolBlijft: 'You already carry a pistol',
+  radioBlijft: 'The radio stays here: no room in an armory',
   zeldzaamheid: {
     gewoon: 'Common',
     ongewoon: 'Uncommon',
@@ -273,6 +275,7 @@ export const teksten: Teksten = {
     bouwTaakgebouwen: 'Build job buildings',
     bouwTorens: 'Build towers',
     geefLantaarn: 'Give lantern',
+    geefRadio: 'Give radio',
     allesBeschadigen: 'Damage everything',
     opslagWissen: 'Clear saved game',
     naarRivier: 'Jump to the river',

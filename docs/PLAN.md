@@ -597,6 +597,21 @@ Hier is alleen gelezen; er is niets gerepareerd. De volledige uitleg staat in he
   - **Testmenu:** "Geef lantaarn" (eerst wit, elke keer een trede beter, tot oranje). "Toon alle gloeden" bestond al.
   - **Tests:** `tests/voorwerpen-030.test.ts`.
   - **Rekentijd** (testcomputer, gemiddeld per beeld, steeds direct na elkaar gemeten): gelijk aan 0.29.0 (200 zombies 1,74 tot 1,75 ms tegen 1,69 tot 1,70 ms; dag 3 0,56 tot 0,60 ms; nacht 0,79 tot 0,81 ms).
+- Versie 0.31.0: wachters in de uitkijktoren en de radio (deel F van de grote nachtopdracht).
+  - **De wachter** (`instellingen.wachter`): een nachttaak bij de uitkijktoren, één wachter per toren. Tik op een uitkijktoren: je ziet zijn zicht (zoals eerst) en het bord om een overlevende aan te stellen of weg te halen, met per plek een radio-icoontje (fel als hij een radio heeft). Aanstellen en wisselen gaan zoals bij de barak: iemand zonder taak begint meteen, een wissel gaat in na het slapen.
+  - **Overdag** slaapt hij in zijn toren (zijn eigen slaapplek; je ziet hem dan niet). Hij houdt wel zijn plek in de tent: de toren maakt (nog) geen tentplek vrij voor een nieuwe overlevende (later misschien: de toren als extra slaapplek). 's Ochtends komt hij naar beneden, eet bij de proviand zoals iedereen, haalt een radio uit de wapenkamer als hij er nog geen heeft en er een ligt (echt lopen, alleen overdag), en gaat weer in zijn toren slapen.
+  - **'s Nachts** staat hij boven in de toren (iets groter getekend, boven alles, zoals de held op de muur). Zombies vallen hem daar niet aan: ze lopen eronder door. Hij schiet niet. Staat de toren buiten de muur, dan loopt hij bij het begin van de nacht naar buiten (via de poort); onderweg op de grond is hij kwetsbaar zoals iedereen.
+  - **Uitkijken:** om de 0,3 seconde kijkt elke wachter met een radio rond (regels in `src/systemen/uitkijk.ts`, los van het tekenen). Hij ziet een zombie als die binnen het zicht van zijn toren is (560 beeldpunten, verder op een heuvel) en in het licht loopt: het kampvuur (zijn echte lichtcirkel, kleiner als het vuur zwakker is), fakkels (los en op de muur) en de lantaarn van de held. Hij kijkt over muren en bergen heen (hij zit hoog). Zonder radio meldt hij niets en rekent het spel ook niets uit.
+  - **Melden:** een gemelde zombie blijft gemeld, ook als hij het donker in loopt, tot hij dood is. Buiten beeld wijst een grotere, fel groene pijl met een lichte rand naar hem (in plaats van het kleine pijltje); in beeld staat er een klein groen tekentje boven hem, zodat je hem in het donker vindt (hooguit 12 tegelijk).
+  - **Gekozen (de pijltjes):** de kleine pijltjes naar alle zombies buiten beeld blijven voorlopig. Het idee "pijltjes heroverwegen" (alleen pijltjes als een wachter met radio de zombies ziet) staat klaar als instelling `pijltjes.alleenGemeld` (nu uit). **Vraag aan Mike:** aanzetten? Dan zie je zonder wachter met radio geen pijltjes meer.
+  - **De radio** (`instellingen.radio`): altijd zeldzaam (blauwe gloed), een kaart in de verzameling zonder getallen (17 kaarten). Vanaf nacht 3 zit er in 1,2 procent van de lichamen een. De held neemt hem mee voor de wapenkamer (zoals een tweede pistool) en legt hem erin als hij erlangs loopt; zonder plek blijft hij in het lichaam liggen (met een melding). Looters brengen hem naar de wapenkamer en zetten hem in het dagoverzicht. In de wapenkamer telt hij apart, met dezelfde grens als gereedschap (6). Op het wapenkamerbord staat hij naast pistolen en hakbijlen.
+  - **De radio gaat terug** naar de wapenkamer als de wachter geen wachter meer is, als hij sterft, of als zijn toren wordt weggehaald. Een weggehaalde wapenkamer geeft zijn radio's aan een andere wapenkamer.
+  - **Gerepareerd:** overdag kon je alleen op een wakkere bewaker tikken; nu op elke overlevende die wakker is (dan zie je zijn bordje met naam en taak).
+  - **Nog niet:** wachters zien (nog) ook in het bos (het idee was dat ze dat niet kunnen); de wachter vecht niet; geen radio voor bewakers.
+  - **Opslag:** de taak wachter, zijn radio, radio's in de wapenkamer, bij de held en in een lichaam worden bewaard. Een spel uit 0.30.0 laadt gewoon (geen radio's).
+  - **Testmenu:** "Geef radio": legt een radio in de wapenkamer (bouwt er eerst een als die er niet is); 's nachts krijgt een wachter in zijn toren zonder radio hem meteen.
+  - **Tests:** `tests/wachters-031.test.ts`.
+  - **Rekentijd** (testcomputer, gemiddeld per beeld, om en om gemeten met 0.30.0): het uitkijken kost 0,002 ms per beeld en de groene pijlen 0,02 ms. Een nacht met twee wachters met radio 1,1 tot 1,3 ms tegen 0,9 tot 1,2 ms zonder; 200 zombies 2,3 tot 3,1 ms tegen 2,4 tot 3,0 ms (de verschillen zijn ruis).
 - Versie 0.19.1 (deel E): Engelse vertaling. Alle teksten staan nu ook in `src/teksten/en.ts` (lappen = Rags); de code haalt ze uit `src/teksten/taal.ts`. Op het pauzebord de knop "Taal: Nederlands / Language: English", onthouden op het toestel, Nederlands is standaard. Wisselen kan midden in het spel: niets begint opnieuw, alles wat op het scherm staat wordt meteen omgezet. Een nieuwe tekst zet je in beide bestanden.
 - Versie 0.19.1 (deel D): zuiniger tekenen. De held (lijf, mes, bijl, vuurflits, zwaaispoor), de lichamen, het hongerteken en de levens- en lootbalkjes zijn vaste plaatjes (één keer gemaakt) in plaats van Graphics die elk beeld opnieuw werden opgebouwd. Balkjes werken alleen bij als ze zichtbaar veranderen. Er ziet niets anders uit.
 - Versie 0.19.1 (deel C): automatische tests (`npm run test`, Vitest, het echte spel zonder scherm, map `tests/`).
@@ -1051,12 +1066,12 @@ De eerste 2 dagen worden een speelbare uitleg: het spel laat stap voor stap zien
 - **Introfilmpje met de lore:** zombies hebben een vorm van intelligentie en hebben geleerd dat waar rook en licht is, vaak overlevenden zijn. Het filmpje geeft hints, geen regels (zie de ontwerpregels).
 - **Bomen groeien terug:** gebouwd in 0.7.0 (zie K7).
 - **Wegen bouwen:** op een weg lopen mensen sneller.
-- **Wachttorens:**
+- **Wachttorens** (gebouwd in 0.31.0, zie het versielogboek; zonder touwladders):
   - wachters zitten hoog in de toren met ingerolde touwladders; zombies lopen eronder door en de wachters zijn veilig;
   - overdag slapen ze en halen ze eten;
   - elke wachter heeft een radio nodig om te melden wat hij ziet (radio's moet je looten);
   - torens kun je altijd bouwen en bemannen, maar zonder radio meldt de wachter niets.
-- **Pijltjes aan de schermrand heroverwegen:** het idee is alleen pijltjes te tonen als een wachter met radio de zombies ziet. Wachters zien niet in het bos.
+- **Pijltjes aan de schermrand heroverwegen:** het idee is alleen pijltjes te tonen als een wachter met radio de zombies ziet. Wachters zien niet in het bos. (Sinds 0.31.0 klaar als instelling `pijltjes.alleenGemeld`, nog uit; het bos telt nog niet.)
 
 ### Wapenkamer en draaglimiet (idee)
 
@@ -1095,7 +1110,7 @@ Munten vind je als buit. Wat je ermee doet, besluiten we later. Een idee: af en 
 ### Takensysteem deel 2 en verder (besluit 0.21.0, nog niet bouwen)
 
 - **Tutorial-stappen voor het takensysteem** (horen bij K22): hakbijl gevonden; bouw een houthakkershut; je kunt maar 1 bijl dragen; bouw een wapenkamer; leg je bijl in de hut.
-- **Wachters in uitkijktorens:** slapen overdag in de toren (eigen slaapplek), spotten 's nachts zombies (met een radio melden ze wat ze zien; zie "Wachttorens").
+- **Wachters in uitkijktorens** (gebouwd in 0.31.0): slapen overdag in de toren (eigen slaapplek), spotten 's nachts zombies (met een radio melden ze wat ze zien; zie "Wachttorens").
 - **Scouts:** slapen overdag buiten de kaart en zoeken spullen of overlevenden verder weg.
 - **Omroepmast:** zie hieronder (besluit 0.18.0).
 - **Commandeur:** een overlevende die anderen vanzelf opdrachten geeft (bijvoorbeeld kogels halen, bewakers verdelen).

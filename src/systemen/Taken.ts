@@ -16,6 +16,7 @@
 import { instellingen } from '../config/instellingen';
 import type { Zeldzaamheid } from '../config/wapens';
 import { verzameling } from './verzameling';
+import { RADIO_ZELD } from './voorwerpen';
 import type { Boom, Bos } from './Bos';
 import type { Stam, Stammen } from './Stammen';
 import { stofVan, type Bouwwerk, type Bouwwerken } from './Bouwwerken';
@@ -54,10 +55,12 @@ export interface Buit {
   munten: number;
   bijlen: number;
   pistolen: number;
+  /** Sinds 0.31.0. */
+  radios: number;
 }
 
 export function legeBuit(): Buit {
-  return { eten: 0, kogels: 0, lappen: 0, munten: 0, bijlen: 0, pistolen: 0 };
+  return { eten: 0, kogels: 0, lappen: 0, munten: 0, bijlen: 0, pistolen: 0, radios: 0 };
 }
 
 /**
@@ -69,7 +72,7 @@ export interface DagVondst {
   kogels: number;
   lappen: number;
   munten: number;
-  voorwerpen: { naam: 'bijl' | 'pistool'; zeld: Zeldzaamheid }[];
+  voorwerpen: { naam: 'bijl' | 'pistool' | 'radio'; zeld: Zeldzaamheid }[];
 }
 
 export function legeDagVondst(): DagVondst {
@@ -600,7 +603,7 @@ export class Taken {
         if (!o.overslaan.has(this.w.proviand)) return { soort: 'afgeven', naar: 'proviand', klok: 0 };
         b.eten = 0; // kan hij niet kwijt: laten liggen
       }
-      if (b.kogels > 0 || b.bijlen > 0 || b.pistolen > 0) {
+      if (b.kogels > 0 || b.bijlen > 0 || b.pistolen > 0 || b.radios > 0) {
         const wk = this.wapenkamerVoor(o);
         if (wk) return { soort: 'afgeven', naar: 'wapenkamer', wk, klok: 0 };
         this.laatVallen(o, 'wapenkamer');
@@ -618,7 +621,7 @@ export class Taken {
   private iets(l: Lichaam, o: Overlevende): boolean {
     if (!l.doorzocht) return true;
     if (l.eten > 0 && this.proviandVoor(o)) return true;
-    return !!this.wapenkamerVoor(o) && (l.kogels > 0 || l.bijl || l.pistool);
+    return !!this.wapenkamerVoor(o) && (l.kogels > 0 || l.bijl || l.pistool || l.radio);
   }
 
   /**
@@ -670,10 +673,17 @@ export class Taken {
         v.voorwerpen.push({ naam: 'pistool', zeld: l.pistoolZeld });
         verzameling.voegToe('pistool', l.pistoolZeld);
       }
+      // Een radio (sinds 0.31.0): voor een wachter.
+      if (l.radio && bouw.plekInWapenkamers('radios') > b.radios) {
+        b.radios++;
+        l.radio = false;
+        v.voorwerpen.push({ naam: 'radio', zeld: RADIO_ZELD });
+        verzameling.voegToe('radio', RADIO_ZELD);
+      }
     }
     o.buit = b;
     // Een lantaarn laat hij liggen: die is voor de held (sinds 0.30.0). Dan blijft het lichaam ook liggen.
-    if (l.kogels <= 0 && l.eten <= 0 && !l.bijl && !l.pistool && !l.lantaarn) this.w.lichamen.weg(l);
+    if (l.kogels <= 0 && l.eten <= 0 && !l.bijl && !l.pistool && !l.lantaarn && !l.radio) this.w.lichamen.weg(l);
   }
 
   /** Buit die hij niet kwijt kan (de plek is weg, vol of onbereikbaar): laten vallen, zodat hij verder kan. */
@@ -687,6 +697,7 @@ export class Taken {
       b.kogels = 0;
       b.bijlen = 0;
       b.pistolen = 0;
+      b.radios = 0;
       for (const wk of this.w.bouw.wapenkamers) o.overslaan.add(wk);
     } else {
       // Lappen en munten horen bij het kamp (de tellers): die komen er altijd, ook als hij de post niet haalt.
@@ -708,9 +719,11 @@ export class Taken {
       bouw.legInWapenkamers('kogels', b.kogels, o, wk);
       bouw.legInWapenkamers('bijlen', b.bijlen, o, wk);
       bouw.legInWapenkamers('pistolen', b.pistolen, o, wk);
+      bouw.legInWapenkamers('radios', b.radios, o, wk);
       b.kogels = 0;
       b.bijlen = 0;
       b.pistolen = 0;
+      b.radios = 0;
     } else {
       if (b.lappen > 0) this.w.geefLappen(b.lappen, o);
       if (b.munten > 0) this.w.geefMunten(b.munten, o.x, o.y);
