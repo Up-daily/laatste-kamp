@@ -22,6 +22,16 @@ export const teksten = {
   /** De taalknop op het pauzebord (sinds 0.19.1): hij noemt de taal die nu aan staat. */
   taal: 'Taal: Nederlands',
   /** Het feedbackbordje (sinds 0.22.0), te openen vanaf het pauzebord. */
+  /** Het startbord bij een opgeslagen spel (sinds 0.25.0). */
+  start: {
+    verder: 'Verder spelen',
+    nieuw: 'Nieuw spel',
+    zeker: 'Je huidige kamp gaat verloren',
+    ja: 'Nieuw spel',
+    terug: 'Terug',
+    kapot: 'Kamp niet te laden',
+    gewist: 'Opgeslagen spel gewist',
+  },
   /** "Wat is er nieuw" (sinds 0.24.2); de regels zelf staan in teksten/nieuws.ts. */
   nieuws: {
     kop: 'Wat is er nieuw',
@@ -266,6 +276,7 @@ export const teksten = {
     geefPistool: 'Geef pistool',
     bouwTaakgebouwen: 'Bouw taakgebouwen',
     allesBeschadigen: 'Alles beschadigen',
+    opslagWissen: 'Opgeslagen spel wissen',
     haalbaarheid: 'Haalbaarheidstest',
     etenErbij: (aantal: number) => `+${aantal} eten`,
     lappenErbij: (aantal: number) => `+${aantal} lappen`,

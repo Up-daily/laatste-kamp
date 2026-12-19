@@ -15,6 +15,7 @@ import { palet, zeldzaamheidKleur } from '../stijl/palet';
 import { letters } from '../stijl/letters';
 import { teksten, taal, vasteParen, zetTaal } from '../teksten/taal';
 import { nieuws } from '../teksten/nieuws';
+import { leesOpslag, wisOpslag, type Opgeslagen } from '../systemen/bewaren';
 import { uiterlijk, type KleineBalk, type Levensbalk, type MuntenTeller, type Teller, type Vakje } from '../uiterlijk/uiterlijk';
 import { tekenPistool } from '../uiterlijk/vormen';
 import { icoon, type IcoonNaam } from '../uiterlijk/iconen';
@@ -144,6 +145,9 @@ export class HudScene extends Phaser.Scene {
   /** Het bord "Wat is er nieuw" (sinds 0.24.2), alleen zolang het open is. */
   private nieuwsBord: Phaser.GameObjects.Container | null = null;
   private nieuwsMasker: Phaser.GameObjects.Graphics | null = null;
+  /** Het startbord "Verder spelen / Nieuw spel" (sinds 0.25.0), alleen zolang het open is. */
+  private startBord: Phaser.GameObjects.Container | null = null;
+  private startLaag: Phaser.GameObjects.Rectangle | null = null;
   private gepauzeerd = false;
   private kogelTeller!: Teller;
   private kogelsGetoond = -1;
@@ -296,6 +300,9 @@ export class HudScene extends Phaser.Scene {
       this.maakTestmenuIngang();
     }
     this.maakDwarsMelding();
+    // Een opgeslagen spel? Dan eerst kiezen: verder spelen of een nieuw spel (sinds 0.25.0).
+    // (Gekeken bij het opstarten, vóór het nieuwe begin zelf bewaard werd.)
+    if (this.spel.wachtOpKeuze) this.toonStartBord();
 
     const seintjes: [string, (...args: never[]) => void][] = [
       [GAME_OVER, this.toonGameOver],
@@ -367,7 +374,7 @@ export class HudScene extends Phaser.Scene {
     if (this.bouwStand && isGebouw(this.bouwStand.modus)) this.toonOpslag();
     if (this.bouwStand?.muurVuil) this.werkMuurBij();
     // Zuinig: staat het spel stil (pauze, een bord, game over), dan rustig aan (weinig beelden per seconde).
-    zetRust(this.gepauzeerd || this.heldBord !== null || this.bouwBord !== null || this.afbreekBord !== null || this.aanstelBord !== null || this.mensBord !== null || this.wapenkamerBord !== null || this.spel.isOver);
+    zetRust(this.gepauzeerd || this.heldBord !== null || this.bouwBord !== null || this.afbreekBord !== null || this.aanstelBord !== null || this.mensBord !== null || this.wapenkamerBord !== null || this.startBord !== null || this.spel.isOver);
     this.werkAftellingBij();
 
     // De joystick werkt niet als de telefoon dwars is, bij game over, bij pauze,
@@ -2112,6 +2119,79 @@ export class HudScene extends Phaser.Scene {
     this.pauzeBord = this.add.container(0, 0, [bord, verder, held, geluidKnop, muziekKnop, taalKnop, feedbackKnop, versieTekst, streep, versieVak]).setDepth(97).setVisible(false);
   }
 
+  // ---------------------------------------------------------------- startbord (sinds 0.25.0)
+
+  /**
+   * Er is een opgeslagen spel: het spel staat stil en je kiest "Verder spelen" (met de dag of nacht waar je was) of
+   * "Nieuw spel" (dat vraagt eerst of je zeker bent: je kamp gaat verloren). Is de opslag kapot of te oud, dan geen
+   * bord: een korte melding en meteen een nieuw spel.
+   */
+  private toonStartBord(): void {
+    const gelezen = leesOpslag();
+    if (gelezen.soort !== 'goed') {
+      this.nieuwSpel(gelezen.soort === 'kapot');
+      return;
+    }
+    const data = gelezen.data;
+    this.scene.pause('spel');
+    this.startLaag = this.add.rectangle(0, 0, scherm.breedte, scherm.hoogte, palet.nachtzwart.getal, 0.75).setOrigin(0).setDepth(110).setInteractive();
+    const t = teksten.start;
+    const kop = this.tekst(teksten.titel, letters.marker, 30, palet.gloed.hex).setShadow(1, 2, palet.nachtzwart.hex, 0, false, true);
+    const bord = uiterlijk.bord(this, 290, 250, kop);
+    kop.setY(-88);
+    const waar = data.fase === 'nacht' ? teksten.nacht(data.nacht) : teksten.dag(data.nacht);
+    const verder = this.knop(t.verder, 200, 52, 20, () => this.verderSpelen(data)).setY(-20);
+    const info = this.tekst(waar, letters.typemachine, 14, palet.oudPapier.hex).setOrigin(0.5).setY(18).setAlpha(0.85);
+    const nieuw = this.knop(t.nieuw, 170, 46, 18, () => this.vraagNieuwSpel()).setY(72);
+    this.startBord = this.add.container(scherm.breedte / 2, scherm.hoogte / 2, [bord, verder, info, nieuw]).setDepth(111).setScale(this.bordSchaal());
+  }
+
+  /** "Nieuw spel" over een opgeslagen kamp: eerst kort vragen. */
+  private vraagNieuwSpel(): void {
+    if (!this.startBord) return;
+    const t = teksten.start;
+    const vraag = this.tekst(t.zeker, letters.marker, 22, palet.oudPapier.hex).setShadow(1, 2, palet.nachtzwart.hex, 0, false, true).setWordWrapWidth(250, true);
+    const bord = uiterlijk.bord(this, 290, 170, vraag);
+    vraag.setY(-34);
+    const ja = this.knop(t.ja, 140, 46, 18, () => this.nieuwSpel(false)).setPosition(-66, 40);
+    const nee = this.knop(t.terug, 110, 46, 18, () => {
+      vraagBord.destroy();
+      this.startBord?.setVisible(true);
+    }).setPosition(78, 40);
+    const vraagBord = this.add.container(scherm.breedte / 2, scherm.hoogte / 2, [bord, ja, nee]).setDepth(112).setScale(this.bordSchaal());
+    this.startBord.setVisible(false);
+    this.startBord.setData('vraag', vraagBord);
+  }
+
+  private sluitStartBord(): void {
+    (this.startBord?.getData('vraag') as Phaser.GameObjects.Container | undefined)?.destroy();
+    this.startBord?.destroy();
+    this.startBord = null;
+    this.startLaag?.destroy();
+    this.startLaag = null;
+    if (this.scene.isPaused('spel')) this.scene.resume('spel');
+  }
+
+  /** Verder spelen. Lukt laden niet (een fout in de opslag), dan een melding en een nieuw spel: nooit vastlopen. */
+  private verderSpelen(data: Opgeslagen): void {
+    this.sluitStartBord();
+    try {
+      this.spel.laadOpslag(data);
+    } catch (fout) {
+      console.warn('Opgeslagen spel niet geladen:', fout);
+      this.nieuwSpel(true);
+    }
+  }
+
+  /** Een nieuw spel: het oude kamp weg, vanaf nacht 1. `kapot`: eerst melden dat het oude kamp niet te laden was. */
+  private nieuwSpel(kapot: boolean): void {
+    this.sluitStartBord();
+    wisOpslag();
+    this.spel.magBewaren = true;
+    this.spel.opnieuw();
+    if (kapot) this.toonMelding(teksten.start.kapot);
+  }
+
   // ---------------------------------------------------------------- wat is er nieuw (sinds 0.24.2)
 
   /**
@@ -2379,8 +2459,10 @@ export class HudScene extends Phaser.Scene {
 
   /** Alles staat stil. Ook vanzelf als de speler naar een andere app gaat of het scherm uitzet. */
   private pauzeer(): void {
-    if (this.gepauzeerd || this.spel.isOver) return;
+    if (this.gepauzeerd || this.spel.isOver || this.startBord) return;
     this.gepauzeerd = true;
+    // Pauze (ook vanzelf, als de app naar de achtergrond gaat): een goed moment om te bewaren (sinds 0.25.0).
+    this.spel.bewaarNu();
     geluid.zetPauze(true);
     this.laatVakjeLos();
     this.joystick.loslaten();
@@ -2803,6 +2885,11 @@ export class HudScene extends Phaser.Scene {
       enDicht(t.bouwTaakgebouwen, () => this.spel.bouwTaakgebouwen()),
       // Sinds 0.24.0: alle bouwwerken op de helft van hun leven, om herstellen te testen.
       enDicht(t.allesBeschadigen, () => this.spel.herstellen.allesBeschadigen()),
+      // Sinds 0.25.0: het opgeslagen spel weg (bij het volgende bewaren komt er weer een).
+      enDicht(t.opslagWissen, () => {
+        wisOpslag();
+        this.toonMelding(teksten.start.gewist);
+      }),
       enDicht(t.haalbaarheid, () => this.startHaalbaarheid()),
       k(t.etenErbij(instellingen.testmenu.extraEten), () => this.spel.etenErbij(instellingen.testmenu.extraEten)),
       k(t.lappenErbij(instellingen.testmenu.extraLappen), () => this.spel.lappenErbij(instellingen.testmenu.extraLappen)),

@@ -39,6 +39,8 @@ import { geluid } from '../systemen/Geluid';
 import type { Stam } from '../systemen/Stammen';
 import { besturing } from '../systemen/invoer';
 import { lijnDoorDelen } from '../systemen/vastVlak';
+import { OPSLAG_VERSIE, heeftOpslag, schrijfOpslag, wisOpslag, type Opgeslagen } from '../systemen/bewaren';
+import { versie } from '../systemen/versie';
 
 /** Seintjes van de speelwereld naar de HUD. */
 export const GAME_OVER = 'game-over';
@@ -204,6 +206,15 @@ export class SpelScene extends Phaser.Scene {
   private readonly gedaan = new Set<string>();
   /** Volgt de camera nu de held (of kijkt hij naar het vuur omdat de held neerligt)? */
   private volgtHeld = true;
+  /**
+   * Mag het spel nu vanzelf bewaard worden (sinds 0.25.0)? Niet zolang de speler op het startbord nog kiest tussen
+   * "Verder spelen" en "Nieuw spel" (anders zou het nieuwe begin het opgeslagen kamp overschrijven), en niet na game over.
+   */
+  magBewaren = false;
+  /** Was er bij het opstarten al een opgeslagen spel? Dan toont de HUD het startbord. */
+  wachtOpKeuze = false;
+  /** Hoe lang het laatste bewaren duurde (ms), voor de metingen. */
+  bewaarTijd = 0;
 
   constructor() {
     super('spel');
@@ -373,7 +384,21 @@ export class SpelScene extends Phaser.Scene {
     this.game.events.on(SCHERM_VERANDERD, this.schik, this);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.game.events.off(SCHERM_VERANDERD, this.schik, this));
 
+    // Is er een opgeslagen spel, dan kiest de speler eerst op het startbord (HudScene); tot dan niets bewaren.
+    this.wachtOpKeuze = heeftOpslag();
+    this.magBewaren = !this.wachtOpKeuze;
     this.beginNacht(1, true);
+    // Bewaren als de app naar de achtergrond gaat of de pagina dicht gaat (sinds 0.25.0).
+    const opDeAchtergrond = () => {
+      if (document.visibilityState === 'hidden') this.bewaarNu();
+    };
+    const dicht = () => this.bewaarNu();
+    document.addEventListener('visibilitychange', opDeAchtergrond);
+    window.addEventListener('pagehide', dicht);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      document.removeEventListener('visibilitychange', opDeAchtergrond);
+      window.removeEventListener('pagehide', dicht);
+    });
     this.scene.launch('hud');
     // Alleen in testmodus: het spel bereikbaar maken voor testen in de browser (window.laatsteKamp).
     if (isTestmodus()) Object.assign(window, { laatsteKamp: this, laatsteKampGeluid: geluid, laatsteKampIcoon: (naam: IcoonNaam, px = 96) => icoonTextuur(this, naam, px) });
@@ -435,6 +460,8 @@ export class SpelScene extends Phaser.Scene {
 
     if (uitkomst.vuurGedoofd && !this.over) {
       this.over = true;
+      // Game over: het opgeslagen kamp is weg (sinds 0.25.0). "Opnieuw" begint een nieuw spel, dat weer bewaard wordt.
+      wisOpslag();
       this.cameras.main.shake(350, 0.006);
       this.events.emit(GAME_OVER);
     }
@@ -1361,6 +1388,7 @@ export class SpelScene extends Phaser.Scene {
     this.snippers.ruimOp();
     this.schuifSfeer(0);
     this.events.emit(DAG_BEGONNEN, this.nacht);
+    this.bewaarNu();
   }
 
   /** "Start de nacht" (of de dag is om): het wordt donker en de volgende golf komt. De held blijft waar hij is. */
@@ -1609,6 +1637,149 @@ export class SpelScene extends Phaser.Scene {
     this.events.emit(NACHT_BEGONNEN, nummer);
     if (honger > 0 && !heldTerug) this.events.emit(OVERLEVENDEN_HONGER, honger);
     geluid.speel('nacht');
+    this.bewaarNu();
+  }
+
+  // ---------------------------------------------------------------- opslaan en verder spelen (sinds 0.25.0)
+
+  /**
+   * Het spel nu bewaren (op dit toestel), als dat mag. Bij het begin van elke dag en nacht, bij pauze, als de app naar
+   * de achtergrond gaat en als de pagina dicht gaat. Geeft false als er niet bewaard is.
+   */
+  bewaarNu(): boolean {
+    if (!this.magBewaren || this.over || !this.held) return false;
+    const begin = performance.now();
+    const gelukt = schrijfOpslag(this.maakOpslag());
+    this.bewaarTijd = performance.now() - begin;
+    return gelukt;
+  }
+
+  /** De hele spelstand als gewone gegevens. */
+  maakOpslag(): Opgeslagen {
+    const h = this.held;
+    return {
+      versie: OPSLAG_VERSIE,
+      spelVersie: versie,
+      tijd: Date.now(),
+      nacht: this.nacht,
+      fase: this.fase,
+      dagKlok: Math.round(this.dagKlok * 10) / 10,
+      verschenenVandaag: this.verschenenVandaag,
+      munten: this.muntenTotaal,
+      bijlGehad: this.bijlGehad,
+      eersteBijlNacht: this.eersteBijlNacht,
+      tweedeBijl: this.tweedeBijl,
+      gedaan: [...this.gedaan],
+      vuur: this.vuur.leven,
+      held: {
+        x: Math.round(h.x), y: Math.round(h.y), leven: h.leven, kogels: h.kogels, spullen: [...h.spullen], gekozen: h.gekozen,
+        draagt: h.draagt, eten: h.eten, etenMee: h.etenMee, kogelsMee: h.kogelsMee, bijlenMee: h.bijlenMee, pistolenMee: h.pistolenMee,
+        lappen: h.lappen, lappenMee: h.lappenMee,
+      },
+      honger: { balk: this.heldHonger.balk, leeg: this.heldHonger.leeg },
+      ervaring: { xp: this.ervaring.xp, punten: this.ervaring.punten, niveau: { ...this.ervaring.niveau } },
+      bomen: this.bos.bewaar(),
+      aantalBomen: this.bos.bomen.length,
+      stammen: this.stammen.bewaar(),
+      lichamen: this.fase === 'nacht' ? [] : this.lichamen.bewaar(),
+      tenten: this.tenten.bewaar(),
+      proviand: this.proviand.bewaar(),
+      bouw: this.bouw.bewaar(),
+      overlevenden: this.overlevenden.bewaar(this.tenten.lijst, this.bouw.lijst),
+      naamTeller: this.overlevenden.volgendeNaam,
+    };
+  }
+
+  /**
+   * Verder spelen: alles terug zoals het bewaard is. 's Nachts begint de nacht opnieuw (de zombies komen weer vanaf
+   * het begin, met de voorraden van het moment van bewaren). Gaat er iets mis, dan gooit dit een fout: de HUD begint
+   * dan een nieuw spel (het spel blijft nooit hangen).
+   */
+  laadOpslag(d: Opgeslagen): void {
+    // Eerst alles leeg, zoals bij "Opnieuw" (maar zonder een nieuwe nacht te beginnen).
+    this.over = false;
+    this.stopBouwen();
+    this.stopOppakken();
+    this.lootDoel = null;
+    this.rekruteerDoel = null;
+    this.zombies.ruimOp();
+    this.kogels.ruimOp();
+    this.snippers.ruimOp();
+    this.munten.ruimOp();
+    this.lichamen.ruimOp();
+    this.herstellen.ruimOp();
+    this.overlevenden.ruimOp();
+    this.bouw.ruimOp();
+    this.muurloop.ruimOp();
+    // Kaart, kamp en voorraden.
+    this.nacht = Math.max(1, Math.floor(d.nacht));
+    this.bouw.zetPoorten(d.fase !== 'nacht');
+    if (d.aantalBomen === this.bos.bomen.length) this.bos.laad(d.bomen);
+    else this.bos.herstel();
+    this.stammen.laad(d.stammen);
+    this.vuur.zetLeven(Math.max(1, d.vuur));
+    const tenten = this.tenten.laad(d.tenten);
+    this.proviand.laad(d.proviand);
+    this.bouw.laad(d.bouw);
+    for (const t of this.tenten.lijst) if (t.leven < t.max) this.herstellen.markeer(t);
+    if (this.proviand.heel.leven < this.proviand.heel.max) this.herstellen.markeer(this.proviand);
+    this.muntenTotaal = d.munten;
+    this.bijlGehad = d.bijlGehad;
+    this.eersteBijlNacht = d.eersteBijlNacht;
+    this.tweedeBijl = d.tweedeBijl;
+    this.gedaan.clear();
+    for (const g of d.gedaan) this.gedaan.add(g);
+    // De held: spullen, voorraad, ervaring, honger en leven.
+    const h = this.held;
+    h.beginOpnieuw();
+    const bekend = d.held.spullen.filter((n): n is WapenNaam => n in wapens);
+    if (bekend.length > 0) h.spullen.splice(0, h.spullen.length, ...bekend);
+    h.gekozen = h.heeft(d.held.gekozen as WapenNaam) ? (d.held.gekozen as WapenNaam) : h.spullen[0];
+    h.kogels = d.held.kogels;
+    h.draagt = d.held.draagt;
+    h.eten = d.held.eten;
+    h.etenMee = d.held.etenMee;
+    h.kogelsMee = d.held.kogelsMee;
+    h.bijlenMee = d.held.bijlenMee;
+    h.pistolenMee = d.held.pistolenMee;
+    h.lappen = d.held.lappen;
+    h.lappenMee = d.held.lappenMee;
+    this.ervaring.xp = d.ervaring.xp;
+    this.ervaring.punten = d.ervaring.punten;
+    for (const soort of Object.keys(this.ervaring.niveau) as Verbetering[]) this.ervaring.niveau[soort] = Math.max(0, Math.floor(d.ervaring.niveau[soort] ?? 0));
+    this.pasVerbeteringenToe();
+    this.heldHonger.balk = d.honger.balk;
+    this.heldHonger.leeg = d.honger.leeg;
+    h.zetHonger(heeftHonger(this.heldHonger));
+    if (heeftHonger(this.heldHonger)) h.zetHongerDeel(this.heldHonger.leeg / instellingen.honger.heldZwakSeconden);
+    h.zetHongerBalk(this.heldHonger.balk);
+    h.zetTerug();
+    h.x = d.held.x;
+    h.y = d.held.y;
+    if (d.held.leven > 0) h.zetLeven(d.held.leven);
+    this.cameras.main.centerOn(h.x, h.y);
+    // De overlevenden (met hun tent en taakgebouw).
+    this.overlevenden.laad(d.overlevenden, tenten, this.bouw.lijst, d.naamTeller, d.fase === 'nacht');
+    // Dag of nacht.
+    if (d.fase === 'nacht') {
+      this.beginNacht(this.nacht, false);
+    } else if (d.fase === 'ochtend') {
+      // Bewaard tijdens het bord "De zon komt op": meteen de dag in (iedereen gaat eten, zoals elke ochtend).
+      this.lichamen.laad(d.lichamen);
+      this.fase = 'ochtend';
+      this.naarDag();
+    } else {
+      // Midden op de dag: de dag gaat verder waar hij was (wie al at, eet niet nog eens).
+      this.lichamen.laad(d.lichamen);
+      this.fase = 'dag';
+      this.dagKlok = Math.max(0, d.dagKlok);
+      this.verschenenVandaag = d.verschenenVandaag;
+      this.tweens.killTweensOf(this);
+      this.donker = 0;
+      this.events.emit(DAG_BEGONNEN, this.nacht);
+    }
+    this.events.emit(OPNIEUW_BEGONNEN);
+    this.magBewaren = true;
   }
 
   /**

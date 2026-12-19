@@ -29,7 +29,7 @@ export class Proviand {
   /** Zoveel eten ligt erin. */
   eten = 0;
   /** Het leven van het gebouw zelf (sinds 0.24.0, voor herstellen; zombies vallen de proviand nog niet aan). */
-  readonly heel = { leven: instellingen.herstel.proviandLeven, max: instellingen.herstel.proviandLeven };
+  readonly heel: { leven: number; max: number } = { leven: instellingen.herstel.proviandLeven, max: instellingen.herstel.proviandLeven };
   /** Het gebouw als vast deel (voor botsen en bouwen). Altijd precies één. */
   readonly vast: VastDeel[] = [];
   private beeld: ProviandBeeld;
@@ -109,6 +109,20 @@ export class Proviand {
     this.beeld = this.maakBeeld('hut', x, y, hoek);
     this.heel.leven = this.heel.max;
     this.zet(Math.min(this.eten, this.max));
+  }
+
+  /** Opslaan (sinds 0.25.0). */
+  bewaar(): { soort: ProviandSoort; cx: number; cy: number; hoek: number; eten: number; leven: number } {
+    const d = this.draai;
+    return { soort: this.soort, cx: d.cx, cy: d.cy, hoek: d.hoek, eten: this.eten, leven: this.heel.leven };
+  }
+
+  /** Een opgeslagen spel: kist of hut (op zijn plek), met het eten en de schade van toen. */
+  laad(s: { soort: ProviandSoort; cx: number; cy: number; hoek: number; eten: number; leven: number }): void {
+    this.ruimOp();
+    if (s.soort === 'hut') this.wordtHut(s.cx, s.cy, s.hoek);
+    this.zet(Math.max(0, Math.min(this.max, Math.round(s.eten))));
+    this.heel.leven = Math.min(this.heel.max, Math.max(1, s.leven));
   }
 
   /** Testmenu: alles eruit. */
