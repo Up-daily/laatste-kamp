@@ -5,6 +5,7 @@ import { instellingen } from '../src/config/instellingen';
 import { begin as beginZuinig, inRust, zetRust } from '../src/systemen/zuinig';
 import { vastDeelVan, lijnTotRechthoek, afstandTussen } from '../src/systemen/draai';
 import { startSpel, type TestSpel } from './spel';
+import { maatVan } from '../src/systemen/gebouwMaat';
 
 const vak = 64;
 
@@ -200,7 +201,7 @@ describe('deel A van 0.26.4', () => {
     // De eigen tent staat naast het vuur; een nieuwe tent eronder.
     const eigen = s.tenten.lijst[0];
     const e = eigen.draai;
-    const h = instellingen.tent.hoogte;
+    const h = maatVan('tent').breed;
     const plek = (gat: number) => {
       const y = e.cy + Math.cos(e.hoek) * (h + gat);
       const x = e.cx - Math.sin(e.hoek) * (h + gat);
@@ -212,7 +213,7 @@ describe('deel A van 0.26.4', () => {
     // Netjes aansluiten: de tekening schuift tegen de eigen tent aan, en dan mag het.
     const aan = bouw.sluitAan('tent', smal.gx, smal.gy, e.hoek);
     expect(bouw.kanGebouw('tent', aan.gx, aan.gy, e.hoek)).toBe(true);
-    const g = vastDeelVan(bouw.gebouwDraai('tent', aan.gx, aan.gy, e.hoek), instellingen.tent.breedte / 2);
+    const g = vastDeelVan(bouw.gebouwDraai('tent', aan.gx, aan.gy, e.hoek), maatVan('tent').diep / 2);
     expect(afstandTussen(g, vastDeelVan(e, eigen.vastLbx))).toBeLessThanOrEqual(instellingen.bouwen.dicht);
     // Breed genoeg om door te lopen: mag.
     const breed = plek(instellingen.bouwen.doorgang + 6);
@@ -222,7 +223,7 @@ describe('deel A van 0.26.4', () => {
     let rood = false;
     for (let gat = 4; gat <= 40 && !rood; gat += 4) {
       const p = plek(gat + 14);
-      const n = vastDeelVan(bouw.gebouwDraai('tent', p.gx, p.gy, schuin), instellingen.tent.breedte / 2);
+      const n = vastDeelVan(bouw.gebouwDraai('tent', p.gx, p.gy, schuin), maatVan('tent').diep / 2);
       const tussen = afstandTussen(n, vastDeelVan(e, eigen.vastLbx));
       if (tussen > instellingen.bouwen.dicht && tussen < instellingen.bouwen.doorgang) {
         expect(bouw.kanGebouw('tent', p.gx, p.gy, schuin)).toBe(false);

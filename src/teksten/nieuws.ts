@@ -10,6 +10,19 @@ export interface Nieuws {
 
 export const nieuws: readonly Nieuws[] = [
   {
+    versie: '0.28.0',
+    nl: [
+      'Alle gebouwen zijn opnieuw geschilderd, elk met een eigen dak en kleur. De ingang is duidelijk en je ziet waar het gebouw voor is.',
+      'Gebouwen hebben verschillende maten: een tent is 1 vakje, de opslag en de hutten 2 bij 2, de werkplaats en de barak 3 bij 2.',
+      'In de opslag zie je de stapels hout, steen en lappen groeien. Schade zie je als scheuren over het hele gebouw.',
+    ],
+    en: [
+      'All buildings have been repainted, each with its own roof and colour. The entrance is clear and you can see what a building is for.',
+      'Buildings now come in different sizes: a tent is 1 tile, the woodpile and huts 2 by 2, the workshop and barracks 3 by 2.',
+      'In the woodpile you see the stacks of wood, stone and rags grow. Damage shows as cracks across the whole building.',
+    ],
+  },
+  {
     versie: '0.27.0',
     nl: [
       'Het landschap is opnieuw geschilderd: rotsplateaus met gelaagde wanden, zachte heuvels en een rivier met bochten en een eilandje.',

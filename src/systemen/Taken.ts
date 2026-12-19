@@ -17,12 +17,13 @@ import { instellingen } from '../config/instellingen';
 import type { Boom, Bos } from './Bos';
 import type { Stam, Stammen } from './Stammen';
 import { stofVan, type Bouwwerk, type Bouwwerken } from './Bouwwerken';
+import { maatVan } from './gebouwMaat';
 import type { Lichaam, Lichamen } from './Lichamen';
 import type { Proviand } from './Proviand';
 import type { HerstelDoel, Herstellen } from './Herstellen';
 import type { Overlevende } from './Overlevenden';
 import { wereld, type Gedraaid } from './draai';
-import { baanVan, isTaak } from './taaksoort';
+import { baanVan, isHuis, isTaak } from './taaksoort';
 
 interface Punt {
   x: number;
@@ -756,9 +757,8 @@ export class Taken {
   /** Een plek vóór de ingang van een huisje (in de strook), per werker een beetje anders. */
   voor(b: Bouwwerk, nummer: number): Punt {
     if (!b.draai) return { x: b.x, y: b.y };
-    const vakjes = b.soort === 'wapenkamer' ? instellingen.wapenkamer.vakjes : instellingen.taken.vakjes;
     const strook = b.soort === 'wapenkamer' ? instellingen.wapenkamer.ingangStrook : instellingen.taken.ingangStrook;
-    const half = (vakjes / 2) * instellingen.kaart.vakjeGrootte;
+    const half = isHuis(b.soort) ? maatVan(b.soort).diep / 2 : 0;
     return wereld(half + strook - 4, ((nummer % 5) - 2) * 16, b.draai);
   }
 }

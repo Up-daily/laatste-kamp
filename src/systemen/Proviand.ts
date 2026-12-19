@@ -16,6 +16,7 @@ import { instellingen } from '../config/instellingen';
 import { uiterlijk, type ProviandBeeld } from '../uiterlijk/uiterlijk';
 import { type Gedraaid, wereld, omhulsel, totGedraaid, totIngang } from './draai';
 import type { VastDeel } from './vastVlak';
+import { maatVan } from './gebouwMaat';
 
 interface Punt {
   x: number;
@@ -149,17 +150,17 @@ export class Proviand {
 
   /** Het gebouw als gedraaide rechthoek: het draaipunt is het midden van het gebouw zelf, de strook ligt rechts. */
   private deel(soort: ProviandSoort, x: number, y: number, hoek: number): VastDeel {
-    const { breedte, hoogte } = instellingen.proviand[soort];
+    const { diep: breedte, breed: hoogte } = maatVan(soort === 'kist' ? 'kist' : 'proviand');
     const draai: Gedraaid = { cx: x, cy: y, hoek, lax: -breedte / 2, lay: -hoogte / 2, lbx: breedte / 2 + instellingen.proviand.ingangStrook, lby: hoogte / 2 };
     return { ...omhulsel(draai), draai, vastLbx: breedte / 2 };
   }
 
   private maakBeeld(soort: ProviandSoort, x: number, y: number, hoek: number): ProviandBeeld {
-    const beeld = uiterlijk.proviand(this.scene, soort);
+    const beeld = uiterlijk.proviand(this.scene, soort, hoek);
     beeld.beeld.setPosition(x, y).setRotation(hoek).setDepth(this.diepte);
     // Een drempel vóór de ingang (sinds 0.24.0): zo zie je waar de voorkant is.
-    const { breedte, hoogte } = instellingen.proviand[soort];
-    const drempel = uiterlijk.drempel(this.scene, hoogte * 0.5).setPosition(breedte / 2 + 3.5, 0);
+    const { diep: breedte, breed: hoogte } = maatVan(soort === 'kist' ? 'kist' : 'proviand');
+    const drempel = uiterlijk.drempel(this.scene, Math.min(34, hoogte * 0.5)).setPosition(breedte / 2 + 3.5, 0);
     beeld.beeld.add(drempel);
     return beeld;
   }

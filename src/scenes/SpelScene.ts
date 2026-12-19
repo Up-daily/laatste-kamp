@@ -314,6 +314,17 @@ export class SpelScene extends Phaser.Scene {
               }
             }
           }
+          // De rotsen (sinds 0.28.0): ook daar lopen zombies omheen. Eerst liepen ze er recht op af; de rots duwde ze
+          // opzij, soms tegen een muur aan, en dan gingen ze die muur slaan. De rotsen liggen vast (geen kenmerk nodig).
+          const rs = instellingen.steen.rotsStraal;
+          for (const r of this.rotsen.lijst) {
+            markeer(Math.floor(r.x / cel), Math.floor(r.y / cel)); // altijd het vakje onder het midden
+            for (let vy = Math.floor((r.y - rs) / cel); vy <= Math.floor((r.y + rs) / cel); vy++) {
+              for (let vx = Math.floor((r.x - rs) / cel); vx <= Math.floor((r.x + rs) / cel); vx++) {
+                if (Math.hypot((vx + 0.5) * cel - r.x, (vy + 0.5) * cel - r.y) <= rs) markeer(vx, vy);
+              }
+            }
+          }
         },
         kenmerk: gebouwKenmerk,
       },
@@ -1273,6 +1284,7 @@ export class SpelScene extends Phaser.Scene {
     const opslag = this.bouw.dichtsteOpslag(bij);
     if (opslag) {
       opslag.lapVoorraad = (opslag.lapVoorraad ?? 0) + aantal;
+      this.bouw.toonInhoud(opslag);
       return;
     }
     this.held.krijgLappen(aantal);
@@ -1290,6 +1302,7 @@ export class SpelScene extends Phaser.Scene {
     if (h.lappenMee > 0) {
       opslag.lapVoorraad = (opslag.lapVoorraad ?? 0) + h.lappenMee;
       h.lappenMee = 0;
+      this.bouw.toonInhoud(opslag);
     }
     const tekort = instellingen.lappen.dragen - h.lappen;
     if (tekort > 0 && (opslag.lapVoorraad ?? 0) > 0) h.lappen += this.bouw.neemLappenUitOpslag(tekort, h, opslag);

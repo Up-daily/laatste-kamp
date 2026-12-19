@@ -152,4 +152,15 @@ describe('Stromingskaart', () => {
     expect(s.stroming.rekenMs).toBeLessThan(50);
     expect(instellingen.stroming.cel).toBeGreaterThan(0);
   });
+
+  it('een rots staat in de routekaart: zombies lopen eromheen in plaats van ertegenaan (sinds 0.28.0)', async () => {
+    const t = await startSpel();
+    const s = t.binnen;
+    t.dag(3);
+    expect(s.rotsen.lijst.length).toBeGreaterThan(0);
+    for (const r of s.rotsen.lijst.slice(0, 5)) {
+      // Het vakje onder de rots is hard.
+      expect(s.stroming.afstandBij(r.x, r.y)).toBe(Infinity);
+    }
+  });
 });

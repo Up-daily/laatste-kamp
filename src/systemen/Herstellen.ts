@@ -13,7 +13,7 @@ import { palet, mengGetal } from '../stijl/palet';
 import { geluid } from './Geluid';
 import { type Heelheid, stammenNodig, herstelMetStam, schadeTrap } from './herstel';
 import { totGedraaid } from './draai';
-import type { Bouwwerk, Bouwwerken } from './Bouwwerken';
+import { strookVan, type Bouwwerk, type Bouwwerken } from './Bouwwerken';
 import type { Tent, Tenten } from './Tenten';
 import type { Proviand } from './Proviand';
 
@@ -182,7 +182,8 @@ export class Herstellen {
     if (this.isProviand(d) || this.isTent(d)) {
       const beeld = this.isProviand(d) ? d.plaatje : d.beeld.beeld;
       this.tintContainer(beeld, tint);
-      this.zetScheur(beeld, trap, Math.min(this.breedte(d), 46), 0, 0, 0);
+      const m = this.vastMaat(d);
+      this.zetScheur(beeld, trap, m.diep, m.breed);
       return;
     }
     d.schadeTint = tint;
@@ -194,20 +195,22 @@ export class Herstellen {
       return;
     }
     const muur = d.soort === 'muur';
-    const maat = Math.round(muur ? instellingen.muur.dikte * 1.4 : Math.min(this.breedte(d), 46));
+    const m = muur ? { diep: instellingen.muur.dikte * 1.4, breed: instellingen.muur.dikte * 1.4 } : this.vastMaat(d);
     const zwaar = trap === 3;
     if (d.scheur && d.scheur.texture.key.endsWith(zwaar ? '-2' : '-1')) return;
     d.scheur?.destroy();
     const hoek = muur ? Math.atan2(d.by - d.ay, d.bx - d.ax) : (d.draai?.hoek ?? 0);
-    d.scheur = uiterlijk.scheuren(this.scene, maat, zwaar).setPosition(d.x, d.y).setRotation(hoek).setDepth(d.echt.depth + 0.05);
+    // Sinds 0.28.0 over het hele gebouw zelf (zonder de strook): het draaipunt is het midden daarvan.
+    const p = !muur && d.draai ? { x: d.draai.cx, y: d.draai.cy } : { x: d.x, y: d.y };
+    d.scheur = uiterlijk.scheuren(this.scene, m.diep, m.breed, zwaar).setPosition(p.x, p.y).setRotation(hoek).setDepth(d.echt.depth + 0.05);
   }
 
-  /** De kleinste maat van het gebouw (voor de scheuren). */
-  private breedte(d: HerstelDoel): number {
-    const draai = this.isProviand(d) ? d.draai : this.isTent(d) ? d.draai : d.draai;
-    if (!draai) return 30;
-    const vast = this.isProviand(d) ? d.vast[0].vastLbx : this.isTent(d) ? d.vastLbx : draai.lbx;
-    return Math.min(vast - draai.lax, draai.lby - draai.lay);
+  /** De maat van het gebouw zelf, zonder de strook (voor de scheuren): diep (naar de ingang) en breed. */
+  private vastMaat(d: HerstelDoel): { diep: number; breed: number } {
+    const draai = d.draai;
+    if (!draai) return { diep: 30, breed: 30 };
+    const vast = this.isProviand(d) ? d.vast[0].vastLbx : this.isTent(d) ? d.vastLbx : draai.lbx - strookVan(d.soort);
+    return { diep: Math.max(8, vast - draai.lax), breed: Math.max(8, draai.lby - draai.lay) };
   }
 
   private tintContainer(c: Phaser.GameObjects.Container, tint: number): void {
@@ -220,8 +223,8 @@ export class Herstellen {
     }
   }
 
-  /** Scheuren als kind van het plaatje (ze draaien mee en verdwijnen er vanzelf mee). */
-  private zetScheur(c: Phaser.GameObjects.Container, trap: number, maat: number, x: number, y: number, hoek: number): void {
+  /** Scheuren als kind van het plaatje (ze draaien mee en verdwijnen er vanzelf mee), midden op het gebouw. */
+  private zetScheur(c: Phaser.GameObjects.Container, trap: number, diep: number, breed: number): void {
     const oud = c.list.find((k) => k.getData('scheur')) as Phaser.GameObjects.Image | undefined;
     if (trap < 2) {
       oud?.destroy();
@@ -230,7 +233,7 @@ export class Herstellen {
     const zwaar = trap === 3;
     if (oud && oud.texture.key.endsWith(zwaar ? '-2' : '-1')) return;
     oud?.destroy();
-    const s = uiterlijk.scheuren(this.scene, Math.round(maat), zwaar).setPosition(x, y).setRotation(hoek);
+    const s = uiterlijk.scheuren(this.scene, diep, breed, zwaar);
     s.setData('scheur', true);
     c.add(s);
   }
