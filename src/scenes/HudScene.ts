@@ -28,7 +28,9 @@ import { geluid } from '../systemen/Geluid';
 import { meting, zetRust } from '../systemen/zuinig';
 import type { Bouwwerk, GebouwSoort, Vorm } from '../systemen/Bouwwerken';
 import { isTaak, TAAK_SOORTEN } from '../systemen/taaksoort';
-import { scherm, isDwars, SCHERM_VERANDERD } from '../scherm';
+import { scherm, isDwars, SCHERM_VERANDERD, zetToetsenbordOpen } from '../scherm';
+import { Invoervelden } from '../menu/Invoervelden';
+import { ditApparaat, verstuur } from '../systemen/feedback';
 import { isTestmodus, kiesManifest, zetTestmodusAan, zetTestmodusUit } from '../systemen/proefomgeving';
 import {
   BUIT,
@@ -54,6 +56,10 @@ import {
   type NachtVerslag,
   type SpelScene,
 } from './SpelScene';
+
+/** Het feedbackbordje (sinds 0.22.0): maat zonder schalen. */
+const FEEDBACK_BREED = 300;
+const FEEDBACK_HOOG = 470;
 
 /** Is deze bouwstand een gebouw (tent, opslag of proviandhut) dat je als geheel sleept en draait? */
 function isGebouw(modus: 'muur' | GebouwSoort | 'weg' | 'poort'): modus is GebouwSoort {
@@ -164,6 +170,15 @@ export class HudScene extends Phaser.Scene {
   private rij: { beeld: Phaser.GameObjects.Container; strook: Phaser.GameObjects.Container; vakjes: { naam: WapenNaam; vakje: Vakje; x: number }[]; start: number; keuze: number; stap: number } | null = null;
   private heldKnopTekst!: Phaser.GameObjects.Text;
   private pauzeHeldTekst!: Phaser.GameObjects.Text;
+  /** Het feedbackbordje (sinds 0.22.0), te openen vanaf het pauzebord. */
+  private feedbackBord!: Phaser.GameObjects.Container;
+  private feedbackVorm!: Phaser.GameObjects.Container;
+  private feedbackStatus!: Phaser.GameObjects.Text;
+  private feedbackVerstuur!: Phaser.GameObjects.Container;
+  private feedbackVelden!: Invoervelden;
+  private feedbackKlok: number | null = null;
+  private feedbackOpen = false;
+  private feedbackBezig = false;
   private heldPuntenGetoond = -1;
   private heldLaag!: Phaser.GameObjects.Rectangle;
   private heldBord: Phaser.GameObjects.Container | null = null;
@@ -259,6 +274,7 @@ export class HudScene extends Phaser.Scene {
     this.maakZonsopgang();
     this.maakDag();
     this.maakPauze();
+    this.maakFeedback();
     this.maakMelding();
     this.maakVersieBordje();
     this.maakGameOver();
@@ -307,6 +323,8 @@ export class HudScene extends Phaser.Scene {
       this.game.events.off(Phaser.Core.Events.BLUR, this.pauzeer, this);
       this.game.events.off(Phaser.Core.Events.VISIBLE, this.kijkNaarVersie, this);
       for (const [naam, actie] of seintjes) this.spel.events.off(naam, actie, this);
+      this.feedbackVelden.vernietig();
+      zetToetsenbordOpen(false);
     });
 
     verbergLaadscherm();
@@ -1796,26 +1814,175 @@ export class HudScene extends Phaser.Scene {
     this.pauzeLaag = this.add.rectangle(0, 0, 10, 10, palet.nachtzwart.getal, 0.55).setOrigin(0).setDepth(96).setVisible(false);
     this.pauzeLaag.setInteractive();
     const kop = this.tekst(teksten.pauze, letters.marker, 32, palet.oudPapier.hex).setShadow(1, 2, palet.nachtzwart.hex, 0, false, true);
-    // Sinds 0.19.1 iets hoger, voor de taalknop.
-    const bord = uiterlijk.bord(this, 260, 376, kop);
-    kop.setY(-140);
-    const verder = this.knop(teksten.verder, 150, 48, 20, () => this.hervat()).setY(-86);
-    const versieTekst = this.tekst(teksten.versie(versie, versieDatum), letters.typemachine, 12, palet.oudPapier.hex).setOrigin(0.5).setY(166).setAlpha(0.7);
-    const held = this.knop(teksten.held.knop(0), 150, 44, 18, () => this.openHeldBord()).setY(-32);
+    // Sinds 0.19.1 iets hoger, voor de taalknop; sinds 0.22.0 nog iets hoger, voor de feedbackknop.
+    const bord = uiterlijk.bord(this, 260, 426, kop);
+    kop.setY(-165);
+    const verder = this.knop(teksten.verder, 150, 48, 20, () => this.hervat()).setY(-111);
+    const versieTekst = this.tekst(teksten.versie(versie, versieDatum), letters.typemachine, 12, palet.oudPapier.hex).setOrigin(0.5).setY(191).setAlpha(0.7);
+    const held = this.knop(teksten.held.knop(0), 150, 44, 18, () => this.openHeldBord()).setY(-57);
     this.pauzeHeldTekst = held.list[1] as Phaser.GameObjects.Text;
     // Geluid aan of uit (sinds 0.13.0), onthouden op dit toestel. Sinds 0.18.0 weer alleen tekst (zoals "Verder").
     const geluidKnop = this.knop(geluid.aan ? teksten.geluidAan : teksten.geluidUit, 170, 44, 18, () => {
       geluid.zetAan(!geluid.aan);
       this.pasIn((geluidKnop.list[1] as Phaser.GameObjects.Text).setText(geluid.aan ? teksten.geluidAan : teksten.geluidUit));
-    }).setY(18);
+    }).setY(-7);
     // Muziek aan of uit (sinds 0.13.1), los van het geluid, ook onthouden.
     const muziekKnop = this.knop(geluid.muziekAan ? teksten.muziekAan : teksten.muziekUit, 170, 44, 18, () => {
       geluid.zetMuziekAan(!geluid.muziekAan);
       this.pasIn((muziekKnop.list[1] as Phaser.GameObjects.Text).setText(geluid.muziekAan ? teksten.muziekAan : teksten.muziekUit));
-    }).setY(68);
+    }).setY(43);
     // De taal (sinds 0.19.1): Nederlands of Engels, onthouden. De knop noemt de taal die nu aan staat.
-    const taalKnop = this.knop(teksten.taal, 210, 44, 18, () => this.wisselTaal()).setY(118);
-    this.pauzeBord = this.add.container(0, 0, [bord, verder, held, geluidKnop, muziekKnop, taalKnop, versieTekst]).setDepth(97).setVisible(false);
+    const taalKnop = this.knop(teksten.taal, 210, 44, 18, () => this.wisselTaal()).setY(93);
+    // Feedback (sinds 0.22.0): een bordje om een idee of opmerking te sturen.
+    const feedbackKnop = this.knop(teksten.feedback.knop, 170, 44, 18, () => this.openFeedback()).setY(143);
+    this.pauzeBord = this.add.container(0, 0, [bord, verder, held, geluidKnop, muziekKnop, taalKnop, feedbackKnop, versieTekst]).setDepth(97).setVisible(false);
+  }
+
+  // ---------------------------------------------------------------- feedback
+
+  /**
+   * Het feedbackbordje (sinds 0.22.0): een houten bord met uitleg, een tekstvak, een naamvak, een regel over wat er
+   * bewaard wordt en de knoppen Versturen en Terug. De twee vakken zijn echte tekstvakken van de browser, precies
+   * op het bord gelegd (src/menu/Invoervelden.ts), zodat het toetsenbord van de telefoon werkt.
+   * Het bord staat bovenin het scherm, zodat het toetsenbord de vakken niet bedekt. Het spel staat ondertussen op
+   * pauze (het bordje opent alleen vanaf het pauzebord, en "Verder" zit eronder).
+   */
+  private maakFeedback(): void {
+    const { maxTekens, maxNaam } = instellingen.feedback;
+    const boven = -FEEDBACK_HOOG / 2;
+    const ruimte = FEEDBACK_BREED - 36;
+    const kop = this.tekst(teksten.feedback.kop, letters.marker, 28, palet.oudPapier.hex).setShadow(1, 2, palet.nachtzwart.hex, 0, false, true);
+    const bord = uiterlijk.bord(this, FEEDBACK_BREED, FEEDBACK_HOOG, kop);
+    kop.setY(boven + 30);
+    const intro = this.tekst(teksten.feedback.intro, letters.typemachine, 14, palet.oudPapier.hex)
+      .setOrigin(0.5, 0)
+      .setY(boven + 56)
+      .setLineSpacing(2)
+      .setWordWrapWidth(ruimte, true);
+    const bewaard = this.tekst(teksten.feedback.bewaard, letters.typemachine, 11, palet.oudPapier.hex)
+      .setOrigin(0.5, 0)
+      .setY(boven + 334)
+      .setAlpha(0.85)
+      .setLineSpacing(1)
+      .setWordWrapWidth(ruimte, true);
+    this.feedbackVerstuur = this.knop(teksten.feedback.versturen, 130, 46, 18, () => void this.verstuurFeedback()).setPosition(-70, boven + 422);
+    const terug = this.knop(teksten.feedback.terug, 110, 46, 18, () => this.sluitFeedback()).setPosition(75, boven + 422);
+    this.feedbackVorm = this.add.container(0, 0, [intro, bewaard, this.feedbackVerstuur, terug]);
+    this.feedbackStatus = this.tekst('', letters.stencil, 20, palet.gloed.hex)
+      .setOrigin(0.5)
+      .setLineSpacing(6)
+      .setShadow(1, 1, palet.nachtzwart.hex, 0, false, true)
+      .setWordWrapWidth(ruimte, true)
+      .setVisible(false);
+    this.feedbackBord = this.add.container(0, 0, [bord, this.feedbackVorm, this.feedbackStatus]).setDepth(98).setVisible(false);
+
+    this.feedbackVelden = new Invoervelden(maxTekens, maxNaam, () => this.werkVerstuurKnopBij());
+    for (const veld of [this.feedbackVelden.tekst, this.feedbackVelden.naam]) {
+      veld.addEventListener('focus', () => zetToetsenbordOpen(true));
+      veld.addEventListener('blur', () => zetToetsenbordOpen(false));
+    }
+    // Tik ergens op het spel terwijl je typt: klaar met typen (het toetsenbord gaat dicht).
+    this.input.on(Phaser.Input.Events.POINTER_DOWN, () => {
+      if (this.feedbackOpen) this.feedbackVelden.typenKlaar();
+    });
+  }
+
+  /** Waar het bordje staat: bovenin (onder de inkeping), en kleiner als het scherm smal of laag is. */
+  private feedbackPlek(): { x: number; y: number; schaal: number } {
+    const schaal = Math.min(1, (scherm.breedte - 20) / FEEDBACK_BREED, (scherm.hoogte - scherm.veiligBoven - 24) / FEEDBACK_HOOG);
+    return { x: scherm.breedte / 2, y: scherm.veiligBoven + 12 + (FEEDBACK_HOOG / 2) * schaal, schaal };
+  }
+
+  /** Het bord en de twee tekstvakken op hun plek (ook na een andere schermmaat). */
+  private schikFeedback(): void {
+    if (!this.feedbackOpen) return;
+    const { x, y, schaal } = this.feedbackPlek();
+    this.feedbackBord.setPosition(x, y).setScale(schaal);
+    if (this.feedbackStatus.visible) return;
+    const boven = y - (FEEDBACK_HOOG / 2) * schaal;
+    const breedte = (FEEDBACK_BREED - 36) * schaal;
+    const links = x - breedte / 2;
+    this.feedbackVelden.toon(
+      { x: links, y: boven + 154 * schaal, breedte, hoogte: 120 * schaal },
+      { x: links, y: boven + 284 * schaal, breedte, hoogte: 42 * schaal },
+    );
+  }
+
+  private openFeedback(): void {
+    if (!this.gepauzeerd || this.feedbackOpen) return;
+    this.feedbackOpen = true;
+    this.pauzeBord.setVisible(false);
+    this.meetBlok?.setVisible(false);
+    this.feedbackVelden.zetVoorbeeld(teksten.feedback.voorbeeld, teksten.feedback.naam);
+    this.feedbackVorm.setVisible(true);
+    this.feedbackStatus.setVisible(false);
+    this.werkVerstuurKnopBij();
+    this.feedbackBord.setVisible(true).setAlpha(0);
+    this.tweens.add({ targets: this.feedbackBord, alpha: 1, duration: 200 });
+    this.schikFeedback();
+  }
+
+  /** Terug naar het pauzebord. Wat je typte blijft staan (tot het verstuurd is). */
+  private sluitFeedback(): void {
+    if (!this.feedbackOpen || this.feedbackBezig) return;
+    this.feedbackOpen = false;
+    this.feedbackVelden.verberg();
+    this.feedbackBord.setVisible(false);
+    if (this.feedbackKlok !== null) window.clearTimeout(this.feedbackKlok);
+    this.feedbackKlok = null;
+    this.pauzeBord.setVisible(this.gepauzeerd);
+    this.meetBlok?.setVisible(true);
+  }
+
+  /** Versturen kan pas als er iets in het tekstvak staat (anders grijs). */
+  private werkVerstuurKnopBij(): void {
+    const kan = this.feedbackVelden.tekst.value.trim().length > 0 && !this.feedbackBezig;
+    this.feedbackVerstuur.setAlpha(kan ? 1 : 0.45);
+  }
+
+  /** Een korte tekst midden op het bord (de vakken even weg); daarna verder met `daarna`. */
+  private toonFeedbackStatus(tekst: string, seconden: number, daarna: () => void): void {
+    this.feedbackVelden.verberg();
+    this.feedbackVorm.setVisible(false);
+    this.feedbackStatus.setText(tekst).setVisible(true).setScale(0.85);
+    this.tweens.add({ targets: this.feedbackStatus, scale: 1, duration: 220, ease: 'Back.easeOut' });
+    // Een gewone klok: in de pauze loopt de klok van het spel trager (weinig beelden per seconde).
+    this.feedbackKlok = window.setTimeout(() => {
+      this.feedbackKlok = null;
+      if (this.feedbackOpen) daarna();
+    }, seconden * 1000);
+  }
+
+  private async verstuurFeedback(): Promise<void> {
+    const velden = this.feedbackVelden;
+    if (this.feedbackBezig || velden.tekst.value.trim().length === 0) return;
+    this.feedbackBezig = true;
+    velden.typenKlaar();
+    this.werkVerstuurKnopBij();
+    const n = this.spel.nacht;
+    const uitslag = await verstuur({
+      bericht: velden.tekst.value,
+      naam: velden.naam.value,
+      versie,
+      moment: this.spel.fase === 'nacht' ? `nacht ${n}` : `dag ${n}`,
+      apparaat: ditApparaat(),
+    });
+    this.feedbackBezig = false;
+    if (!this.feedbackOpen) return;
+    const { bedanktSeconden } = instellingen.feedback;
+    if (uitslag === 'verstuurd' || uitslag === 'later') {
+      velden.leeg();
+      const tekst = uitslag === 'verstuurd' ? teksten.feedback.bedankt : `${teksten.feedback.bedankt}\n${teksten.feedback.later}`;
+      this.toonFeedbackStatus(tekst, uitslag === 'verstuurd' ? bedanktSeconden : bedanktSeconden * 2, () => this.sluitFeedback());
+    } else if (uitslag === 'teVeel') {
+      // De tekst blijft staan: later nog eens proberen.
+      this.toonFeedbackStatus(teksten.feedback.teVeel, bedanktSeconden * 2, () => {
+        this.feedbackStatus.setVisible(false);
+        this.feedbackVorm.setVisible(true);
+        this.werkVerstuurKnopBij();
+        this.schikFeedback();
+      });
+    } else this.werkVerstuurKnopBij();
   }
 
   /**
@@ -1883,7 +2050,7 @@ export class HudScene extends Phaser.Scene {
 
   /** Net boven het pauzebord, in het midden. */
   private plaatsMeetBlok(): void {
-    this.meetBlok?.setPosition(scherm.breedte / 2, this.pauzeBord.y - 160 - 12);
+    this.meetBlok?.setPosition(scherm.breedte / 2, this.pauzeBord.y - 185 - 12);
   }
 
   private hervat(): void {
@@ -2452,6 +2619,7 @@ export class HudScene extends Phaser.Scene {
     this.pauzeLaag.setSize(breedte, hoogte);
     this.pauzeLaag.input?.hitArea.setTo(0, 0, breedte, hoogte);
     this.pauzeBord.setPosition(breedte / 2, hoogte / 2);
+    this.schikFeedback();
     // Na een maatverandering opnieuw meten.
     if (this.meetBlok) this.toonMeetBlok();
     // Net boven het midden, zodat je het vuur (midden in beeld) nog ziet.

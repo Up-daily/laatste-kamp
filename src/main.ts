@@ -7,6 +7,7 @@ import { SpelScene } from './scenes/SpelScene';
 import { HudScene } from './scenes/HudScene';
 import { HaalbaarheidScene } from './scenes/HaalbaarheidScene';
 import { begin as beginZuinig, klokInstelling } from './systemen/zuinig';
+import { begin as beginFeedback } from './systemen/feedback';
 
 blokkeerBrowserGebaren();
 
@@ -25,6 +26,8 @@ function startSpel(): void {
   });
   volgScherm(spel);
   beginZuinig(spel);
+  // Feedback die eerder niet verstuurd kon worden (geen internet): nu opnieuw proberen (sinds 0.22.0).
+  beginFeedback();
 }
 
 // Eerst de lettertypes, dan het spel. Lukt laden niet, dan start het spel toch.

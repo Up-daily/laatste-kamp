@@ -15,7 +15,7 @@ const wortel = fileURLToPath(new URL('..', import.meta.url));
 const paletBestand = join(wortel, 'src', 'stijl', 'palet.ts');
 
 // Te controleren mappen en losse bestanden.
-const mappen = ['src', 'public', 'scripts'];
+const mappen = ['src', 'public', 'scripts', 'worker'];
 const losseBestanden = ['index.html', 'vite.config.ts'];
 const extensies = new Set(['.ts', '.js', '.mjs', '.html', '.css', '.json', '.webmanifest', '.md', '.svg']);
 

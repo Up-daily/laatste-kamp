@@ -1,7 +1,11 @@
 // Zorgt dat de browser niet inzoomt, scrollt, ververst of terugveegt als je het scherm aanraakt.
+// Uitzondering (sinds 0.22.0): tekstvakken (het feedbackbordje). Daar moet de browser het tikken zelf doen, anders
+// komt het toetsenbord niet tevoorschijn en kun je niet plakken of de cursor verplaatsen.
+import { isInvoer } from './menu/Invoervelden';
 
 export function blokkeerBrowserGebaren(): void {
   const stop = (e: Event): void => {
+    if (isInvoer(e.target)) return;
     if (e.cancelable) e.preventDefault();
   };
   const actief = { passive: false } as const;
