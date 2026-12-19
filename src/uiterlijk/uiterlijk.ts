@@ -157,6 +157,8 @@ export interface Uiterlijk {
   trap(scene: Phaser.Scene, lengte: number, breedte: number): Phaser.GameObjects.Image;
   /** De overloop bovenaan een trap (sinds 0.23.0): een klein vierkant blokje op de muur, `maat` breed. */
   overloop(scene: Phaser.Scene, maat: number): Phaser.GameObjects.Image;
+  /** Scheuren in hout (sinds 0.24.0): over een beschadigd bouwwerk, `maat` breed. `zwaar`: meer en grotere scheuren. */
+  scheuren(scene: Phaser.Scene, maat: number, zwaar: boolean): Phaser.GameObjects.Image;
   /** De bouwgrens: een cirkel (midden in (0, 0)), alleen te zien tijdens het bouwen. */
   bouwGrens(scene: Phaser.Scene, straal: number): Phaser.GameObjects.Image;
   /** Een houtsnipper bij het hakken (nummer = welke soort). */

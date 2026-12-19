@@ -28,6 +28,8 @@ export class Proviand {
   soort: ProviandSoort = 'kist';
   /** Zoveel eten ligt erin. */
   eten = 0;
+  /** Het leven van het gebouw zelf (sinds 0.24.0, voor herstellen; zombies vallen de proviand nog niet aan). */
+  readonly heel = { leven: instellingen.herstel.proviandLeven, max: instellingen.herstel.proviandLeven };
   /** Het gebouw als vast deel (voor botsen en bouwen). Altijd precies één. */
   readonly vast: VastDeel[] = [];
   private beeld: ProviandBeeld;
@@ -50,6 +52,16 @@ export class Proviand {
   /** De gedraaide rechthoek (met de strook): daar kan niets anders gebouwd worden. */
   get draai(): Gedraaid {
     return this.vast[0].draai;
+  }
+
+  /** Het plaatje (voor schade: donkerder en scheuren, sinds 0.24.0). */
+  get plaatje(): Phaser.GameObjects.Container {
+    return this.beeld.beeld;
+  }
+
+  /** Zoveel stammen kost hij om helemaal te herstellen: zoveel als bouwen (de kist is gratis, zie herstel.kistStammen). */
+  get herstelStammen(): number {
+    return this.soort === 'hut' ? Math.ceil(instellingen.proviand.hut.hout / instellingen.dragen.houtPerStam) : instellingen.herstel.kistStammen;
   }
 
   /** Het midden van het gebouw zelf (voor meldingen en het vliegende blikje). */
@@ -90,6 +102,7 @@ export class Proviand {
     this.soort = 'hut';
     this.vast[0] = this.deel('hut', x, y, hoek);
     this.beeld = this.maakBeeld('hut', x, y, hoek);
+    this.heel.leven = this.heel.max;
     this.zet(Math.min(this.eten, this.max));
   }
 
@@ -106,6 +119,7 @@ export class Proviand {
       this.vast[0] = this.deel('kist', this.kistX, this.kistY, 0);
       this.beeld = this.maakBeeld('kist', this.kistX, this.kistY, 0);
     }
+    this.heel.leven = this.heel.max;
     this.zet(0);
   }
 

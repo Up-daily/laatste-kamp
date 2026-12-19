@@ -999,6 +999,44 @@ export const vormen: Uiterlijk = {
     return scene.add.image(0, 0, sleutel).setScale(1 / FIJN);
   },
 
+  scheuren(scene, maat, zwaar) {
+    // Donkere, hoekige scheuren met een lichte rand (gebroken hout), zoals een kras in een plank. Vaste vorm (geen
+    // toeval): elk beschadigd bouwwerk krijgt hetzelfde plaatje, maar gedraaid en geschaald naar zijn maat.
+    const sleutel = `vormen-scheuren-${maat}-${zwaar ? 2 : 1}`;
+    if (!scene.textures.exists(sleutel)) {
+      const doek = scene.textures.createCanvas(sleutel, maat * FIJN, maat * FIJN);
+      const ctx = doek?.getContext();
+      if (doek && ctx) {
+        ctx.scale(FIJN, FIJN);
+        const lijnen: number[][] = [
+          [0.12, 0.3, 0.3, 0.42, 0.42, 0.36, 0.58, 0.55, 0.7, 0.5],
+          [0.42, 0.36, 0.48, 0.18],
+          [0.58, 0.55, 0.62, 0.72],
+        ];
+        if (zwaar) {
+          lijnen.push([0.2, 0.75, 0.35, 0.66, 0.5, 0.78, 0.68, 0.7, 0.86, 0.82]);
+          lijnen.push([0.7, 0.5, 0.88, 0.38]);
+          lijnen.push([0.35, 0.66, 0.3, 0.88]);
+        }
+        const teken = (kleur: string, dikte: number, dx: number, dy: number) => {
+          ctx.strokeStyle = kleur;
+          ctx.lineWidth = dikte;
+          ctx.lineJoin = 'miter';
+          for (const l of lijnen) {
+            ctx.beginPath();
+            ctx.moveTo(l[0] * maat + dx, l[1] * maat + dy);
+            for (let i = 2; i < l.length; i += 2) ctx.lineTo(l[i] * maat + dx, l[i + 1] * maat + dy);
+            ctx.stroke();
+          }
+        };
+        teken(doorzichtig(palet.oudPapier, 0.25), 1.6, 0.6, 0.6);
+        teken(doorzichtig(palet.nachtzwart, 0.85), zwaar ? 1.6 : 1.2, 0, 0);
+        doek.refresh();
+      }
+    }
+    return scene.add.image(0, 0, sleutel).setScale(1 / FIJN);
+  },
+
   overloop(scene, maat) {
     // Een vierkant blokje van planken, lichter dan de loopbrug (je ziet het van boven, dicht bij de camera), met een
     // donkere rand en een schaduw. Zo zie je waar de trap bovenaan op de muur komt.

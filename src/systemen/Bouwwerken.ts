@@ -124,6 +124,10 @@ export interface Bouwwerk extends Vorm {
   fakkel?: { beeld: Phaser.GameObjects.Image | null };
   /** Met `Direct bouwen` of de testommuring gebouwd, zonder hout (sinds 0.18.2): weghalen geeft dan niets terug. */
   gratis?: boolean;
+  /** Scheuren over een beschadigd bouwwerk (sinds 0.24.0; alleen zolang het beschadigd is, zie Herstellen). */
+  scheur?: Phaser.GameObjects.Image | null;
+  /** De tint van de schade (donkerder; sinds 0.24.0), of 0 als hij heel is. */
+  schadeTint?: number;
   /**
    * Gereedschap en wapens die erin liggen (sinds 0.21.0): in de wapenkamer hakbijlen en pistolen, in een
    * houthakkershut de hakbijlen die de held daar afgaf (en die nog geen houthakker heeft).
@@ -282,6 +286,8 @@ export class Bouwwerken implements VerschijnVerbod {
   magProviandhut: () => boolean = () => true;
   /** Lappen die terugkomen (een tent-tekening weghalen): terug in de handen van de held. */
   lappenTerug: (aantal: number) => void = () => {};
+  /** Een bouwwerk dat af is, kreeg een klap (sinds 0.24.0): Herstellen toont de schade en onthoudt het. */
+  naSchade: (b: Bouwwerk) => void = () => {};
   /** Er kwamen muren bij of gingen er weg (sinds 0.16.0): de binnenkant en de trappen opnieuw uitrekenen. */
   muurVorm: () => void = () => {};
   /** Een stuk muur is af, of kapot (sinds 0.16.0): trappen tonen of weghalen, en wie erop staat. */
@@ -1203,7 +1209,8 @@ export class Bouwwerken implements VerschijnVerbod {
     if (b.soort === 'fakkel') b.echt.setVisible(b.af);
     else b.echt.setVisible(deel > 0).setCrop(b.vanB ? w * (1 - deel) : 0, 0, w * deel, b.echt.height);
     b.plan.setVisible(!b.af);
-    b.echt.clearTint();
+    if (b.af && b.schadeTint) b.echt.setTint(b.schadeTint);
+    else b.echt.clearTint();
     // Een muurfakkel brandt alleen op een stuk dat af is (en niet op een poort).
     if (b.fakkel) {
       const aan = b.af && !b.poort;
@@ -1534,6 +1541,8 @@ export class Bouwwerken implements VerschijnVerbod {
     for (const s of b.stapel ?? []) s.destroy();
     b.fakkel?.beeld?.destroy();
     if (b.fakkel) b.fakkel.beeld = null;
+    b.scheur?.destroy();
+    b.scheur = null;
   }
 
   /** Alles weg (game over). Er komt geen hout terug. */
@@ -1718,17 +1727,16 @@ export class Bouwwerken implements VerschijnVerbod {
       geluid.speel('houtLeggen', b);
       return true;
     }
-    // Even oplichten in roest; hoe kapotter, hoe roder hij blijft.
+    // Even oplichten in roest; daarna toont Herstellen hoe beschadigd hij is (donkerder, scheuren; sinds 0.24.0).
     this.scene.tweens.killTweensOf(b.echt);
     b.echt.setTint(palet.roest.getal);
-    const deel = Math.max(0, b.leven / b.max);
     this.scene.time.delayedCall(120, () => {
-      if (b.af) {
-        if (deel < 0.5) b.echt.setTint(palet.oudPapier.getal);
-        else b.echt.clearTint();
-      }
+      if (this.lijst.includes(b)) this.naSchade(b);
     });
     if (b.leven > 0) return false;
+    b.scheur?.destroy();
+    b.scheur = null;
+    b.schadeTint = 0;
     b.af = false;
     b.hout = 0;
     b.lappen = 0;

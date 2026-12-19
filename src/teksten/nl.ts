@@ -258,6 +258,7 @@ export const teksten = {
     geefBijl: 'Geef de hakbijl',
     geefPistool: 'Geef pistool',
     bouwTaakgebouwen: 'Bouw taakgebouwen',
+    allesBeschadigen: 'Alles beschadigen',
     haalbaarheid: 'Haalbaarheidstest',
     etenErbij: (aantal: number) => `+${aantal} eten`,
     lappenErbij: (aantal: number) => `+${aantal} lappen`,

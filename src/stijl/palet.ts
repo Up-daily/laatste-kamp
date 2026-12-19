@@ -50,6 +50,12 @@ export function doorzichtig(k: Kleur, alpha: number): string {
   return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }
 
+/** Twee paletkleuren gemengd (t = 0: alleen a, t = 1: alleen b), als getal voor Phaser (sinds 0.24.0: tint bij schade). */
+export function mengGetal(a: Kleur, b: Kleur, t: number): number {
+  const m = (schuif: number) => Math.round(((a.getal >> schuif) & 255) * (1 - t) + ((b.getal >> schuif) & 255) * t);
+  return (m(16) << 16) | (m(8) << 8) | m(0);
+}
+
 /**
  * Twee paletkleuren gemengd (t = 0: alleen a, t = 1: alleen b), als CSS-tekst. Voor tussentinten (bijvoorbeeld in de
  * proviand): zo blijft alles uit het palet afgeleid.
