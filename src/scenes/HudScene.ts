@@ -20,7 +20,10 @@ import { uiterlijk, type KleineBalk, type Levensbalk, type MuntenTeller, type Te
 import { tekenPistool } from '../uiterlijk/vormen';
 import { icoon, type IcoonNaam } from '../uiterlijk/iconen';
 import { isErEenNieuweVersie, laadNieuweVersie, versie, versieDatum } from '../systemen/versie';
-import { wapens, zeldzaamheden, type WapenNaam, type Zeldzaamheid } from '../config/wapens';
+import { zeldzaamheden, type WapenNaam, type Zeldzaamheid } from '../config/wapens';
+import { eigenschappen, trede, VERZAMELING, type Eigenschap, type VoorwerpNaam } from '../systemen/voorwerpen';
+import { verzameling } from '../systemen/verzameling';
+import type { DagVondst } from '../systemen/Taken';
 import { verbeteringen, type Verbetering } from '../systemen/Ervaring';
 import { totGedraaid } from '../systemen/draai';
 import { meetgegevens } from '../systemen/meten';
@@ -50,6 +53,7 @@ import {
   OVERLEVENDE_GEVLUCHT,
   GEREEDSCHAP,
   BIJL_BLIJFT,
+  DAG_VONDST,
   XP,
   DAG_BEGONNEN,
   GAME_OVER,
@@ -82,6 +86,8 @@ const BOVEN_REGEL = 40;
 const VUUR_REGEL = 26;
 /** Breedte van de rij dagknoppen (Held, Bouwen, Start de nacht). */
 const DAG_RIJ = 380;
+/** De maat van het verzamelmenu (sinds 0.30.0). */
+const VERZAMEL_BORD = { breedte: 330, hoogte: 400 };
 /** Nooit meer munten tegelijk in de lucht naar de teller; de rest telt meteen. */
 const MAX_VLIEGENDE_MUNTEN = 60;
 /** De gewone breedte van het meldingbordje; een langere tekst maakt het breder. */
@@ -125,7 +131,9 @@ export class HudScene extends Phaser.Scene {
   private testAan = false;
   private testmenu: Phaser.GameObjects.Container | null = null;
   /** Het gevonden voorwerp dat nu groot in beeld staat (B2), en hoe het weggaat. */
-  private vondst: { beeld: Phaser.GameObjects.Container; wacht: Phaser.Time.TimerEvent; weg: (meteen: boolean) => void } | null = null;
+  private vondst: { beeld: Phaser.GameObjects.Container; wacht: Phaser.Time.TimerEvent; echt: boolean; weg: (meteen: boolean, vervangen?: boolean) => void } | null = null;
+  /** Vondsten die wachten tot de vorige weg is (sinds 0.30.0: bijvoorbeeld een hakbijl en een lantaarn in één lichaam). */
+  private vondstRij: (() => void)[] = [];
   /** "Toon alle gloeden" (testmenu): de wachttijden voor de volgende zeldzaamheid. */
   private gloedRij: Phaser.Time.TimerEvent[] = [];
   private testmenuHoogte = 0;
@@ -183,6 +191,17 @@ export class HudScene extends Phaser.Scene {
   private vakjeKogels: Phaser.GameObjects.Text | null = null;
   /** Wat het vakje nu laat zien (om alleen bij een verandering bij te werken). */
   private vakjeGetoond: WapenNaam | null = null;
+  /** De zeldzaamheid die het vakje nu laat zien (sinds 0.30.0: een streepje in die kleur). */
+  private vakjeZeld: Zeldzaamheid | null = null;
+  /** Het kleine vakje met de lantaarn, links van het grote (sinds 0.30.0; alleen als hij er een heeft). */
+  private lantaarnVak!: Vakje;
+  private lantaarnGetoond: Zeldzaamheid | null = null;
+  /** Wanneer de vorige korte tik op het vakje was (dubbel tikken toont de voorwerpkaart, sinds 0.30.0). */
+  private vorigeVakTik = -1e9;
+  /** Het verzamelmenu (sinds 0.30.0), te openen vanaf het pauzebord. */
+  private verzamelBord: Phaser.GameObjects.Container | null = null;
+  /** Het overzicht "Dit is er vandaag gevonden" (sinds 0.30.0), aan het eind van de dag. */
+  private dagVondstBord: Phaser.GameObjects.Container | null = null;
   /** Een duim op het vakje: om een korte tik en vasthouden uit elkaar te houden. */
   private greep: { vinger: number; x: number; y: number; klok: Phaser.Time.TimerEvent } | null = null;
   /** De rij met spullen boven het vakje (alleen als die open is). */
@@ -324,6 +343,7 @@ export class HudScene extends Phaser.Scene {
       [XP, this.toonXp],
       [GEREEDSCHAP, this.ietsGevonden],
       [BIJL_BLIJFT, this.bijlBlijft],
+      [DAG_VONDST, this.toonDagVondst],
       [ETEN_GELEGD, this.etenGelegd],
       [GEGETEN, this.toonGegeten],
       [NIET_GEGETEN, this.toonNietGegeten],
@@ -590,6 +610,14 @@ export class HudScene extends Phaser.Scene {
     this.vakje.zetGekozen(true);
     this.vakje.beeld.setDepth(45).setInteractive({ useHandCursor: true });
     this.vakje.beeld.on(Phaser.Input.Events.GAMEOBJECT_POINTER_DOWN, (p: Phaser.Input.Pointer) => this.pakVakje(p));
+    // De lantaarn (sinds 0.30.0): een klein vakje links van het grote. Een tik toont de voorwerpkaart.
+    this.lantaarnVak = uiterlijk.vakje(this, instellingen.vakjes.lantaarnMaat, null);
+    this.lantaarnVak.zetInhoud('lantaarn', false);
+    this.lantaarnVak.beeld.setDepth(45).setVisible(false).setInteractive({ useHandCursor: true });
+    this.lantaarnVak.beeld.on(Phaser.Input.Events.GAMEOBJECT_POINTER_UP, () => {
+      const z = this.spel.held.lantaarn;
+      if (z) this.toonKaart('lantaarn', z);
+    });
     this.input.on(Phaser.Input.Events.POINTER_MOVE, this.schuifOpVakje, this);
     this.input.on(Phaser.Input.Events.POINTER_UP, this.loslatenVakje, this);
     this.input.on(Phaser.Input.Events.POINTER_UP_OUTSIDE, this.loslatenVakje, this);
@@ -645,6 +673,13 @@ export class HudScene extends Phaser.Scene {
     if (!rij && !geveegd) {
       // Korte tik: terug naar wat hij hiervoor vasthad.
       if (this.spel.held.wisselTerug()) this.spel.eersteKeer('terugwisselen');
+      // Dubbel tikken (sinds 0.30.0): twee keer gewisseld (dus weer hetzelfde in zijn hand) en de voorwerpkaart.
+      const nu = this.time.now;
+      if (nu - this.vorigeVakTik <= instellingen.vakjes.dubbelTik) {
+        this.vorigeVakTik = -1e9;
+        const h = this.spel.held;
+        this.toonKaart(h.gekozen, h.zeld[h.gekozen]);
+      } else this.vorigeVakTik = nu;
       return;
     }
     if (keuze !== start && this.spel.held.kies(spullen[keuze])) this.spel.eersteKeer('kiezen');
@@ -729,18 +764,77 @@ export class HudScene extends Phaser.Scene {
 
   /** Het vakje volgt de held (ook als hij vanzelf zijn mes pakt): het plaatje klapt om. */
   private werkVakjesBij(): void {
-    const gekozen = this.spel.held.gekozen;
+    const held = this.spel.held;
+    const gekozen = held.gekozen;
+    // De zeldzaamheid als streepje (sinds 0.30.0); bij gewoon geen streepje.
+    const zeld = held.zeld[gekozen];
+    if (zeld !== this.vakjeZeld) {
+      this.vakjeZeld = zeld;
+      this.vakje.zetZeldKleur(zeld === 'gewoon' ? null : zeldzaamheidKleur[zeld].getal);
+    }
+    // Het lantaarnvakje: alleen als hij een lantaarn heeft, met de kleur van zijn zeldzaamheid.
+    const lantaarn = held.lantaarn;
+    if (lantaarn !== this.lantaarnGetoond) {
+      this.lantaarnGetoond = lantaarn;
+      this.lantaarnVak.beeld.setVisible(lantaarn !== null);
+      if (lantaarn) this.lantaarnVak.zetZeldKleur(zeldzaamheidKleur[lantaarn].getal);
+    }
     if (gekozen === this.vakjeGetoond) return;
     const eerste = this.vakjeGetoond === null;
     this.vakjeGetoond = gekozen;
     this.vakje.zetInhoud(gekozen, !eerste);
   }
 
-  /** Iets nieuws gevonden (de hakbijl): een melding, en het plaatje groot in beeld met een gloed (B2). */
-  /** Iets gevonden. `inHanden` (sinds 0.21.0): false = hij neemt het mee voor de wapenkamer (het gaat niet naar het vakje). */
-  private ietsGevonden(naam: WapenNaam, inHanden = true): void {
-    if (naam === 'bijl' && inHanden) this.toonMelding(teksten.bijlGevonden);
-    this.toonVondst(naam, wapens[naam].zeldzaamheid, inHanden);
+  /**
+   * Iets gevonden: het plaatje groot in beeld met een gloed (B2) en de voorwerpkaart (sinds 0.30.0). `inHanden` (sinds
+   * 0.21.0): false = hij neemt het mee voor de wapenkamer of laat het liggen (het gaat niet naar een vakje). `nieuw`:
+   * een kaart die nog niet in het verzamelmenu stond.
+   */
+  private ietsGevonden(naam: VoorwerpNaam, inHanden = true, zeld: Zeldzaamheid = 'gewoon', nieuw = false): void {
+    const toon = () => {
+      if (naam === 'bijl' && inHanden) this.toonMelding(teksten.bijlGevonden);
+      const doel = !inHanden ? null : naam === 'lantaarn' ? this.lantaarnVak : this.vakje;
+      this.toonVondst(naam, zeld, doel, { nieuw });
+    };
+    // Staat er al een vondst groot in beeld, dan wacht deze tot die weg is (sinds 0.30.0).
+    if (this.vondst?.echt) this.vondstRij.push(toon);
+    else toon();
+  }
+
+  /** De volgende vondst uit de rij (als die er is). */
+  private volgendeVondst(): void {
+    if (this.vondst?.echt) return;
+    this.vondstRij.shift()?.();
+  }
+
+  /** De voorwerpkaart (dubbel tikken op het vakje, een tik in het verzamelmenu): zonder geluid; hij blijft even staan. */
+  private toonKaart(naam: VoorwerpNaam, z: Zeldzaamheid, diepte = 60): void {
+    // Boven een bord (het verzamelmenu): met een donkere laag erachter, zodat de kaart goed te lezen is.
+    this.toonVondst(naam, z, null, { stil: true, diepte, seconden: instellingen.vondst.kaartSeconden, achtergrond: diepte > 60 });
+  }
+
+  /** De regels van een voorwerpkaart: per eigenschap een naam en een getal, op een donker plankje met een rand in de kleur van de zeldzaamheid. */
+  private maakKaartRegels(naam: VoorwerpNaam, z: Zeldzaamheid): Phaser.GameObjects.Container {
+    const regels = eigenschappen(naam, z);
+    const breedte = 176;
+    const regel = 22;
+    const hoog = regels.length * regel + 12;
+    const plank = this.add.graphics();
+    plank.fillStyle(palet.nachtzwart.getal, 0.75).fillRoundedRect(-breedte / 2, 0, breedte, hoog, 6);
+    plank.lineStyle(2, zeldzaamheidKleur[z].getal, 0.9).strokeRoundedRect(-breedte / 2, 0, breedte, hoog, 6);
+    const delen: Phaser.GameObjects.GameObject[] = [plank];
+    regels.forEach((e, i) => {
+      const y = 6 + regel / 2 + i * regel;
+      delen.push(this.pasIn(this.tekst(teksten.kaart[e.soort], letters.typemachine, 15, palet.oudPapier.hex).setOrigin(0, 0.5).setPosition(-breedte / 2 + 12, y), 100));
+      delen.push(this.tekst(this.kaartGetal(e), letters.stencil, 16, palet.gloed.hex).setOrigin(1, 0.5).setPosition(breedte / 2 - 12, y));
+    });
+    return this.add.container(0, 0, delen);
+  }
+
+  /** Een getal op de kaart (snelheid met een komma in het Nederlands). */
+  private kaartGetal(e: Eigenschap): string {
+    const tekst = String(e.waarde);
+    return taal() === 'nl' ? tekst.replace('.', ',') : tekst;
   }
 
   private bijlBlijft(naam: WapenNaam): void {
@@ -752,9 +846,10 @@ export class HudScene extends Phaser.Scene {
    * (wit, groen, blauw, paars, oranje) en de naam eronder. Sinds 0.10.0 zonder het woord voor de zeldzaamheid: de kleur zegt genoeg. Na een paar seconden, of als je erop tikt, schuift het
    * naar het vakje onderin (`naarVakje`; anders vervaagt het, voor "Toon alle gloeden").
    */
-  private toonVondst(voorwerp: WapenNaam, zeldzaamheid: Zeldzaamheid, naarVakje: boolean): void {
-    this.vondst?.weg(true);
-    geluid.speel(`vondst_${zeldzaamheid}`);
+  private toonVondst(voorwerp: VoorwerpNaam, zeldzaamheid: Zeldzaamheid, doelVak: Vakje | null, opties: { nieuw?: boolean; stil?: boolean; diepte?: number; seconden?: number; achtergrond?: boolean } = {}): void {
+    this.vondst?.weg(true, true);
+    const naarVakje = doelVak !== null;
+    if (!opties.stil) geluid.speel(`vondst_${zeldzaamheid}`);
     const v = instellingen.vondst;
     const maat = instellingen.vakjes.maat;
     const kleur = zeldzaamheidKleur[zeldzaamheid];
@@ -769,9 +864,27 @@ export class HudScene extends Phaser.Scene {
       .setY(onder + 26)
       .setStroke(palet.nachtzwart.hex, 6)
       .setShadow(1, 2, palet.nachtzwart.hex, 0, false, true);
+    // De voorwerpkaart (sinds 0.30.0): de eigenschappen onder de naam; een nieuwe kaart krijgt een stempel.
+    const kaart = this.maakKaartRegels(voorwerp, zeldzaamheid).setY(onder + 50);
+    const delen: Phaser.GameObjects.GameObject[] = [gloed, vak.beeld, naam, kaart];
+    if (opties.achtergrond) {
+      // Een donkere laag over het hele scherm; een tik erop sluit de kaart.
+      const laag = this.add.rectangle(0, 0, 6000, 6000, palet.nachtzwart.getal, 0.6).setInteractive();
+      laag.on(Phaser.Input.Events.GAMEOBJECT_POINTER_DOWN, () => weg(false));
+      delen.unshift(laag);
+    }
+    if (opties.nieuw) {
+      delen.push(
+        this.tekst(teksten.kaart.nieuw, letters.stencil, 20, palet.gloed.hex)
+          .setOrigin(0.5)
+          .setPosition(onder * 0.95, -onder * 0.95)
+          .setAngle(-14)
+          .setStroke(palet.nachtzwart.hex, 5),
+      );
+    }
     const { breedte, hoogte } = scherm;
     const schaal = this.bordSchaal();
-    const beeld = this.add.container(breedte / 2, hoogte * 0.4, [gloed, vak.beeld, naam]).setDepth(60);
+    const beeld = this.add.container(breedte / 2, hoogte * 0.36, delen).setDepth(opties.diepte ?? 60);
     beeld.setScale(0.2 * schaal).setAlpha(0);
     this.tweens.add({ targets: beeld, scale: schaal, alpha: 1, duration: 320, ease: 'Back.easeOut' });
     // Tikken op het plaatje laat het meteen wegschuiven. Alleen het plaatje zelf, zodat de joystick ernaast gewoon werkt.
@@ -779,22 +892,25 @@ export class HudScene extends Phaser.Scene {
     vak.beeld.on(Phaser.Input.Events.GAMEOBJECT_POINTER_DOWN, () => weg(false));
 
     let klaar = false;
-    const weg = (meteen: boolean) => {
+    const weg = (meteen: boolean, vervangen = false) => {
       if (klaar) return;
       klaar = true;
       wacht.remove();
       if (this.vondst?.beeld === beeld) this.vondst = null;
+      // De volgende vondst die wacht (niet als deze juist door een nieuwe vervangen wordt).
+      if (!vervangen && this.vondstRij.length > 0) this.time.delayedCall(250, () => this.volgendeVondst());
       vak.beeld.disableInteractive();
       this.tweens.killTweensOf(beeld);
       if (meteen) {
         beeld.destroy();
-        if (naarVakje) this.vakje.val();
+        doelVak?.val();
         return;
       }
-      // Naar het vakje onderin: het plaatje krimpt tot de maat van dat vakje; gloed en naam vervagen.
-      this.tweens.add({ targets: [gloed, naam], alpha: 0, duration: v.vliegSeconden * 700 });
-      const doel = naarVakje
-        ? { x: this.vakje.beeld.x, y: this.vakje.beeld.y, scale: 1 / v.groot, alpha: 1 }
+      // Naar het vakje onderin: het plaatje krimpt tot de maat van dat vakje; gloed, naam en kaart vervagen.
+      this.tweens.add({ targets: delen.filter((d) => d !== vak.beeld), alpha: 0, duration: v.vliegSeconden * 700 });
+      const doelMaat = doelVak === this.lantaarnVak ? instellingen.vakjes.lantaarnMaat : maat;
+      const doel = doelVak
+        ? { x: doelVak.beeld.x, y: doelVak.beeld.y, scale: doelMaat / maat / v.groot, alpha: 1 }
         : { x: beeld.x, y: beeld.y, scale: schaal * 0.6, alpha: 0 };
       this.tweens.add({
         targets: beeld,
@@ -803,12 +919,12 @@ export class HudScene extends Phaser.Scene {
         ease: 'Cubic.easeIn',
         onComplete: () => {
           beeld.destroy();
-          if (naarVakje) this.vakje.val();
+          doelVak?.val();
         },
       });
     };
-    const wacht = this.time.delayedCall((naarVakje ? v.seconden : instellingen.testmenu.alleGloedenSeconden) * 1000, () => weg(false));
-    this.vondst = { beeld, wacht, weg };
+    const wacht = this.time.delayedCall((opties.seconden ?? (naarVakje ? v.seconden : instellingen.testmenu.alleGloedenSeconden)) * 1000, () => weg(false));
+    this.vondst = { beeld, wacht, echt: !opties.stil, weg };
   }
 
   /**
@@ -826,7 +942,7 @@ export class HudScene extends Phaser.Scene {
   private toonAlleGloeden(): void {
     for (const t of this.gloedRij) t.remove();
     const stap = instellingen.testmenu.alleGloedenSeconden * 1000 + 250;
-    this.gloedRij = zeldzaamheden.map((z, i) => this.time.delayedCall(i * stap, () => this.toonVondst('bijl', z, false)));
+    this.gloedRij = zeldzaamheden.map((z, i) => this.time.delayedCall(i * stap, () => this.toonVondst('bijl', z, null)));
   }
 
   // ---------------------------------------------------------------- ervaring
@@ -2151,36 +2267,170 @@ export class HudScene extends Phaser.Scene {
     this.pauzeLaag.setInteractive();
     const kop = this.tekst(teksten.pauze, letters.marker, 32, palet.oudPapier.hex).setShadow(1, 2, palet.nachtzwart.hex, 0, false, true);
     // Sinds 0.19.1 iets hoger, voor de taalknop; sinds 0.22.0 nog iets hoger, voor de feedbackknop; sinds 0.26.4 voor
-    // "Nieuw spel". Alles staat 25 hoger dan in 0.26.3 (het bord is 50 hoger).
-    const bord = uiterlijk.bord(this, 260, 476, kop);
-    kop.setY(-190);
-    const verder = this.knop(teksten.verder, 150, 48, 20, () => this.hervat()).setY(-136);
-    const versieTekst = this.tekst(teksten.versie(versie, versieDatum), letters.typemachine, 12, palet.oudPapier.hex).setOrigin(0.5).setY(216).setAlpha(0.7);
-    const held = this.knop(teksten.held.knop(0), 150, 44, 18, () => this.openHeldBord()).setY(-82);
+    // "Nieuw spel"; sinds 0.30.0 voor "Verzameling". Alles staat 25 hoger dan in 0.29.0 (het bord is 50 hoger).
+    const bord = uiterlijk.bord(this, 260, 526, kop);
+    kop.setY(-215);
+    const verder = this.knop(teksten.verder, 150, 48, 20, () => this.hervat()).setY(-161);
+    const versieTekst = this.tekst(teksten.versie(versie, versieDatum), letters.typemachine, 12, palet.oudPapier.hex).setOrigin(0.5).setY(241).setAlpha(0.7);
+    const held = this.knop(teksten.held.knop(0), 150, 44, 18, () => this.openHeldBord()).setY(-107);
     this.pauzeHeldTekst = held.list[1] as Phaser.GameObjects.Text;
     // Geluid aan of uit (sinds 0.13.0), onthouden op dit toestel. Sinds 0.18.0 weer alleen tekst (zoals "Verder").
     const geluidKnop = this.knop(geluid.aan ? teksten.geluidAan : teksten.geluidUit, 170, 44, 18, () => {
       geluid.zetAan(!geluid.aan);
       this.pasIn((geluidKnop.list[1] as Phaser.GameObjects.Text).setText(geluid.aan ? teksten.geluidAan : teksten.geluidUit));
-    }).setY(-32);
+    }).setY(-57);
     // Muziek aan of uit (sinds 0.13.1), los van het geluid, ook onthouden.
     const muziekKnop = this.knop(geluid.muziekAan ? teksten.muziekAan : teksten.muziekUit, 170, 44, 18, () => {
       geluid.zetMuziekAan(!geluid.muziekAan);
       this.pasIn((muziekKnop.list[1] as Phaser.GameObjects.Text).setText(geluid.muziekAan ? teksten.muziekAan : teksten.muziekUit));
-    }).setY(18);
+    }).setY(-7);
     // De taal (sinds 0.19.1): Nederlands of Engels, onthouden. De knop noemt de taal die nu aan staat.
-    const taalKnop = this.knop(teksten.taal, 210, 44, 18, () => this.wisselTaal()).setY(68);
+    const taalKnop = this.knop(teksten.taal, 210, 44, 18, () => this.wisselTaal()).setY(43);
     // Feedback (sinds 0.22.0): een bordje om een idee of opmerking te sturen.
-    const feedbackKnop = this.knop(teksten.feedback.knop, 170, 44, 18, () => this.openFeedback()).setY(118);
+    const feedbackKnop = this.knop(teksten.feedback.knop, 170, 44, 18, () => this.openFeedback()).setY(93);
+    // Het verzamelmenu (sinds 0.30.0): alle voorwerpkaarten die je ooit vond.
+    const verzamelKnop = this.knop(teksten.verzameling.knop, 170, 44, 18, () => this.openVerzameling()).setY(143);
     // Nieuw spel (sinds 0.26.4): eerst de waarschuwing dat het huidige kamp verloren gaat.
-    const nieuwKnop = this.knop(teksten.start.nieuw, 170, 44, 18, () => this.vraagNieuwSpelInPauze()).setY(168);
+    const nieuwKnop = this.knop(teksten.start.nieuw, 170, 44, 18, () => this.vraagNieuwSpelInPauze()).setY(193);
     // Het versienummer is aan te tikken (sinds 0.24.2): dan opent "Wat is er nieuw". Een streepje eronder laat zien
     // dat het een knop is; het vak om te tikken is ruimer dan de tekst (goed te raken met een duim).
     versieTekst.setAlpha(0.9);
-    const streep = this.add.rectangle(0, 224, 120, 1.5, palet.oudPapier.getal, 0.6);
-    const versieVak = this.add.rectangle(0, 216, 200, 30, palet.nachtzwart.getal, 0.001).setInteractive({ useHandCursor: true });
+    const streep = this.add.rectangle(0, 249, 120, 1.5, palet.oudPapier.getal, 0.6);
+    const versieVak = this.add.rectangle(0, 241, 200, 30, palet.nachtzwart.getal, 0.001).setInteractive({ useHandCursor: true });
     versieVak.on(Phaser.Input.Events.GAMEOBJECT_POINTER_UP, () => this.openNieuws());
-    this.pauzeBord = this.add.container(0, 0, [bord, verder, held, geluidKnop, muziekKnop, taalKnop, feedbackKnop, nieuwKnop, versieTekst, streep, versieVak]).setDepth(97).setVisible(false);
+    this.pauzeBord = this.add
+      .container(0, 0, [bord, verder, held, geluidKnop, muziekKnop, taalKnop, feedbackKnop, verzamelKnop, nieuwKnop, versieTekst, streep, versieVak])
+      .setDepth(97)
+      .setVisible(false);
+  }
+
+  // ---------------------------------------------------------------- verzamelmenu (sinds 0.30.0)
+
+  /**
+   * Het verzamelmenu: alle voorwerpkaarten, per voorwerp een rij met de vijf zeldzaamheden (wit tot oranje; bovenaan
+   * per kolom een streepje in die kleur). Een gevonden kaart toont het plaatje (een tik = de kaart); een niet gevonden
+   * kaart is een lege plek. Gemaakt bij het openen en weggegooid bij het sluiten. Het spel staat ondertussen op pauze.
+   */
+  private openVerzameling(): void {
+    if (!this.gepauzeerd || this.verzamelBord || this.nieuwsBord || this.feedbackOpen || this.pauzeVraag) return;
+    this.pauzeBord.setVisible(false);
+    this.meetBlok?.setVisible(false);
+    const t = teksten.verzameling;
+    const { breedte, hoogte } = VERZAMEL_BORD;
+    const boven = -hoogte / 2;
+    const kop = this.tekst(t.kop, letters.marker, 28, palet.gloed.hex).setShadow(1, 2, palet.nachtzwart.hex, 0, false, true);
+    const bord = uiterlijk.bord(this, breedte, hoogte, kop);
+    kop.setY(boven + 34);
+    const { gevonden, totaal } = verzameling.aantal;
+    const teller = this.tekst(t.teller(gevonden, totaal), letters.stencil, 16, palet.oudPapier.hex).setOrigin(0.5).setY(boven + 64);
+    const delen: Phaser.GameObjects.GameObject[] = [bord, teller];
+    const maat = 40;
+    const stap = 46;
+    const eersteX = -48;
+    const kleuren = this.add.graphics();
+    zeldzaamheden.forEach((z, k) => kleuren.fillStyle(zeldzaamheidKleur[z].getal, 0.95).fillRect(eersteX + k * stap - maat / 2 + 4, boven + 84, maat - 8, 4));
+    delen.push(kleuren);
+    VERZAMELING.forEach((rij, r) => {
+      const y = boven + 116 + r * 58;
+      const naam = this.tekst(teksten.wapens[rij.naam], letters.typemachine, 15, palet.oudPapier.hex).setOrigin(0, 0.5).setPosition(-breedte / 2 + 16, y);
+      delen.push(this.pasIn(naam, 72));
+      for (const z of rij.zeldzaamheden) {
+        const x = eersteX + trede(z) * stap;
+        if (!verzameling.heeft(rij.naam, z)) {
+          delen.push(this.add.rectangle(x, y, maat, maat, palet.nachtzwart.getal, 0.45).setStrokeStyle(1.5, palet.beton.getal, 0.55));
+          continue;
+        }
+        const kleur = zeldzaamheidKleur[z].getal;
+        const gloed = this.add.rectangle(x, y, maat + 8, maat + 8, kleur, 0.28);
+        const vak = uiterlijk.vakje(this, maat, null, this.verzamelSchaal());
+        vak.zetInhoud(rij.naam, false);
+        vak.zetGekozen(false);
+        vak.zetZeldKleur(kleur);
+        vak.beeld.setPosition(x, y).setAlpha(1).setInteractive({ useHandCursor: true });
+        vak.beeld.on(Phaser.Input.Events.GAMEOBJECT_POINTER_UP, () => this.toonKaart(rij.naam, z, 99.5));
+        delen.push(gloed, vak.beeld);
+      }
+    });
+    const terug = this.knop(t.terug, 150, 46, 18, () => this.sluitVerzameling()).setY(hoogte / 2 - 40);
+    delen.push(terug);
+    this.verzamelBord = this.add.container(scherm.breedte / 2, scherm.hoogte / 2, delen).setDepth(98).setScale(this.verzamelSchaal());
+  }
+
+  private verzamelSchaal(): number {
+    const { breedte, hoogte } = VERZAMEL_BORD;
+    return Math.min(1, (scherm.breedte - 16) / breedte, (scherm.hoogte - scherm.veiligBoven - scherm.veiligOnder - 24) / hoogte);
+  }
+
+  /** Terug naar het pauzebord. */
+  private sluitVerzameling(): void {
+    if (!this.verzamelBord) return;
+    this.verzamelBord.destroy();
+    this.verzamelBord = null;
+    this.vondst?.weg(true);
+    this.pauzeBord.setVisible(this.gepauzeerd);
+    this.meetBlok?.setVisible(true);
+  }
+
+  // ---------------------------------------------------------------- dagoverzicht (sinds 0.30.0)
+
+  /**
+   * Aan het eind van de dag: wat de overlevenden vandaag vonden, in één klein bord bovenin (geen melding per vondst).
+   * Het spel loopt door; een tik of een paar seconden en het is weg.
+   */
+  private toonDagVondst(v: DagVondst): void {
+    this.dagVondstBord?.destroy();
+    const kop = this.tekst(teksten.dagVondst, letters.marker, 20, palet.gloed.hex).setShadow(1, 2, palet.nachtzwart.hex, 0, false, true);
+    const voorraad = ([['eten', v.eten], ['kogels', v.kogels], ['lappen', v.lappen], ['munten', v.munten]] as [IcoonNaam, number][]).filter(([, n]) => n > 0);
+    const voorwerpen = v.voorwerpen.slice(0, 6);
+    const breedte = 300;
+    const hoogte = 50 + (voorraad.length > 0 ? 40 : 0) + (voorwerpen.length > 0 ? 46 : 0) + 8;
+    const bord = uiterlijk.bord(this, breedte, hoogte, kop);
+    this.pasIn(kop, breedte - 30);
+    kop.setY(-hoogte / 2 + 26);
+    const delen: Phaser.GameObjects.GameObject[] = [bord];
+    let y = -hoogte / 2 + 66;
+    if (voorraad.length > 0) {
+      const stap = 70;
+      voorraad.forEach(([naam, n], i) => {
+        const x = (i - (voorraad.length - 1) / 2) * stap;
+        delen.push(icoon(this, naam, 26).setPosition(x - 16, y));
+        delen.push(this.tekst(String(n), letters.stencil, 18, palet.oudPapier.hex).setOrigin(0, 0.5).setPosition(x + 2, y).setShadow(1, 1, palet.nachtzwart.hex, 0, false, true));
+      });
+      y += 42;
+    }
+    if (voorwerpen.length > 0) {
+      const stap = 42;
+      voorwerpen.forEach((w, i) => {
+        const vak = uiterlijk.vakje(this, 34, null, this.bordSchaal());
+        vak.zetInhoud(w.naam, false);
+        vak.zetGekozen(false);
+        vak.zetZeldKleur(zeldzaamheidKleur[w.zeld].getal);
+        vak.beeld.setPosition((i - (voorwerpen.length - 1) / 2) * stap, y).setAlpha(1);
+        delen.push(vak.beeld);
+      });
+    }
+    const c = this.add.container(0, 0, delen).setDepth(58).setData('hoogte', hoogte);
+    c.setSize(breedte, hoogte).setInteractive({ useHandCursor: true });
+    c.on(Phaser.Input.Events.GAMEOBJECT_POINTER_UP, () => weg());
+    this.dagVondstBord = c;
+    this.plaatsDagVondst();
+    c.setAlpha(0);
+    this.tweens.add({ targets: c, alpha: 1, duration: 300 });
+    const weg = () => {
+      if (this.dagVondstBord !== c) return;
+      this.dagVondstBord = null;
+      c.disableInteractive();
+      this.tweens.add({ targets: c, alpha: 0, duration: 400, onComplete: () => c.destroy() });
+    };
+    this.time.delayedCall(instellingen.vondst.dagOverzichtSeconden * 1000, weg);
+  }
+
+  /** Het dagoverzicht net onder de rij vakjes bovenin. */
+  private plaatsDagVondst(): void {
+    const c = this.dagVondstBord;
+    if (!c) return;
+    const schaal = this.bordSchaal();
+    c.setScale(schaal).setPosition(scherm.breedte / 2, this.rijOnder + 14 + ((c.getData('hoogte') as number) / 2) * schaal);
   }
 
   /** Het vraagbord "Je huidige kamp gaat verloren" boven het pauzebord (sinds 0.26.4), alleen zolang het open is. */
@@ -2188,7 +2438,7 @@ export class HudScene extends Phaser.Scene {
 
   /** "Nieuw spel" op het pauzebord: eerst kort vragen; "Terug" brengt je terug op het pauzebord. */
   private vraagNieuwSpelInPauze(): void {
-    if (!this.gepauzeerd || this.pauzeVraag || this.nieuwsBord || this.feedbackOpen) return;
+    if (!this.gepauzeerd || this.pauzeVraag || this.nieuwsBord || this.verzamelBord || this.feedbackOpen) return;
     const t = teksten.start;
     const vraag = this.tekst(t.zeker, letters.marker, 22, palet.oudPapier.hex).setShadow(1, 2, palet.nachtzwart.hex, 0, false, true).setWordWrapWidth(250, true);
     const bord = uiterlijk.bord(this, 290, 170, vraag);
@@ -2302,7 +2552,7 @@ export class HudScene extends Phaser.Scene {
    * zo kost het niets zolang het dicht is. Het spel staat ondertussen op pauze.
    */
   private openNieuws(): void {
-    if (!this.gepauzeerd || this.nieuwsBord || this.feedbackOpen) return;
+    if (!this.gepauzeerd || this.nieuwsBord || this.verzamelBord || this.feedbackOpen) return;
     this.pauzeBord.setVisible(false);
     this.meetBlok?.setVisible(false);
     const { breedte: sb, hoogte: sh } = scherm;
@@ -2605,13 +2855,14 @@ export class HudScene extends Phaser.Scene {
 
   /** Het pauzebord is 476 hoog (sinds 0.26.4): op een heel laag scherm wordt het iets kleiner, zodat alles past. */
   private pauzeSchaal(): number {
-    return Math.min(1, (scherm.hoogte - scherm.veiligBoven - scherm.veiligOnder - 12) / 480, (scherm.breedte - 16) / 270);
+    return Math.min(1, (scherm.hoogte - scherm.veiligBoven - scherm.veiligOnder - 12) / 530, (scherm.breedte - 16) / 270);
   }
 
   private hervat(): void {
     if (!this.gepauzeerd) return;
     this.gepauzeerd = false;
     this.sluitNieuws();
+    this.sluitVerzameling();
     geluid.zetPauze(false);
     this.scene.resume('spel');
     this.pauzeLaag.setVisible(false);
@@ -2796,6 +3047,9 @@ export class HudScene extends Phaser.Scene {
     this.kogelsGetoond = -1;
     this.heldPuntenGetoond = -1;
     this.sluitHeldBord();
+    // Vondsten van het vorige spel niet meer tonen (sinds 0.30.0).
+    this.vondstRij.length = 0;
+    this.vondst?.weg(true, true);
   }
 
   private bordSchaal(): number {
@@ -2993,6 +3247,7 @@ export class HudScene extends Phaser.Scene {
       enDicht(t.bouwTaakgebouwen, () => this.spel.bouwTaakgebouwen()),
       // Sinds 0.29.0: twee muurtorens (op een ommuring als er nog geen muur is) en een uitkijktoren.
       enDicht(t.bouwTorens, () => this.spel.bouwTorens()),
+      enDicht(t.geefLantaarn, () => this.spel.geefLantaarn()),
       // Sinds 0.24.0: alle bouwwerken op de helft van hun leven, om herstellen te testen.
       enDicht(t.allesBeschadigen, () => this.spel.herstellen.allesBeschadigen()),
       // Sinds 0.25.0: het opgeslagen spel weg (bij het volgende bewaren komt er weer een).
@@ -3176,6 +3431,11 @@ export class HudScene extends Phaser.Scene {
     const { maat, vanRechts } = instellingen.vakjes;
     this.laatVakjeLos();
     this.vakje.beeld.setPosition(breedte - vanRechts - maat / 2, hoogte - veiligOnder - 10 - maat / 2);
+    // De lantaarn links ervan, onderaan gelijk (sinds 0.30.0).
+    const lm = instellingen.vakjes.lantaarnMaat;
+    this.lantaarnVak.beeld.setPosition(this.vakje.beeld.x - maat / 2 - instellingen.vakjes.tussen - lm / 2, hoogte - veiligOnder - 10 - lm / 2);
+    this.plaatsDagVondst();
+    this.verzamelBord?.setPosition(breedte / 2, hoogte / 2).setScale(this.verzamelSchaal());
     this.heldLaag?.setSize(breedte, hoogte);
     this.heldLaag?.input?.hitArea.setTo(0, 0, breedte, hoogte);
     this.heldBord?.setPosition(breedte / 2, hoogte / 2).setScale(this.bordSchaal());

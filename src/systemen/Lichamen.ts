@@ -7,6 +7,12 @@ import { instellingen } from '../config/instellingen';
 import { uiterlijk } from '../uiterlijk/uiterlijk';
 import { zombieSoorten, type ZombieNaam } from '../config/zombies';
 import type { BewaardLichaam } from './bewaren';
+import { zeldzaamheden, type Zeldzaamheid } from '../config/wapens';
+
+/** Een zeldzaamheid uit een opgeslagen spel (onbekend of ontbrekend: gewoon). */
+export function leesZeld(s: unknown): Zeldzaamheid {
+  return zeldzaamheden.includes(s as Zeldzaamheid) ? (s as Zeldzaamheid) : 'gewoon';
+}
 
 /** Eén lichaam op de grond. */
 export interface Lichaam {
@@ -22,6 +28,11 @@ export interface Lichaam {
   /** Sinds 0.21.0: een hakbijl of een pistool zit erin (zeldzame buit). */
   bijl: boolean;
   pistool: boolean;
+  /** Sinds 0.30.0: hoe zeldzaam die hakbijl en dat pistool zijn. */
+  bijlZeld: Zeldzaamheid;
+  pistoolZeld: Zeldzaamheid;
+  /** Sinds 0.30.0: een lantaarn zit erin (de zeldzaamheid), of null. */
+  lantaarn: Zeldzaamheid | null;
   /** Al doorzocht (munten en voorwerpen zijn eruit; er zitten alleen nog kogels in, want de held was vol). */
   doorzocht: boolean;
   beeld: Phaser.GameObjects.Container;
@@ -63,7 +74,7 @@ export class Lichamen {
     const hergebruik = this.vrij.findIndex((l) => l.soort === soort);
     let lichaam = hergebruik >= 0 ? this.vrij.splice(hergebruik, 1)[0] : undefined;
     if (!lichaam) {
-      lichaam = { x, y, soort, kogels, eten, lappen, bijl: false, pistool: false, doorzocht: false, beeld: uiterlijk.lichaam(this.scene, zombieSoorten[soort].kleur).setDepth(this.diepte) };
+      lichaam = { x, y, soort, kogels, eten, lappen, bijl: false, pistool: false, bijlZeld: 'gewoon', pistoolZeld: 'gewoon', lantaarn: null, doorzocht: false, beeld: uiterlijk.lichaam(this.scene, zombieSoorten[soort].kleur).setDepth(this.diepte) };
     }
     lichaam.x = x;
     lichaam.y = y;
@@ -72,6 +83,9 @@ export class Lichamen {
     lichaam.lappen = lappen;
     lichaam.bijl = false;
     lichaam.pistool = false;
+    lichaam.bijlZeld = 'gewoon';
+    lichaam.pistoolZeld = 'gewoon';
+    lichaam.lantaarn = null;
     lichaam.doorzocht = false;
     // Neervallen: even doorschuiven in de richting van de klap, en dan stil liggen.
     lichaam.beeld.setPosition(x, y).setRotation(hoek).setVisible(true).setAlpha(0).setScale(1.15);
@@ -100,7 +114,7 @@ export class Lichamen {
 
   /** Opslaan (sinds 0.25.0): de lichamen die er nog liggen (overdag, om te looten). */
   bewaar(): BewaardLichaam[] {
-    return this.lijst.map((l) => ({ x: Math.round(l.x), y: Math.round(l.y), soort: l.soort, kogels: l.kogels, eten: l.eten, lappen: l.lappen, bijl: l.bijl, pistool: l.pistool, doorzocht: l.doorzocht }));
+    return this.lijst.map((l) => ({ x: Math.round(l.x), y: Math.round(l.y), soort: l.soort, kogels: l.kogels, eten: l.eten, lappen: l.lappen, bijl: l.bijl, pistool: l.pistool, doorzocht: l.doorzocht, bijlZeld: l.bijlZeld, pistoolZeld: l.pistoolZeld, lantaarn: l.lantaarn }));
   }
 
   /** Een opgeslagen spel: de lichamen weer neerleggen, met wat erin zat. */
@@ -111,6 +125,9 @@ export class Lichamen {
       const l = this.leg(s.x, s.y, Math.random() * Math.PI * 2, s.soort as ZombieNaam, s.kogels, s.eten, s.lappen);
       l.bijl = s.bijl;
       l.pistool = s.pistool;
+      l.bijlZeld = leesZeld(s.bijlZeld);
+      l.pistoolZeld = leesZeld(s.pistoolZeld);
+      l.lantaarn = s.lantaarn ? leesZeld(s.lantaarn) : null;
       l.doorzocht = s.doorzocht;
     }
   }

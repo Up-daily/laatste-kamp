@@ -106,6 +106,10 @@ export interface BewaardLichaam {
   bijl: boolean;
   pistool: boolean;
   doorzocht: boolean;
+  /** Sinds 0.30.0: de zeldzaamheid van de hakbijl en het pistool erin, en een lantaarn (ontbreekt in oudere spellen). */
+  bijlZeld?: string;
+  pistoolZeld?: string;
+  lantaarn?: string | null;
 }
 
 /** De hele spelstand. */
@@ -125,6 +129,8 @@ export interface Opgeslagen {
   bijlGehad: boolean;
   eersteBijlNacht: number;
   tweedeBijl: boolean;
+  /** Sinds 0.30.0: heeft de held de zekere eerste lantaarn al gevonden? */
+  lantaarnGehad?: boolean;
   /** Eenmalige meldingen die al getoond zijn. */
   gedaan: string[];
   vuur: number;
@@ -145,6 +151,9 @@ export interface Opgeslagen {
     lappenMee: number;
     /** Blokken steen op zijn rug (sinds 0.26.0). */
     steen?: number;
+    /** Sinds 0.30.0: de zeldzaamheid van zijn spullen, en zijn lantaarn (ontbreekt in oudere spellen). */
+    zeld?: Record<string, string>;
+    lantaarn?: string | null;
   };
   honger: { balk: number; leeg: number };
   ervaring: { xp: number; punten: number; niveau: Record<string, number> };

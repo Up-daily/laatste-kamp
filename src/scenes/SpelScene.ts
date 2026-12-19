@@ -26,14 +26,17 @@ import { Kamp } from '../systemen/Kamp';
 import { Stammen } from '../systemen/Stammen';
 import { Rotsen, type Rots } from '../systemen/Rotsen';
 import { bewaar, lees } from '../systemen/opslag';
-import { wapens, type WapenNaam } from '../config/wapens';
+import { wapens, zeldzaamheden, type WapenNaam, type Zeldzaamheid } from '../config/wapens';
+import { beter, kiesZeldzaamheid, trede } from '../systemen/voorwerpen';
+import { verzameling } from '../systemen/verzameling';
+import { leesZeld } from '../systemen/Lichamen';
 import { Bouwwerken, type Bouwwerk } from '../systemen/Bouwwerken';
 import { Tenten, type Tent } from '../systemen/Tenten';
 import { Overlevenden, type Overlevende } from '../systemen/Overlevenden';
 import { Herstellen } from '../systemen/Herstellen';
 import { Proviand } from '../systemen/Proviand';
 import { Muurloop } from '../systemen/Muurloop';
-import { Taken } from '../systemen/Taken';
+import { Taken, heeftVondst } from '../systemen/Taken';
 import { TAAK_SOORTEN } from '../systemen/taaksoort';
 import { type Hongerbalk, volleBalk, zakHonger, eet, heeftHonger, bijnaLeeg } from '../systemen/honger';
 import { icoonTextuur, laadIconen, type IcoonNaam } from '../uiterlijk/iconen';
@@ -87,6 +90,8 @@ export const OVERLEVENDE_GEVLUCHT = 'overlevende-gevlucht';
 export const GEREEDSCHAP = 'gereedschap';
 /** Een hakbijl of pistool die hij niet kan dragen, blijft in het lichaam liggen (sinds 0.21.0; met de naam erbij). */
 export const BIJL_BLIJFT = 'bijl-blijft';
+/** Aan het eind van de dag (sinds 0.30.0): wat de overlevenden vandaag vonden (DagVondst), als het iets is. */
+export const DAG_VONDST = 'dag-vondst';
 
 /** Een lege groep mensen (voor de poort, als de held dood is). */
 const GEEN_MENSEN: readonly { x: number; y: number }[] = [];
@@ -520,13 +525,14 @@ export class SpelScene extends Phaser.Scene {
     // Geen boom? Dan misschien een rots (steen, sinds 0.26.0).
     const rots = doel || boom ? null : this.kiesRots();
     const actie = this.held.update(dt, doel ?? boom ?? rots, nood);
-    const slag = nood ? wapens[nood] : wapen;
+    // (Met de zeldzaamheid van zijn wapen, sinds 0.30.0.)
+    const slag = nood ? this.held.wapenMet(nood) : wapen;
     if (actie === 'schiet') {
       const loop = this.held.loopPunt();
       this.kogels.vuur(loop.x, loop.y, this.held.hoek, this.held.opMuur, vuurwapen.schade, vuurwapen.bereik * this.bouw.reikFactor(this.held.x, this.held.y, this.held.opMuur));
       geluid.speel('schot', this.held);
     } else if (actie === 'slag' && doel) {
-      geluid.speel(slag === wapens.bijl ? 'bijl' : 'mes', this.held);
+      geluid.speel((nood ?? this.held.gekozen) === 'bijl' ? 'bijl' : 'mes', this.held);
       this.raakZombie(doel, slag.schade, this.held.hoek);
     } else if (actie === 'slag' && boom) {
       this.hak(boom);
@@ -614,7 +620,7 @@ export class SpelScene extends Phaser.Scene {
         : (z: Zombie) => !landschap.bergTussen(x, y, z.x, z.y);
     if (this.bos.onderKruin(x, y)) return { doel: this.zombies.dichtstbij(x, y, bereik, vrij), nood: null };
     const slagwapen = this.held.slagwapen;
-    const vlakbij = this.zombies.dichtstbij(x, y, wapens[slagwapen].bereik, vrij);
+    const vlakbij = this.zombies.dichtstbij(x, y, this.held.wapenMet(slagwapen).bereik, vrij);
     if (vlakbij && this.bos.onderKruin(vlakbij.x, vlakbij.y)) {
       return { doel: vlakbij, nood: this.held.wapen.soort === 'slag' ? null : slagwapen };
     }
@@ -1001,6 +1007,11 @@ export class SpelScene extends Phaser.Scene {
     lichaam.bijl = this.nacht > instellingen.held.bijlOpDag && Math.random() < l.bijlKans;
     // En af en toe een pistool (deel D), voor een bewaker in de barak.
     lichaam.pistool = this.nacht >= l.pistoolVanafNacht && Math.random() < l.pistoolKans;
+    // Sinds 0.30.0 (K14, K16): hoe zeldzaam die zijn, en af en toe een lantaarn.
+    lichaam.bijlZeld = kiesZeldzaamheid(Math.random());
+    lichaam.pistoolZeld = kiesZeldzaamheid(Math.random());
+    const lt = instellingen.lantaarn;
+    lichaam.lantaarn = this.nacht >= lt.vanafNacht && Math.random() < lt.kans ? kiesZeldzaamheid(Math.random()) : null;
     this.verslagen++;
     this.geefXp(instellingen.ervaring.perZombie, zombie.x, zombie.y);
     zombie.slaap();
@@ -1017,7 +1028,14 @@ export class SpelScene extends Phaser.Scene {
     const kanKogels = !this.held.kogelsVol || (!!this.bouw.wapenkamer && this.held.kogelsMee < this.meeVoorWapenkamer);
     // (Sinds 0.21.0 ook een hakbijl: als hij er geen draagt, of als hij hem mee kan nemen voor de wapenkamer.)
     const kanBijl = !this.held.heeft('bijl') || this.bouw.plekInWapenkamers('bijlen') > this.held.bijlenMee;
-    const nogIets = (l: Lichaam) => !l.doorzocht || (l.kogels > 0 && kanKogels) || (l.eten > 0 && !this.held.etenVol) || (l.bijl && kanBijl) || (l.pistool && this.bouw.plekInWapenkamers('pistolen') > this.held.pistolenMee);
+    // (Sinds 0.30.0 ook een lantaarn die beter is dan de zijne, of een beter pistool.)
+    const nogIets = (l: Lichaam) =>
+      !l.doorzocht ||
+      (l.kogels > 0 && kanKogels) ||
+      (l.eten > 0 && !this.held.etenVol) ||
+      (l.bijl && (kanBijl || beter(l.bijlZeld, this.held.zeld.bijl))) ||
+      (l.pistool && (this.bouw.plekInWapenkamers('pistolen') > this.held.pistolenMee || beter(l.pistoolZeld, this.held.zeld.pistool))) ||
+      (l.lantaarn !== null && beter(l.lantaarn, this.held.lantaarn));
     const lichaam = this.magLooten ? this.lichamen.dichtstbij(this.held.x, this.held.y, bereik, nogIets) : null;
     if (lichaam !== this.lootDoel) {
       this.lootDoel = lichaam;
@@ -1072,10 +1090,17 @@ export class SpelScene extends Phaser.Scene {
     lichaam.doorzocht = true;
     for (let i = 0; i < munten; i++) this.muntGepakt(x, y);
     // De gegarandeerde tweede hakbijl (sinds 0.21.0): in het eerste lichaam dat hij loot op de dag na de eerste bijl.
-    if (eersteDoorzoeking && this.fase !== 'nacht' && this.bijlGehad && !this.tweedeBijl && this.nacht >= this.eersteBijlNacht + instellingen.held.tweedeBijlNaDagen) lichaam.bijl = true;
+    if (eersteDoorzoeking && this.fase !== 'nacht' && this.bijlGehad && !this.tweedeBijl && this.nacht >= this.eersteBijlNacht + instellingen.held.tweedeBijlNaDagen) {
+      lichaam.bijl = true;
+      lichaam.bijlZeld = 'gewoon';
+    }
+    // De zekere eerste lantaarn (sinds 0.30.0, K16): wit, in het eerste lichaam dat hij op dag lantaarn.zekerOpDag loot
+    // (zat er al een lantaarn in, dan is dat zijn eerste).
+    if (eersteDoorzoeking && this.fase !== 'nacht' && !this.lantaarnGehad && this.nacht >= instellingen.lantaarn.zekerOpDag && !lichaam.lantaarn) lichaam.lantaarn = 'gewoon';
     if (lichaam.bijl) this.vondBijl(lichaam);
     if (lichaam.pistool) this.vondPistool(lichaam, eersteDoorzoeking);
-    if (lichaam.kogels <= 0 && lichaam.eten <= 0 && !lichaam.bijl && !lichaam.pistool) this.lichamen.weg(lichaam);
+    if (lichaam.lantaarn) this.vondLantaarn(lichaam);
+    if (lichaam.kogels <= 0 && lichaam.eten <= 0 && !lichaam.bijl && !lichaam.pistool && !lichaam.lantaarn) this.lichamen.weg(lichaam);
     this.lootDoel = null;
     this.lootDeel = 0;
     this.lootBalk.beeld.setVisible(false);
@@ -1372,12 +1397,47 @@ export class SpelScene extends Phaser.Scene {
     this.geefXp(aantal, this.held.x, this.held.y);
   }
 
-  /** De hakbijl krijgen (bij het eerste lichaam dat je op dag 5 loot, of via het testmenu), als hij hem nog niet heeft. */
-  geefBijl(): void {
+  /**
+   * De hakbijl krijgen (bij het eerste lichaam dat je op dag 5 loot, of via het testmenu), als hij hem nog niet heeft.
+   * Sinds 0.30.0 met een zeldzaamheid (de eerste is gewoon: wit).
+   */
+  geefBijl(z: Zeldzaamheid = 'gewoon'): void {
     if (!this.held.krijg('bijl')) return;
+    this.held.zeld.bijl = z;
     if (!this.bijlGehad) this.eersteBijlNacht = this.nacht;
     this.bijlGehad = true;
-    this.events.emit(GEREEDSCHAP, 'bijl', true);
+    this.events.emit(GEREEDSCHAP, 'bijl', true, z, verzameling.voegToe('bijl', z));
+  }
+
+  /** Heeft de held de zekere eerste lantaarn al gevonden (sinds 0.30.0)? */
+  private lantaarnGehad = false;
+
+  /**
+   * Een lantaarn in een lichaam (sinds 0.30.0, K16). Is hij beter dan de zijne (of heeft hij er nog geen), dan hangt hij
+   * hem aan zijn riem; zijn oude blijft in het lichaam liggen. Een slechtere laat hij liggen (die zie je alleen groot
+   * in beeld als het een nieuwe kaart is).
+   */
+  private vondLantaarn(lichaam: Lichaam): void {
+    const z = lichaam.lantaarn;
+    if (!z) return;
+    this.lantaarnGehad = true;
+    const nieuw = verzameling.voegToe('lantaarn', z);
+    if (beter(z, this.held.lantaarn)) {
+      lichaam.lantaarn = this.held.lantaarn;
+      this.held.zetLantaarn(z);
+      this.events.emit(GEREEDSCHAP, 'lantaarn', true, z, nieuw);
+    } else if (nieuw) {
+      this.events.emit(GEREEDSCHAP, 'lantaarn', false, z, nieuw);
+    }
+  }
+
+  /** Testmenu (sinds 0.30.0): een lantaarn, of een betere als hij er al een heeft (tot oranje). */
+  geefLantaarn(): void {
+    const nu = this.held.lantaarn;
+    const z = nu ? zeldzaamheden[Math.min(zeldzaamheden.length - 1, trede(nu) + 1)] : 'gewoon';
+    this.lantaarnGehad = true;
+    this.held.zetLantaarn(z);
+    this.events.emit(GEREEDSCHAP, 'lantaarn', true, z, verzameling.voegToe('lantaarn', z));
   }
 
   /** Op welke dag de eerste hakbijl kwam, en of de tweede (gegarandeerde) er al is (sinds 0.21.0). */
@@ -1391,14 +1451,29 @@ export class SpelScene extends Phaser.Scene {
    */
   private vondBijl(lichaam: Lichaam): void {
     this.tweedeBijl ||= this.bijlGehad;
+    const z = lichaam.bijlZeld;
+    const ruimte = this.bouw.plekInWapenkamers('bijlen') > this.held.bijlenMee;
     if (!this.held.heeft('bijl')) {
       lichaam.bijl = false;
-      this.geefBijl();
-    } else if (this.bouw.plekInWapenkamers('bijlen') > this.held.bijlenMee) {
+      this.geefBijl(z);
+      return;
+    }
+    const nieuw = verzameling.voegToe('bijl', z);
+    if (beter(z, this.held.zeld.bijl)) {
+      // Sinds 0.30.0: een betere hakbijl neemt hij zelf; zijn oude gaat mee voor de wapenkamer, of blijft liggen.
+      const oud = this.held.zeld.bijl;
+      this.held.zeld.bijl = z;
+      if (ruimte) {
+        lichaam.bijl = false;
+        this.held.bijlenMee++;
+      } else lichaam.bijlZeld = oud;
+      this.events.emit(GEREEDSCHAP, 'bijl', true, z, nieuw);
+    } else if (ruimte) {
       lichaam.bijl = false;
       this.held.bijlenMee++;
-      this.events.emit(GEREEDSCHAP, 'bijl', false);
+      this.events.emit(GEREEDSCHAP, 'bijl', false, z, nieuw);
     } else {
+      if (nieuw) this.events.emit(GEREEDSCHAP, 'bijl', false, z, nieuw);
       this.events.emit(BIJL_BLIJFT, 'bijl');
     }
   }
@@ -1408,11 +1483,24 @@ export class SpelScene extends Phaser.Scene {
    * daarheen (voor een bewaker), zonder blijft het liggen. De melding komt alleen de eerste keer.
    */
   private vondPistool(lichaam: Lichaam, eersteKeer: boolean): void {
-    if (this.bouw.plekInWapenkamers('pistolen') > this.held.pistolenMee) {
+    const z = lichaam.pistoolZeld;
+    const ruimte = this.bouw.plekInWapenkamers('pistolen') > this.held.pistolenMee;
+    const nieuw = verzameling.voegToe('pistool', z);
+    if (beter(z, this.held.zeld.pistool)) {
+      // Sinds 0.30.0: een beter pistool neemt hij zelf; zijn oude gaat mee voor de wapenkamer, of blijft liggen.
+      const oud = this.held.zeld.pistool;
+      this.held.zeld.pistool = z;
+      if (ruimte) {
+        lichaam.pistool = false;
+        this.held.pistolenMee++;
+      } else lichaam.pistoolZeld = oud;
+      this.events.emit(GEREEDSCHAP, 'pistool', true, z, nieuw);
+    } else if (ruimte) {
       lichaam.pistool = false;
       this.held.pistolenMee++;
-      this.events.emit(GEREEDSCHAP, 'pistool', false);
+      this.events.emit(GEREEDSCHAP, 'pistool', false, z, nieuw);
     } else if (eersteKeer) {
+      if (nieuw) this.events.emit(GEREEDSCHAP, 'pistool', false, z, nieuw);
       this.events.emit(BIJL_BLIJFT, 'pistool');
     }
   }
@@ -1472,7 +1560,7 @@ export class SpelScene extends Phaser.Scene {
 
   /** Donker met licht rond het vuur (en de held, als hij later een lantaarn heeft), of warm daglicht. */
   private tekenSfeer(): void {
-    const { vuurLicht, heldLicht } = instellingen.dagNacht;
+    const { vuurLicht } = instellingen.dagNacht;
     const [vuur, held] = this.lichten;
     // Het vuurlicht wordt kleiner als het vuur zwakker wordt, en flakkert een beetje.
     const flakker = 1 + Math.sin(this.time.now / 90) * 0.015 + Math.sin(this.time.now / 37) * 0.01;
@@ -1481,7 +1569,9 @@ export class SpelScene extends Phaser.Scene {
     vuur.straal = this.vuur.brandt ? vuurLicht * (0.45 + 0.55 * this.vuur.deel) * flakker : vuurLicht * 0.2;
     held.x = this.held.x;
     held.y = this.held.y;
-    held.straal = this.held.levend ? heldLicht : heldLicht * 0.6;
+    // Sinds 0.30.0 de lantaarn aan zijn riem (zonder lantaarn heldLicht, 0).
+    const eigen = this.held.licht;
+    held.straal = this.held.levend ? eigen : eigen * 0.6;
     // De gloed rond het vuur is er alleen 's nachts (en vervaagt mee met het licht worden).
     // Fakkels (sinds 0.19.0): alleen die in (of vlak bij) beeld, en alleen 's nachts. Ze gaan mee in dezelfde
     // donker-laag als het vuur, en worden daar in één keer uit gewist (niet elk lichtje apart getekend).
@@ -1712,6 +1802,7 @@ export class SpelScene extends Phaser.Scene {
     this.bijlGehad = false;
     this.eersteBijlNacht = 0;
     this.tweedeBijl = false;
+    this.lantaarnGehad = false;
     this.held.kogels = instellingen.start.kogels;
     this.held.beginOpnieuw();
     // Game over: ervaringspunten en verbeteringen voorlopig terug naar nul (besluit 10: alleen kaarten blijven).
@@ -1837,6 +1928,9 @@ export class SpelScene extends Phaser.Scene {
     const honger = this.overlevenden.nieuweNacht();
     this.events.emit(NACHT_BEGONNEN, nummer);
     if (honger > 0 && !heldTerug) this.events.emit(OVERLEVENDEN_HONGER, honger);
+    // Wat de overlevenden vandaag vonden (sinds 0.30.0): één overzicht, geen melding per vondst.
+    const vondst = this.overlevenden.taken?.neemVandaag();
+    if (vondst && heeftVondst(vondst) && !heldTerug) this.events.emit(DAG_VONDST, vondst);
     geluid.speel('nacht');
     this.bewaarNu();
   }
@@ -1871,12 +1965,14 @@ export class SpelScene extends Phaser.Scene {
       bijlGehad: this.bijlGehad,
       eersteBijlNacht: this.eersteBijlNacht,
       tweedeBijl: this.tweedeBijl,
+      lantaarnGehad: this.lantaarnGehad,
       gedaan: [...this.gedaan],
       vuur: this.vuur.leven,
       held: {
         x: Math.round(h.x), y: Math.round(h.y), leven: h.leven, kogels: h.kogels, spullen: [...h.spullen], gekozen: h.gekozen,
         draagt: h.draagt, eten: h.eten, etenMee: h.etenMee, kogelsMee: h.kogelsMee, bijlenMee: h.bijlenMee, pistolenMee: h.pistolenMee,
         lappen: h.lappen, lappenMee: h.lappenMee, steen: h.steen,
+        zeld: { ...h.zeld }, lantaarn: h.lantaarn,
       },
       honger: { balk: this.heldHonger.balk, leeg: this.heldHonger.leeg },
       ervaring: { xp: this.ervaring.xp, punten: this.ervaring.punten, niveau: { ...this.ervaring.niveau } },
@@ -1931,6 +2027,7 @@ export class SpelScene extends Phaser.Scene {
     this.bijlGehad = d.bijlGehad;
     this.eersteBijlNacht = d.eersteBijlNacht;
     this.tweedeBijl = d.tweedeBijl;
+    this.lantaarnGehad = d.lantaarnGehad ?? false;
     this.gedaan.clear();
     for (const g of d.gedaan) this.gedaan.add(g);
     // De held: spullen, voorraad, ervaring, honger en leven.
@@ -1949,6 +2046,10 @@ export class SpelScene extends Phaser.Scene {
     h.lappen = d.held.lappen;
     h.lappenMee = d.held.lappenMee;
     h.steen = d.held.steen ?? 0;
+    // Sinds 0.30.0: de zeldzaamheid van zijn spullen en zijn lantaarn (een ouder spel: alles gewoon, geen lantaarn).
+    for (const naam of Object.keys(h.zeld) as WapenNaam[]) h.zeld[naam] = leesZeld(d.held.zeld?.[naam]);
+    h.zeld.mes = 'gewoon';
+    h.zetLantaarn(d.held.lantaarn ? leesZeld(d.held.lantaarn) : null);
     this.ervaring.xp = d.ervaring.xp;
     this.ervaring.punten = d.ervaring.punten;
     for (const soort of Object.keys(this.ervaring.niveau) as Verbetering[]) this.ervaring.niveau[soort] = Math.max(0, Math.floor(d.ervaring.niveau[soort] ?? 0));

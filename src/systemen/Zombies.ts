@@ -174,8 +174,11 @@ export class Zombies {
     this.stroming?.kijkGebouwen();
 
     const { straal, duwKracht } = instellingen.zombies;
-    // Zombies horen het wapen van de held: binnen die afstand komen ze op hem af.
-    const jaagAfstand = held.wapen.geluid;
+    // Zombies horen het wapen van de held: binnen die afstand komen ze op hem af. Verborgen (sinds 0.30.0): een felle
+    // lantaarn trekt ze van verder aan, en dan lopen ze sneller op hem af.
+    const lok = held.lok;
+    const jaagAfstand = lok ? Math.max(held.wapen.geluid, lok.afstand) : held.wapen.geluid;
+    const lokSnel = lok ? lok.snelheid : 1;
     const vuurRing = instellingen.kampvuur.botsStraal + straal;
     const heldRing = held.straal + straal;
     // Op de muur raken ze hem niet; ze slaan op het stuk onder hem. Op de grond zien ze hem niet door een muur.
@@ -248,6 +251,8 @@ export class Zombies {
       // Vastzitten (sinds 0.24.1): komt hij een tijdje nauwelijks vooruit, dan even schuin om het obstakel heen.
       const omweg = volgVoortgang(z.voortgang, z.x, z.y, !z.slaat && !sloegMuur && afstand > ring + 4, z.snelheid, dt);
       if (!z.slaat && afstand > 0.01) {
+        // Op een held met een felle lantaarn af: sneller (verborgen, sinds 0.30.0).
+        const snel = naarHeld ? z.snelheid * lokSnel : z.snelheid;
         // Kan hij niet recht naar het vuur, dan langs de stromingskaart (om rivier, bergen en muren heen; sinds 0.26.0).
         let naar: Punt = doel;
         const st = this.stroming;
@@ -267,13 +272,13 @@ export class Zombies {
           const vx = via.x - z.x;
           const vy = via.y - z.y;
           const lengte = Math.sqrt(vx * vx + vy * vy) || 1;
-          const stap = Math.min(z.snelheid * dt, lengte);
+          const stap = Math.min(snel * dt, lengte);
           const r = stuurRichting(z.voortgang, vx / lengte, vy / lengte);
           z.x += r.x * stap;
           z.y += r.y * stap;
           if (naar !== doel) z.hoek = Math.atan2(vy, vx);
         } else {
-          const stap = Math.min(z.snelheid * dt, afstand - ring);
+          const stap = Math.min(snel * dt, afstand - ring);
           z.x += (dx / afstand) * stap;
           z.y += (dy / afstand) * stap;
         }

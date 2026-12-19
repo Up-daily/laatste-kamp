@@ -15,7 +15,8 @@
 
 import Phaser from 'phaser';
 import { instellingen, kaartMaat } from '../config/instellingen';
-import { wapens, type Wapen, type WapenNaam } from '../config/wapens';
+import { wapens, type Wapen, type WapenNaam, type Zeldzaamheid } from '../config/wapens';
+import { lantaarnLicht, lantaarnLok, wapenVan } from '../systemen/voorwerpen';
 import { uiterlijk, type HeldBeeld, type KleineBalk } from '../uiterlijk/uiterlijk';
 import { besturing } from '../systemen/invoer';
 import { lichtOp } from '../stijl/gevoel';
@@ -34,8 +35,44 @@ export class Held {
   x: number;
   y: number;
   readonly straal = instellingen.held.straal;
-  /** Zijn vuurwapen (schade, vuursnelheid, bereik, geluid): vliegende kogels doen deze schade. */
-  readonly vuurwapen: Wapen = wapens[instellingen.held.wapen];
+  /**
+   * De zeldzaamheid van wat hij draagt (sinds 0.30.0): een zeldzamer pistool of een zeldzamere hakbijl is sterker en
+   * sneller (zie voorwerpen.ts). Het mes is altijd gewoon.
+   */
+  readonly zeld: Record<WapenNaam, Zeldzaamheid> = { pistool: 'gewoon', mes: 'gewoon', bijl: 'gewoon' };
+  /** Zijn lantaarn aan de riem (sinds 0.30.0), of null. */
+  private lantaarnZ: Zeldzaamheid | null = null;
+
+  /** Zijn vuurwapen (schade, vuursnelheid, bereik, geluid), met de zeldzaamheid van zijn pistool. */
+  get vuurwapen(): Wapen {
+    return this.wapenMet(instellingen.held.wapen);
+  }
+
+  /** Wat dit wapen van hem kan (met zijn zeldzaamheid). */
+  wapenMet(naam: WapenNaam): Wapen {
+    return wapenVan(naam, this.zeld[naam]);
+  }
+
+  /** Zijn lantaarn (de zeldzaamheid), of null. */
+  get lantaarn(): Zeldzaamheid | null {
+    return this.lantaarnZ;
+  }
+
+  /** Een lantaarn aan zijn riem hangen (of weghalen met null). */
+  zetLantaarn(z: Zeldzaamheid | null): void {
+    this.lantaarnZ = z;
+    this.delen.lantaarn(z !== null);
+  }
+
+  /** Hoe ver zijn eigen licht 's nachts reikt (zijn lantaarn; zonder lantaarn instellingen.dagNacht.heldLicht). */
+  get licht(): number {
+    return this.lantaarnZ ? lantaarnLicht(this.lantaarnZ) : instellingen.dagNacht.heldLicht;
+  }
+
+  /** Verborgen: hoe ver en hoe snel zombies op zijn lantaarn afkomen (null zonder lantaarn). */
+  get lok(): { afstand: number; snelheid: number } | null {
+    return this.lantaarnZ ? lantaarnLok(this.lantaarnZ) : null;
+  }
   /** Al zijn spullen, in volgorde (de rij boven het vakje). Wat hij vindt, komt erachter. */
   readonly spullen: WapenNaam[] = [...instellingen.held.spullen];
   /** Wat hij nu vasthoudt. */
@@ -160,13 +197,13 @@ export class Held {
 
   /** Het wapen waar hij nu mee vecht: wat hij vasthoudt. */
   get wapen(): Wapen {
-    return wapens[this.gekozen];
+    return this.wapenMet(this.gekozen);
   }
 
   /** Zijn beste slagwapen (de bijl als hij die heeft, anders het mes): voor een verstopte zombie vlakbij. */
   get slagwapen(): WapenNaam {
     const slag = this.spullen.filter((naam) => wapens[naam].soort === 'slag');
-    return slag.reduce((beste, naam) => (wapens[naam].schade > wapens[beste].schade ? naam : beste), slag[0] ?? instellingen.held.reserve);
+    return slag.reduce((beste, naam) => (this.wapenMet(naam).schade > this.wapenMet(beste).schade ? naam : beste), slag[0] ?? instellingen.held.reserve);
   }
 
   /** Hij draagt maximaal zoveel kogels. Geeft hoeveel hij er echt kon pakken (de rest blijft waar hij was). */
@@ -341,6 +378,11 @@ export class Held {
     this.spullen.splice(0, this.spullen.length, ...instellingen.held.spullen);
     this.gekozen = instellingen.held.wapen;
     this.vorige = null;
+    // Sinds 0.30.0: weer gewone spullen en geen lantaarn (de gevonden kaarten blijven in het verzamelmenu).
+    this.zeld.pistool = 'gewoon';
+    this.zeld.mes = 'gewoon';
+    this.zeld.bijl = 'gewoon';
+    this.zetLantaarn(null);
     this.draagt = 0;
     this.steen = 0;
     this.eten = 0;
@@ -460,7 +502,7 @@ export class Held {
 
     // Het juiste wapen in zijn hand laten zien (even het slagwapen als hij daarmee moet vechten).
     const inHand = nood ?? this.gekozen;
-    const wapen = wapens[inHand];
+    const wapen = this.wapenMet(inHand);
     if (inHand !== this.inHand) {
       this.inHand = inHand;
       this.delen.inHand(inHand);

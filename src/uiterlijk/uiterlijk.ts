@@ -61,10 +61,12 @@ export interface HeldBeeld {
   zwaai(seconden: number): void;
   /** Bukken en rommelen (looten), of weer rechtop staan. */
   buk(aan: boolean): void;
+  /** Een lantaarn aan zijn riem (sinds 0.30.0), of niet. */
+  lantaarn(aan: boolean): void;
 }
 
-/** Wat de held kan vasthouden (en wat er in een vakje kan staan). */
-export type Voorwerp = WapenNaam;
+/** Wat de held kan vasthouden (en wat er in een vakje kan staan). Sinds 0.30.0 ook zijn lantaarn. */
+export type Voorwerp = WapenNaam | 'lantaarn';
 
 /** Een vakje met een voorwerp: het vakje onderin (wat de held vasthoudt) en de vakjes in de rij erboven. */
 export interface Vakje {
@@ -75,6 +77,8 @@ export interface Vakje {
   zetInhoud(voorwerp: Voorwerp | null, wissel: boolean): void;
   /** Even opvallen (bijvoorbeeld als er iets nieuws bij komt). */
   val(): void;
+  /** Een streepje onderin in de kleur van de zeldzaamheid (sinds 0.30.0), of geen (null). */
+  zetZeldKleur(kleur: number | null): void;
 }
 
 /** Een zombie. */
