@@ -79,6 +79,8 @@ const VUUR_REGEL = 26;
 const DAG_RIJ = 380;
 /** Nooit meer munten tegelijk in de lucht naar de teller; de rest telt meteen. */
 const MAX_VLIEGENDE_MUNTEN = 60;
+/** De gewone breedte van het meldingbordje; een langere tekst maakt het breder. */
+const MELDING_BREEDTE = 230;
 
 export class HudScene extends Phaser.Scene {
   private spel!: SpelScene;
@@ -137,6 +139,8 @@ export class HudScene extends Phaser.Scene {
   private dwarsBord!: Phaser.GameObjects.Container;
   private gebaarTikken: number[] = [];
   private melding!: Phaser.GameObjects.Container;
+  /** Hoe breed het meldingbordje nu is (sinds 0.27.0 groeit het mee met een lange tekst). */
+  private meldingBreedte = MELDING_BREEDTE;
   private meldingTekst!: Phaser.GameObjects.Text;
   private dagKnoppen!: Phaser.GameObjects.Container;
   private pauzeKnop!: Phaser.GameObjects.Container;
@@ -1284,12 +1288,24 @@ export class HudScene extends Phaser.Scene {
   private maakMelding(): void {
     this.meldingTekst = this.tekst('', letters.stencil, 18, palet.gloed.hex).setShadow(1, 1, palet.nachtzwart.hex, 0, false, true);
     // Sinds 0.24.1 boven de borden (diepte 99), zodat een melding als "Loop naar de wapenkamer" ook daar te zien is.
-    this.melding = uiterlijk.bord(this, 230, 54, this.meldingTekst).setDepth(100).setVisible(false);
+    this.melding = uiterlijk.bord(this, MELDING_BREEDTE, 54, this.meldingTekst).setDepth(100).setVisible(false);
   }
 
   /** Kort een houten bordje met een tekst, dat vanzelf weer verdwijnt (sinds 0.18.0 zonder icoon, ook bij "Level up!"). */
   private toonMelding(tekst: string): void {
-    this.meldingTekst.setText(tekst);
+    this.meldingTekst.setScale(1).setText(tekst);
+    // Past de tekst niet, dan wordt het bordje breder (tot vlak bij de schermrand) en zo nodig de tekst iets kleiner.
+    const ruimte = scherm.breedte - 24;
+    const nodig = Math.min(ruimte, Math.max(MELDING_BREEDTE, Math.ceil(this.meldingTekst.width) + 36));
+    if (nodig !== this.meldingBreedte) {
+      const { x, y } = this.melding;
+      this.tweens.killTweensOf(this.melding);
+      this.melding.remove(this.meldingTekst);
+      this.melding.destroy();
+      this.melding = uiterlijk.bord(this, nodig, 54, this.meldingTekst).setDepth(100).setPosition(x, y);
+      this.meldingBreedte = nodig;
+    }
+    if (this.meldingTekst.width > nodig - 28) this.meldingTekst.setScale((nodig - 28) / this.meldingTekst.width);
     this.tweens.killTweensOf(this.melding);
     this.melding.setVisible(true).setAlpha(0).setScale(0.8);
     this.tweens.add({ targets: this.melding, alpha: 1, scale: 1, duration: 250, ease: 'Back.easeOut' });
@@ -2176,7 +2192,7 @@ export class HudScene extends Phaser.Scene {
     this.pauzeVraag = null;
     this.hervat();
     this.sluitHeldBord();
-    this.nieuwSpel(false);
+    this.nieuwSpel(null);
   }
 
   // ---------------------------------------------------------------- startbord (sinds 0.25.0)
@@ -2189,7 +2205,7 @@ export class HudScene extends Phaser.Scene {
   private toonStartBord(): void {
     const gelezen = leesOpslag();
     if (gelezen.soort !== 'goed') {
-      this.nieuwSpel(gelezen.soort === 'kapot');
+      this.nieuwSpel(gelezen.soort === 'kapot' ? teksten.start.kapot : gelezen.soort === 'kaart' ? teksten.start.nieuweKaart : null);
       return;
     }
     const data = gelezen.data;
@@ -2213,7 +2229,7 @@ export class HudScene extends Phaser.Scene {
     const vraag = this.tekst(t.zeker, letters.marker, 22, palet.oudPapier.hex).setShadow(1, 2, palet.nachtzwart.hex, 0, false, true).setWordWrapWidth(250, true);
     const bord = uiterlijk.bord(this, 290, 170, vraag);
     vraag.setY(-34);
-    const ja = this.knop(t.ja, 140, 46, 18, () => this.nieuwSpel(false)).setPosition(-66, 40);
+    const ja = this.knop(t.ja, 140, 46, 18, () => this.nieuwSpel(null)).setPosition(-66, 40);
     const nee = this.knop(t.terug, 110, 46, 18, () => {
       vraagBord.destroy();
       this.startBord?.setVisible(true);
@@ -2239,17 +2255,20 @@ export class HudScene extends Phaser.Scene {
       this.spel.laadOpslag(data);
     } catch (fout) {
       console.warn('Opgeslagen spel niet geladen:', fout);
-      this.nieuwSpel(true);
+      this.nieuwSpel(teksten.start.kapot);
     }
   }
 
-  /** Een nieuw spel: het oude kamp weg, vanaf nacht 1. `kapot`: eerst melden dat het oude kamp niet te laden was. */
-  private nieuwSpel(kapot: boolean): void {
+  /**
+   * Een nieuw spel: het oude kamp weg, vanaf nacht 1. `melding`: eerst kort melden waarom (het oude kamp was niet te
+   * laden, of het hoorde bij een oudere kaart).
+   */
+  private nieuwSpel(melding: string | null): void {
     this.sluitStartBord();
     wisOpslag();
     this.spel.magBewaren = true;
     this.spel.opnieuw();
-    if (kapot) this.toonMelding(teksten.start.kapot);
+    if (melding) this.toonMelding(melding);
   }
 
   // ---------------------------------------------------------------- wat is er nieuw (sinds 0.24.2)

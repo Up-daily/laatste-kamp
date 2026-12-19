@@ -15,6 +15,7 @@ import Phaser from 'phaser';
 import { instellingen } from '../config/instellingen';
 import { bosZaadje, kaartRaster } from '../config/kaart';
 import { uiterlijk } from '../uiterlijk/uiterlijk';
+import { landschap } from './landschap';
 
 export interface Boom {
   x: number;
@@ -95,7 +96,10 @@ export class Bos {
             y = (vy + tussen(0.2, 0.8)) * this.vakje;
             if (!this.bomen.some((b) => Math.hypot(b.x - x, b.y - y) < (b.kruin + kruin) * 0.65)) break;
           }
-          const beeld = uiterlijk.boom(scene, x, y, kruin, t()).setDepth(diepte).setVisible(false);
+          const variant = t();
+          // Sinds 0.27.0 volgen rivier en bergen het raster niet meer: geen boom in het water of in de rots.
+          if (landschap.raaktHard(x, y, kruin * 0.45)) continue;
+          const beeld = uiterlijk.boom(scene, x, y, kruin, variant).setDepth(diepte).setVisible(false);
           const boom: Boom = { x, y, kruin, beeld, schaal: beeld.scaleX, staat: 'staat', grootte: 1, slagen: 0, wachten: 0 };
           this.bomen.push(boom);
           this.bakje(x, y)?.push(boom);

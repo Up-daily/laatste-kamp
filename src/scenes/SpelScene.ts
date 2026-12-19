@@ -8,7 +8,7 @@
 
 import Phaser from 'phaser';
 import { instellingen, kaartMaat, type Nacht } from '../config/instellingen';
-import { uiterlijk, type KleineBalk, type Lichtje, type Sfeer } from '../uiterlijk/uiterlijk';
+import { uiterlijk, type KleineBalk, type LandschapBeeld, type Lichtje, type Sfeer } from '../uiterlijk/uiterlijk';
 import { Held } from '../figuren/Held';
 import { Kampvuur } from '../figuren/Kampvuur';
 import { Zombies } from '../systemen/Zombies';
@@ -131,6 +131,8 @@ export class SpelScene extends Phaser.Scene {
   /** De stromingskaart (sinds 0.26.0): één routekaart voor alle zombies. */
   stroming!: Stroming;
   bos!: Bos;
+  /** Het geschilderde landschap (sinds 0.27.0): alleen wat in beeld is, wordt getekend. */
+  private landBeeld!: LandschapBeeld;
   kamp!: Kamp;
   stammen!: Stammen;
   /** Rotsen om steen uit te hakken (sinds 0.26.0). */
@@ -243,7 +245,7 @@ export class SpelScene extends Phaser.Scene {
     geluid.zetKlaar();
 
     uiterlijk.grond(this, breedte, hoogte, instellingen.kaart.vakjeGrootte);
-    uiterlijk.landschap(this, landschap);
+    this.landBeeld = uiterlijk.landschap(this, landschap);
     // Het bos (K6): bomen op de vaste kaart. In het donker zwak te zien, net als zombies (het nachtvel ligt erover).
     this.bos = new Bos(this, DIEPTE.bomen);
     this.vuur = new Kampvuur(this, breedte / 2, hoogte / 2);
@@ -566,6 +568,7 @@ export class SpelScene extends Phaser.Scene {
 
     this.stuurCamera(echt);
     this.bos.toon(this.cameras.main.worldView);
+    this.landBeeld.werkBij(this.cameras.main.worldView, this.time.now);
     this.tekenSfeer();
   }
 

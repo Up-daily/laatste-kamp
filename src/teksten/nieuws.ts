@@ -10,6 +10,19 @@ export interface Nieuws {
 
 export const nieuws: readonly Nieuws[] = [
   {
+    versie: '0.27.0',
+    nl: [
+      'Het landschap is opnieuw geschilderd: rotsplateaus met gelaagde wanden, zachte heuvels en een rivier met bochten en een eilandje.',
+      'Geen blokjes meer: alle randen zijn grillig. Bij het opstarten loopt een balkje vol terwijl het landschap wordt geschilderd.',
+      'Een spel van de oude kaart kan niet verder: je begint met een nieuw kamp.',
+    ],
+    en: [
+      'The landscape has been repainted: rock plateaus with layered cliffs, soft hills and a winding river with an islet.',
+      'No more blocks: every edge is irregular. At startup a bar fills up while the landscape is painted.',
+      'A game from the old map cannot continue: you start with a new camp.',
+    ],
+  },
+  {
     versie: '0.26.4',
     nl: [
       'Op het pauzebord: "Nieuw spel". De poort is altijd dicht en gaat vanzelf open als iemand erdoor wil.',
