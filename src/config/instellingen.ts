@@ -611,6 +611,22 @@ export const instellingen = {
     muurAfstand: 230, //     om de zoveel beeldpunten zet het spel een fakkel op een muur (minstens één per getrokken muur). Sinds 0.19.1 in beeldpunten (was 3,5 trapafstanden, ongeveer 900): de testring van 23 stukken krijgt er nu 6
   },
 
+  /**
+   * Herstellen (stap K11, sinds 0.24.0). Overdag herstelt de held met hout een beschadigd bouwwerk als hij ertegenaan
+   * staat; bouwers doen het met hout uit de opslag als er geen bouwtekening meer af te maken is. Eén stam geeft het
+   * volle leven gedeeld door wat het bouwwerk aan hout kost: helemaal herstellen kost nooit meer dan opnieuw bouwen.
+   * Geen lappen nodig. 's Nachts niet (net als bouwen). De regels staan in systemen/herstel.ts.
+   */
+  herstel: {
+    // Tent en proviandkist kosten geen hout om te bouwen (lappen, of gratis): herstellen kost hooguit zoveel stammen.
+    tentStammen: 2,
+    kistStammen: 2,
+    tentLeven: 100, //     zoveel leven heeft een tent (zombies vallen tenten nog niet aan; testmenu "Alles beschadigen")
+    proviandLeven: 100, // en de proviand (kist of hut)
+    levenSeconden: 3, //   een tik op een bouwwerk overdag of in de bouwstand: zo lang blijft zijn leven zichtbaar
+    flitsSeconden: 0.15, // zo lang licht een bouwwerk op als er een stam in gaat
+  },
+
   muur: {
     // Sinds 0.16.0 zijn muren breed genoeg om erop te lopen (eerst 12 dik, 5 hout, 75 leven). Dikker kost meer hout
     // en is ook sterker (leven in dezelfde verhouding als het hout).

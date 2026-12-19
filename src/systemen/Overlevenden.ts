@@ -55,6 +55,7 @@ import type { KleineBalk } from '../uiterlijk/uiterlijk';
 import { type Hongerbalk, volleBalk, zakHonger, eet, heeftHonger } from './honger';
 import type { Muurloop, TrapVorm } from './Muurloop';
 import type { Bouwwerk } from './Bouwwerken';
+import type { HerstelDoel } from './Herstellen';
 import type { Zombie } from '../figuren/Zombie';
 import type { Buit, Taken, WerkStap } from './Taken';
 import { baanVan, isTaak, type Baan } from './taaksoort';
@@ -143,6 +144,8 @@ export interface Overlevende {
   /** Dagwerk: wat hij nu doet, en voor welke bouwtekening (bouwer). */
   werk: WerkStap | null;
   voor: Bouwwerk | null;
+  /** Bouwer (sinds 0.24.0): het beschadigde bouwwerk dat hij gaat herstellen. */
+  herstel: HerstelDoel | null;
   /** Wat hij draagt: stammen, lappen, en de buit van een lichaam (looter). */
   stammen: number;
   lappen: number;
@@ -333,7 +336,7 @@ export class Overlevenden {
       leven, max: leven, levenBalk, kogels: kogelsDragen, schietKlok: 0, taak: 'thuis', post: null, route: [], opMuur: false, doelZombie: null,
       buiten: 'zit', wachtDagen: 0, handmatig: false, omMuur: null, muurKlok: 0, muurDoel: { x: 0, y: 0 },
       naam: teksten.namen[this.naamTeller++ % teksten.namen.length], werkGebouw: null, gepland: undefined, slaapt: false, bijl: false, pistool: false,
-      werk: null, voor: null, stammen: 0, lappen: 0, buit: null, drager: null, dragerStammen: 0, dragerBijl: null, vastKlok: 0, vastBest: Infinity, vastDoel: { x: 0, y: 0 }, overslaan: new Set(),
+      werk: null, voor: null, herstel: null, stammen: 0, lappen: 0, buit: null, drager: null, dragerStammen: 0, dragerBijl: null, vastKlok: 0, vastBest: Infinity, vastDoel: { x: 0, y: 0 }, overslaan: new Set(),
     };
   }
 

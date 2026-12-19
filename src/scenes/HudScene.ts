@@ -925,6 +925,11 @@ export class HudScene extends Phaser.Scene {
     if (this.gepauzeerd || this.heldBord || this.bouwBord || this.afbreekBord || this.aanstelBord || this.bouwStand || this.spel.isOver) return;
     const hier = this.cameras.main.getWorldPoint(p.x, p.y);
     const plek = this.opKaart(hier.x, hier.y);
+    // Overdag (sinds 0.24.0): een tik op een bouwwerk laat even zijn leven zien (een bord opent daarna gewoon).
+    if (this.spel.fase !== 'nacht') {
+      const kijk = this.spel.herstellen.onder(plek, instellingen.taken.tikBereik / this.spel.zoom);
+      if (kijk) this.spel.herstellen.toonLeven(kijk);
+    }
     if (this.spel.proviand.bij(plek, instellingen.proviand.tikBereik / this.spel.zoom)) {
       this.toonProviandBord();
       return;
@@ -1836,6 +1841,9 @@ export class HudScene extends Phaser.Scene {
           s.label.setVisible(false);
           return;
         }
+        // Een korte tik op een bouwwerk: even zijn leven zien (sinds 0.24.0).
+        const kijk = this.spel.herstellen.onder(this.opKaart(hier.x, hier.y), 26 / this.spel.zoom);
+        if (kijk) this.spel.herstellen.toonLeven(kijk);
       }
     }
     if (s.modus === 'muur') {
@@ -2650,6 +2658,8 @@ export class HudScene extends Phaser.Scene {
       // Sinds 0.21.0.
       enDicht(t.geefPistool, () => this.spel.geefPistool()),
       enDicht(t.bouwTaakgebouwen, () => this.spel.bouwTaakgebouwen()),
+      // Sinds 0.24.0: alle bouwwerken op de helft van hun leven, om herstellen te testen.
+      enDicht(t.allesBeschadigen, () => this.spel.herstellen.allesBeschadigen()),
       enDicht(t.haalbaarheid, () => this.startHaalbaarheid()),
       k(t.etenErbij(instellingen.testmenu.extraEten), () => this.spel.etenErbij(instellingen.testmenu.extraEten)),
       k(t.lappenErbij(instellingen.testmenu.extraLappen), () => this.spel.lappenErbij(instellingen.testmenu.extraLappen)),

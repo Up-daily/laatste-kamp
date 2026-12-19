@@ -24,6 +24,9 @@ export interface Tent extends VastDeel {
   /** De eigen tent van de held (blijft altijd staan). */
   eigen: boolean;
   beeld: TentBeeld;
+  /** Leven (sinds 0.24.0, voor herstellen; zombies vallen tenten nog niet aan). */
+  leven: number;
+  max: number;
 }
 
 export class Tenten {
@@ -109,6 +112,8 @@ export class Tenten {
       slaapplekken: eigen ? 1 : instellingen.tent.slaapplekken,
       eigen,
       beeld,
+      leven: instellingen.herstel.tentLeven,
+      max: instellingen.herstel.tentLeven,
     };
     return tent;
   }

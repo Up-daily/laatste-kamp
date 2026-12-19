@@ -28,6 +28,7 @@ import { wapens, type WapenNaam } from '../config/wapens';
 import { Bouwwerken, type Bouwwerk } from '../systemen/Bouwwerken';
 import { Tenten, type Tent } from '../systemen/Tenten';
 import { Overlevenden, type Overlevende } from '../systemen/Overlevenden';
+import { Herstellen } from '../systemen/Herstellen';
 import { Proviand } from '../systemen/Proviand';
 import { Muurloop } from '../systemen/Muurloop';
 import { Taken } from '../systemen/Taken';
@@ -137,6 +138,8 @@ export class SpelScene extends Phaser.Scene {
   tenten!: Tenten;
   /** De proviand (sinds 0.15.0): hier wordt het eten bewaard. */
   proviand!: Proviand;
+  /** Herstellen (stap K11, sinds 0.24.0): wat er beschadigd is en het herstellen zelf. */
+  herstellen!: Herstellen;
   /** De hongerbalk van de held (sinds 0.15.0). */
   readonly heldHonger: Hongerbalk = volleBalk();
   /** In de bouwstand: de camera kijkt uitgezoomd naar het kamp, de held staat stil. */
@@ -276,6 +279,9 @@ export class SpelScene extends Phaser.Scene {
         lijnDoorDelen(this.bouw.vast, ax, ay, bx, by) ||
         lijnDoorDelen(this.bouw.kogelVast, ax, ay, bx, by),
     };
+    // Herstellen (sinds 0.24.0): een klap op een bouwwerk wordt onthouden en is te zien (donkerder, scheuren).
+    this.herstellen = new Herstellen(this, this.bouw, this.tenten, this.proviand);
+    this.bouw.naSchade = (b) => this.herstellen.markeer(b);
     this.bouw.proviandAf = (x, y, hoek) => this.proviand.wordtHut(x, y, hoek);
     this.bouw.magProviandhut = () => this.proviand.soort === 'kist';
     // B6: een tent van lappen die af is, wordt een echte tent; een weggehaalde tent-tekening geeft de lappen terug.
@@ -312,6 +318,8 @@ export class SpelScene extends Phaser.Scene {
       bouw: this.bouw,
       lichamen: this.lichamen,
       proviand: this.proviand,
+      herstellen: this.herstellen,
+      vuur: this.vuur,
       hak: (boom, van) => this.hak(boom, van),
       zwaai: (o) => this.overlevenden.zwaai(o),
       // Lappen (sinds 0.23.0): bouwers halen ze uit de opslag, looters brengen ze daarheen.
@@ -587,6 +595,18 @@ export class SpelScene extends Phaser.Scene {
         h.draagt--;
         this.bouw.legHout(plan, h);
         this.eersteKeer('bouwen');
+      }
+      return;
+    }
+
+    // 1b. Herstellen (stap K11, sinds 0.24.0): staat hij met hout tegen een beschadigd bouwwerk, dan gaat er een stam
+    // in en komt er een stuk leven bij. Alleen overdag (zoals bouwen; werkHoutBij loopt alleen overdag).
+    const kapot = h.draagt > 0 ? this.herstellen.bij(h, legBereik) : null;
+    if (kapot) {
+      this.stopOppakken();
+      if (this.leg(dt, legSeconden)) {
+        h.draagt--;
+        this.herstellen.herstel(kapot, h);
       }
       return;
     }
@@ -1470,6 +1490,7 @@ export class SpelScene extends Phaser.Scene {
     this.overlevenden.ruimOp();
     this.tenten.ruimOp();
     this.proviand.ruimOp();
+    this.herstellen.ruimOp();
     eet(this.heldHonger);
     this.held.zetHongerBalk(1);
     this.stopOppakken();
