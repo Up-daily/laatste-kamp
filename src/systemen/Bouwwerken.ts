@@ -35,10 +35,11 @@ import { palet } from '../stijl/palet';
 import { teksten } from '../teksten/taal';
 import { scherm } from '../scherm';
 import { geluid } from './Geluid';
+import { icoon, type IcoonNaam } from '../uiterlijk/iconen';
 import type { Bos } from './Bos';
 import type { Kamp, VerschijnVerbod } from './Kamp';
 import type { VastDeel } from './vastVlak';
-import { type Gedraaid, wereld, omhulsel, midden, totGedraaid, lijnLokaal, eigenVlak, raken } from './draai';
+import { type Gedraaid, wereld, omhulsel, midden, totGedraaid, totIngang, lijnLokaal, eigenVlak, raken } from './draai';
 import { isHuis, isTaak, type HuisSoort, type TaakSoort } from './taaksoort';
 
 export type BouwSoort = 'muur' | 'opslag' | 'tent' | 'proviand' | HuisSoort | 'fakkel';
@@ -64,6 +65,26 @@ export type Stof = 'hout' | 'lappen';
 export type Wapenvoorraad = 'kogels' | 'pistolen' | 'bijlen';
 
 /** Van welke stof een bouwwerk gemaakt wordt. */
+/**
+ * Zo breed is de vrije strook vóór de ingang van dit gebouw (sinds 0.24.0 op één plek; 0 = geen ingang, zoals de
+ * opslag, een hekje waar je doorheen loopt). De ingang is de rechterkant van het gebouw in zijn eigen assenstelsel.
+ */
+export function strookVan(soort: BouwSoort): number {
+  if (soort === 'tent') return instellingen.tent.ingangStrook;
+  if (soort === 'proviand') return instellingen.proviand.ingangStrook;
+  if (soort === 'wapenkamer') return instellingen.wapenkamer.ingangStrook;
+  if (isTaak(soort)) return instellingen.taken.ingangStrook;
+  return 0;
+}
+
+/** De plaatjes die laten zien wat een gebouw is en waar zijn voorkant zit (sinds 0.24.0). */
+interface Voorkant {
+  /** Het icoon van het gebouw, doorschijnend in de tekening. */
+  teken: Phaser.GameObjects.Image | null;
+  /** Een pijl in de strook vóór de ingang, die naar binnen wijst. */
+  pijl: Phaser.GameObjects.Image | null;
+}
+
 export function stofVan(soort: BouwSoort): Stof {
   return soort === 'tent' ? 'lappen' : 'hout';
 }
@@ -128,6 +149,10 @@ export interface Bouwwerk extends Vorm {
   scheur?: Phaser.GameObjects.Image | null;
   /** De tint van de schade (donkerder; sinds 0.24.0), of 0 als hij heel is. */
   schadeTint?: number;
+  /** Gebouw (sinds 0.24.0): wat het is en waar de ingang zit, in de tekening (zolang hij niet af is). */
+  voorkant?: Voorkant;
+  /** Gebouw met een ingang dat af is (sinds 0.24.0): een drempel vóór de deur. */
+  drempel?: Phaser.GameObjects.Image | null;
   /**
    * Gereedschap en wapens die erin liggen (sinds 0.21.0): in de wapenkamer hakbijlen en pistolen, in een
    * houthakkershut de hakbijlen die de held daar afgaf (en die nog geen houthakker heeft).
@@ -273,7 +298,7 @@ export class Bouwwerken implements VerschijnVerbod {
   readonly lijst: Bouwwerk[] = [];
   /** Plaatjes voor de tekening die je nu trekt (worden hergebruikt). */
   private readonly voorbeeld: Phaser.GameObjects.Image[] = [];
-  private readonly gebouwVoorbeeld = new Map<GebouwSoort, { plan: Phaser.GameObjects.Image; fout: Phaser.GameObjects.Image }>();
+  private readonly gebouwVoorbeeld = new Map<GebouwSoort, { plan: Phaser.GameObjects.Image; fout: Phaser.GameObjects.Image } & Voorkant>();
   private grens: Phaser.GameObjects.Image | null = null;
   private grensStraal = 0;
   /** Andere dingen waar niets op gebouwd mag worden (de tenten, B3). */
@@ -1181,9 +1206,48 @@ export class Bouwwerken implements VerschijnVerbod {
     }
     // Bij een tent (en een proviandhut) ligt de tekening onder het plaatje: het stuk dat al af is, ziet er echt uit.
     if (opDraaipunt) plan.setDepth(this.diepte - 0.1);
+    // Wat het is en waar de ingang zit (sinds 0.24.0); een drempel vóór de deur als hij af is.
+    if (draai) {
+      b.voorkant = this.maakVoorkant(soort, this.diepte + 0.25);
+      this.zetVoorkant(b.voorkant, soort, draai);
+      if (isHuis(soort)) {
+        const strook = strookVan(soort);
+        const drempel = uiterlijk.drempel(this.scene, (draai.lby - draai.lay) * 0.45).setDepth(this.diepte + 0.1);
+        const p = wereld(draai.lbx - strook + 3.5, 0, draai);
+        b.drempel = drempel.setPosition(p.x, p.y).setRotation(draai.hoek);
+      }
+    }
     this.toonVoortgang(b);
     this.lijst.push(b);
     return b;
+  }
+
+  /** Het icoon en de ingangspijl van een gebouw (de pijl alleen als het een ingang heeft). Niet voor een losse fakkel. */
+  private maakVoorkant(soort: GebouwSoort | BouwSoort, diepte: number): Voorkant {
+    if (soort === 'fakkel' || soort === 'muur') return { teken: null, pijl: null };
+    const teken = icoon(this.scene, soort as IcoonNaam, 48).setAlpha(0.55).setDepth(diepte);
+    const pijl = strookVan(soort) > 0 ? uiterlijk.ingangPijl(this.scene).setDepth(diepte + 0.01) : null;
+    return { teken, pijl };
+  }
+
+  /**
+   * Icoon midden op het gebouw zelf (rechtop, zodat je het altijd kunt lezen), zo groot als past; de pijl midden in de
+   * strook vóór de ingang, naar binnen gericht: hij draait mee met het gebouw.
+   */
+  private zetVoorkant(v: Voorkant, soort: GebouwSoort | BouwSoort, draai: Gedraaid): void {
+    const strook = strookVan(soort);
+    const rechts = draai.lbx - strook;
+    if (v.teken) {
+      const maat = Math.min(rechts - draai.lax, draai.lby - draai.lay) * 0.62;
+      const p = wereld((draai.lax + rechts) / 2, 0, draai);
+      v.teken.setPosition(p.x, p.y).setDisplaySize(maat, maat);
+    }
+    if (v.pijl) {
+      const p = wereld(rechts + strook / 2, 0, draai);
+      // Iets breder dan de strook (28 tot 36 beeldpunten): goed te zien, ook uitgezoomd in de bouwstand.
+      const breed = Math.min(36, Math.max(28, strook * 1.6));
+      v.pijl.setPosition(p.x, p.y).setRotation(draai.hoek + Math.PI).setScale(breed / 22 / 6);
+    }
   }
 
   /** Een plaatje op de plek van de vorm leggen (een muur gedraaid en uitgerekt langs het stuk). */
@@ -1209,6 +1273,9 @@ export class Bouwwerken implements VerschijnVerbod {
     if (b.soort === 'fakkel') b.echt.setVisible(b.af);
     else b.echt.setVisible(deel > 0).setCrop(b.vanB ? w * (1 - deel) : 0, 0, w * deel, b.echt.height);
     b.plan.setVisible(!b.af);
+    b.voorkant?.teken?.setVisible(!b.af);
+    b.voorkant?.pijl?.setVisible(!b.af);
+    b.drempel?.setVisible(b.af);
     if (b.af && b.schadeTint) b.echt.setTint(b.schadeTint);
     else b.echt.clearTint();
     // Een muurfakkel brandt alleen op een stuk dat af is (en niet op een poort).
@@ -1282,12 +1349,18 @@ export class Bouwwerken implements VerschijnVerbod {
       vb = {
         plan: uiterlijk.bouwStuk(this.scene, soort, 'plan').setDepth(this.diepte + 2),
         fout: uiterlijk.bouwStuk(this.scene, soort, 'fout').setDepth(this.diepte + 2),
+        ...this.maakVoorkant(soort, this.diepte + 2.1),
       };
       this.gebouwVoorbeeld.set(soort, vb);
     }
-    const m = midden(this.gebouwDraai(soort, gx, gy, hoek));
+    const draai = this.gebouwDraai(soort, gx, gy, hoek);
+    const m = midden(draai);
     vb.plan.setPosition(m.x, m.y).setRotation(hoek).setVisible(kan);
     vb.fout.setPosition(m.x, m.y).setRotation(hoek).setVisible(!kan);
+    // Wat het is en waar de ingang zit (sinds 0.24.0): ook tijdens het slepen en draaien.
+    this.zetVoorkant(vb, soort, draai);
+    vb.teken?.setVisible(true);
+    vb.pijl?.setVisible(true);
   }
 
   verbergVoorbeeld(): void {
@@ -1295,6 +1368,8 @@ export class Bouwwerken implements VerschijnVerbod {
     for (const vb of this.gebouwVoorbeeld.values()) {
       vb.plan.setVisible(false);
       vb.fout.setVisible(false);
+      vb.teken?.setVisible(false);
+      vb.pijl?.setVisible(false);
     }
   }
 
@@ -1315,6 +1390,12 @@ export class Bouwwerken implements VerschijnVerbod {
   afstandTot(b: Bouwwerk, p: Punt): number {
     if (b.soort === 'muur') return totLijn(p.x, p.y, b.ax, b.ay, b.bx, b.by).d;
     return b.draai ? totGedraaid(p.x, p.y, b.draai) : totVlak(p.x, p.y, b);
+  }
+
+  /** Afstand van p tot de ingang (de strook vóór de deur; sinds 0.24.0). Zonder ingang: tot het hele bouwwerk. */
+  afstandTotIngang(b: Bouwwerk, p: Punt): number {
+    const strook = strookVan(b.soort);
+    return b.draai && strook > 0 ? totIngang(p.x, p.y, b.draai, strook) : this.afstandTot(b, p);
   }
 
   /** De dichtstbijzijnde bouwtekening die nog hout (of lappen) nodig heeft, binnen `bereik` van p; anders null. */
@@ -1543,6 +1624,11 @@ export class Bouwwerken implements VerschijnVerbod {
     if (b.fakkel) b.fakkel.beeld = null;
     b.scheur?.destroy();
     b.scheur = null;
+    b.voorkant?.teken?.destroy();
+    b.voorkant?.pijl?.destroy();
+    b.voorkant = undefined;
+    b.drempel?.destroy();
+    b.drempel = null;
   }
 
   /** Alles weg (game over). Er komt geen hout terug. */

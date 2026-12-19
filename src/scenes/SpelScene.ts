@@ -997,7 +997,8 @@ export class SpelScene extends Phaser.Scene {
     let beste: Bouwwerk | null = null;
     let afstand: number = instellingen.wapenkamer.bereik;
     for (const wk of this.bouw.wapenkamers) {
-      const d = this.bouw.afstandTot(wk, h);
+      // Aan de voorkant (sinds 0.24.0): bij de ingang, niet tegen de achterkant.
+      const d = this.bouw.afstandTotIngang(wk, h);
       if (d <= afstand) {
         afstand = d;
         beste = wk;
@@ -1047,7 +1048,8 @@ export class SpelScene extends Phaser.Scene {
     if (heeftHonger(hb) && !netLeeg) h.zetHongerDeel(hb.leeg / instellingen.honger.heldZwakSeconden);
     h.zetHongerBalk(hb.balk);
     if (!h.levend) return;
-    const bijProviand = this.proviand.bij(h);
+    // Aan de voorkant (sinds 0.24.0): bij de ingang, niet tegen de achterkant.
+    const bijProviand = this.proviand.bijIngang(h);
     let plek: { x: number; y: number } | null = null;
     if (bijProviand) {
       const m = this.proviand.midden;

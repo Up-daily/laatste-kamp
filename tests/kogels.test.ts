@@ -2,7 +2,7 @@
 // alleen uit de wapenkamer, en zonder wapenkamer krijgen ze 12 per nacht.
 import { describe, test, expect } from 'vitest';
 import { instellingen } from '../src/config/instellingen';
-import { startSpel, type TestSpel } from './spel';
+import { startSpel, type TestSpel, voorDeur } from './spel';
 
 const max = instellingen.held.maxKogels;
 
@@ -46,8 +46,8 @@ describe('kogels', () => {
     t.binnen.gelootDoor(t.binnen.lichamen.lijst.at(-1));
     expect(held.kogels).toBe(max);
     expect(held.kogelsMee).toBe(20);
-    held.x = wk.x;
-    held.y = wk.y;
+    held.x = voorDeur(wk).x;
+    held.y = voorDeur(wk).y;
     t.binnen.werkWapenkamerBij();
     expect(held.kogelsMee).toBe(0);
     expect(wk.inhoud).toBe(20);
@@ -60,8 +60,8 @@ describe('kogels', () => {
     wk.inhoud = 50;
     const held = t.binnen.held;
     held.kogels = 70;
-    held.x = wk.x;
-    held.y = wk.y;
+    held.x = voorDeur(wk).x;
+    held.y = voorDeur(wk).y;
     t.binnen.werkWapenkamerBij();
     expect(held.kogels).toBe(70);
     expect(wk.inhoud).toBe(50);

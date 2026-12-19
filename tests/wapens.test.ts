@@ -1,7 +1,7 @@
 // Wapens als buit (sinds 0.21.0): pistolen gaan naar de wapenkamer; zonder wapenkamer blijven ze liggen. Een bewaker
 // (barak) kan alleen met een wapen uit de wapenkamer; haal je hem weg, dan gaat het wapen terug.
 import { describe, test, expect } from 'vitest';
-import { startSpel, type TestSpel } from './spel';
+import { startSpel, type TestSpel, voorDeur } from './spel';
 
 function bouwMeteen(t: TestSpel, soort: string, dx: number) {
   const bouw = t.binnen.bouw;
@@ -38,8 +38,8 @@ describe('wapens', () => {
     const l = lichaamMetPistool(t);
     t.binnen.gelootDoor(l);
     expect(t.binnen.held.pistolenMee).toBe(1);
-    t.binnen.held.x = wk.x;
-    t.binnen.held.y = wk.y;
+    t.binnen.held.x = voorDeur(wk).x;
+    t.binnen.held.y = voorDeur(wk).y;
     t.binnen.werkWapenkamerBij();
     expect(wk.pistolen).toBe(1);
   });

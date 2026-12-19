@@ -2,7 +2,7 @@
 // lappen in de opslag, en kogels die in tenten en gebouwen blijven steken.
 import { describe, test, expect } from 'vitest';
 import { instellingen } from '../src/config/instellingen';
-import { startSpel, type TestSpel } from './spel';
+import { startSpel, type TestSpel, voorDeur } from './spel';
 
 const max = instellingen.held.maxKogels;
 
@@ -31,8 +31,8 @@ describe('voorraad', () => {
     expect(held.kogels).toBe(max);
     expect(held.kogelsMee).toBe(30);
     expect(tweede.kogels).toBe(0);
-    held.x = wk.x;
-    held.y = wk.y;
+    held.x = voorDeur(wk).x;
+    held.y = voorDeur(wk).y;
     t.binnen.werkWapenkamerBij();
     expect(held.kogelsMee).toBe(0);
     expect(wk.inhoud).toBe(30);
@@ -69,8 +69,8 @@ describe('voorraad', () => {
     a.inhoud = m.kogels;
     const held = t.binnen.held;
     held.kogelsMee = 25;
-    held.x = a.x;
-    held.y = a.y;
+    held.x = voorDeur(a).x;
+    held.y = voorDeur(a).y;
     t.binnen.werkWapenkamerBij();
     expect(held.kogelsMee).toBe(0);
     expect(a.inhoud).toBe(m.kogels);

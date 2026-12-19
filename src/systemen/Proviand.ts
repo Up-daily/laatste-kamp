@@ -14,7 +14,7 @@
 import Phaser from 'phaser';
 import { instellingen } from '../config/instellingen';
 import { uiterlijk, type ProviandBeeld } from '../uiterlijk/uiterlijk';
-import { type Gedraaid, wereld, omhulsel, totGedraaid } from './draai';
+import { type Gedraaid, wereld, omhulsel, totGedraaid, totIngang } from './draai';
 import type { VastDeel } from './vastVlak';
 
 interface Punt {
@@ -72,6 +72,11 @@ export class Proviand {
   /** Is p (met `bereik` speling) bij de proviand? */
   bij(p: Punt, bereik: number = instellingen.proviand.legBereik): boolean {
     return totGedraaid(p.x, p.y, this.draai) <= bereik;
+  }
+
+  /** Staat p (met `bereik` speling) bij de ingang, aan de voorkant (sinds 0.24.0)? */
+  bijIngang(p: Punt, bereik: number = instellingen.proviand.legBereik): boolean {
+    return totIngang(p.x, p.y, this.draai, instellingen.proviand.ingangStrook) <= bereik;
   }
 
   /** Eten erin leggen, zoveel als past. Geeft hoeveel erin ging. */
@@ -138,6 +143,10 @@ export class Proviand {
   private maakBeeld(soort: ProviandSoort, x: number, y: number, hoek: number): ProviandBeeld {
     const beeld = uiterlijk.proviand(this.scene, soort);
     beeld.beeld.setPosition(x, y).setRotation(hoek).setDepth(this.diepte);
+    // Een drempel vóór de ingang (sinds 0.24.0): zo zie je waar de voorkant is.
+    const { breedte, hoogte } = instellingen.proviand[soort];
+    const drempel = uiterlijk.drempel(this.scene, hoogte * 0.5).setPosition(breedte / 2 + 3.5, 0);
+    beeld.beeld.add(drempel);
     return beeld;
   }
 }
