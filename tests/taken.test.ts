@@ -142,4 +142,72 @@ describe('taken', () => {
     expect(wk.inhoud).toBe(7);
     expect(wk.pistolen).toBe(1);
   });
+  test('een overlevende zonder taak begint meteen (sinds 0.23.0)', async () => {
+    const { t, ov, mensen } = await kamp();
+    const post = bouwMeteen(t, 'verzamelpost', 300);
+    const o = mensen[0];
+    expect(ov.baan(o)).toBe(null);
+    expect(ov.stelAan(o, post)).toBe(true);
+    expect(ov.baan(o)).toBe('looter');
+    expect(o.gepland).toBe(undefined);
+  });
+
+  test('hakbijl per werkplek: elke houthakker heeft zijn eigen bijl nodig', async () => {
+    const { t, ov, mensen } = await kamp();
+    const s = t.binnen;
+    const hut = bouwMeteen(t, 'houthakkershut', -300, -200);
+    const [a, b] = mensen;
+    ov.stelAan(a, hut, true);
+    ov.stelAan(b, hut, true);
+    expect(s.hutBijlen(hut)).toEqual([false, false]);
+    // De held geeft één bijl af: één werkplek heeft er een.
+    s.geefBijl();
+    expect(s.geefBijlAan(hut)).toBe(true);
+    expect(s.hutBijlen(hut)).toEqual([true, false]);
+    t.stap(60 * 30);
+    // Eén van de twee hakt (met de bijl), de ander niet.
+    expect([a.bijl, b.bijl].filter(Boolean).length).toBe(1);
+    const zonder = a.bijl ? b : a;
+    expect(zonder.werk?.soort).not.toBe('hakken');
+    // Een tweede bijl: nu hebben beide werkplekken er een.
+    s.geefBijl();
+    expect(s.geefBijlAan(hut)).toBe(true);
+    expect(s.hutBijlen(hut)).toEqual([true, true]);
+    t.stap(60 * 30);
+    expect(a.bijl && b.bijl).toBe(true);
+    // Alle werkplekken hebben een bijl: de held houdt de zijne.
+    s.geefBijl();
+    expect(s.geefBijlAan(hut)).toBe(false);
+    expect(s.held.heeft('bijl')).toBe(true);
+  });
+
+  test('een looter loopt nooit vast: wat hij niet kwijt kan laat hij liggen, en een lichaam dat hij niet kan bereiken slaat hij over', async () => {
+    const { t, ov, mensen } = await kamp();
+    const s = t.binnen;
+    const post = bouwMeteen(t, 'verzamelpost', 300, 100);
+    // Een werkplaats waar een lichaam middenin ligt (onbereikbaar).
+    const wp = bouwMeteen(t, 'werkplaats', 340, -220);
+    const o = mensen[0];
+    ov.stelAan(o, post, true);
+    // De proviand is vol en er is geen wapenkamer: eten en kogels kan hij nergens kwijt.
+    s.proviand.eten = s.proviand.max;
+    s.lichamen.leg(wp.x, wp.y, 0, 'loper', 5, 1, 1);
+    const binnen = s.lichamen.lijst.at(-1);
+    const bereikbaar = [];
+    for (let i = 0; i < 4; i++) {
+      s.lichamen.leg(post.x - 80 + i * 40, post.y + 110, 0, 'loper', 5, 1, 1);
+      bereikbaar.push(s.lichamen.lijst.at(-1));
+    }
+    const lappenVoor = s.held.lappenBijJe + s.bouw.lappenInOpslag;
+    t.stap(60 * 60);
+    // Alle bereikbare lichamen zijn doorzocht (hun lappen zijn in het kamp), en hij loopt niet meer met buit rond.
+    for (const l of bereikbaar) expect(l.doorzocht).toBe(true);
+    expect(s.held.lappenBijJe + s.bouw.lappenInOpslag).toBeGreaterThanOrEqual(lappenVoor + bereikbaar.length);
+    expect(o.buit === null || (o.buit.eten === 0 && o.buit.kogels === 0)).toBe(true);
+    // Het lichaam in de werkplaats slaat hij (voor vandaag) over.
+    expect(binnen.doorzocht).toBe(false);
+    expect(o.overslaan.has(binnen)).toBe(true);
+    // Hij staat niet vast: hij wacht bij zijn post (niets meer te doen) of loopt nog ergens heen.
+    expect(['wachten', undefined]).toContain(o.werk?.soort);
+  });
 });

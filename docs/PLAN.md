@@ -528,6 +528,22 @@ Hier is alleen gelezen; er is niets gerepareerd. De volledige uitleg staat in he
   - **Geen internet:** het bericht blijft op de telefoon (hooguit 10) en gaat later alsnog: bij het starten, als de verbinding terugkomt en na een gelukt bericht. De speler ziet "Geen verbinding. Je bericht wordt later verstuurd."
   - **Uitlezen:** `npm run feedback` zet alles in `_verslag/FEEDBACK.md` (nieuwste bovenaan), met een leessleutel die alleen in Cloudflare en in een eigen geheimenbestand staat.
   - **Tests:** `tests/feedback.test.ts` (lengte, lege naam, wachtrij, spamgrens, uitlezen met sleutel).
+- Versie 0.23.0: overlevenden, taken, voorraad en schieten bijgesteld. Gebouwd in delen A tot en met D.
+  - **Looter loopt nooit vast:** hij kijkt of hij dichter bij zijn doel komt (`taken.vastVooruit`, `taken.vastSeconden`); zo niet, dan slaat hij dat doel die dag over. Wat hij nergens kwijt kan (proviand vol, geen wapenkamer of alle wapenkamers vol), laat hij in het lichaam liggen.
+  - **Houthakker:** draagt 2 stammen zichtbaar op zijn rug en zwaait zichtbaar met zijn bijl.
+  - **Naambord:** tik overdag op een overlevende: zijn naam (aan te passen, hooguit `taken.maxNaam` tekens) en waar hij werkt, of "geen taak". 's Nachts blijft een tik "kiezen en verplaatsen".
+  - **Honger bij overlevenden:** geen balkje meer, alleen het hongerteken boven het hoofd.
+  - **Eerste taak meteen:** wie nog geen taak heeft, begint meteen; alleen een wissel wacht tot na het slapen.
+  - **Barak:** bovenaan een pistool met het aantal vrije wapens (0 in het rood); zonder wapen zijn de namen grijs.
+  - **Hakbijl per werkplek:** "Geef je hakbijl" geeft de bijl aan één werkplek; het bord van de hut toont per werkplek een bijl (vaag als er geen is). Een houthakker zonder bijl hakt niet.
+  - **Looten** kan weer alleen overdag, en gaat voor hout oppakken.
+  - **Lappen in de opslag:** de held draagt hooguit 10 (`lappen.dragen`); de rest legt hij in de opslag, en daar vult hij aan tot 10. Bouwers halen lappen uit de opslag. Het lappen-vakje toont bij een tik "bij je" en "in de opslag".
+  - **Kogels:** wat de held loot terwijl hij vol zit (100), neemt hij mee naar de wapenkamer; zonder wapenkamer blijft het in het lichaam. Hij vult niet meer vanzelf aan: tik op de wapenkamer voor een bord met "bij je", "in de wapenkamer" en een schuifbalk. Overlevenden vullen nog wel vanzelf aan.
+  - **Meerdere wapenkamers:** elk met een maximum (`wapenkamer.max`: 300 kogels, 6 wapens, 6 gereedschap). Is er een vol, dan gaat het naar de volgende.
+  - **Kogels stoppen** bij tenten, de proviand, wapenkamers, taakgebouwen en de opslag; niet bij het kampvuur, fakkels of bouwtekeningen. Vanaf de muur schiet je overal overheen. De held en overlevenden mikken niet op een zombie achter een gebouw.
+  - **Trap:** bovenaan, op de muur, een vierkant blokje (de overloop), zodat je ziet welke kant omhoog gaat.
+  - **Fakkels:** dubbel zoveel licht (`fakkel.licht` 260, was 130).
+  - **Tests:** `tests/voorraad.test.ts` (kogels naar de wapenkamer als je vol zit, meerdere wapenkamers, lappen in de opslag, bouwer haalt lappen, kogels door een tent geblokkeerd) en in `tests/taken.test.ts` (looter loopt niet vast, hakbijl per werkplek, eerste taak meteen).
 - Versie 0.19.1 (deel E): Engelse vertaling. Alle teksten staan nu ook in `src/teksten/en.ts` (lappen = Rags); de code haalt ze uit `src/teksten/taal.ts`. Op het pauzebord de knop "Taal: Nederlands / Language: English", onthouden op het toestel, Nederlands is standaard. Wisselen kan midden in het spel: niets begint opnieuw, alles wat op het scherm staat wordt meteen omgezet. Een nieuwe tekst zet je in beide bestanden.
 - Versie 0.19.1 (deel D): zuiniger tekenen. De held (lijf, mes, bijl, vuurflits, zwaaispoor), de lichamen, het hongerteken en de levens- en lootbalkjes zijn vaste plaatjes (één keer gemaakt) in plaats van Graphics die elk beeld opnieuw werden opgebouwd. Balkjes werken alleen bij als ze zichtbaar veranderen. Er ziet niets anders uit.
 - Versie 0.19.1 (deel C): automatische tests (`npm run test`, Vitest, het echte spel zonder scherm, map `tests/`).
@@ -1040,6 +1056,7 @@ Munten vind je als buit. Wat je ermee doet, besluiten we later. Een idee: af en 
 - **Seizoenen en winter** (in de winter geen bessen).
 - **Het spel ook in het Engels**: gebouwd in 0.19.1 (`src/teksten/en.ts`, taalknop op het pauzebord).
 - **Slaaphut:** een tent upgraden naar een houten hut, of met hout direct een hut plaatsen. Gebouwen passen zich aan de omgeving aan.
+- **Gebouwen krijgen een ander uiterlijk** (besluit 0.23.0; Mike komt erop terug).
 
 ### Fase 2: het kamp
 
