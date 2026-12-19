@@ -135,6 +135,7 @@ export const teksten: Teksten = {
     hout: (hout: number) => `${hout} wood`,
     houtEnLappen: (hout: number, lappen: number) => `${hout} wood, ${lappen} ${lappen === 1 ? 'rag' : 'rags'}`,
     fakkel: 'Torch',
+    brug: 'Bridge',
     afbreken: 'Tear down?',
     afbrekenJa: 'Tear down',
     afbrekenNee: 'No',

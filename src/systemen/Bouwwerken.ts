@@ -42,14 +42,14 @@ import type { VastDeel } from './vastVlak';
 import { type Gedraaid, wereld, omhulsel, midden, totGedraaid, totIngang, lijnLokaal, eigenVlak, raken } from './draai';
 import { isHuis, isTaak, type HuisSoort, type TaakSoort } from './taaksoort';
 import type { BewaardStuk } from './bewaren';
-import { landschap } from './landschap';
+import { landschap, BERG, RIVIER } from './landschap';
 
-export type BouwSoort = 'muur' | 'opslag' | 'tent' | 'proviand' | HuisSoort | 'fakkel';
+export type BouwSoort = 'muur' | 'opslag' | 'tent' | 'proviand' | HuisSoort | 'fakkel' | 'brug';
 /**
  * Een gebouw dat je als geheel neerzet (geen muur). 'proviand' is de proviandhut (sinds 0.15.0), 'wapenkamer' sinds
  * 0.18.0, 'fakkel' (een losse fakkel, klein) sinds 0.19.0, de taakgebouwen sinds 0.21.0.
  */
-export type GebouwSoort = 'opslag' | 'tent' | 'proviand' | HuisSoort | 'fakkel';
+export type GebouwSoort = 'opslag' | 'tent' | 'proviand' | HuisSoort | 'fakkel' | 'brug';
 
 /**
  * Licht van een fakkel (sinds 0.19.0): een losse fakkel (`los`, die zombies kapotslaan) of een fakkel op een stuk
@@ -641,6 +641,17 @@ export class Bouwwerken implements VerschijnVerbod {
     }
     const eind = this.uiteindeBij(uiteinden, punten[punten.length - 1], aansluiten, begin ?? undefined) ?? this.opMuurBij(punten[punten.length - 1], aansluiten);
     if (eind) punten[punten.length - 1] = { ...eind };
+    // Begint of eindigt hij vlak bij een berg of de rivier (en niet op een muur), dan loopt hij er een stukje in
+    // door: zo zit er geen gat tussen muur en berg (sinds 0.26.0).
+    if (!begin) {
+      const p = this.inLandschapGraven(punten[0], punten[Math.min(1, punten.length - 1)], aansluiten);
+      if (p) punten[0] = p;
+    }
+    if (!eind) {
+      const n = punten.length - 1;
+      const p = this.inLandschapGraven(punten[n], punten[Math.max(0, n - 1)], aansluiten);
+      if (p) punten[n] = p;
+    }
     // Gladstrijken: eerst punten op gelijke afstand, dan elk punt het gemiddelde van zijn buren. Bij het begin en
     // eind wordt het venster kleiner, zodat de uiteinden op hun plek blijven.
     const STAP = 8;
@@ -765,16 +776,118 @@ export class Bouwwerken implements VerschijnVerbod {
     return true;
   }
 
-  /** Ligt dit stuk muur (met zijn dikte) in de rivier of op een berg (sinds 0.26.0)? */
+  /**
+   * Een uiteinde van een muur vlak bij een berg of de rivier: het punt net in de berg of het water (instellingen.
+   * landschap.muurDiepte voorbij de rand), of null als er geen berg of water binnen `max` is. `binnen` is het
+   * volgende punt van de muur (de kant waar de muur vandaan komt).
+   */
+  private inLandschapGraven(p: Punt, binnen: Punt, max: number): Punt | null {
+    const diepte = instellingen.landschap.muurDiepte;
+    let ux = p.x - binnen.x;
+    let uy = p.y - binnen.y;
+    const l = Math.hypot(ux, uy) || 1;
+    ux /= l;
+    uy /= l;
+    if (landschap.hard(p.x, p.y)) {
+      // Al in de berg: terug naar de rand, en dan precies `diepte` erin.
+      let x = p.x;
+      let y = p.y;
+      for (let i = 0; i < 100 && landschap.hard(x, y); i++) {
+        x -= ux * 2;
+        y -= uy * 2;
+      }
+      return { x: x + ux * diepte, y: y + uy * diepte };
+    }
+    const h = landschap.dichtstbijHard(p.x, p.y, max);
+    if (!h) return null;
+    const hx = h.x - p.x;
+    const hy = h.y - p.y;
+    const hl = Math.hypot(hx, hy);
+    if (hl < 0.001) return { x: p.x + ux * diepte, y: p.y + uy * diepte };
+    return { x: h.x + (hx / hl) * diepte, y: h.y + (hy / hl) * diepte };
+  }
+
+  /**
+   * Ligt dit stuk muur (met zijn dikte) in de rivier of op een berg (sinds 0.26.0)? Een uiteinde mag een klein stukje
+   * in een berg of het water lopen (zo sluit de muur er zonder gat op aan), maar niet dieper.
+   */
   private muurInLandschap(s: Vorm): boolean {
     const half = instellingen.muur.dikte / 2;
     const lengte = Math.hypot(s.bx - s.ax, s.by - s.ay);
+    if (lengte < 0.001) return landschap.raaktHard(s.ax, s.ay, half);
+    const ux = (s.bx - s.ax) / lengte;
+    const uy = (s.by - s.ay) / lengte;
+    // Hoe ver vanaf een uiteinde dat in de berg ligt, niet gekeken wordt.
+    const vrij = instellingen.landschap.muurDiepte + half + 2;
+    let vrijA = 0;
+    let vrijB = 0;
+    if (landschap.raaktHard(s.ax, s.ay, half)) {
+      // Net buiten het stukje dat in de berg mag: daar moet het vrij zijn (anders ligt hij er te diep in).
+      if (lengte <= vrij || landschap.raaktHard(s.ax + ux * vrij, s.ay + uy * vrij, half)) return true;
+      vrijA = vrij;
+    }
+    if (landschap.raaktHard(s.bx, s.by, half)) {
+      if (lengte <= vrij || landschap.raaktHard(s.bx - ux * vrij, s.by - uy * vrij, half)) return true;
+      vrijB = vrij;
+    }
     const stappen = Math.max(1, Math.ceil(lengte / 8));
     for (let i = 0; i <= stappen; i++) {
-      const t = i / stappen;
-      if (landschap.raaktHard(s.ax + (s.bx - s.ax) * t, s.ay + (s.by - s.ay) * t, half)) return true;
+      const d = (i / stappen) * lengte;
+      if (d < vrijA || d > lengte - vrijB) continue;
+      if (landschap.raaktHard(s.ax + ux * d, s.ay + uy * d, half)) return true;
     }
     return false;
+  }
+
+  /**
+   * Past een brug hier (sinds 0.26.0)? Beide uiteinden op het droge, ergens ertussen water, en nergens een berg. Om de
+   * 12 beeldpunten gekeken.
+   */
+  private brugPast(g: Gedraaid): boolean {
+    const stap = 12;
+    const nx = Math.max(1, Math.ceil((g.lbx - g.lax) / stap));
+    const ny = Math.max(1, Math.ceil((g.lby - g.lay) / stap));
+    let water = false;
+    for (let i = 0; i <= nx; i++) {
+      const lx = g.lax + ((g.lbx - g.lax) * i) / nx;
+      // De uiteinden (het eerste en laatste stukje van de brug): droog.
+      const eind = lx - g.lax < 20 || g.lbx - lx < 20;
+      for (let j = 0; j <= ny; j++) {
+        const p = wereld(lx, g.lay + ((g.lby - g.lay) * j) / ny, g);
+        const s = landschap.op(p.x, p.y);
+        if (s === BERG) return false;
+        if (s === RIVIER) {
+          if (eind) return false;
+          water = true;
+        }
+      }
+    }
+    return water;
+  }
+
+  /** De bruggen die af zijn, voor het landschap (wie er overheen kan). */
+  private brugSleutel = '';
+  private werkBruggenBij(): void {
+    const bruggen = this.lijst.filter((b) => b.soort === 'brug' && b.af && b.draai);
+    const sleutel = bruggen.map((b) => `${b.draai?.cx},${b.draai?.cy},${b.draai?.hoek}`).join('|');
+    if (sleutel === this.brugSleutel) return;
+    this.brugSleutel = sleutel;
+    landschap.zetBruggen(
+      bruggen.map((b) => {
+        const d = b.draai as Gedraaid;
+        return { cx: d.cx, cy: d.cy, hoek: d.hoek, halfLang: (d.lbx - d.lax) / 2, halfBreed: (d.lby - d.lay) / 2 };
+      }),
+    );
+    this.bruggenVeranderd();
+  }
+
+  /** Er is een brug bij gekomen, kapot gegaan of weggehaald (de scène rekent routes en binnenkant opnieuw uit). */
+  bruggenVeranderd: () => void = () => {};
+
+  /** De brug die af is waar (x, y) op ligt, of null. */
+  brugOp(x: number, y: number): Bouwwerk | null {
+    for (const b of this.lijst) if (b.soort === 'brug' && b.af && b.draai && totGedraaid(x, y, b.draai) <= 0) return b;
+    return null;
   }
 
   /** Ligt dit gebouw (gedraaid) ergens in de rivier of op een berg (sinds 0.26.0)? Om de 12 beeldpunten gekeken. */
@@ -842,6 +955,10 @@ export class Bouwwerken implements VerschijnVerbod {
       const h = instellingen.fakkel.maat / 2;
       return { cx, cy, hoek, lax: -h, lay: -h, lbx: h, lby: h };
     }
+    if (soort === 'brug') {
+      const { lengte, breedte } = instellingen.brug;
+      return { cx, cy, hoek, lax: -lengte / 2, lay: -breedte / 2, lbx: lengte / 2, lby: breedte / 2 };
+    }
     const vakjes = soort === 'wapenkamer' ? instellingen.wapenkamer.vakjes : isTaak(soort) ? instellingen.taken.vakjes : instellingen.opslag.vakjes;
     const half = (vakjes / 2) * this.vakje;
     // De wapenkamer is sinds 0.18.1 vast, met rechts een vrije strook vóór de ingang (zoals de tent); de taakgebouwen
@@ -866,7 +983,7 @@ export class Bouwwerken implements VerschijnVerbod {
     if (v.ax < kaartRand || v.ay < kaartRand || v.bx > kaartB - kaartRand || v.by > kaartH - kaartRand) return false;
     // Alles gemeten tegen het gedraaide gebouw zelf (niet tegen het omhulsel), zodat het ook schuin precies klopt.
     if (totGedraaid(this.vuur.x, this.vuur.y, g) < instellingen.kampvuur.botsStraal + instellingen.bouwen.vuurAfstand) return false;
-    if (this.gebouwInLandschap(g)) return false;
+    if (soort === 'brug' ? !this.brugPast(g) : this.gebouwInLandschap(g)) return false;
     if (this.opBoom((x, y) => totGedraaid(x, y, g), 0, v)) return false;
     for (const o of this.lijst) {
       if (o.soort === 'muur') {
@@ -1228,6 +1345,7 @@ export class Bouwwerken implements VerschijnVerbod {
   /** Een gebouw als bouwtekening neerzetten. */
   plaatsGebouw(soort: GebouwSoort, gx: number, gy: number, hoek = 0): Bouwwerk | null {
     if (soort === 'fakkel') return this.plaatsFakkel(gx, gy);
+    if (soort === 'brug') return this.plaatsBrug(gx, gy, hoek);
     if (soort === 'proviand') return this.plaatsProviandhut(gx, gy, hoek);
     if (soort === 'wapenkamer') return this.wapenkamerGepland ? null : this.plaatsOpslag(gx, gy, hoek, 'wapenkamer');
     if (isTaak(soort)) return this.plaatsOpslag(gx, gy, hoek, soort);
@@ -1272,6 +1390,14 @@ export class Bouwwerken implements VerschijnVerbod {
     const plek = this.beginPlekGebouw(soort, bij);
     const b = this.plaatsOpslag(plek.gx, plek.gy, 0, soort);
     this.directBouwen = direct;
+    return b;
+  }
+
+  /** Een brug als bouwtekening neerzetten (sinds 0.26.0). Geeft hem, of null als het hier niet kan. */
+  plaatsBrug(gx: number, gy: number, hoek = 0): Bouwwerk | null {
+    if (!this.kanGebouw('brug', gx, gy, hoek)) return null;
+    const b = this.maak('brug', this.gebouwDraai('brug', gx, gy, hoek), instellingen.brug.hout, instellingen.brug.leven);
+    this.misschienMeteenAf(b);
     return b;
   }
 
@@ -1341,7 +1467,8 @@ export class Bouwwerken implements VerschijnVerbod {
 
   /** Het icoon en de ingangspijl van een gebouw (de pijl alleen als het een ingang heeft). Niet voor een losse fakkel. */
   private maakVoorkant(soort: GebouwSoort | BouwSoort, diepte: number): Voorkant {
-    if (soort === 'fakkel' || soort === 'muur') return { teken: null, pijl: null };
+    // Een brug heeft (nog) geen eigen icoon.
+    if (soort === 'fakkel' || soort === 'muur' || soort === 'brug') return { teken: null, pijl: null };
     const teken = icoon(this.scene, soort as IcoonNaam, 48).setAlpha(0.55).setDepth(diepte);
     const pijl = strookVan(soort) > 0 ? uiterlijk.ingangPijl(this.scene).setDepth(diepte + 0.01) : null;
     return { teken, pijl };
@@ -1838,6 +1965,7 @@ export class Bouwwerken implements VerschijnVerbod {
   readonly kogelVast: VastDeel[] = [];
 
   private werkVastBij(): void {
+    this.werkBruggenBij();
     this.vast.length = 0;
     this.kogelVast.length = 0;
     for (const b of this.lijst) {
@@ -1957,6 +2085,8 @@ export class Bouwwerken implements VerschijnVerbod {
     b.leven = b.max;
     this.toonVoortgang(b);
     this.werkMuurVakBij();
+    // Een brug kapot: weer water (werkMuurVakBij werkt de bruggen bij); geen muur, geen trap.
+    if (b.soort === 'brug') return true;
     this.muurStaat(b, true);
     if (b.poort) this.poortVeranderd();
     return true;

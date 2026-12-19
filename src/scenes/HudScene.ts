@@ -67,7 +67,7 @@ const FEEDBACK_HOOG = 470;
 
 /** Is deze bouwstand een gebouw (tent, opslag of proviandhut) dat je als geheel sleept en draait? */
 function isGebouw(modus: 'muur' | GebouwSoort | 'weg' | 'poort'): modus is GebouwSoort {
-  return modus === 'opslag' || modus === 'tent' || modus === 'proviand' || modus === 'wapenkamer' || modus === 'fakkel' || isTaak(modus);
+  return modus === 'opslag' || modus === 'tent' || modus === 'proviand' || modus === 'wapenkamer' || modus === 'fakkel' || modus === 'brug' || isTaak(modus);
 }
 
 const BALK_BREEDTE = 250;
@@ -1695,6 +1695,8 @@ export class HudScene extends Phaser.Scene {
     rij(rechts, y(0), t.fakkel, bijl, () => this.startBouwstand('fakkel'), 'fakkel');
     // De taakgebouwen (0.21.0), van hout.
     TAAK_SOORTEN.forEach((soort, i) => rij(rechts, y(1 + i), t[soort], bijl, () => this.startBouwstand(soort), soort));
+    // De brug (0.26.0), van hout. (Nog geen eigen icoon.)
+    rij(rechts, y(1 + TAAK_SOORTEN.length), t.brug, bijl, () => this.startBouwstand('brug'));
     rij(links, 190, t.weghalen, bouw.lijst.length > 0 || this.spel.tenten.lijst.some((x) => !x.eigen), () => this.startBouwstand('weg'));
     delen.push(this.knop(t.sluiten, knopBreedte, 46, 17, () => this.sluitBouwBord()).setPosition(rechts, 190));
     const { breedte, hoogte } = scherm;
@@ -1988,6 +1990,8 @@ export class HudScene extends Phaser.Scene {
           ? teksten.bouwen.lappen(instellingen.lappen.perTent)
           : s.modus === 'fakkel'
             ? teksten.bouwen.houtEnLappen(instellingen.fakkel.hout, instellingen.fakkel.lappen)
+          : s.modus === 'brug'
+            ? teksten.bouwen.hout(instellingen.brug.hout)
             : isTaak(s.modus)
               ? instellingen.taken.kosten[s.modus].lappen > 0
                 ? teksten.bouwen.houtEnLappen(instellingen.taken.kosten[s.modus].hout, instellingen.taken.kosten[s.modus].lappen)

@@ -28,6 +28,7 @@ import Phaser from 'phaser';
 import { instellingen, kaartMaat } from '../config/instellingen';
 import { uiterlijk } from '../uiterlijk/uiterlijk';
 import type { Bouwwerk, Bouwwerken } from './Bouwwerken';
+import { landschap } from './landschap';
 
 interface Punt {
   x: number;
@@ -81,6 +82,19 @@ export class Muurloop {
   /** Per vakje: welk vrij gebied (samenhangende vakjes) het is; -1 = geblokkeerd. Zo zie je meteen of je er kunt komen. */
   private readonly gebied = new Int32Array(this.breed * this.hoog);
   private grondVuil = true;
+  // Rivier en berg op dit raster (sinds 0.26.0): dicht, net als een muur. Alleen opnieuw als er een brug verandert.
+  private readonly land = new Uint8Array(this.breed * this.hoog);
+  private landVersie = -1;
+
+  /** Rivier en berg op het raster (gemaakt bij het eerste gebruik en na een andere brug). */
+  private landRaster(): Uint8Array {
+    if (this.landVersie !== landschap.versie) {
+      this.landVersie = landschap.versie;
+      const { cel, breed, hoog, land } = this;
+      for (let y = 0; y < hoog; y++) for (let x = 0; x < breed; x++) land[y * breed + x] = landschap.hard((x + 0.5) * cel, (y + 0.5) * cel) ? 1 : 0;
+    }
+    return this.land;
+  }
 
   constructor(
     private readonly scene: Phaser.Scene,
@@ -202,7 +216,8 @@ export class Muurloop {
   private vulGrond(): void {
     this.grondVuil = false;
     const { cel, breed, hoog, grond } = this;
-    grond.fill(0);
+    // Rivier en berg: daar loopt niemand (sinds 0.26.0).
+    grond.set(this.landRaster());
     const r = instellingen.muur.dikte / 2 + cel * 0.6;
     for (const b of this.bouw.lijst) {
       if (b.soort !== 'muur' || !b.af || b.poort?.open) continue;
@@ -525,7 +540,8 @@ export class Muurloop {
     this.trappen.length = 0;
     if (metTrap.length > 0) {
       const { cel, breed, hoog, dicht, bereikt, rij } = this;
-      dicht.fill(0);
+      // Rivier en berg zijn dicht (sinds 0.26.0): een ring van muur plus berg of rivier is ook een dichte ommuring.
+      dicht.set(this.landRaster());
       bereikt.fill(0);
       const half = instellingen.muur.dikte / 2;
       const r = half + cel * 0.75;

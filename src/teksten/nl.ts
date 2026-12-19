@@ -153,6 +153,7 @@ export const teksten = {
     /** Hout en lappen samen (sinds 0.19.0: een muur en een fakkel kosten allebei). */
     houtEnLappen: (hout: number, lappen: number) => `${hout} hout, ${lappen} ${lappen === 1 ? 'lap' : 'lappen'}`,
     fakkel: 'Fakkel',
+    brug: 'Brug',
     afbreken: 'Afbreken?',
     afbrekenJa: 'Afbreken',
     afbrekenNee: 'Nee',

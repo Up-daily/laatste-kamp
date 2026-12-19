@@ -258,6 +258,8 @@ export class SpelScene extends Phaser.Scene {
     this.lichamen = new Lichamen(this, DIEPTE.lichamen);
     this.bouw = new Bouwwerken(this, DIEPTE.bouw, this.bos, this.kamp, this.vuur, (x, y, n) => this.stammen.strooi(x, y, n));
     this.zombies.muren = this.bouw;
+    // Een nieuw spel begint zonder bruggen (het landschap is gedeeld; sinds 0.26.0).
+    landschap.zetBruggen([]);
     this.zombies.verboden.push(this.bouw);
     this.held.muren = this.bouw;
     this.bos.bezet = (x, y) => this.bouw.bezet(x, y, instellingen.bouwen.boomAfstand + 10);
@@ -316,6 +318,11 @@ export class SpelScene extends Phaser.Scene {
     ], DIEPTE.bouw);
     this.muurloop.held = this.held;
     this.held.klim = this.muurloop;
+    // Een brug af, kapot of weg (sinds 0.26.0): routes, binnenkant van een ommuring en het looprooster opnieuw.
+    this.bouw.bruggenVeranderd = () => {
+      this.stroming.veranderd();
+      this.muurloop.vormVeranderd();
+    };
     this.bouw.muurVorm = () => {
       this.muurloop.vormVeranderd();
       this.stroming.veranderd();

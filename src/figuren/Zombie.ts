@@ -58,6 +58,8 @@ export class Zombie {
   /** Voor welk vakje (en welke uitrekening van de kaart) de route geldt; -1 = geen route (zuinig: niet elk beeld zoeken). */
   routeVak = -1;
   routeGoed = false;
+  /** Hoe lang hij al over een brug loopt (elke seconde een klap op de brug, sinds 0.26.0). */
+  brugKlok = 0;
   zichtKlok = 0;
   /** Komt hij vooruit (sinds 0.24.1)? Zo niet, dan loopt hij even om het obstakel heen. */
   readonly voortgang: Voortgang = nieuweVoortgang(0, 0);

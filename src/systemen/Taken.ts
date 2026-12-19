@@ -518,6 +518,18 @@ export class Taken {
     return !o.overslaan.has(this.w.proviand) && this.w.proviand.eten < this.w.proviand.max;
   }
 
+  /** Bij een brug (sinds 0.26.0): het uiteinde op het droge dat het dichtst bij hem ligt (het midden is water). */
+  private brugKant(b: Bouwwerk, o: Overlevende): Punt {
+    const d = b.draai;
+    if (!d) return { x: b.x, y: b.y };
+    const c = Math.cos(d.hoek);
+    const s = Math.sin(d.hoek);
+    const half = (d.lbx - d.lax) / 2 - 12;
+    const a = { x: d.cx - c * half, y: d.cy - s * half };
+    const e = { x: d.cx + c * half, y: d.cy + s * half };
+    return Math.hypot(a.x - o.x, a.y - o.y) <= Math.hypot(e.x - o.x, e.y - o.y) ? a : e;
+  }
+
   private kiesLooter(o: Overlevende, post: Bouwwerk): WerkStap | null {
     const b = o.buit;
     if (b) {
@@ -668,6 +680,7 @@ export class Taken {
         return s.stof === 'hout' ? { x: s.van.x, y: s.van.y } : this.voor(s.van, nummer);
       case 'bouwen': {
         const b = s.plan;
+        if (b.soort === 'brug') return this.brugKant(b, o);
         if (b.soort !== 'muur') return { x: b.x, y: b.y };
         return this.bijMuur(b, o);
       }
@@ -676,6 +689,7 @@ export class Taken {
         // Een gebouw met een ingang: vóór de ingang. Een stuk muur: ervoor, aan zijn kant (zoals bij bouwen).
         if ('plan' in d) {
           if (d.soort === 'muur') return this.bijMuur(d, o);
+          if (d.soort === 'brug') return this.brugKant(d, o);
           return d.draai ? this.voor(d, nummer) : { x: d.x, y: d.y };
         }
         if (d === this.w.proviand) return this.w.proviand.standPlek(nummer);
