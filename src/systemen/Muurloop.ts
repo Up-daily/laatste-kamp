@@ -449,6 +449,7 @@ export class Muurloop {
     if (plek >= 0) this.trappen.splice(plek, 1);
     if (!b.af || !this.bouw.lijst.includes(b)) {
       trap.beeld?.setVisible(false);
+      trap.overloop?.setVisible(false);
       return;
     }
     const vorm = this.trapVorm(b, trap.hand ?? trap.kant);
@@ -459,6 +460,13 @@ export class Muurloop {
     const hoek = Math.atan2(vorm.uy, vorm.ux);
     const spiegel = -vorm.uy * vorm.nx + vorm.ux * vorm.ny < 0;
     trap.beeld.setPosition(vorm.cx, vorm.cy).setRotation(hoek).setFlipY(spiegel).setVisible(true);
+    // De overloop (sinds 0.23.0): een vierkant blokje bovenaan, op de muur, waar de trap op de loopbrug uitkomt. Zo zie
+    // je welke kant omhoog gaat (het blokje) en welke kant op de grond staat (de voet).
+    const maat = Math.min(vorm.breedte, instellingen.muur.dikte - 6);
+    trap.overloop ??= uiterlijk.overloop(this.scene, maat).setDepth(this.diepte + 0.05);
+    const top = vorm.lengte / 2 - maat / 2;
+    const naarMuur = vorm.breedte / 2 + maat / 2 - 2;
+    trap.overloop.setPosition(vorm.cx + vorm.ux * top - vorm.nx * naarMuur, vorm.cy + vorm.uy * top - vorm.ny * naarMuur).setRotation(hoek).setVisible(true);
   }
 
   private trapVorm(b: Bouwwerk, kant: 1 | -1): TrapVorm {

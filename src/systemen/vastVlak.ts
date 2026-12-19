@@ -45,6 +45,24 @@ export function lijnDoorVlak(x1: number, y1: number, x2: number, y2: number, lin
 }
 
 /**
+ * Gaat het lijnstuk (ax, ay)-(bx, by) door het vaste deel van een van deze gebouwen (sinds 0.23.0, voor kogels)? Eerst
+ * een snelle test met het omhulsel, daarna precies in het eigen assenstelsel van het gebouw (zonder de strook).
+ */
+export function lijnDoorDelen(delen: readonly VastDeel[], ax: number, ay: number, bx: number, by: number): boolean {
+  const links = Math.min(ax, bx);
+  const rechts = Math.max(ax, bx);
+  const boven = Math.min(ay, by);
+  const onder = Math.max(ay, by);
+  for (const d of delen) {
+    if (rechts < Math.min(d.ax, d.bx) || links > Math.max(d.ax, d.bx) || onder < Math.min(d.ay, d.by) || boven > Math.max(d.ay, d.by)) continue;
+    const a = lokaal(ax, ay, d.draai);
+    const b = lokaal(bx, by, d.draai);
+    if (lijnDoorVlak(a.x, a.y, b.x, b.y, d.draai.lax, d.draai.lay, d.vastLbx, d.draai.lby)) return true;
+  }
+  return false;
+}
+
+/**
  * Niemand loopt door een vast gebouw: staat p (met straal `straal`) erin, dan schuift hij naar de dichtstbijzijnde
  * rand. Zo glijdt de held er langs als hij er schuin tegenaan loopt.
  */

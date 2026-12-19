@@ -999,6 +999,35 @@ export const vormen: Uiterlijk = {
     return scene.add.image(0, 0, sleutel).setScale(1 / FIJN);
   },
 
+  overloop(scene, maat) {
+    // Een vierkant blokje van planken, lichter dan de loopbrug (je ziet het van boven, dicht bij de camera), met een
+    // donkere rand en een schaduw. Zo zie je waar de trap bovenaan op de muur komt.
+    const sleutel = `vormen-overloop-${maat}`;
+    if (!scene.textures.exists(sleutel)) {
+      const marge = 2;
+      const doek = scene.textures.createCanvas(sleutel, (maat + marge * 2) * FIJN, (maat + marge * 2) * FIJN);
+      const ctx = doek?.getContext();
+      if (doek && ctx) {
+        ctx.scale(FIJN, FIJN);
+        ctx.translate(marge, marge);
+        ctx.fillStyle = doorzichtig(palet.nachtzwart, 0.5);
+        ctx.fillRect(1.5, 1.5, maat, maat);
+        ctx.fillStyle = meng(palet.hout, palet.oudPapier, 0.22);
+        ctx.fillRect(0, 0, maat, maat);
+        // Drie planken.
+        ctx.fillStyle = doorzichtig(palet.nachtzwart, 0.35);
+        for (let i = 1; i < 3; i++) ctx.fillRect((maat * i) / 3 - 0.5, 1, 1, maat - 2);
+        ctx.fillStyle = doorzichtig(palet.oudPapier, 0.18);
+        ctx.fillRect(0, 0, maat, 1.2);
+        ctx.strokeStyle = doorzichtig(palet.nachtzwart, 0.85);
+        ctx.lineWidth = 1.2;
+        ctx.strokeRect(0, 0, maat, maat);
+        doek.refresh();
+      }
+    }
+    return scene.add.image(0, 0, sleutel).setScale(1 / FIJN);
+  },
+
   trap(scene, lengte, breedte) {
     const sleutel = `vormen-trap-${lengte}x${breedte}`;
     if (!scene.textures.exists(sleutel)) {

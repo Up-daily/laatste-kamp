@@ -37,6 +37,7 @@ import { icoonTextuur, laadIconen, type IcoonNaam } from '../uiterlijk/iconen';
 import { geluid } from '../systemen/Geluid';
 import type { Stam } from '../systemen/Stammen';
 import { besturing } from '../systemen/invoer';
+import { lijnDoorDelen } from '../systemen/vastVlak';
 
 /** Seintjes van de speelwereld naar de HUD. */
 export const GAME_OVER = 'game-over';
@@ -267,6 +268,14 @@ export class SpelScene extends Phaser.Scene {
     };
     this.zombies.stukOnderHeld = () => this.muurloop.stukOnderHeld;
     this.kogels.muren = this.bouw;
+    // Kogels gaan niet door tenten en gebouwen (sinds 0.23.0); wel door het kampvuur en fakkels.
+    this.kogels.gebouwen = {
+      gebouwTussen: (ax, ay, bx, by) =>
+        lijnDoorDelen(this.tenten.lijst, ax, ay, bx, by) ||
+        lijnDoorDelen(this.proviand.vast, ax, ay, bx, by) ||
+        lijnDoorDelen(this.bouw.vast, ax, ay, bx, by) ||
+        lijnDoorDelen(this.bouw.kogelVast, ax, ay, bx, by),
+    };
     this.bouw.proviandAf = (x, y, hoek) => this.proviand.wordtHut(x, y, hoek);
     this.bouw.magProviandhut = () => this.proviand.soort === 'kist';
     // B6: een tent van lappen die af is, wordt een echte tent; een weggehaalde tent-tekening geeft de lappen terug.
@@ -452,8 +461,9 @@ export class SpelScene extends Phaser.Scene {
   private kiesDoel(): { doel: Zombie | null; nood: WapenNaam | null } {
     const { x, y } = this.held;
     // Op de grond schiet of slaat hij niet over of door een muur; op de muur wel (sinds 0.16.0).
-    if (!this.held.opMuur && this.bouw.erZijnMuren) {
-      const vrij = (z: Zombie) => !this.bouw.muurTussen(x, y, z.x, z.y);
+    // Sinds 0.23.0 ook niet door een tent of gebouw (daar blijft de kogel in steken).
+    if (!this.held.opMuur && (this.bouw.erZijnMuren || this.erZijnGebouwen)) {
+      const vrij = (z: Zombie) => this.vrijeLijn(x, y, z.x, z.y);
       if (this.bos.onderKruin(x, y)) return { doel: this.zombies.dichtstbij(x, y, this.held.wapen.bereik, vrij), nood: null };
       const slagwapen = this.held.slagwapen;
       const vlakbij = this.zombies.dichtstbij(x, y, wapens[slagwapen].bereik, vrij);
@@ -1358,8 +1368,18 @@ export class SpelScene extends Phaser.Scene {
    * niet over of door een muur (dezelfde regel als de held); op de muur wel.
    */
   zombieInZicht(x: number, y: number, bereik: number, boven: boolean): Zombie | null {
-    if (boven || !this.bouw.erZijnMuren) return this.zombies.dichtstbij(x, y, bereik);
-    return this.zombies.dichtstbij(x, y, bereik, (z) => !this.bouw.muurTussen(x, y, z.x, z.y));
+    if (boven || (!this.bouw.erZijnMuren && !this.erZijnGebouwen)) return this.zombies.dichtstbij(x, y, bereik);
+    return this.zombies.dichtstbij(x, y, bereik, (z) => this.vrijeLijn(x, y, z.x, z.y));
+  }
+
+  /** Zijn er tenten of gebouwen waar kogels in blijven steken (sinds 0.23.0)? (De eigen tent en proviand zijn er altijd.) */
+  private get erZijnGebouwen(): boolean {
+    return this.tenten.lijst.length > 0 || this.proviand.vast.length > 0 || this.bouw.vast.length > 0 || this.bouw.kogelVast.length > 0;
+  }
+
+  /** Kan een kogel van (ax, ay) naar (bx, by): geen muur, tent of gebouw ertussen? */
+  vrijeLijn(ax: number, ay: number, bx: number, by: number): boolean {
+    return !this.bouw.muurTussen(ax, ay, bx, by) && !this.kogels.gebouwen?.gebouwTussen(ax, ay, bx, by);
   }
 
   /**

@@ -24,6 +24,8 @@ export class Kogels {
   private readonly lijst: Kogel[] = [];
   /** Muren (sinds 0.16.0): een kogel van de grond gaat er niet doorheen. */
   muren: { muurTussen(ax: number, ay: number, bx: number, by: number): boolean } | null = null;
+  /** Tenten en gebouwen (sinds 0.23.0): ook daar blijft een kogel in steken (niet in het kampvuur of een fakkel). */
+  gebouwen: { gebouwTussen(ax: number, ay: number, bx: number, by: number): boolean } | null = null;
 
   constructor(
     private readonly scene: Phaser.Scene,
@@ -74,10 +76,14 @@ export class Kogels {
         }
       }
 
-      // Een muur in de weg (en niet vanaf de muur geschoten)? Dan blijft de kogel erin steken.
+      // Een muur, tent of gebouw in de weg (en niet vanaf de muur geschoten)? Dan blijft de kogel erin steken. (Vanaf de
+      // muur schiet je over alles heen: de tenten en gebouwen zijn lager dan de muur.)
       const muren = k.overMuur ? null : this.muren;
+      const gebouwen = k.overMuur ? null : this.gebouwen;
       const tot = getroffen ? dichtst : stap;
-      if (muren && muren.muurTussen(k.x, k.y, k.x + dx * tot, k.y + dy * tot)) {
+      const ex = k.x + dx * tot;
+      const ey = k.y + dy * tot;
+      if ((muren && muren.muurTussen(k.x, k.y, ex, ey)) || (gebouwen && gebouwen.gebouwTussen(k.x, k.y, ex, ey))) {
         this.weg(k);
         continue;
       }
