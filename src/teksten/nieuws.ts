@@ -10,6 +10,19 @@ export interface Nieuws {
 
 export const nieuws: readonly Nieuws[] = [
   {
+    versie: '0.29.0',
+    nl: [
+      'Nieuw: de muurtoren. Tik in de bouwstand op een stuk muur. Op de toren schiet je verder en zombies slaan de toren in plaats van jou.',
+      'Bewakers gaan \'s nachts eerst op de torens staan.',
+      'Nieuw: de uitkijktoren, overal te bouwen. Tik erop en je ziet hoe ver hij kijkt, vanaf een heuvel nog verder.',
+    ],
+    en: [
+      'New: the wall tower. In build mode, tap a piece of wall. From the tower you shoot further, and zombies hit the tower instead of you.',
+      'At night, guards take the towers first.',
+      'New: the lookout tower, to build anywhere. Tap it to see how far it looks, even further from a hill.',
+    ],
+  },
+  {
     versie: '0.28.0',
     nl: [
       'Alle gebouwen zijn opnieuw geschilderd, elk met een eigen dak en kleur. De ingang is duidelijk en je ziet waar het gebouw voor is.',

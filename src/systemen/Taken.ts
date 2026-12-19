@@ -363,7 +363,8 @@ export class Taken {
 
   /** Zoveel hout (of lappen) heeft deze tekening nog nodig. Een tent rekent zijn lappen als hout (zie stofVan). */
   private heeftNodig(b: Bouwwerk, stof: 'hout' | 'lappen' | 'steen'): number {
-    if (b.af) return 0;
+    // Een muurtoren (sinds 0.29.0) kan pas gebouwd worden als het stuk muur eronder af is.
+    if (b.af || !this.w.bouw.bouwbaar(b)) return 0;
     if (stof === 'steen') return (b.steenNodig ?? 0) - (b.steen ?? 0);
     if (stofVan(b.soort) === 'lappen') return stof === 'lappen' ? b.nodig - b.hout : 0;
     return stof === 'hout' ? b.nodig - b.hout : b.lappenNodig - b.lappen;

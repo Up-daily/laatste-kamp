@@ -26,7 +26,8 @@ export type GeschilderdSoort =
   | 'wapenkamer'
   | 'verzamelpost'
   | 'werkplaats'
-  | 'barak';
+  | 'barak'
+  | 'muurtoren';
 
 // ---------------------------------------------------------------- kleuren (alles afgeleid van het palet)
 
@@ -541,6 +542,56 @@ function uitkijktoren(d: Doek, g: Vak): void {
   omlijn(d, top, 1.6);
 }
 
+/**
+ * De muurtoren (sinds 0.29.0): een houten platform op vier zware palen, midden op de muur. x loopt langs de muur: daar
+ * komt de loopbrug in en uit (open). Aan de twee buitenkanten (y) een borstwering. Een korte slagschaduw: hij is hoger
+ * dan de muur. Geen dak: wie erop staat, zie je.
+ */
+function muurtoren(d: Doek, g: Vak): void {
+  const { x0, x1, y0, y1 } = g;
+  const vloer = rechthoek(x0 + 2, y0 + 2, x1 - 2, y1 - 2);
+  slagschaduw(d, rechthoek(x0, y0, x1, y1), 12);
+  // De palen op de hoeken steken iets buiten de vloer uit.
+  const paalKleur = css(mix(T(palet.hout), ZWART, 0.4));
+  const hoeken: P[] = [
+    [x0 + 3, y0 + 3],
+    [x1 - 3, y0 + 3],
+    [x1 - 3, y1 - 3],
+    [x0 + 3, y1 - 3],
+  ];
+  // De vloer: planken dwars op de muur, zoals de loopbrug.
+  const hout = [T(palet.hout), mix(T(palet.hout), PAPIER, 0.2), mix(T(palet.hout), T(palet.aarde), 0.3)];
+  vul(d, vloer, css(hout[0]));
+  planken(d, vloer, 'y', 6, hout);
+  belicht(d, vloer, normaal('plat'));
+  // Een luik in het midden (daar klim je op), donker met een ijzeren ring.
+  const luik = rechthoek(-7, -7, 7, 7);
+  vul(d, luik, css(mix(T(palet.hout), ZWART, 0.45)));
+  omlijn(d, luik, 1);
+  omlijn(d, ovaal(3, 0, 2.2, 2.2, 10), 0.9);
+  omlijn(d, vloer, 1.4);
+  // De borstwering aan de buitenkanten: een rand van donkerder hout, met licht en schaduw naar zijn kant.
+  const rand = [mix(T(palet.hout), T(palet.aarde), 0.5), mix(T(palet.hout), T(palet.aarde), 0.25), mix(T(palet.aarde), ZWART, 0.1)];
+  const wering: [P[], Kant][] = [
+    [rechthoek(x0 + 2, y0 + 2, x1 - 2, y0 + 9), 'y-'],
+    [rechthoek(x0 + 2, y1 - 9, x1 - 2, y1 - 2), 'y+'],
+  ];
+  for (const [w, kant] of wering) {
+    vul(d, w, css(rand[0]));
+    planken(d, w, 'x', 4, rand);
+    belicht(d, w, normaal(kant, 0.85));
+    vul(d, rechthoek(w[0][0], w[0][1], w[1][0], w[0][1] + 1.4), css(PAPIER, 0.16));
+    omlijn(d, w, 1.2);
+  }
+  for (const [px, py] of hoeken) {
+    const paal = rechthoek(px - 5, py - 5, px + 5, py + 5);
+    vul(d, paal, paalKleur);
+    vul(d, rechthoek(px - 5, py - 5, px + 5, py - 2.5), css(PAPIER, 0.16));
+    omlijn(d, paal, 1.1);
+  }
+  korrel(d, vloer, 90);
+}
+
 function opslag(d: Doek, g: Vak): void {
   const { x0, x1, y0, y1 } = g;
   const r = 6;
@@ -816,6 +867,7 @@ const SCHILDERS: Record<GeschilderdSoort, (d: Doek, g: Vak) => void> = {
   verzamelpost,
   werkplaats,
   barak,
+  muurtoren,
 };
 
 const ZAAD: Record<GeschilderdSoort, number> = {
@@ -829,6 +881,7 @@ const ZAAD: Record<GeschilderdSoort, number> = {
   verzamelpost: 83,
   werkplaats: 97,
   barak: 101,
+  muurtoren: 107,
 };
 
 /** De vrije strook vóór de ingang van een soort (de uitkijktoren en de opslag hebben er geen). */
@@ -836,7 +889,7 @@ function strookVan(soort: GeschilderdSoort): number {
   if (soort === 'tent') return instellingen.tent.ingangStrook;
   if (soort === 'kist' || soort === 'proviand') return instellingen.proviand.ingangStrook;
   if (soort === 'wapenkamer') return instellingen.wapenkamer.ingangStrook;
-  if (soort === 'opslag' || soort === 'uitkijktoren') return 0;
+  if (soort === 'opslag' || soort === 'uitkijktoren' || soort === 'muurtoren') return 0;
   return instellingen.taken.ingangStrook;
 }
 

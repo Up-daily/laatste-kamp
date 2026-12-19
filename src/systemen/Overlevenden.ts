@@ -128,6 +128,8 @@ export interface Overlevende {
   wachtDagen: number;
   /** Door de speler naar een plek op de muur gestuurd (sinds 0.18.0): hij blijft daar tot de ochtend. */
   handmatig: boolean;
+  /** Bewaakt deze nacht een muurtoren (sinds 0.29.0): hij blijft op de toren staan (niet meelopen). */
+  toren: Bouwwerk | null;
   /** Op de grond om een muur heen, door een open poort (sinds 0.18.1): de punten die hij nog langs moet. */
   omMuur: Punt[] | null;
   /** Wanneer hij weer kijkt of er een muur tussen hem en zijn doel staat, en voor welk doel hij keek. */
@@ -214,7 +216,14 @@ export class Overlevenden {
   /** Een plek waar een zombie kan verschijnen (om te kiezen welke trap eerst). */
   verschijnPlek: (() => Punt) | null = null;
   /** De muren (sinds 0.18.1): staat er een muur tussen? */
-  muren: { erZijnMuren: boolean; muurTussen(ax: number, ay: number, bx: number, by: number): boolean } | null = null;
+  muren: {
+    erZijnMuren: boolean;
+    muurTussen(ax: number, ay: number, bx: number, by: number): boolean;
+    /** Zoveel verder schiet wie hier staat (heuvel, muurtoren; sinds 0.29.0). */
+    reikFactor(x: number, y: number, boven: boolean): number;
+    /** De muurtorens die staan (sinds 0.29.0): daar gaat eerst een bewaker op. */
+    readonly torens: readonly Bouwwerk[];
+  } | null = null;
   /** Onrust bij de muur (sinds 0.18.0): eerst een zombie die op de muur slaat, anders de dichtstbijzijnde. */
   zoekOnrust: (x: number, y: number, bereik: number) => Zombie | null = () => null;
   /** Wie de speler gekozen heeft (om naar de muur te sturen), en de ring om hem heen. */
@@ -355,7 +364,7 @@ export class Overlevenden {
     return {
       x, y, stand: 'wacht', tent, plek, honger: volleBalk(), wilEten: false, naar: 'tent', denk: Math.random() * 0.5, doel: { x, y }, beeld, hongerTeken,
       leven, max: leven, levenBalk, kogels: kogelsDragen, schietKlok: 0, taak: 'thuis', post: null, route: [], opMuur: false, doelZombie: null,
-      buiten: 'zit', wachtDagen: 0, handmatig: false, omMuur: null, muurKlok: 0, muurDoel: { x: 0, y: 0 }, geenWeg: false,
+      buiten: 'zit', wachtDagen: 0, handmatig: false, toren: null, omMuur: null, muurKlok: 0, muurDoel: { x: 0, y: 0 }, geenWeg: false,
       naam: teksten.namen[this.naamTeller++ % teksten.namen.length], werkGebouw: null, gepland: undefined, slaapt: false, bijl: false, pistool: false,
       werk: null, voor: null, herstel: null, stammen: 0, steen: 0, lappen: 0, buit: null, drager: null, dragerStammen: 0, dragerBijl: null, vastKlok: 0, vastBest: Infinity, vastDoel: { x: 0, y: 0 }, overslaan: new Set(),
       voortgang: nieuweVoortgang(x, y), vlucht: null,
@@ -460,7 +469,9 @@ export class Overlevenden {
   private verdeelPosten(): void {
     const trappen = this.gesorteerdeTrappen();
     // Sinds 0.21.0 alleen de bewakers. Zonder trappen staan ze bij het vuur.
-    const mensen = this.lijst.filter((o) => o.stand !== 'wacht' && !o.opMuur && this.baan(o) === 'bewaker');
+    const alle = this.lijst.filter((o) => o.stand !== 'wacht' && !o.opMuur && this.baan(o) === 'bewaker');
+    // Sinds 0.29.0: eerst op elke muurtoren één bewaker (daar schiet hij verder); de rest zoals altijd.
+    const mensen = alle.filter((o) => !this.naarToren(o));
     mensen.forEach((o, i) => {
       o.naar = 'tent';
       o.denk = 0;
@@ -483,6 +494,40 @@ export class Overlevenden {
       o.route = this.routeNaarPost(o);
       o.stand = 'loopt';
     });
+  }
+
+  /**
+   * Een muurtoren die nog geen bewaker heeft (sinds 0.29.0): stuur o erheen, via de trap van die muur die het dichtst
+   * bij de toren staat. Geeft false als er geen toren vrij is (of geen trap aan die muur).
+   */
+  private naarToren(o: Overlevende): boolean {
+    if (!this.muren || !this.muurloop) return false;
+    for (const toren of this.muren.torens) {
+      const stuk = toren.drager;
+      if (!stuk || this.lijst.some((m) => m.toren === toren && m !== o)) continue;
+      const groep = stuk.groep ?? [stuk];
+      const doel = groep.indexOf(stuk);
+      let trap: TrapVorm | null = null;
+      let kortst = Infinity;
+      for (const t of this.muurloop.alleTrappen) {
+        if (!groep.includes(t.stuk)) continue;
+        const s = Math.abs(this.stappen(groep, groep.indexOf(t.stuk), doel));
+        if (s < kortst) {
+          kortst = s;
+          trap = t;
+        }
+      }
+      if (!trap) continue;
+      o.post = { trap, pad: [], stuk };
+      o.toren = toren;
+      o.taak = 'post';
+      o.naar = 'tent';
+      o.denk = 0;
+      o.route = this.routeNaarPost(o);
+      o.stand = 'loopt';
+      return true;
+    }
+    return false;
   }
 
   // ---------------------------------------------------------------- taken (sinds 0.21.0)
@@ -829,6 +874,8 @@ export class Overlevenden {
     o.post = { trap, pad: [], stuk };
     o.taak = 'post';
     o.handmatig = true;
+    // Op een muurtoren gestuurd (sinds 0.29.0; de toren staat midden op het stuk): dan bewaakt hij die toren.
+    o.toren = this.muren?.torens.find((t) => t.drager === stuk) ?? null;
     o.stand = o.route.length > 0 ? 'loopt' : 'thuis';
     return true;
   }
@@ -909,6 +956,11 @@ export class Overlevenden {
 
   /** Een stuk muur is kapot: wie erop stond, komt aan de binnenkant op de grond (en verdedigt verder bij zijn tent). */
   stukKapot(b: Bouwwerk): void {
+    // Een muurtoren kapot (sinds 0.29.0): zijn bewaker staat midden op het stuk muur eronder en blijft daar.
+    if (b.soort === 'muurtoren') {
+      for (const o of this.lijst) if (o.toren === b) o.toren = null;
+      return;
+    }
     const half = instellingen.muur.dikte / 2 + 2;
     for (const o of this.lijst) {
       if (!o.opMuur || !this.muurloop) continue;
@@ -922,6 +974,7 @@ export class Overlevenden {
       this.zetOpMuur(o, false);
       o.route = [];
       o.post = null;
+      o.toren = null;
       o.taak = 'thuis';
       o.stand = 'loopt';
       this.zetBeeld(o);
@@ -1268,8 +1321,8 @@ export class Overlevenden {
     const z = o.doelZombie;
     if (!z || o.schietKlok > 0 || o.kogels <= 0) return;
     const { aanvallenPerSeconde } = instellingen.overlevenden.wapen;
-    // Vanaf een heuvel verder (verborgen, sinds 0.26.0).
-    const bereik = instellingen.overlevenden.wapen.bereik * landschap.bereikFactor(o.x, o.y);
+    // Vanaf een heuvel verder (verborgen, sinds 0.26.0), en op een muurtoren (0.29.0).
+    const bereik = instellingen.overlevenden.wapen.bereik * (this.muren ? this.muren.reikFactor(o.x, o.y, o.opMuur) : landschap.bereikFactor(o.x, o.y));
     if (!z.actief || z.vluchtend || (z.x - o.x) ** 2 + (z.y - o.y) ** 2 > bereik * bereik) {
       o.doelZombie = null;
       return;
@@ -1316,7 +1369,7 @@ export class Overlevenden {
       }
       if (o.kogels > 0) o.doelZombie = this.zoekZombie(o.x, o.y, instellingen.overlevenden.wapen.bereik, o.opMuur);
       // Op zijn post op de muur (niet door de speler gestuurd): meelopen naar waar het onrustig is.
-      if (o.taak === 'post' && o.opMuur && !o.handmatig && o.route.length === 0) this.loopMee(o);
+      if (o.taak === 'post' && o.opMuur && !o.handmatig && !o.toren && o.route.length === 0) this.loopMee(o);
       // Zonder muur bij het vuur (sinds 0.21.0): weggeduwd? Dan terug naar zijn plek.
       if (o.taak === 'vuur' && o.stand === 'thuis' && Math.hypot(o.x - o.doel.x, o.y - o.doel.y) > 12) o.stand = 'loopt';
       if (o.taak !== 'thuis') return;
@@ -1324,6 +1377,7 @@ export class Overlevenden {
       // De dag begint: van zijn post (of van de wapenkamer, of het vuur) terug naar zijn tent.
       o.taak = 'thuis';
       o.handmatig = false;
+      o.toren = null;
       o.doelZombie = null;
       const thuis = this.tenten.standPlek(o.tent, o.plek);
       o.route = this.routeNaarBeneden(o, thuis);

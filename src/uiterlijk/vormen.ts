@@ -234,7 +234,7 @@ function brugTextuur(scene: Phaser.Scene, stijl: PoortStijl): string {
   return sleutel;
 }
 
-function bouwTextuur(scene: Phaser.Scene, soort: 'muur' | 'opslag' | 'tent' | 'proviand' | HuisSoort | 'poort' | 'fakkel' | 'brug', stijl: PoortStijl): string {
+function bouwTextuur(scene: Phaser.Scene, soort: 'muur' | 'opslag' | 'tent' | 'proviand' | HuisSoort | 'poort' | 'fakkel' | 'brug' | 'muurtoren' | 'uitkijktoren', stijl: PoortStijl): string {
   if (soort === 'brug') return brugTextuur(scene, stijl);
   const sleutel = `${BOUW}-${soort}-${stijl}`;
   if (scene.textures.exists(sleutel)) return sleutel;
@@ -246,7 +246,8 @@ function bouwTextuur(scene: Phaser.Scene, soort: 'muur' | 'opslag' | 'tent' | 'p
   const tentH = maatVan(soort === 'proviand' ? 'proviand' : 'tent').breed;
   const ingangStrook = soort === 'proviand' ? instellingen.proviand.ingangStrook : instellingen.tent.ingangStrook;
   // Een stuk muur is sinds 0.16.0 precies zo lang als het stuk (plus een klein beetje): op elke knik staat een paal.
-  const huis = isHuis(soort) || soort === 'opslag' ? maatVan(soort) : { diep: 0, breed: 0 };
+  const toren = soort === 'muurtoren' || soort === 'uitkijktoren';
+  const huis = isHuis(soort) || soort === 'opslag' || toren ? maatVan(soort) : { diep: 0, breed: 0 };
   const alsMuur = soort === 'muur' || soort === 'poort';
   const wkStrook = soort === 'wapenkamer' ? instellingen.wapenkamer.ingangStrook : isTaak(soort) ? instellingen.taken.ingangStrook : 0;
   // Een fakkel (sinds 0.19.0): klein, met wat ruimte rond de vlam.
@@ -429,6 +430,22 @@ function bouwTextuur(scene: Phaser.Scene, soort: 'muur' | 'opslag' | 'tent' | 'p
       ctx.arc(m - 1, m - 1.5, 1.8, 0, Math.PI * 2);
       ctx.fill();
     }
+  } else if (toren) {
+    // De torens als tekening (sinds 0.29.0): een vierkant met een stippelrand, een kruis (de schoren) en vier palen.
+    // Het echte bouwwerk is geschilderd (gebouwVerf.ts).
+    const m = huis.diep;
+    const kleur = stijl === 'fout' ? palet.roest : palet.blauwdruk;
+    plankenRij(0, 0, m, m, true);
+    ctx.strokeStyle = doorzichtig(kleur, 1);
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(6, 6);
+    ctx.lineTo(m - 6, m - 6);
+    ctx.moveTo(m - 6, 6);
+    ctx.lineTo(6, m - 6);
+    ctx.stroke();
+    ctx.fillStyle = doorzichtig(kleur, 0.9);
+    for (const [px, py] of [[5, 5], [m - 5, 5], [m - 5, m - 5], [5, m - 5]]) ctx.fillRect(px - 3.5, py - 3.5, 7, 7);
   } else if (isHuis(soort)) {
     // De wapenkamer en de taakgebouwen als tekening (sinds 0.28.0 met hun eigen maat): het vlak met een stippelrand en
     // de nok, rechts een lichtere strook voor de ingang. Het echte gebouw is geschilderd (gebouwVerf.ts).

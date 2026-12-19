@@ -78,29 +78,33 @@ export function vrijVan(delen: readonly VastDeel[], p: Punt, straal: number): bo
 }
 
 export function duwWegVan(delen: readonly VastDeel[], p: Punt, straal: number): void {
-  for (const t of delen) {
-    // Snel weg als hij er ver vandaan is (het omhulsel van het gedraaide gebouw).
-    if (p.x < t.ax - straal || p.x > t.bx + straal || p.y < t.ay - straal || p.y > t.by + straal) continue;
-    const d = t.draai;
-    const q = lokaal(p.x, p.y, d);
-    const links = d.lax - straal;
-    const rechts = t.vastLbx + straal;
-    const boven = d.lay - straal;
-    const onder = d.lby + straal;
-    if (q.x <= links || q.x >= rechts || q.y <= boven || q.y >= onder) continue;
-    const naarLinks = q.x - links;
-    const naarRechts = rechts - q.x;
-    const naarBoven = q.y - boven;
-    const naarOnder = onder - q.y;
-    const kleinste = Math.min(naarLinks, naarRechts, naarBoven, naarOnder);
-    if (kleinste === naarLinks) q.x = links;
-    else if (kleinste === naarRechts) q.x = rechts;
-    else if (kleinste === naarBoven) q.y = boven;
-    else q.y = onder;
-    const terug = wereld(q.x, q.y, d);
-    p.x = terug.x;
-    p.y = terug.y;
-  }
+  for (const t of delen) duwUitDeel(t, p, straal);
+}
+
+/** Eén vast deel (sinds 0.29.0 apart, voor de muurtoren): staat p erin, dan naar de dichtstbijzijnde rand. Geeft true als dat zo was. */
+export function duwUitDeel(t: VastDeel, p: Punt, straal: number): boolean {
+  // Snel weg als hij er ver vandaan is (het omhulsel van het gedraaide gebouw).
+  if (p.x < t.ax - straal || p.x > t.bx + straal || p.y < t.ay - straal || p.y > t.by + straal) return false;
+  const d = t.draai;
+  const q = lokaal(p.x, p.y, d);
+  const links = d.lax - straal;
+  const rechts = t.vastLbx + straal;
+  const boven = d.lay - straal;
+  const onder = d.lby + straal;
+  if (q.x <= links || q.x >= rechts || q.y <= boven || q.y >= onder) return false;
+  const naarLinks = q.x - links;
+  const naarRechts = rechts - q.x;
+  const naarBoven = q.y - boven;
+  const naarOnder = onder - q.y;
+  const kleinste = Math.min(naarLinks, naarRechts, naarBoven, naarOnder);
+  if (kleinste === naarLinks) q.x = links;
+  else if (kleinste === naarRechts) q.x = rechts;
+  else if (kleinste === naarBoven) q.y = boven;
+  else q.y = onder;
+  const terug = wereld(q.x, q.y, d);
+  p.x = terug.x;
+  p.y = terug.y;
+  return true;
 }
 
 /**

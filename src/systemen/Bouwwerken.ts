@@ -38,7 +38,7 @@ import { geluid } from './Geluid';
 import { icoon, type IcoonNaam } from '../uiterlijk/iconen';
 import type { Bos } from './Bos';
 import type { Kamp, VerschijnVerbod } from './Kamp';
-import type { VastDeel } from './vastVlak';
+import { type VastDeel, duwUitDeel } from './vastVlak';
 import { type Gedraaid, wereld, lokaal, omhulsel, midden, totGedraaid, totIngang, lijnLokaal, eigenVlak, raken, hoeken, vastDeelVan, afstandTussen, lijnTotRechthoek } from './draai';
 import { isHuis, isTaak, type HuisSoort, type TaakSoort } from './taaksoort';
 import type { BewaardStuk } from './bewaren';
@@ -46,12 +46,13 @@ import { landschap, BERG, RIVIER } from './landschap';
 import { maatVan } from './gebouwMaat';
 import type { GeschilderdSoort } from '../uiterlijk/gebouwVerf';
 
-export type BouwSoort = 'muur' | 'opslag' | 'tent' | 'proviand' | HuisSoort | 'fakkel' | 'brug';
+export type BouwSoort = 'muur' | 'opslag' | 'tent' | 'proviand' | HuisSoort | 'fakkel' | 'brug' | 'muurtoren' | 'uitkijktoren';
 /**
  * Een gebouw dat je als geheel neerzet (geen muur). 'proviand' is de proviandhut (sinds 0.15.0), 'wapenkamer' sinds
- * 0.18.0, 'fakkel' (een losse fakkel, klein) sinds 0.19.0, de taakgebouwen sinds 0.21.0.
+ * 0.18.0, 'fakkel' (een losse fakkel, klein) sinds 0.19.0, de taakgebouwen sinds 0.21.0, de uitkijktoren sinds 0.29.0.
+ * (De muurtoren is geen gebouw dat je sleept: die zet je met een tik op een stuk muur, zie plaatsMuurtoren.)
  */
-export type GebouwSoort = 'opslag' | 'tent' | 'proviand' | HuisSoort | 'fakkel' | 'brug';
+export type GebouwSoort = 'opslag' | 'tent' | 'proviand' | HuisSoort | 'fakkel' | 'brug' | 'uitkijktoren';
 
 /**
  * Licht van een fakkel (sinds 0.19.0): een losse fakkel (`los`, die zombies kapotslaan) of een fakkel op een stuk
@@ -177,6 +178,8 @@ export interface Bouwwerk extends Vorm {
   /** De blokken steen en de bundels lappen die je in een opslag ziet liggen (sinds 0.28.0). */
   steenStapel?: Phaser.GameObjects.Image[];
   lapStapel?: Phaser.GameObjects.Image[];
+  /** Muurtoren (sinds 0.29.0): het stuk muur waar hij op staat (midden op het stuk, in dezelfde hoek). */
+  drager?: Bouwwerk;
 }
 
 /** Afstand van p tot het lijnstuk a-b, en het dichtstbijzijnde punt erop. */
@@ -353,6 +356,14 @@ export class Bouwwerken implements VerschijnVerbod {
    */
   private readonly muurBakjes = new Map<number, Bouwwerk[]>();
   private static readonly GEEN: readonly Bouwwerk[] = [];
+  /**
+   * De muurtorens die staan (sinds 0.29.0): af, op een stuk muur dat af is. Met hun vaste vierkant (`torenDelen`, in
+   * dezelfde volgorde). Alleen opnieuw opgebouwd als er iets af of kapot gaat, niet elk beeld.
+   */
+  readonly torens: Bouwwerk[] = [];
+  readonly torenDelen: VastDeel[] = [];
+  /** Zo hoog wordt de uitkijktoren getekend (boven zombies en de held: ze lopen eronder door). SpelScene vult dit in. */
+  hoogDiepte = 21;
   /** Palen op de knooppunten waar muren op elkaar aansluiten (sinds 0.12.0), met de stukken die er samenkomen. */
   private knopen: { beeld: Phaser.GameObjects.Image; stukken: Bouwwerk[] }[] = [];
   private readonly vakje = instellingen.kaart.vakjeGrootte;
@@ -1381,7 +1392,7 @@ export class Bouwwerken implements VerschijnVerbod {
    * verdwijnt niets); je kunt het zelf weghalen.
    */
   private metMaatVanNu(soort: BouwSoort, d: Gedraaid): Gedraaid {
-    if (soort === 'tent' || soort === 'proviand' || soort === 'opslag' || isHuis(soort)) return this.gebouwDraai(soort, d.cx / this.vakje, d.cy / this.vakje, d.hoek);
+    if (soort === 'tent' || soort === 'proviand' || soort === 'opslag' || soort === 'uitkijktoren' || isHuis(soort)) return this.gebouwDraai(soort, d.cx / this.vakje, d.cy / this.vakje, d.hoek);
     return { ...d };
   }
 
@@ -1424,13 +1435,19 @@ export class Bouwwerken implements VerschijnVerbod {
       if (soort === 'opslag' || soort === 'wapenkamer' || isTaak(soort)) this.maakBordje(b);
       this.toonVoortgang(b);
     }
+    // Een muurtoren (sinds 0.29.0) staat midden op zijn stuk muur: zo vinden we dat stuk terug.
+    for (const t of this.lijst) {
+      if (t.soort !== 'muurtoren' || !t.draai) continue;
+      const d = t.draai;
+      t.drager = this.lijst.find((m) => m.soort === 'muur' && Math.hypot((m.ax + m.bx) / 2 - d.cx, (m.ay + m.by) / 2 - d.cy) < 2);
+    }
     this.lichtVuil = true;
     this.werkVastBij();
     this.werkMuurVakBij();
     this.werkKnopenBij();
     this.muurVorm();
     for (const b of this.lijst) {
-      if (b.soort === 'muur' && b.af) this.muurStaat(b, false);
+      if ((b.soort === 'muur' || b.soort === 'muurtoren') && b.af) this.muurStaat(b, false);
       // Schade weer zichtbaar (donkerder, scheuren).
       if (b.af && b.leven < b.max) this.naSchade(b);
     }
@@ -1448,7 +1465,8 @@ export class Bouwwerken implements VerschijnVerbod {
    * schuift naar een ander stuk van de muur. Geeft false als het geen stuk muur is (of al een poort).
    */
   maakPoort(b: Bouwwerk): boolean {
-    if (b.soort !== 'muur' || b.poort || !this.lijst.includes(b)) return false;
+    // Niet op een stuk met een muurtoren (sinds 0.29.0): haal eerst de toren weg.
+    if (b.soort !== 'muur' || b.poort || !this.lijst.includes(b) || this.torenOp(b)) return false;
     const zelfde = (x1: number, y1: number, x2: number, y2: number) => Math.hypot(x1 - x2, y1 - y2) < 2;
     // Een buur die precies op één uiteinde aansluit (geen T-splitsing) en nog geen poort is.
     const buurBij = (x: number, y: number): Bouwwerk | null => {
@@ -1457,6 +1475,7 @@ export class Bouwwerken implements VerschijnVerbod {
     };
     const buurB = buurBij(b.bx, b.by);
     const buur = buurB ?? buurBij(b.ax, b.ay);
+    if (buur && this.torenOp(buur)) return false;
     const deuren: { stuk: Bouwwerk; scharnierB: boolean }[] = [];
     if (buur) {
       // De deuren hangen aan de buitenkant (aan de palen), en sluiten in het midden op elkaar aan.
@@ -1482,7 +1501,7 @@ export class Bouwwerken implements VerschijnVerbod {
       if (stuk.trap) {
         const groep = stuk.groep ?? [stuk];
         const i = groep.indexOf(stuk);
-        const nieuw = [2, -2, 3, -3, 4, -4].map((d) => groep[(i + d + groep.length) % groep.length]).find((x) => x && !x.poort && !x.trap && !deuren.some((d) => d.stuk === x));
+        const nieuw = [2, -2, 3, -3, 4, -4].map((d) => groep[(i + d + groep.length) % groep.length]).find((x) => x && !x.poort && !x.trap && !this.torenOp(x) && !deuren.some((d) => d.stuk === x));
         if (nieuw) nieuw.trap = { kant: 1, hand: null, beeld: null };
         stuk.trap.beeld?.destroy();
         stuk.trap.overloop?.destroy();
@@ -1577,7 +1596,8 @@ export class Bouwwerken implements VerschijnVerbod {
 
   /** Staat "Direct bouwen" aan, dan is b meteen af (zoals wanneer het laatste hout of de laatste lap er ligt). */
   private misschienMeteenAf(b: Bouwwerk): void {
-    if (!this.directBouwen) return;
+    // Een muurtoren pas als het stuk muur eronder af is (sinds 0.29.0); daarna gaat hij vanzelf mee (zie hieronder).
+    if (!this.directBouwen || !this.bouwbaar(b)) return;
     b.hout = b.nodig;
     b.lappen = b.lappenNodig;
     if (b.stenen) b.steen = b.steenNodig;
@@ -1595,6 +1615,13 @@ export class Bouwwerken implements VerschijnVerbod {
     b.leven = b.max;
     this.toonVoortgang(b);
     this.werkVastBij();
+    if (b.soort === 'muurtoren') {
+      this.werkMuurVakBij();
+      this.muurStaat(b, false);
+    }
+    // Een stuk muur met een getekende toren erop: die gaat mee.
+    const toren = b.soort === 'muur' ? this.torenOp(b) : null;
+    if (toren && !toren.af) this.misschienMeteenAf(toren);
   }
 
   /** Een tent als bouwtekening neerzetten (B6). Geeft hem, of null als het hier niet kan. */
@@ -1609,6 +1636,7 @@ export class Bouwwerken implements VerschijnVerbod {
   plaatsGebouw(soort: GebouwSoort, gx: number, gy: number, hoek = 0): Bouwwerk | null {
     if (soort === 'fakkel') return this.plaatsFakkel(gx, gy);
     if (soort === 'brug') return this.plaatsBrug(gx, gy, hoek);
+    if (soort === 'uitkijktoren') return this.plaatsUitkijktoren(gx, gy, hoek);
     if (soort === 'proviand') return this.plaatsProviandhut(gx, gy, hoek);
     if (soort === 'wapenkamer') return this.wapenkamerGepland ? null : this.plaatsOpslag(gx, gy, hoek, 'wapenkamer');
     if (isTaak(soort)) return this.plaatsOpslag(gx, gy, hoek, soort);
@@ -1664,6 +1692,139 @@ export class Bouwwerken implements VerschijnVerbod {
     return b;
   }
 
+  // ---------------------------------------------------------------- torens (sinds 0.29.0, K17)
+
+  /** Een uitkijktoren als bouwtekening neerzetten: los, overal waar een gebouw mag. Zombies lopen eronder door. */
+  plaatsUitkijktoren(gx: number, gy: number, hoek = 0): Bouwwerk | null {
+    if (!this.kanGebouw('uitkijktoren', gx, gy, hoek)) return null;
+    const b = this.maak('uitkijktoren', this.gebouwDraai('uitkijktoren', gx, gy, hoek), instellingen.uitkijktoren.hout, 1);
+    this.misschienMeteenAf(b);
+    return b;
+  }
+
+  /** Zo ver ziet een uitkijktoren op p: vanaf een heuvel verder (zoals schieten). */
+  zichtVan(p: Punt): number {
+    return instellingen.uitkijktoren.zicht * landschap.bereikFactor(p.x, p.y);
+  }
+
+  /** De uitkijktoren die af is bij p (binnen `bereik`), of null. */
+  uitkijktorenBij(p: Punt, bereik: number): Bouwwerk | null {
+    let beste: Bouwwerk | null = null;
+    let afstand = bereik;
+    for (const b of this.lijst) {
+      if (b.soort !== 'uitkijktoren' || !b.af) continue;
+      const d = this.afstandTot(b, p);
+      if (d <= afstand) {
+        afstand = d;
+        beste = b;
+      }
+    }
+    return beste;
+  }
+
+  /** De muurtoren op dit stuk muur (getekend of af), of null. */
+  torenOp(stuk: Bouwwerk): Bouwwerk | null {
+    for (const b of this.lijst) if (b.soort === 'muurtoren' && b.drager === stuk) return b;
+    return null;
+  }
+
+  /** Het vierkant van een muurtoren op dit stuk muur: midden op het stuk, in dezelfde hoek als de muur. */
+  private torenDraai(stuk: Bouwwerk): Gedraaid {
+    const h = maatVan('muurtoren').diep / 2;
+    const hoek = Math.atan2(stuk.by - stuk.ay, stuk.bx - stuk.ax);
+    return { cx: (stuk.ax + stuk.bx) / 2, cy: (stuk.ay + stuk.by) / 2, hoek, lax: -h, lay: -h, lbx: h, lby: h };
+  }
+
+  /**
+   * Kan er een muurtoren op dit stuk muur? Op een stuk muur (getekend of af), niet op een poort of een stuk met een trap
+   * (de toren zou de trap afsluiten), niet vlak naast een andere toren, en niet over een gebouw, het vuur of een boom.
+   */
+  kanMuurtoren(stuk: Bouwwerk): boolean {
+    if (stuk.soort !== 'muur' || stuk.poort || stuk.trap || !this.lijst.includes(stuk) || this.torenOp(stuk)) return false;
+    const g = this.torenDraai(stuk);
+    for (const o of this.lijst) {
+      if (o.soort === 'muurtoren' && o.draai && Math.hypot(o.draai.cx - g.cx, o.draai.cy - g.cy) < instellingen.muurtoren.afstand) return false;
+      if (o.soort !== 'muur' && o.soort !== 'muurtoren' && o.draai && raken(g, o.draai, 2)) return false;
+    }
+    for (const t of this.extraBezet()) if (raken(g, t, 2)) return false;
+    if (totGedraaid(this.vuur.x, this.vuur.y, g) < instellingen.kampvuur.botsStraal + 4) return false;
+    return !this.opBoom((x, y) => totGedraaid(x, y, g), 0, omhulsel(g));
+  }
+
+  /** Een muurtoren als bouwtekening op dit stuk muur. Geeft hem, of null als het hier niet kan. */
+  plaatsMuurtoren(stuk: Bouwwerk): Bouwwerk | null {
+    if (!this.kanMuurtoren(stuk)) return null;
+    const { hout, leven } = instellingen.muurtoren;
+    const b = this.maak('muurtoren', this.torenDraai(stuk), hout, leven);
+    b.drager = stuk;
+    this.misschienMeteenAf(b);
+    return b;
+  }
+
+  /** Kan er nu hout naartoe? Een muurtoren pas als het stuk muur eronder af is (anders staat hij nergens op). */
+  bouwbaar(b: Bouwwerk): boolean {
+    return b.soort !== 'muurtoren' || !b.drager || b.drager.af;
+  }
+
+  /** De muurtoren die staat en waar p op staat (binnen zijn vierkant, `marge` van de rand), of null. */
+  torenOnder(p: Punt, marge: number): Bouwwerk | null {
+    for (const t of this.torens) {
+      const d = t.draai;
+      if (!d) continue;
+      const q = lokaal(p.x, p.y, d);
+      if (q.x >= d.lax + marge && q.x <= d.lbx - marge && q.y >= d.lay + marge && q.y <= d.lby - marge) return t;
+    }
+    return null;
+  }
+
+  /**
+   * Zoveel verder schiet wie op p staat (sinds 0.29.0 op één plek): vanaf een heuvel verder (verborgen, sinds 0.26.0),
+   * en boven op een muurtoren ook (muurtoren.bereik). Op de grond telt een toren niet (dan sta je ernaast).
+   */
+  reikFactor(x: number, y: number, boven: boolean): number {
+    const toren = boven && this.torens.length > 0 && this.torenOnder({ x, y }, 0) ? instellingen.muurtoren.bereik : 1;
+    return landschap.bereikFactor(x, y) * toren;
+  }
+
+  /** Het dichtstbijzijnde punt op een muurtoren die staat (`marge` binnen de rand), als dat binnen `bereik` van p ligt. */
+  torenPlek(p: Punt, marge: number, bereik: number): Punt | null {
+    let beste: Punt | null = null;
+    let afstand = bereik;
+    for (const t of this.torens) {
+      const d = t.draai;
+      if (!d) continue;
+      const q = lokaal(p.x, p.y, d);
+      const w = wereld(Phaser.Math.Clamp(q.x, d.lax + marge, d.lbx - marge), Phaser.Math.Clamp(q.y, d.lay + marge, d.lby - marge), d);
+      const a = Math.hypot(w.x - p.x, w.y - p.y);
+      if (a < afstand) {
+        afstand = a;
+        beste = w;
+      }
+    }
+    return beste;
+  }
+
+  /**
+   * Testmenu "Bouw torens": een muurtoren op twee stukken van de muur (eerst een ommuring rond het vuur als er nog geen
+   * muur is) en een uitkijktoren bij het kamp, meteen af. Geeft hoeveel torens erbij kwamen.
+   */
+  testTorens(cx: number, cy: number): number {
+    if (!this.lijst.some((b) => b.soort === 'muur' && b.af)) this.testRing(cx, cy, instellingen.testmenu.ringStraal);
+    const direct = this.directBouwen;
+    this.directBouwen = true;
+    let gezet = 0;
+    // Eerst de stukken het verst van elkaar (links en rechts van het vuur), dan de rest.
+    const stukken = this.lijst.filter((b) => b.soort === 'muur' && b.af).sort((a, b) => Math.abs(b.x - cx) - Math.abs(a.x - cx));
+    for (const s of stukken) {
+      if (gezet >= 2) break;
+      if (this.plaatsMuurtoren(s)) gezet++;
+    }
+    const plek = this.beginPlekGebouw('uitkijktoren', { x: cx + instellingen.testmenu.uitkijkAfstand, y: cy - instellingen.testmenu.uitkijkAfstand });
+    if (this.plaatsUitkijktoren(plek.gx, plek.gy)) gezet++;
+    this.directBouwen = direct;
+    return gezet;
+  }
+
   /** Een proviandhut als bouwtekening neerzetten (sinds 0.15.0, van hout). Geeft hem, of null als het hier niet kan. */
   plaatsProviandhut(gx: number, gy: number, hoek = 0): Bouwwerk | null {
     // Er is maar één proviand: geen tweede tekening, en niet als de hut er al staat.
@@ -1696,12 +1857,13 @@ export class Bouwwerken implements VerschijnVerbod {
     const plan = uiterlijk.bouwStuk(this.scene, soort, 'plan').setDepth(this.diepte + 0.2);
     // Sinds 0.28.0 zijn de gebouwen geschilderd (gebouwVerf.ts): het echte plaatje groeit mee met het hout (of de
     // lappen) en ligt met zijn draaipunt op het midden van het gebouw zelf (zonder de strook).
-    const geschilderd = draai && (soort === 'tent' || soort === 'proviand' || soort === 'opslag' || isHuis(soort));
+    const geschilderd = draai && (soort === 'tent' || soort === 'proviand' || soort === 'opslag' || soort === 'muurtoren' || soort === 'uitkijktoren' || isHuis(soort));
     const echt = (
       geschilderd && draai
         ? uiterlijk.gebouw(this.scene, soort as GeschilderdSoort, draai.hoek)
         : uiterlijk.bouwStuk(this.scene, soort === 'fakkel' ? 'fakkel' : soort, 'hout')
-    ).setDepth(this.diepte);
+      // Een muurtoren boven de muur; een uitkijktoren hoog boven alles (zombies en de held lopen eronder door).
+    ).setDepth(soort === 'uitkijktoren' ? this.hoogDiepte : soort === 'muurtoren' ? this.diepte + 0.3 : this.diepte);
     const opDraaipunt = !!geschilderd;
     const m = draai ? midden(draai) : { x: (v.ax + v.bx) / 2, y: (v.ay + v.by) / 2 };
     // Sinds 0.19.0 kosten een stuk muur en een losse fakkel ook lappen.
@@ -1717,7 +1879,8 @@ export class Bouwwerken implements VerschijnVerbod {
       for (const beeld of [plan, echt]) this.zetNeer(beeld, b);
     }
     // Bij een tent (en een proviandhut) ligt de tekening onder het plaatje: het stuk dat al af is, ziet er echt uit.
-    if (opDraaipunt) plan.setDepth(this.diepte - 0.1);
+    // Een muurtoren (sinds 0.29.0) staat op de muur: zijn tekening ligt boven de muur, onder de toren zelf.
+    if (opDraaipunt) plan.setDepth(soort === 'muurtoren' ? this.diepte + 0.2 : this.diepte - 0.1);
     // Wat het is en waar de ingang zit (sinds 0.24.0); een drempel vóór de deur als hij af is.
     if (draai) {
       b.voorkant = this.maakVoorkant(soort, this.diepte + 0.25);
@@ -1941,7 +2104,7 @@ export class Bouwwerken implements VerschijnVerbod {
     let beste: Bouwwerk | null = null;
     let afstand = bereik;
     for (const b of this.lijst) {
-      if (b.af) continue;
+      if (b.af || !this.bouwbaar(b)) continue;
       // Sinds 0.19.0 kan een bouwwerk van hout ook lappen nodig hebben (muur, losse fakkel).
       const nodig =
         stof === 'steen' ? (b.steen ?? 0) < (b.steenNodig ?? 0) : stof === stofVan(b.soort) ? b.hout < b.nodig : stof === 'lappen' && b.lappen < b.lappenNodig;
@@ -1996,12 +2159,20 @@ export class Bouwwerken implements VerschijnVerbod {
   /** Ligt al het hout én alle lappen er (sinds 0.19.0), dan is het bouwwerk af. */
   private misschienAf(b: Bouwwerk, doel: Punt): void {
     if (b.af || b.hout < b.nodig || b.lappen < b.lappenNodig || (b.steen ?? 0) < (b.steenNodig ?? 0)) return;
+    // Een muurtoren pas als het stuk muur eronder af is (al het hout mag er al liggen; sinds 0.29.0).
+    if (!this.bouwbaar(b)) return;
     b.af = true;
     b.leven = b.max;
     this.werkMuurVakBij();
     geluid.speel('stukAf', doel);
-    if (b.soort === 'muur') this.muurStaat(b, false);
+    if (b.soort === 'muur' || b.soort === 'muurtoren') this.muurStaat(b, false);
     if (b.poort) this.poortVeranderd();
+    // Een toren die al al zijn hout had, maar wachtte op dit stuk muur.
+    const toren = b.soort === 'muur' ? this.torenOp(b) : null;
+    if (toren) {
+      this.misschienAf(toren, toren);
+      this.toonVoortgang(toren);
+    }
   }
 
   /**
@@ -2114,6 +2285,10 @@ export class Bouwwerken implements VerschijnVerbod {
    * op de grond.
    */
   weg(b: Bouwwerk): void {
+    if (!this.lijst.includes(b)) return;
+    // Een stuk muur weghalen: de muurtoren erop gaat eerst (sinds 0.29.0; met zijn eigen hout terug).
+    const toren = b.soort === 'muur' ? this.torenOp(b) : null;
+    if (toren) this.weg(toren);
     const plek = this.lijst.indexOf(b);
     if (plek < 0) return;
     this.lijst.splice(plek, 1);
@@ -2142,6 +2317,8 @@ export class Bouwwerken implements VerschijnVerbod {
       this.werkKnopenBij();
       this.muurVorm();
     }
+    // Een muurtoren die af was: wie erop stond, staat weer op de muur (sinds 0.29.0).
+    if (b.soort === 'muurtoren' && b.af) this.muurStaat(b, true);
     const stammen = Math.floor(terug / instellingen.dragen.houtPerStam);
     if (stammen > 0) this.legStammen(b.x, b.y, stammen);
     // Steen (sinds 0.26.0) komt terug zoals hout: uit de opslag alles, van een stenen muur een deel (of wat er al lag).
@@ -2279,6 +2456,14 @@ export class Bouwwerken implements VerschijnVerbod {
 
   private werkMuurVakBij(): void {
     this.werkVastBij();
+    // De muurtorens die staan (sinds 0.29.0): af, op een stuk muur dat af is.
+    this.torens.length = 0;
+    this.torenDelen.length = 0;
+    for (const b of this.lijst) {
+      if (b.soort !== 'muurtoren' || !b.af || !b.draai || (b.drager && !b.drager.af)) continue;
+      this.torens.push(b);
+      this.torenDelen.push({ ...omhulsel(b.draai), draai: b.draai, vastLbx: b.draai.lbx });
+    }
     const half = instellingen.muur.dikte / 2 + 40;
     let links = Infinity;
     let boven = Infinity;
@@ -2348,6 +2533,11 @@ export class Bouwwerken implements VerschijnVerbod {
       p.x = x + nx * minimaal;
       p.y = y + ny * minimaal;
     }
+    // Een muurtoren (sinds 0.29.0): een vierkant op de muur dat aan beide kanten uitsteekt. Wie ertegenaan staat,
+    // slaat de toren (die staat vóór het stuk muur eronder). Torens staan ver uit elkaar: hooguit één raakt hem.
+    for (let i = 0; i < this.torenDelen.length; i++) {
+      if (duwUitDeel(this.torenDelen[i], p, straal)) return this.torens[i];
+    }
     return tegen ? geraakt : null;
   }
 
@@ -2388,6 +2578,9 @@ export class Bouwwerken implements VerschijnVerbod {
     if (b.soort === 'brug') return true;
     this.muurStaat(b, true);
     if (b.poort) this.poortVeranderd();
+    // Een stuk muur kapot: de muurtoren erop valt mee (sinds 0.29.0; ook weer een tekening).
+    const toren = b.soort === 'muur' ? this.torenOp(b) : null;
+    if (toren?.af) this.raak(toren, toren.leven);
     return true;
   }
 
