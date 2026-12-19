@@ -66,6 +66,17 @@ export function lijnDoorDelen(delen: readonly VastDeel[], ax: number, ay: number
  * Niemand loopt door een vast gebouw: staat p (met straal `straal`) erin, dan schuift hij naar de dichtstbijzijnde
  * rand. Zo glijdt de held er langs als hij er schuin tegenaan loopt.
  */
+/** Staat p (met `straal` speling) buiten al deze vaste delen (sinds 0.24.1, voor een vrije plek om heen te vluchten)? */
+export function vrijVan(delen: readonly VastDeel[], p: Punt, straal: number): boolean {
+  for (const t of delen) {
+    if (p.x < t.ax - straal || p.x > t.bx + straal || p.y < t.ay - straal || p.y > t.by + straal) continue;
+    const d = t.draai;
+    const q = lokaal(p.x, p.y, d);
+    if (q.x > d.lax - straal && q.x < t.vastLbx + straal && q.y > d.lay - straal && q.y < d.lby + straal) return false;
+  }
+  return true;
+}
+
 export function duwWegVan(delen: readonly VastDeel[], p: Punt, straal: number): void {
   for (const t of delen) {
     // Snel weg als hij er ver vandaan is (het omhulsel van het gedraaide gebouw).

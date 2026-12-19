@@ -12,6 +12,7 @@ import type { Bos } from './Bos';
 import type { Kamp, VerschijnVerbod } from './Kamp';
 import type { Bouwwerk, Bouwwerken } from './Bouwwerken';
 import type { Tenten } from './Tenten';
+import { volgVoortgang, stuurRichting } from './vastzitten';
 
 interface Punt {
   x: number;
@@ -50,7 +51,7 @@ export class Zombies {
   stukOnderHeld: () => Bouwwerk | null = () => null;
   /** De overlevenden (sinds 0.17.0): op de grond gaan zombies ook op hen af en slaan ze hen. */
   mensen: () => readonly Prooi[] = () => [];
-  raakMens: (wie: Prooi, schade: number) => void = () => {};
+  raakMens: (wie: Prooi, schade: number, van: Punt) => void = () => {};
   /** De tenten: zombies lopen er omheen (sinds 0.11.0) en vallen ze (nog) niet aan. */
   tenten: Tenten | null = null;
   /** Waar geen zombie mag verschijnen: de bouwgrens van het kamp, en later gebouwen en muren. */
@@ -228,17 +229,22 @@ export class Zombies {
       const dx = doel.x - z.x;
       const dy = doel.y - z.y;
       const afstand = Math.sqrt(dx * dx + dy * dy);
+      // Sloeg hij vorig beeld op een muur, dan wil hij nu niet lopen (dat is geen vastzitten).
+      const sloegMuur = z.muur !== null;
       z.slaat = afstand <= ring + 1.5;
+      // Vastzitten (sinds 0.24.1): komt hij een tijdje nauwelijks vooruit, dan even schuin om het obstakel heen.
+      const omweg = volgVoortgang(z.voortgang, z.x, z.y, !z.slaat && !sloegMuur && afstand > ring + 4, z.snelheid, dt);
       if (!z.slaat && afstand > 0.01) {
         // Staat er een tent in de weg, dan eerst naar een hoek ervan (om de tent heen).
         const via = this.tenten ? this.tenten.omweg(z, doel, straal) : doel;
-        if (via !== doel) {
+        if (via !== doel || omweg) {
           const vx = via.x - z.x;
           const vy = via.y - z.y;
           const lengte = Math.sqrt(vx * vx + vy * vy) || 1;
           const stap = Math.min(z.snelheid * dt, lengte);
-          z.x += (vx / lengte) * stap;
-          z.y += (vy / lengte) * stap;
+          const r = stuurRichting(z.voortgang, vx / lengte, vy / lengte);
+          z.x += r.x * stap;
+          z.y += r.y * stap;
         } else {
           const stap = Math.min(z.snelheid * dt, afstand - ring);
           z.x += (dx / afstand) * stap;
@@ -346,7 +352,7 @@ export class Zombies {
       } else if (z.doel === 'held') {
         if (!heldBoven && held.raak(z.schade)) uitkomst.heldDood = true;
       } else if (z.doel === 'mens' && z.prooi) {
-        this.raakMens(z.prooi, z.schade);
+        this.raakMens(z.prooi, z.schade, z);
       } else if (z.doel === 'licht') {
         // Een losse fakkel kapotslaan. Bij een muurfakkel staat hij tegen de muur (z.muur, hierboven).
         if (z.licht?.los) this.muren?.raak(z.licht.los, z.schade);

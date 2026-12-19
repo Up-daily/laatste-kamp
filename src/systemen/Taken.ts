@@ -631,6 +631,12 @@ export class Taken {
   // ---------------------------------------------------------------- waar hij heen loopt
 
   /** Zet zijn doel voor deze stap (en of hij moet lopen). */
+  /** Weer verder met zijn werk (sinds 0.24.1, na het vluchten): opnieuw kiezen, en het doel van zijn stap zetten. */
+  hervat(o: Overlevende): void {
+    if (o.werk && o.werk.soort !== 'wachten' && this.geldig(o.werk)) this.zetDoel(o);
+    else this.kies(o);
+  }
+
   private zetDoel(o: Overlevende): void {
     const p = this.plekVoor(o);
     if (!p) return;

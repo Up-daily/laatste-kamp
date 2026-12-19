@@ -276,8 +276,8 @@ export class SpelScene extends Phaser.Scene {
       gebouwTussen: (ax, ay, bx, by) =>
         lijnDoorDelen(this.tenten.lijst, ax, ay, bx, by) ||
         lijnDoorDelen(this.proviand.vast, ax, ay, bx, by) ||
-        lijnDoorDelen(this.bouw.vast, ax, ay, bx, by) ||
-        lijnDoorDelen(this.bouw.kogelVast, ax, ay, bx, by),
+        lijnDoorDelen(this.bouw.vast, ax, ay, bx, by),
+      // (Sinds 0.24.1 niet meer de opslag: dat is een laag hekje, kogels gaan erover heen.)
     };
     // Herstellen (sinds 0.24.0): een klap op een bouwwerk wordt onthouden en is te zien (donkerder, scheuren).
     this.herstellen = new Herstellen(this, this.bouw, this.tenten, this.proviand);
@@ -355,7 +355,7 @@ export class SpelScene extends Phaser.Scene {
       }
     };
     this.zombies.mensen = () => ov.wakker;
-    this.zombies.raakMens = (wie, schade) => ov.raak(wie as Overlevende, schade);
+    this.zombies.raakMens = (wie, schade, van) => ov.raak(wie as Overlevende, schade, van);
     this.rekruteerBalk = uiterlijk.lootBalk(this);
     this.rekruteerBalk.beeld.setDepth(DIEPTE.lootBalk).setVisible(false);
     this.houtBalk = uiterlijk.lootBalk(this);
@@ -1265,6 +1265,14 @@ export class SpelScene extends Phaser.Scene {
     return true;
   }
 
+  /**
+   * Staat de held bij de voorkant van dit gebouw (sinds 0.24.1)? Alleen dan kan hij er spullen uitwisselen (kogels
+   * verschuiven in de wapenkamer, zijn hakbijl afgeven aan de hut). Van ver mag je het bord wel bekijken.
+   */
+  heldBijIngang(b: Bouwwerk): boolean {
+    return this.held.levend && this.bouw.afstandTotIngang(b, this.held) <= instellingen.wapenkamer.bereik * 1.5;
+  }
+
   /** Seintje EERSTE_KEER, één keer per soort actie (bijvoorbeeld 'looten' of 'wisselen'). */
   eersteKeer(wat: string): void {
     if (this.gedaan.has(wat)) return;
@@ -1396,7 +1404,7 @@ export class SpelScene extends Phaser.Scene {
 
   /** Zijn er tenten of gebouwen waar kogels in blijven steken (sinds 0.23.0)? (De eigen tent en proviand zijn er altijd.) */
   private get erZijnGebouwen(): boolean {
-    return this.tenten.lijst.length > 0 || this.proviand.vast.length > 0 || this.bouw.vast.length > 0 || this.bouw.kogelVast.length > 0;
+    return this.tenten.lijst.length > 0 || this.proviand.vast.length > 0 || this.bouw.vast.length > 0;
   }
 
   /** Kan een kogel van (ax, ay) naar (bx, by): geen muur, tent of gebouw ertussen? */

@@ -43,7 +43,8 @@
 
 import { wereld } from './draai';
 import Phaser from 'phaser';
-import { instellingen } from '../config/instellingen';
+import { instellingen, kaartMaat } from '../config/instellingen';
+import { nieuweVoortgang, volgVoortgang, stuurRichting, type Voortgang } from './vastzitten';
 import { palet } from '../stijl/palet';
 import { uiterlijk } from '../uiterlijk/uiterlijk';
 import { icoonTextuur } from '../uiterlijk/iconen';
@@ -167,6 +168,13 @@ export interface Overlevende {
   vastBest: number;
   vastDoel: Punt;
   overslaan: Set<object>;
+  /** Komt hij vooruit (sinds 0.24.1)? Zo niet, dan loopt hij even om het obstakel heen. */
+  voortgang: Voortgang;
+  /**
+   * Vluchten (sinds 0.24.1): wie niet vecht en wordt aangevallen, rent naar een open plek en blijft daar even staan
+   * (`klok`). Daarna gaat hij verder met zijn werk, als er geen zombie dichtbij is. null: hij vlucht niet.
+   */
+  vlucht: { klok: number } | null;
 }
 
 /** Wat er gebeurde in één stap (voor meldingen en geluid in SpelScene). */
@@ -337,6 +345,7 @@ export class Overlevenden {
       buiten: 'zit', wachtDagen: 0, handmatig: false, omMuur: null, muurKlok: 0, muurDoel: { x: 0, y: 0 },
       naam: teksten.namen[this.naamTeller++ % teksten.namen.length], werkGebouw: null, gepland: undefined, slaapt: false, bijl: false, pistool: false,
       werk: null, voor: null, herstel: null, stammen: 0, lappen: 0, buit: null, drager: null, dragerStammen: 0, dragerBijl: null, vastKlok: 0, vastBest: Infinity, vastDoel: { x: 0, y: 0 }, overslaan: new Set(),
+      voortgang: nieuweVoortgang(x, y), vlucht: null,
     };
   }
 
@@ -812,7 +821,7 @@ export class Overlevenden {
   }
 
   /** Een zombie slaat hem (alleen op de grond). Een wachtende rent weg (en komt niet terug). */
-  raak(o: Overlevende, schade: number): void {
+  raak(o: Overlevende, schade: number, van?: Punt): void {
     if (o.opMuur || o.leven <= 0) return;
     if (o.stand === 'wacht') {
       this.laatGaan(o, 'vlucht');
@@ -821,6 +830,68 @@ export class Overlevenden {
     o.leven = Math.max(0, o.leven - schade);
     o.levenBalk.zet(o.leven / o.max);
     o.levenBalk.beeld.setVisible(true);
+    // Wie niet vecht (alles behalve een bewaker 's nachts), rent weg (sinds 0.24.1).
+    if (van && o.leven > 0 && !(this.isNacht && this.baan(o) === 'bewaker')) this.vlucht(o, van);
+  }
+
+  /**
+   * Weg van de zombie bij `van`, naar een open plek: hij bekijkt plekken van de zombie af (recht, schuin en opzij,
+   * ver en dichterbij), op de kaart, niet in of tegen een gebouw of tent, zonder muur ertussen. Van die plekken kiest
+   * hij de plek die het verst van alle zombies ligt (zo rent hij niet de volgende in de armen). Vindt hij niets, dan
+   * rent hij gewoon van de zombie af (vastzitten helpt hem dan om gebouwen heen). Alleen bij een klap, dus zuinig.
+   */
+  private vlucht(o: Overlevende, van: Punt): void {
+    const { vluchtAfstand, vluchtRust } = instellingen.overlevenden;
+    const weg = Math.atan2(o.y - van.y, o.x - van.x) || Math.random() * Math.PI * 2;
+    const rand = 40;
+    const kijk = vluchtAfstand * 1.5;
+    let plek: Punt | null = null;
+    let beste = -1;
+    for (const afstand of [vluchtAfstand, vluchtAfstand * 0.6, vluchtAfstand * 0.35]) {
+      for (const d of [0, 0.45, -0.45, 0.9, -0.9, 1.4, -1.4, 2, -2]) {
+        const p = { x: o.x + Math.cos(weg + d) * afstand, y: o.y + Math.sin(weg + d) * afstand };
+        if (p.x < rand || p.y < rand || p.x > kaartMaat.breedte - rand || p.y > kaartMaat.hoogte - rand) continue;
+        if (!this.tenten.vrij(p, 28)) continue;
+        if (this.muren?.erZijnMuren && this.muren.muurTussen(o.x, o.y, p.x, p.y)) continue;
+        // Hoe ver is de dichtstbijzijnde zombie van deze plek (hooguit `kijk`)? Recht weg telt iets zwaarder.
+        const z = this.zoekZombie(p.x, p.y, kijk, false);
+        const score = (z ? Math.hypot(z.x - p.x, z.y - p.y) : kijk) - Math.abs(d) * 8;
+        if (score > beste) {
+          beste = score;
+          plek = p;
+        }
+      }
+    }
+    plek ??= { x: o.x + Math.cos(weg) * vluchtAfstand * 0.5, y: o.y + Math.sin(weg) * vluchtAfstand * 0.5 };
+    this.zetSlaap(o, false);
+    o.route.length = 0;
+    o.omMuur = null;
+    o.doel.x = plek.x;
+    o.doel.y = plek.y;
+    o.stand = 'loopt';
+    o.vlucht = { klok: vluchtRust };
+    o.vastKlok = 0;
+  }
+
+  /** Vluchtend (sinds 0.24.1): rennen tot de plek, dan even staan; daarna verder als er geen zombie dichtbij is. */
+  private werkVluchtBij(o: Overlevende, dt: number, snelheid: number): void {
+    const v = o.vlucht;
+    if (!v) return;
+    if (o.stand === 'loopt') {
+      this.loop(o, dt, snelheid * instellingen.overlevenden.vluchtSnelheid);
+      return;
+    }
+    v.klok -= dt;
+    if (v.klok > 0) return;
+    // Nog een zombie dichtbij? Dan blijft hij staan (wordt hij weer geslagen, dan rent hij opnieuw).
+    if (this.zoekZombie(o.x, o.y, instellingen.overlevenden.vluchtVeilig, false)) {
+      v.klok = 1;
+      return;
+    }
+    o.vlucht = null;
+    o.denk = 0;
+    o.stand = 'loopt';
+    if (!this.isNacht && o.werk && this.taken) this.taken.hervat(o);
   }
 
   /** Een stuk muur is kapot: wie erop stond, komt aan de binnenkant op de grond (en verdedigt verder bij zijn tent). */
@@ -940,6 +1011,11 @@ export class Overlevenden {
       // Wachtenden (nog niet gerekruteerd): naar het vuur lopen, zitten, of weggaan.
       if (o.stand === 'wacht') {
         this.werkWachtendeBij(o, dt, snelheid);
+        continue;
+      }
+      // Vluchten (sinds 0.24.1): dan niets anders (geen werk, niet beslissen).
+      if (o.vlucht) {
+        this.werkVluchtBij(o, dt, snelheid);
         continue;
       }
       // Lopen: elk beeld (alleen wie loopt). Komt hij aan bij de proviand, dan eet hij (als er eten is).
@@ -1197,6 +1273,8 @@ export class Overlevenden {
     if (via === o.doel && afstand <= stap) {
       o.x = o.doel.x;
       o.y = o.doel.y;
+      // Aangekomen: het meten van vooruitkomen begint opnieuw bij de volgende tocht.
+      volgVoortgang(o.voortgang, o.x, o.y, false, snelheid, dt);
       if (punt) {
         o.route.shift();
         // Op een trap (de voet met boven als volgende) of op de muur telt hij als "boven".
@@ -1208,9 +1286,12 @@ export class Overlevenden {
         if (o.tent && o.naar === 'tent' && o.taak === 'thuis') o.beeld.setRotation(this.tenten.standPlek(o.tent, o.plek).hoek);
       }
     } else if (afstand > 0) {
-      o.x += (dx / afstand) * Math.min(stap, afstand);
-      o.y += (dy / afstand) * Math.min(stap, afstand);
-      if (!o.doelZombie) o.beeld.setRotation(Math.atan2(dy, dx));
+      // Vastzitten (sinds 0.24.1): komt hij een tijdje nauwelijks vooruit, dan even schuin om het obstakel heen.
+      const omweg = !o.opMuur && volgVoortgang(o.voortgang, o.x, o.y, true, snelheid, dt);
+      const r = omweg ? stuurRichting(o.voortgang, dx / afstand, dy / afstand) : { x: dx / afstand, y: dy / afstand };
+      o.x += r.x * Math.min(stap, afstand);
+      o.y += r.y * Math.min(stap, afstand);
+      if (!o.doelZombie) o.beeld.setRotation(Math.atan2(r.y, r.x));
       if (!o.opMuur) {
         this.tenten.duwWeg(o, 10);
         this.nietDoorHetVuur(o, dx / afstand, dy / afstand);

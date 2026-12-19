@@ -307,7 +307,7 @@ export const instellingen = {
     maxWachtend: 4, //         zoveel kunnen er hooguit bij het vuur wachten
     wachtDagen: 3, //          na zoveel dagen zonder dat je ze rekruteert, vertrekken ze weer
     zitRing: 30, //            zo ver van de rand van het vuur zitten ze te wachten
-    vluchtSnelheid: 1.8, //    worden ze aangevallen, dan rennen ze zoveel keer zo snel weg
+    vluchtSnelheid: 1.8, //    worden ze aangevallen, dan rennen ze zoveel keer zo snel weg (wachtenden, en sinds 0.24.1 ook wie niet vecht)
     verschijnSeconden: 8, //   zoveel seconden na het begin van de dag komen ze uit het bos (de dag duurt 300 seconden)
     afstand: [450, 900] as const, // zo ver van het vuur komen ze uit het bos
     rekruteerSeconden: 2.5, // zo lang loopt het balkje (looten: 3)
@@ -326,6 +326,10 @@ export const instellingen = {
     muurMeeloop: 160, //       sinds 0.18.0: zo ver (beeldpunten) loopt hij vanzelf over de muur van zijn post naar onrust toe
     tikBereik: 30, //          zo dicht bij een overlevende moet je tikken om hem te kiezen (schermpunten)
     schotVolume: 0.45, //      zijn schoten klinken zachter dan die van de held (deel van het volume)
+    // Vluchten (sinds 0.24.1): wie niet vecht en wordt aangevallen, rent weg naar een open plek.
+    vluchtAfstand: 170, //     zo ver weg van de zombie zoekt hij een plek
+    vluchtRust: 4, //          zo lang blijft hij daarna staan (seconden), daarna verder met zijn werk als het veilig is
+    vluchtVeilig: 120, //      veilig = geen zombie binnen deze afstand
   },
 
   eten: {
@@ -617,6 +621,14 @@ export const instellingen = {
    * volle leven gedeeld door wat het bouwwerk aan hout kost: helemaal herstellen kost nooit meer dan opnieuw bouwen.
    * Geen lappen nodig. 's Nachts niet (net als bouwen). De regels staan in systemen/herstel.ts.
    */
+  /** Vastzitten (sinds 0.24.1, zie systemen/vastzitten.ts): eenvoudig om iets heen lopen, tot er echt padzoeken is. */
+  vastzitten: {
+    seconden: 1.2, //      zo lang meten we of hij vooruitkomt
+    minDeel: 0.3, //       komt hij in die tijd minder ver dan dit deel van wat hij kan lopen, dan zit hij vast
+    omwegSeconden: 1.4, // zo lang loopt hij dan schuin opzij
+    omwegHoek: 1.2, //     zo schuin (radialen, ongeveer 70 graden) de eerste keer
+    extraHoek: 0.35, //    en zoveel schuiner bij elke volgende keer achter elkaar (tot ruim haaks)
+  },
   herstel: {
     // Tent en proviandkist kosten geen hout om te bouwen (lappen, of gratis): herstellen kost hooguit zoveel stammen.
     tentStammen: 2,

@@ -9,6 +9,7 @@ import { lichtOp } from '../stijl/gevoel';
 import { zombieSoorten, type ZombieNaam } from '../config/zombies';
 import type { GolfDeel } from '../config/instellingen';
 import type { Bouwwerk, FakkelLicht } from '../systemen/Bouwwerken';
+import { nieuweVoortgang, type Voortgang } from '../systemen/vastzitten';
 
 /** Een overlevende waar een zombie op af kan gaan (sinds 0.17.0). */
 export interface Prooi {
@@ -51,6 +52,8 @@ export class Zombie {
   /** Ziet (of ruikt) hij de held, of staat er een muur tussen (sinds 0.16.0)? Niet elk beeld opnieuw bekeken. */
   zietHeld = true;
   zichtKlok = 0;
+  /** Komt hij vooruit (sinds 0.24.1)? Zo niet, dan loopt hij even om het obstakel heen. */
+  readonly voortgang: Voortgang = nieuweVoortgang(0, 0);
   /** Tijd tot de volgende klap, in seconden. */
   klapKlok = 0;
   /** Eigen ritme voor het waggelen, zodat niet alle zombies gelijk lopen. */
@@ -96,6 +99,7 @@ export class Zombie {
     this.zietHeld = true;
     this.prooi = null;
     this.zichtKlok = Math.random() * instellingen.zombies.zichtSeconden;
+    Object.assign(this.voortgang, nieuweVoortgang(x, y));
     this.duwX = 0;
     this.duwY = 0;
     this.klapKlok = Math.random() / this.klappenPerSeconde;
