@@ -1,14 +1,15 @@
 // Fase 1: alles als simpele vormen, in de kleuren van het palet.
 
 import Phaser from 'phaser';
-import { palet, doorzichtig, meng, type Kleur } from '../stijl/palet';
+import { palet, doorzichtig, meng, mengGetal, type Kleur } from '../stijl/palet';
 import { icoon as maakIcoon, icoonTextuur } from './iconen';
 import { flakker } from '../stijl/gevoel';
 import { instellingen } from '../config/instellingen';
 import { scherm } from '../scherm';
-import type { ProviandBeeld, TentBeeld, Uiterlijk, Voorwerp } from './uiterlijk';
+import type { LandschapBeeld, ProviandBeeld, TentBeeld, Uiterlijk, Voorwerp } from './uiterlijk';
+import type { Landschap } from '../systemen/landschap';
 import { isHuis, isTaak, type HuisSoort, type TaakSoort } from '../systemen/taaksoort';
-import { BERG, HEUVEL, RIVIER } from '../systemen/landschap';
+import { gebakkenLandschap } from './landschapVerf';
 
 const GLOED = 'vormen-gloed';
 const VONK = 'vormen-vonk';
@@ -16,7 +17,7 @@ const MUNT = 'vormen-munt';
 const GRAS = 'vormen-gras';
 const BOOM = 'vormen-boom';
 /** Hoeveel boomvormen er zijn, en hoe groot het plaatje van een boom is (de kruin vult het bijna). */
-const BOOM_VORMEN = 3;
+const BOOM_VORMEN = 6;
 const BOOM_MAAT = 72;
 const KAMPGROND = 'vormen-kampgrond';
 const STAM = 'vormen-stam';
@@ -1009,282 +1010,6 @@ function stamTextuur(scene: Phaser.Scene): string {
  * Geen perfecte cirkels: veel zachte vlekken op een grillige rand, met wat steentjes en plukjes gras.
  * `straal` is ongeveer hoe ver de aarde reikt (in de wereld); het plaatje is iets groter voor de zachte rand.
  */
-// ---------------------------------------------------------------- het landschap (sinds 0.26.0)
-
-const LANDSCHAP = 'vormen-landschap';
-/** Een tegel van het landschap is zo groot in het plaatje (twee keer de maat in de wereld: scherp genoeg). */
-const TEGEL = 128;
-/** Rand om elke tegel (de buitenste pixels herhaald), zodat er bij inzoomen geen naadjes tussen de tegels komen. */
-const TEGEL_RAND = 2;
-/** Schaduw van een berg op het gras ernaast (alleen voor het tekenen): bit 1 = berg erboven, bit 8 = berg links. */
-export const SCHADUW = 9;
-
-/**
- * Het pad van één tegel: een vierkant, met afgeronde hoeken waar twee kanten naast elkaar open zijn (geen buur van
- * dezelfde soort), aan de open kanten \`in\` naar binnen geschoven. open = [boven, rechts, onder, links].
- */
-function tegelPad(ctx: CanvasRenderingContext2D, open: readonly boolean[], r: number, inset = 0): void {
-  const s = TEGEL;
-  const [n, o, z, w] = open;
-  const x0 = w ? inset : 0;
-  const y0 = n ? inset : 0;
-  const x1 = s - (o ? inset : 0);
-  const y1 = s - (z ? inset : 0);
-  ctx.beginPath();
-  ctx.moveTo(n && w ? x0 + r : x0, y0);
-  if (n && o) {
-    ctx.lineTo(x1 - r, y0);
-    ctx.arcTo(x1, y0, x1, y0 + r, r);
-  } else ctx.lineTo(x1, y0);
-  if (o && z) {
-    ctx.lineTo(x1, y1 - r);
-    ctx.arcTo(x1, y1, x1 - r, y1, r);
-  } else ctx.lineTo(x1, y1);
-  if (z && w) {
-    ctx.lineTo(x0 + r, y1);
-    ctx.arcTo(x0, y1, x0, y1 - r, r);
-  } else ctx.lineTo(x0, y1);
-  if (w && n) {
-    ctx.lineTo(x0, y0 + r);
-    ctx.arcTo(x0, y0, x0 + r, y0, r);
-  } else ctx.lineTo(x0, y0);
-  ctx.closePath();
-}
-
-/**
- * Alleen de open kanten van een tegel als pad (met de afgeronde hoeken ertussen), om een oever of bergrand te
- * trekken. Dichte kanten (een buur van dezelfde soort) krijgen geen lijn: zo komt er geen naad tussen twee tegels.
- */
-function randPad(ctx: CanvasRenderingContext2D, open: readonly boolean[], r: number): void {
-  const s = TEGEL;
-  // Hoeken met de klok mee, vanaf linksboven; kant i loopt van hoek i naar hoek i+1.
-  const hoek = [
-    [0, 0],
-    [s, 0],
-    [s, s],
-    [0, s],
-  ];
-  // Kant 0 = boven, 1 = rechts, 2 = onder, 3 = links (zoals \`open\`).
-  ctx.beginPath();
-  for (let i = 0; i < 4; i++) {
-    if (!open[i]) continue;
-    const [ax, ay] = hoek[i];
-    const [bx, by] = hoek[(i + 1) % 4];
-    const lengte = s;
-    const ux = (bx - ax) / lengte;
-    const uy = (by - ay) / lengte;
-    const rondBegin = open[(i + 3) % 4];
-    const rondEind = open[(i + 1) % 4];
-    ctx.moveTo(ax + ux * (rondBegin ? r : 0), ay + uy * (rondBegin ? r : 0));
-    ctx.lineTo(bx - ux * (rondEind ? r : 0), by - uy * (rondEind ? r : 0));
-    if (rondEind) {
-      const [cx, cy] = hoek[(i + 2) % 4];
-      const vx = (cx - bx) / lengte;
-      const vy = (cy - by) / lengte;
-      ctx.arcTo(bx, by, bx + vx * r, by + vy * r, r);
-    }
-  }
-}
-
-/**
- * Binnenhoeken: zijn twee kanten naast elkaar dicht maar ligt schuin daartussen iets anders, dan een rondje in die
- * hoek (zo lopen de oevers en bergranden van de twee buren netjes in elkaar over). Bits 16, 32, 64, 128 = rechtsboven,
- * rechtsonder, linksonder, linksboven ligt iets anders.
- */
-function binnenHoeken(ctx: CanvasRenderingContext2D, buren: number, straal: number, kleur: string): void {
-  const s = TEGEL;
-  ctx.fillStyle = kleur;
-  const hoeken: [number, number, number][] = [
-    [16, s, 0],
-    [32, s, s],
-    [64, 0, s],
-    [128, 0, 0],
-  ];
-  for (const [bit, x, y] of hoeken) {
-    if (!(buren & bit)) continue;
-    ctx.beginPath();
-    ctx.arc(x, y, straal, 0, Math.PI * 2);
-    ctx.fill();
-  }
-}
-
-/**
- * Eén tegel tekenen. buren: bits 1 boven, 2 rechts, 4 onder, 8 links = buur van dezelfde soort; en 16, 32, 64, 128
- * (rechtsboven, rechtsonder, linksonder, linksboven) = een binnenhoek: beide kanten ernaast dicht, schuin iets anders.
- * Voor SCHADUW: bit 1 = berg erboven, 8 = berg links.
- */
-function tekenTegel(ctx: CanvasRenderingContext2D, soort: number, buren: number): void {
-  const s = TEGEL;
-  const k = s / 64; // beeldpunten in het plaatje per beeldpunt in de wereld
-  const open = [!(buren & 1), !(buren & 2), !(buren & 4), !(buren & 8)];
-  let zaad = 17 + soort * 31 + buren * 7;
-  const toeval = () => ((zaad = (zaad * 16807) % 2147483647) / 2147483647);
-  ctx.save();
-  if (soort === SCHADUW) {
-    // De schaduw van een berg valt op het gras eronder en rechts ervan.
-    const lang = 20 * k;
-    if (buren & 1) {
-      const g = ctx.createLinearGradient(0, 0, 0, lang);
-      g.addColorStop(0, doorzichtig(palet.nachtzwart, 0.45));
-      g.addColorStop(1, doorzichtig(palet.nachtzwart, 0));
-      ctx.fillStyle = g;
-      ctx.fillRect(0, 0, s, lang);
-    }
-    if (buren & 8) {
-      const g = ctx.createLinearGradient(0, 0, lang, 0);
-      g.addColorStop(0, doorzichtig(palet.nachtzwart, 0.36));
-      g.addColorStop(1, doorzichtig(palet.nachtzwart, 0));
-      ctx.fillStyle = g;
-      ctx.fillRect(0, 0, lang, s);
-    }
-  } else if (soort === RIVIER) {
-    const water = meng(palet.blauwdruk, palet.asfalt, 0.58);
-    const r = 24 * k;
-    tegelPad(ctx, open, r);
-    ctx.clip();
-    ctx.fillStyle = water;
-    ctx.fillRect(0, 0, s, s);
-    // Iets donkerder midden in de stroom.
-    ctx.fillStyle = doorzichtig(palet.nachtzwart, 0.12);
-    tegelPad(ctx, open, r, 20 * k);
-    ctx.fill();
-    // Oever langs de open kanten: een donkere rand, daarbinnen modder, en een dun randje gras.
-    const oever = (breed: number, kleur: string) => {
-      randPad(ctx, open, r);
-      ctx.lineWidth = 2 * breed * k;
-      ctx.strokeStyle = kleur;
-      ctx.stroke();
-      binnenHoeken(ctx, buren, breed * k, kleur);
-    };
-    oever(11, meng(palet.aarde, palet.nachtzwart, 0.35));
-    oever(8, palet.aarde.hex);
-    oever(2, meng(palet.mosgrauw, palet.nachtzwart, 0.3));
-    // Rimpels: korte, lichte boogjes.
-    ctx.strokeStyle = doorzichtig(palet.oudPapier, 0.1);
-    ctx.lineWidth = 1.2 * k;
-    for (let i = 0; i < 5; i++) {
-      const x = (14 + toeval() * 36) * k;
-      const y = (14 + toeval() * 36) * k;
-      ctx.beginPath();
-      ctx.moveTo(x, y);
-      ctx.quadraticCurveTo(x + 5 * k, y - 2 * k, x + 10 * k, y);
-      ctx.stroke();
-    }
-  } else if (soort === BERG) {
-    // Een berg: donkere hellingen langs de randen, een lichtere top, en aan de onderkant een steile wand.
-    const r = 18 * k;
-    const helling = meng(palet.beton, palet.nachtzwart, 0.5);
-    const top = meng(palet.beton, palet.bot, 0.22);
-    tegelPad(ctx, open, r);
-    ctx.clip();
-    ctx.fillStyle = helling;
-    ctx.fillRect(0, 0, s, s);
-    ctx.fillStyle = top;
-    tegelPad(ctx, open, r * 0.6, 13 * k);
-    ctx.fill();
-    // De top heeft binnenhoeken die met de buren meelopen.
-    binnenHoeken(ctx, buren, 13 * k, helling);
-    // Wand aan de onderkant (schaduw), licht op de boven- en linkerrand.
-    ctx.fillStyle = meng(palet.beton, palet.nachtzwart, 0.72);
-    if (open[2]) ctx.fillRect(0, s - 11 * k, s, 11 * k);
-    if (open[1]) ctx.fillRect(s - 6 * k, 0, 6 * k, s);
-    randPad(ctx, [open[0], false, false, open[3]], r);
-    ctx.lineWidth = 2 * 3 * k;
-    ctx.strokeStyle = doorzichtig(palet.oudPapier, 0.14);
-    ctx.stroke();
-    // Een duidelijke rand.
-    randPad(ctx, open, r);
-    ctx.lineWidth = 2 * 2 * k;
-    ctx.strokeStyle = meng(palet.nachtzwart, palet.beton, 0.2);
-    ctx.stroke();
-    binnenHoeken(ctx, buren, 2 * k, meng(palet.nachtzwart, palet.beton, 0.2));
-    // Brokken en barsten op de top.
-    for (let i = 0; i < 6; i++) {
-      const x = (12 + toeval() * 40) * k;
-      const y = (12 + toeval() * 40) * k;
-      const rb = (3 + toeval() * 6) * k;
-      ctx.fillStyle = toeval() < 0.5 ? doorzichtig(palet.oudPapier, 0.1) : doorzichtig(palet.nachtzwart, 0.18);
-      ctx.beginPath();
-      ctx.moveTo(x - rb, y + rb * 0.4);
-      ctx.lineTo(x - rb * 0.2, y - rb);
-      ctx.lineTo(x + rb, y - rb * 0.2);
-      ctx.lineTo(x + rb * 0.5, y + rb);
-      ctx.closePath();
-      ctx.fill();
-    }
-    ctx.strokeStyle = doorzichtig(palet.nachtzwart, 0.32);
-    ctx.lineWidth = 1.2 * k;
-    for (let i = 0; i < 2; i++) {
-      let x = (16 + toeval() * 32) * k;
-      let y = (16 + toeval() * 32) * k;
-      ctx.beginPath();
-      ctx.moveTo(x, y);
-      for (let j = 0; j < 3; j++) {
-        x += (toeval() - 0.5) * 12 * k;
-        y += (3 + toeval() * 6) * k;
-        ctx.lineTo(x, y);
-      }
-      ctx.stroke();
-    }
-  } else {
-    // Heuvel: subtiel. Een iets lichtere tint, met schaduw aan de onder- en rechterkant, ronde hoeken.
-    tegelPad(ctx, open, 32 * k);
-    ctx.clip();
-    ctx.fillStyle = doorzichtig(palet.zombiegroen, 0.1);
-    ctx.fillRect(0, 0, s, s);
-    ctx.fillStyle = doorzichtig(palet.oudPapier, 0.05);
-    tegelPad(ctx, open, 24 * k, 10 * k);
-    ctx.fill();
-    const strook = 18 * k;
-    const schaduw = (x0: number, y0: number, x1: number, y1: number) => {
-      const g = ctx.createLinearGradient(x0, y0, x1, y1);
-      g.addColorStop(0, doorzichtig(palet.nachtzwart, 0));
-      g.addColorStop(1, doorzichtig(palet.nachtzwart, 0.24));
-      return g;
-    };
-    if (open[2]) {
-      ctx.fillStyle = schaduw(0, s - strook, 0, s);
-      ctx.fillRect(0, s - strook, s, strook);
-    }
-    if (open[1]) {
-      ctx.fillStyle = schaduw(s - strook, 0, s, 0);
-      ctx.fillRect(s - strook, 0, strook, s);
-    }
-  }
-  ctx.restore();
-}
-
-/**
- * Eenmalig de tegels van het landschap die de kaart gebruikt, in één plaatje (zuinig: één keer tekenen). `tegels`
- * is de lijst [soort, buren]; tegel i komt op plek i (16 per rij).
- */
-function landschapTextuur(scene: Phaser.Scene, tegels: readonly [number, number][]): string {
-  if (scene.textures.exists(LANDSCHAP)) return LANDSCHAP;
-  const cel = TEGEL + TEGEL_RAND * 2;
-  const rijen = Math.max(1, Math.ceil(tegels.length / 16));
-  const doek = scene.textures.createCanvas(LANDSCHAP, cel * 16, cel * rijen);
-  if (!doek) return LANDSCHAP;
-  const ctx = doek.getContext();
-  if (!ctx) return LANDSCHAP;
-  const c = doek.getSourceImage() as HTMLCanvasElement;
-  const r = TEGEL_RAND;
-  tegels.forEach(([soort, buren], i) => {
-    const x = (i % 16) * cel + r;
-    const y = Math.floor(i / 16) * cel + r;
-    ctx.save();
-    ctx.translate(x, y);
-    tekenTegel(ctx, soort, buren);
-    ctx.restore();
-    // De rand: de buitenste rij pixels herhalen.
-    ctx.drawImage(c, x, y, TEGEL, 1, x, y - r, TEGEL, r);
-    ctx.drawImage(c, x, y + TEGEL - 1, TEGEL, 1, x, y + TEGEL, TEGEL, r);
-    ctx.drawImage(c, x, y - r, 1, TEGEL + r * 2, x - r, y - r, r, TEGEL + r * 2);
-    ctx.drawImage(c, x + TEGEL - 1, y - r, 1, TEGEL + r * 2, x + TEGEL, y - r, r, TEGEL + r * 2);
-  });
-  doek.refresh();
-  return LANDSCHAP;
-}
-
 function kampgrondTextuur(scene: Phaser.Scene, straal: number): string {
   if (scene.textures.exists(KAMPGROND)) return KAMPGROND;
   const maat = Math.ceil(straal * 2.6);
@@ -1359,30 +1084,53 @@ function boomTextuur(scene: Phaser.Scene): string {
   if (!doek) return BOOM;
   const ctx = doek.getContext();
   ctx.scale(FIJN, FIJN);
-  const r = BOOM_MAAT / 2 - 5;
-  const rondje = (x: number, y: number, straal: number, kleur: string) => {
-    ctx.fillStyle = kleur;
-    ctx.beginPath();
+  // Geschilderd zoals het landschap (sinds 0.27.0): bollen bladeren met een donkere rand, licht van linksboven en
+  // een schaduw naar rechtsonder. Daarom draaien de bomen niet meer (het licht moet overal van dezelfde kant komen).
+  const lijn = meng(palet.nachtzwart, palet.asfalt, 0.3);
+  const donker = meng(palet.mosgrauw, palet.nachtzwart, 0.4);
+  const blad = meng(palet.mosgrauw, palet.zombiegroen, 0.28);
+  const licht = meng(palet.mosgrauw, palet.zombiegroen, 0.66, 0.8);
+  const nerf = meng(palet.mosgrauw, palet.nachtzwart, 0.55, 0.55);
+  const t = vastToeval(1357);
+  const r = (BOOM_MAAT - 10) / 2 / 1.12;
+  const bol = (x: number, y: number, straal: number) => {
+    ctx.moveTo(x + straal, y);
     ctx.arc(x, y, straal, 0, Math.PI * 2);
-    ctx.fill();
   };
   for (let v = 0; v < BOOM_VORMEN; v++) {
     const mx = v * BOOM_MAAT + BOOM_MAAT / 2;
     const my = BOOM_MAAT / 2;
-    rondje(mx + 3, my + 4, r, doorzichtig(palet.nachtzwart, 0.4));
-    rondje(mx, my, r, palet.mosgrauw.hex);
-    ctx.strokeStyle = doorzichtig(palet.nachtzwart, 0.55);
-    ctx.lineWidth = 2;
-    ctx.stroke();
-    // Bollen bladeren, per vorm anders.
-    const bollen = 4 + v;
-    for (let k = 0; k < bollen; k++) {
-      const hoek = (k / bollen) * Math.PI * 2 + v;
-      const afstand = r * (0.38 + 0.12 * ((k + v) % 2));
-      rondje(mx + Math.cos(hoek) * afstand, my + Math.sin(hoek) * afstand, r * 0.45, doorzichtig(palet.zombiegroen, 0.2));
+    const bollen: [number, number, number][] = [];
+    const aantal = 6 + (v % 4);
+    const draai = t() * Math.PI * 2;
+    for (let i = 0; i < aantal; i++) {
+      const hoek = draai + (i / aantal) * Math.PI * 2 + (t() - 0.5) * 0.5;
+      const afstand = r * (0.5 + 0.12 * t());
+      bollen.push([mx + Math.cos(hoek) * afstand, my + Math.sin(hoek) * afstand, r * (0.44 + 0.14 * t())]);
     }
-    rondje(mx - r * 0.25, my - r * 0.25, r * 0.4, doorzichtig(palet.zombiegroen, 0.18));
-    rondje(mx, my, r * 0.16, doorzichtig(palet.nachtzwart, 0.18));
+    bollen.push([mx + (t() - 0.5) * r * 0.3, my + (t() - 0.5) * r * 0.3, r * 0.56]);
+    const vul = (kleur: string, dx: number, dy: number, schaal: number, extra = 0) => {
+      ctx.fillStyle = kleur;
+      ctx.beginPath();
+      for (const [x, y, st] of bollen) bol(x + dx * st, y + dy * st, st * schaal + extra);
+      ctx.fill();
+    };
+    vul(doorzichtig(palet.nachtzwart, 0.38), 0.32, 0.4, 1);
+    vul(lijn, 0, 0, 1, 1.4);
+    vul(donker, 0, 0, 1);
+    vul(blad, -0.16, -0.2, 0.8);
+    vul(licht, -0.36, -0.42, 0.36);
+    // Een paar donkere vegen tussen de bollen (blad in de schaduw), zodat het geen egale bol is.
+    ctx.strokeStyle = nerf;
+    ctx.lineWidth = 1;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    for (const [x, y, st] of bollen) {
+      const h = t() * Math.PI * 2;
+      ctx.moveTo(x + Math.cos(h) * st * 0.5, y + Math.sin(h) * st * 0.5);
+      ctx.quadraticCurveTo(x + st * 0.15, y + st * 0.25, x + Math.cos(h + 1.4) * st * 0.55, y + Math.sin(h + 1.4) * st * 0.55);
+    }
+    ctx.stroke();
     doek.add(v, 0, v * BOOM_MAAT * FIJN, 0, BOOM_MAAT * FIJN, BOOM_MAAT * FIJN);
   }
   doek.refresh();
@@ -1438,6 +1186,135 @@ export function tekenPistool(plaatje: Phaser.GameObjects.Graphics): Phaser.GameO
   return plaatje;
 }
 
+// ---------------------------------------------------------------- het geschilderde landschap (sinds 0.27.0)
+
+/**
+ * Het landschap dat bij het opstarten geschilderd is (src/uiterlijk/landschapVerf.ts) in de scène zetten: een zachte
+ * waas en plukjes over het hele gras, de geschilderde stukken (rivier, rotsen, heuvels, paadjes) en losse struiken.
+ * Zuinig: alleen wat in (en vlak rond) het beeld is, wordt getekend; de stukken zitten in een paar grote plaatjes, zodat
+ * de telefoon ze in één keer tekent. Over de rivier drijft een beetje lichte schittering (een paar plaatjes die
+ * langzaam meebewegen). Zonder geschilderd landschap (in de tests) gebeurt er niets.
+ */
+function tekenLandschap(scene: Phaser.Scene, land: Landschap): LandschapBeeld {
+  const gebakken = gebakkenLandschap();
+  if (!gebakken) return { werkBij() {} };
+  const maat = land.breed * land.vak;
+  // Het spel tekent plaatjes scherp (zonder mengen tussen beeldpunten). Het geschilderde landschap wordt juist zacht
+  // gemengd: anders zie je bij inzoomen blokjes ("trapjes") in plaats van vloeiende randen.
+  const textuur = (sleutel: string, doek: HTMLCanvasElement) => {
+    if (!scene.textures.exists(sleutel)) scene.textures.addCanvas(sleutel, doek)?.setFilter(Phaser.Textures.FilterMode.LINEAR);
+    return sleutel;
+  };
+  scene.add.image(0, 0, textuur('landschap-waas', gebakken.waas)).setOrigin(0).setScale(gebakken.waasSchaal);
+  scene.add
+    .tileSprite(0, 0, maat, maat, textuur('landschap-plukjes', gebakken.plukjes))
+    .setOrigin(0)
+    .setTileScale(gebakken.plukjesMaat / gebakken.plukjes.width);
+
+  // Per vak van één stuk: wat erin ligt (stukken en struiken), om alleen dat te tekenen wat in beeld is.
+  const cel = gebakken.brokMaat;
+  const per = Math.ceil(maat / cel);
+  const vakken: Phaser.GameObjects.Image[][] = Array.from({ length: per * per }, () => []);
+  const inVak = (x: number, y: number, beeld: Phaser.GameObjects.Image) => {
+    const i = Math.min(per - 1, Math.max(0, Math.floor(x / cel)));
+    const j = Math.min(per - 1, Math.max(0, Math.floor(y / cel)));
+    vakken[j * per + i].push(beeld.setVisible(false));
+  };
+  const s = gebakken.scherpte;
+  const bundels = gebakken.bundels.map((doek, i) => textuur(`landschap-bundel-${i}`, doek));
+  gebakken.brokken.forEach((b, i) => {
+    const sleutel = bundels[b.bundel];
+    const tex = scene.textures.get(sleutel);
+    const naam = `stuk-${i}`;
+    if (!tex.has(naam)) tex.add(naam, 0, b.bx, b.by, gebakken.brokMaat * s, gebakken.brokMaat * s);
+    inVak(b.x + 1, b.y + 1, scene.add.image(b.x, b.y, sleutel, naam).setOrigin(0).setScale(1 / s).setDepth(1));
+  });
+  const struikSleutel = textuur('landschap-struiken', gebakken.struikPlaatje);
+  const struikTex = scene.textures.get(struikSleutel);
+  const vak = gebakken.struikVak * gebakken.struikScherpte;
+  for (let soort = 0; soort * vak < gebakken.struikPlaatje.width; soort++) {
+    if (!struikTex.has(`s${soort}`)) struikTex.add(`s${soort}`, 0, soort * vak, 0, vak, vak);
+  }
+  for (const st of gebakken.struiken) {
+    inVak(st.x, st.y, scene.add.image(st.x, st.y, struikSleutel, `s${st.soort}`).setScale(st.schaal / gebakken.struikScherpte).setDepth(1));
+  }
+
+  // De schittering op het water: een paar zachte lichte streepjes die met de stroom meedrijven en weer vervagen.
+  const glimSleutel = 'landschap-glim';
+  if (!scene.textures.exists(glimSleutel)) {
+    const doek = scene.textures.createCanvas(glimSleutel, 48, 12);
+    const ctx = doek?.getContext();
+    if (doek && ctx) {
+      const verloop = ctx.createRadialGradient(24, 6, 0, 24, 6, 24);
+      verloop.addColorStop(0, doorzichtig(palet.wit, 0.55));
+      verloop.addColorStop(1, doorzichtig(palet.wit, 0));
+      ctx.setTransform(1, 0, 0, 0.25, 0, 4.5);
+      ctx.fillStyle = verloop;
+      ctx.fillRect(0, 0, 48, 48);
+      doek.refresh();
+      doek.setFilter(Phaser.Textures.FilterMode.LINEAR);
+    }
+  }
+  const stroom = gebakken.stroom;
+  const glimmers = Array.from({ length: instellingen.landschap.waterBeweging }, () => ({
+    beeld: scene.add.image(0, 0, glimSleutel).setDepth(1.5).setVisible(false),
+    plek: -1,
+    langs: 0,
+    dwars: 0,
+    leven: 0,
+    duur: 1,
+  }));
+  let vorig = [0, 0, -1, -1];
+  let vorigeTijd = -1;
+  const toonVakken = (x0: number, y0: number, x1: number, y1: number, zichtbaar: boolean) => {
+    for (let j = y0; j <= y1; j++) for (let i = x0; i <= x1; i++) for (const beeld of vakken[j * per + i]) beeld.setVisible(zichtbaar);
+  };
+  return {
+    werkBij(beeld, tijd) {
+      const x0 = Math.max(0, Math.floor((beeld.x - 40) / cel));
+      const y0 = Math.max(0, Math.floor((beeld.y - 40) / cel));
+      const x1 = Math.min(per - 1, Math.floor((beeld.right + 40) / cel));
+      const y1 = Math.min(per - 1, Math.floor((beeld.bottom + 40) / cel));
+      if (x0 !== vorig[0] || y0 !== vorig[1] || x1 !== vorig[2] || y1 !== vorig[3]) {
+        toonVakken(vorig[0], vorig[1], vorig[2], vorig[3], false);
+        vorig = [x0, y0, x1, y1];
+        toonVakken(x0, y0, x1, y1, true);
+      }
+      // De schittering: alleen op stukken rivier in (of vlak bij) het beeld.
+      const dt = vorigeTijd < 0 ? 0 : Math.min(0.1, (tijd - vorigeTijd) / 1000);
+      vorigeTijd = tijd;
+      for (const g of glimmers) {
+        g.leven += dt;
+        if (g.plek < 0 || g.leven >= g.duur) {
+          g.beeld.setVisible(false);
+          g.plek = -1;
+          // Een nieuwe plek op de rivier in beeld (een paar keer proberen; niets in beeld: dan niets).
+          for (let poging = 0; poging < 4; poging++) {
+            const p = Math.floor(Math.random() * stroom.length);
+            const st = stroom[p];
+            if (!st || st.x < beeld.x - 60 || st.x > beeld.right + 60 || st.y < beeld.y - 60 || st.y > beeld.bottom + 60) continue;
+            g.plek = p;
+            g.langs = 0;
+            g.dwars = (Math.random() - 0.5) * st.h * 1.3;
+            g.leven = 0;
+            g.duur = 2.2 + Math.random() * 2.6;
+            g.beeld.setVisible(true).setRotation(Math.atan2(st.ry, st.rx));
+            break;
+          }
+          if (g.plek < 0) continue;
+        }
+        const st = stroom[g.plek];
+        g.langs += dt * 16;
+        const f = g.leven / g.duur;
+        g.beeld
+          .setPosition(st.x + st.rx * g.langs - st.ry * g.dwars, st.y + st.ry * g.langs + st.rx * g.dwars)
+          .setAlpha(Math.sin(f * Math.PI) * 0.32)
+          .setScale(1.1 + 0.7 * Math.sin(f * Math.PI), 0.55);
+      }
+    },
+  };
+}
+
 export const vormen: Uiterlijk = {
   grond(scene, breedte, hoogte, vakje) {
     // Gras over de hele kaart: één herhaald plaatje (snel, ook op oude telefoons).
@@ -1445,66 +1322,14 @@ export const vormen: Uiterlijk = {
     const g = scene.add.graphics();
 
     // Kampgrond rond het midden: een onregelmatige plek platgetrapte aarde (de open plek om te bouwen).
-    scene.add.image(breedte / 2, hoogte / 2, kampgrondTextuur(scene, vakje * 2.6)).setScale(1 / 2);
+    scene.add.image(breedte / 2, hoogte / 2, kampgrondTextuur(scene, vakje * 2.6)).setScale(1 / 2).setDepth(0.5);
 
     // Rand van de kaart.
     g.lineStyle(6, palet.roest.getal, 0.6).strokeRect(0, 0, breedte, hoogte);
   },
 
   landschap(scene, land) {
-    // Eén tegelkaart (Phaser tekent alleen wat in beeld is): per vakje de tegel die past bij zijn buren.
-    const zelfde = (vx: number, vy: number, soort: number) =>
-      vx < 0 || vy < 0 || vx >= land.breed || vy >= land.hoog ? soort !== HEUVEL : land.vakSoort(vx, vy) === soort;
-    const data: number[][] = [];
-    const tegels: [number, number][] = [];
-    const nummer = new Map<number, number>();
-    for (let vy = 0; vy < land.hoog; vy++) {
-      const rij: number[] = [];
-      for (let vx = 0; vx < land.breed; vx++) {
-        let soort = land.vakSoort(vx, vy);
-        if (soort !== RIVIER && soort !== BERG && soort !== HEUVEL) {
-          // Gras: de schaduw van een berg erboven of links ervan.
-          const schaduw = (land.vakSoort(vx, vy - 1) === BERG ? 1 : 0) | (land.vakSoort(vx - 1, vy) === BERG ? 8 : 0);
-          if (schaduw === 0) {
-            rij.push(-1);
-            continue;
-          }
-          soort = SCHADUW;
-          const sleutelTegel = soort * 256 + schaduw;
-          let plek = nummer.get(sleutelTegel);
-          if (plek === undefined) {
-            plek = tegels.length;
-            nummer.set(sleutelTegel, plek);
-            tegels.push([soort, schaduw]);
-          }
-          rij.push(plek);
-          continue;
-        }
-        const z = (dx: number, dy: number) => zelfde(vx + dx, vy + dy, soort);
-        const n = z(0, -1);
-        const o = z(1, 0);
-        const zu = z(0, 1);
-        const w = z(-1, 0);
-        // Binnenhoeken tellen alleen als beide kanten ernaast dicht zijn (anders is het een gewone buitenhoek).
-        const buren =
-          (n ? 1 : 0) | (o ? 2 : 0) | (zu ? 4 : 0) | (w ? 8 : 0) |
-          (n && o && !z(1, -1) ? 16 : 0) | (zu && o && !z(1, 1) ? 32 : 0) | (zu && w && !z(-1, 1) ? 64 : 0) | (n && w && !z(-1, -1) ? 128 : 0);
-        const sleutelTegel = soort * 256 + buren;
-        let plek = nummer.get(sleutelTegel);
-        if (plek === undefined) {
-          plek = tegels.length;
-          nummer.set(sleutelTegel, plek);
-          tegels.push([soort, buren]);
-        }
-        rij.push(plek);
-      }
-      data.push(rij);
-    }
-    const sleutel = landschapTextuur(scene, tegels);
-    const kaart = scene.make.tilemap({ data, tileWidth: TEGEL, tileHeight: TEGEL });
-    const set = kaart.addTilesetImage(sleutel, sleutel, TEGEL, TEGEL, TEGEL_RAND, TEGEL_RAND * 2);
-    if (!set) return;
-    kaart.createLayer(0, set, 0, 0)?.setScale(land.vak / TEGEL);
+    return tekenLandschap(scene, land);
   },
 
   stam(scene) {
@@ -1837,7 +1662,8 @@ export const vormen: Uiterlijk = {
     return scene.add
       .image(x, y, boomTextuur(scene), vorm)
       .setScale((kruin * 2) / (BOOM_MAAT - 10) / FIJN)
-      .setRotation(variant * Math.PI * 6);
+      // Elke boom net iets anders van kleur (sommige donkerder), zodat het bos niet één egale kleur is.
+      .setTint(mengGetal(palet.wit, palet.beton, ((variant * 7.31) % 1) * 0.45));
   },
 
   kampvuur(scene, x, y) {

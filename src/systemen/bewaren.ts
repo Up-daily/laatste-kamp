@@ -165,7 +165,8 @@ export interface Opgeslagen {
 }
 
 /** Wat er bij het lezen uitkwam. */
-export type Gelezen = { soort: 'geen' } | { soort: 'goed'; data: Opgeslagen } | { soort: 'kapot' };
+/** 'kaart': een goed opgeslagen spel, maar van een oudere kaart (sinds 0.27.0): dan een nieuw kamp met die melding. */
+export type Gelezen = { soort: 'geen' } | { soort: 'goed'; data: Opgeslagen } | { soort: 'kapot' } | { soort: 'kaart' };
 
 /** Is er een opgeslagen spel (ook als het misschien kapot is)? */
 export function heeftOpslag(): boolean {
@@ -193,6 +194,7 @@ export function ontleed(tekst: string): Gelezen {
   try {
     const ruw: unknown = JSON.parse(tekst);
     const data = zetOm(ruw);
+    if (data && data.kaart !== landschap.sleutel && klopt({ ...data, kaart: landschap.sleutel })) return { soort: 'kaart' };
     return data && klopt(data) ? { soort: 'goed', data } : { soort: 'kapot' };
   } catch {
     return { soort: 'kapot' };

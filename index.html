@@ -99,6 +99,22 @@
         color: #D6CBB0;
         opacity: 0.85;
       }
+      /* Het laadbalkje (sinds 0.27.0: het landschap wordt bij het opstarten geschilderd). */
+      #laden .balk {
+        width: 168px;
+        height: 8px;
+        border: 2px solid #6E4B2C;
+        border-radius: 3px;
+        background: #1D1F1E;
+        overflow: hidden;
+      }
+      #laden .balk span {
+        display: block;
+        height: 100%;
+        width: 0;
+        background: #E8842A;
+        transition: width 0.15s linear;
+      }
       #laden .gloed {
         animation: smeul 1.6s ease-in-out infinite alternate;
         transform-origin: 60px 64px;
@@ -133,6 +149,7 @@
         <circle class="kool" cx="60" cy="72" r="4" fill="#8E3B25" />
       </svg>
       <p>%LADEN%</p>
+      <div class="balk" aria-hidden="true"><span id="laadbalk"></span></div>
     </div>
     <script type="module" src="/src/main.ts"></script>
   </body>

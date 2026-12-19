@@ -30,6 +30,7 @@ export const teksten = {
     ja: 'Nieuw spel',
     terug: 'Terug',
     kapot: 'Kamp niet te laden',
+    nieuweKaart: 'Nieuwe kaart: een nieuw kamp',
     gewist: 'Opgeslagen spel gewist',
   },
   /** "Wat is er nieuw" (sinds 0.24.2); de regels zelf staan in teksten/nieuws.ts. */

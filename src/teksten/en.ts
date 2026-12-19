@@ -25,6 +25,7 @@ export const teksten: Teksten = {
     ja: 'New game',
     terug: 'Back',
     kapot: 'Camp could not load',
+    nieuweKaart: 'New map: a new camp',
     gewist: 'Saved game cleared',
   },
   nieuws: {

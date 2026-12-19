@@ -8,6 +8,7 @@ import { HudScene } from './scenes/HudScene';
 import { HaalbaarheidScene } from './scenes/HaalbaarheidScene';
 import { begin as beginZuinig, klokInstelling } from './systemen/zuinig';
 import { begin as beginFeedback } from './systemen/feedback';
+import { bakLandschap } from './uiterlijk/landschapVerf';
 
 blokkeerBrowserGebaren();
 
@@ -30,7 +31,16 @@ function startSpel(): void {
   beginFeedback();
 }
 
-// Eerst de lettertypes, dan het spel. Lukt laden niet, dan start het spel toch.
+/** Het laadbalkje in het laadscherm (index.html) bijwerken: 0 tot 1. */
+function toonVoortgang(deel: number): void {
+  const balk = document.getElementById('laadbalk');
+  if (balk) balk.style.width = `${Math.round(Math.max(0, Math.min(1, deel)) * 100)}%`;
+}
+
+// Eerst de lettertypes en het geschilderde landschap (sinds 0.27.0, met een laadbalkje), dan het spel.
+// Lukt een van beide niet, dan start het spel toch (zonder geschilderd landschap: dan alleen gras).
 laadLetters()
   .catch((fout: unknown) => console.warn('Lettertypes niet geladen:', fout))
+  .then(() => bakLandschap(toonVoortgang))
+  .catch((fout: unknown) => console.warn('Landschap niet geschilderd:', fout))
   .finally(startSpel);

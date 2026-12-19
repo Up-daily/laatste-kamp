@@ -432,6 +432,10 @@ export const instellingen = {
     heuvelBereik: 1.35, //  vanaf een heuvel schiet de held (en een bewaker) zoveel keer zo ver (verborgen regel)
     verschijnRand: 28, //   zo ver van rivier en berg verschijnen zombies minstens
     muurDiepte: 14, //      een muur die tegen een berg of rivier aan komt, loopt zo ver erin door (geen gat, sinds 0.26.0)
+    // Het geschilderde landschap (sinds 0.27.0): één keer bij het opstarten geschilderd, met een laadbalkje.
+    scherpte: 1, //         zoveel beeldpunten plaatje per beeldpunt kaart (hoger = scherper, maar meer geheugen en langer laden)
+    brok: 256, //           in stukken van zoveel beeldpunten (alleen waar iets te zien is)
+    waterBeweging: 14, //   zoveel lichte schittering die over de rivier drijft (in en rond het beeld)
   },
 
   /**

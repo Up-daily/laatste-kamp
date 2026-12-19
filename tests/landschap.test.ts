@@ -136,7 +136,9 @@ describe('Landschap', () => {
     const t = await startSpel();
     const goed = t.binnen.maakOpslag();
     expect(ontleed(JSON.stringify(goed)).soort).toBe('goed');
-    expect(ontleed(JSON.stringify({ ...goed, kaart: 'anders' })).soort).toBe('kapot');
+    // Sinds 0.27.0: een goed spel van een oudere kaart geeft een eigen melding ("Nieuwe kaart: een nieuw kamp").
+    expect(ontleed(JSON.stringify({ ...goed, kaart: 'anders' })).soort).toBe('kaart');
+    expect(ontleed(JSON.stringify({ ...goed, kaart: 'anders', nacht: 'twee' })).soort).toBe('kapot');
     expect(ontleed(JSON.stringify({ ...goed, versie: 1 })).soort).toBe('kapot');
   });
 });
