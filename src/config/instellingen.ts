@@ -255,6 +255,28 @@ export const instellingen = {
     kans: 0.012, //   kans op een radio per lichaam (zeldzamer dan een pistool: 0,04)
     vanafNacht: 3, // radio's zitten pas vanaf deze nacht in lichamen
   },
+  /**
+   * Schroot (sinds 0.32.0, deel G): buit, zoals munten. Wat je hebt, staat in één teller (geen opslag, niet dragen).
+   * Nodig voor de omroepmast.
+   */
+  schroot: {
+    kans: 0.12, //          kans op schroot per lichaam (de eerste keer dat het doorzocht wordt)
+    aantal: [1, 2] as const, // zoveel schroot (kleinste, grootste)
+    vanafNacht: 2, //       schroot zit pas vanaf deze nacht in lichamen
+  },
+  /**
+   * De omroepmast (sinds 0.32.0, deel G): een houten mast met luidsprekers, vast, 1 x 1 vakje, één per kamp. Kost hout, een
+   * radio (uit een wapenkamer, of een die de held bij zich heeft) en schroot; radio en schroot gaan eraf bij het plaatsen
+   * en komen terug als je hem weghaalt. Tik erop en kies "Alarm" ('s nachts, één keer per nacht): iedereen wordt wakker en
+   * vecht mee, wachters komen uit de torens naar het vuur. Verborgen: de sirene lokt extra zombies, en wie gewekt is,
+   * werkt de dag erna langzamer.
+   */
+  omroepmast: {
+    hout: 12, //          zoveel hout kost hij
+    schroot: 5, //        en zoveel schroot (plus 1 radio)
+    extraZombies: 10, //  verborgen: zoveel zombies lokt de sirene extra (ze komen van de rand van de kaart)
+    moeFactor: 0.6, //    verborgen: wie gewekt is, loopt en werkt de dag erna zoveel keer zo snel
+  },
   taken: {
     werkplekken: 2, //      zoveel werkplekken heeft elk taakgebouw (later uit te bouwen)
     ingangStrook: 26, //    de vrije strook vóór de ingang
@@ -288,6 +310,7 @@ export const instellingen = {
     kist: { breed: 1, diep: 1 }, //          de proviandkist
     proviand: { breed: 2, diep: 1 }, //      de proviandhut
     uitkijktoren: { breed: 1, diep: 1 },
+    omroepmast: { breed: 1, diep: 1 }, //    sinds 0.32.0
     opslag: { breed: 2, diep: 2 },
     houthakkershut: { breed: 2, diep: 2 },
     wapenkamer: { breed: 2, diep: 2 },
@@ -728,6 +751,8 @@ export const instellingen = {
     extraEten: 3, //               knop "+3 eten" (in de handen van de held, wat niet past in de proviand)
     extraHout: 20, //               knop "+20 hout" (in de opslag, of in de handen als er nog geen opslag is)
     extraSteen: 30, //              knop "Geef 30 steen" (sinds 0.26.0; in de opslag, of in de handen)
+    extraSchroot: 10, //            knop "Geef schroot" (sinds 0.32.0)
+    mastAfstand: 230, //            knop "Bouw omroepmast" (sinds 0.32.0): de mast zo ver linksboven het vuur
     groeiKeer: 30, //               knop "Bomen sneller laten groeien": zoveel keer zo snel
     extraZombies: 10,
     vuurBijnaOpProcent: 5,
@@ -906,6 +931,8 @@ export const instellingen = {
       eten: { volume: 0.5, maxTegelijk: 1, variatie: 0.05, luidheid: 0 },
       levelUp: { volume: 0.55, maxTegelijk: 1, variatie: 0, luidheid: 0 },
       aansluiten: { volume: 0.6, maxTegelijk: 1, variatie: 0, luidheid: 0 },
+      // De sirene van de omroepmast (sinds 0.32.0): overal te horen (zonder plek gespeeld).
+      sirene: { volume: 0.45, maxTegelijk: 1, variatie: 0, luidheid: 2000 },
       nacht: { volume: 0.6, maxTegelijk: 1, variatie: 0, luidheid: 0 },
       dag: { volume: 0.55, maxTegelijk: 1, variatie: 0, luidheid: 0 },
     } satisfies Record<GeluidNaam, { volume: number; maxTegelijk: number; variatie: number; luidheid: number }>,

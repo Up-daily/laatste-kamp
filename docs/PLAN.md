@@ -612,6 +612,16 @@ Hier is alleen gelezen; er is niets gerepareerd. De volledige uitleg staat in he
   - **Testmenu:** "Geef radio": legt een radio in de wapenkamer (bouwt er eerst een als die er niet is); 's nachts krijgt een wachter in zijn toren zonder radio hem meteen.
   - **Tests:** `tests/wachters-031.test.ts`.
   - **Rekentijd** (testcomputer, gemiddeld per beeld, om en om gemeten met 0.30.0): het uitkijken kost 0,002 ms per beeld en de groene pijlen 0,02 ms. Een nacht met twee wachters met radio 1,1 tot 1,3 ms tegen 0,9 tot 1,2 ms zonder; 200 zombies 2,3 tot 3,1 ms tegen 2,4 tot 3,0 ms (de verschillen zijn ruis).
+- Versie 0.32.0: schroot en de omroepmast (deel G van de grote nachtopdracht). Regels los van het tekenen in `src/systemen/omroep.ts`.
+  - **Schroot** (`instellingen.schroot`): buit zoals munten. Vanaf nacht 2 zit er in 12 procent van de lichamen 1 of 2 schroot (de eerste keer dat het lichaam doorzocht wordt, door de held of een looter). Wat je hebt, staat in één teller: geen opslag en geen grens aan dragen (eenvoudig; het is licht en zeldzaam). Het vakje staat in de tweede rij bovenin (na steen, het knopje vouwt die uit); een tik toont geen verdeling, want het ligt nergens anders. Looters brengen het naar het kamp zoals munten, en het staat in "Dit is er vandaag gevonden". Bij game over weer 0.
+  - **De omroepmast** (`instellingen.omroepmast`): een hoge mast van vastgesjorde palen met drie luidsprekers en een lange schaduw (1 x 1 vakje, geschilderd zoals de andere gebouwen, naar het icoon). Op het bouwbord links onderaan, grijs tot je de hakbijl hebt, er nog geen mast staat, er een radio is (bij de held of in een wapenkamer) en je genoeg schroot hebt. Kosten: 12 hout, 5 schroot en 1 radio; het label bij de tekening zegt dat. Eén per kamp. Vast (je loopt eromheen), draaibaar, zonder ingang. De radio en het schroot gaan eraf bij het plaatsen (eerst de radio die de held bij zich heeft, anders een uit een wapenkamer) en blijven in de mast: haal je hem weg, dan krijg je ze terug (de radio naar een wapenkamer, of naar de held als er geen is). Het hout breng je zoals bij elk gebouw. Met "Direct bouwen" is hij gratis (geen radio of schroot nodig) en geeft weghalen niets terug.
+  - **Het alarm:** tik op de mast (als hij af is): een klein bord met het icoon, de knop "Alarm" en "Sluiten", zonder uitleg. "Alarm" kan alleen 's nachts en één keer per nacht (anders grijs). Dan gaat de sirene (een oude handsirene die drie keer aanzwelt, met code gemaakt, overal even hard te horen) en verschijnt kort "Alarm! Iedereen vecht mee".
+  - **Wat er gebeurt:** iedereen in het kamp die geen bewaker is, wordt wakker en vecht mee tot de ochtend, zoals een bewaker zonder post: bij het vuur (verdeeld eromheen). Je kunt ze 's nachts kiezen en naar de muur sturen zoals een bewaker. Wachters komen uit hun toren naar het vuur (ze melden dan niets meer). Bewakers blijven op hun post. Zonder wapenkamer krijgt wie opstaat zijn voorraadje kogels voor die nacht (12, zoals een bewaker); met een wapenkamer haalt hij daar kogels als hij niets meer heeft. Ze rennen niet meer weg als ze geraakt worden, dus ze kunnen sterven. Wachtenden bij het vuur (nog niet gerekruteerd) doen niet mee.
+  - **Verborgen** (nergens uitgelegd): de sirene lokt 10 extra zombies van de rand van de kaart (`omroepmast.extraZombies`). Wie gewekt werd (wie sliep: dagwerkers en wie geen taak heeft; niet de bewakers en wachters, die waren al wakker), is de dag erna moe: hij loopt en werkt (hakken, bouwen, looten) 0,6 keer zo snel (`omroepmast.moeFactor`). Na de volgende nacht is dat over.
+  - **Gerepareerd onderweg:** een bewaker zonder post (geen muur) die kogels ging halen in de wapenkamer, ging daarna slapen in plaats van terug naar het vuur. Nu gaat hij terug naar het vuur. Het label bij de tekening van een uitkijktoren toonde de prijs van de opslag; nu zijn eigen prijs.
+  - **Opslag:** schroot, de nacht waarin het alarm ging, de mast met zijn radio en schroot, en wie gewekt of moe is, worden bewaard. Laad je een spel dat midden in een nacht met alarm bewaard is, dan begint de nacht opnieuw (zoals altijd) en is iedereen nog wakker (zonder nieuwe sirene of extra zombies). Een spel uit 0.31.0 laadt gewoon (geen schroot).
+  - **Testmenu:** "Geef 10 schroot" en "Bouw omroepmast" (linksboven het vuur, meteen af, gratis).
+  - **Tests:** `tests/omroepmast-032.test.ts`.
 - Versie 0.19.1 (deel E): Engelse vertaling. Alle teksten staan nu ook in `src/teksten/en.ts` (lappen = Rags); de code haalt ze uit `src/teksten/taal.ts`. Op het pauzebord de knop "Taal: Nederlands / Language: English", onthouden op het toestel, Nederlands is standaard. Wisselen kan midden in het spel: niets begint opnieuw, alles wat op het scherm staat wordt meteen omgezet. Een nieuwe tekst zet je in beide bestanden.
 - Versie 0.19.1 (deel D): zuiniger tekenen. De held (lijf, mes, bijl, vuurflits, zwaaispoor), de lichamen, het hongerteken en de levens- en lootbalkjes zijn vaste plaatjes (één keer gemaakt) in plaats van Graphics die elk beeld opnieuw werden opgebouwd. Balkjes werken alleen bij als ze zichtbaar veranderen. Er ziet niets anders uit.
 - Versie 0.19.1 (deel C): automatische tests (`npm run test`, Vitest, het echte spel zonder scherm, map `tests/`).
@@ -1093,7 +1103,9 @@ De eerste 2 dagen worden een speelbare uitleg: het spel laat stap voor stap zien
 - Iedereen heeft een eigen bed en iedereen eet 's ochtends.
 - Een nieuwe taak gaat pas in na de volgende slaap.
 
-### Omroepmast (besluit 0.18.0, nog niet bouwen)
+### Omroepmast (besluit 0.18.0, gebouwd in 0.32.0)
+
+Gebouwd in 0.32.0 (zie de versie hierboven). Gekozen: een houten mast met metalen luidsprekers (zoals het icoon), niet helemaal van metaal. Voor later: een mast van metaal (steen of schroot) die zombies niet kapot krijgen, of een alarm dat ook overdag iets doet.
 
 - Een gebouw: een groot metalen ding met luidsprekers, te bouwen met een radio en schroot.
 - Afgaan = paniek: iedereen wordt wakker en vecht, wachters komen uit de torens naar het vuur.
@@ -1112,7 +1124,7 @@ Munten vind je als buit. Wat je ermee doet, besluiten we later. Een idee: af en 
 - **Tutorial-stappen voor het takensysteem** (horen bij K22): hakbijl gevonden; bouw een houthakkershut; je kunt maar 1 bijl dragen; bouw een wapenkamer; leg je bijl in de hut.
 - **Wachters in uitkijktorens** (gebouwd in 0.31.0): slapen overdag in de toren (eigen slaapplek), spotten 's nachts zombies (met een radio melden ze wat ze zien; zie "Wachttorens").
 - **Scouts:** slapen overdag buiten de kaart en zoeken spullen of overlevenden verder weg.
-- **Omroepmast:** zie hieronder (besluit 0.18.0).
+- **Omroepmast** (gebouwd in 0.32.0): zie hieronder (besluit 0.18.0).
 - **Commandeur:** een overlevende die anderen vanzelf opdrachten geeft (bijvoorbeeld kogels halen, bewakers verdelen).
 - Werkplekken uitbouwen (meer dan 2 per gebouw), en overlevenden die hout naar het vuur brengen.
 

@@ -68,12 +68,13 @@ export const teksten: Teksten = {
     vertrokken: 'No place to sleep: left',
     gevlucht: 'Ran away',
   },
-  buit: (kogels: number, munten: number, eten = 0, lappen = 0) => {
+  buit: (kogels: number, munten: number, eten = 0, lappen = 0, schroot = 0) => {
     const delen: string[] = [];
     if (eten > 0) delen.push(`+${eten} food`);
     if (lappen > 0) delen.push(`+${lappen} ${lappen === 1 ? 'rag' : 'rags'}`);
     if (kogels > 0) delen.push(`+${kogels} ${kogels === 1 ? 'bullet' : 'bullets'}`);
     if (munten > 0) delen.push(`+${munten} ${munten === 1 ? 'coin' : 'coins'}`);
+    if (schroot > 0) delen.push(`+${schroot} scrap`);
     return delen.length > 0 ? delen.join(', ') : 'Nothing found';
   },
   nachtValt: (seconden: number) => `Night falls in ${Math.floor(seconden / 60)}:${String(seconden % 60).padStart(2, '0')}`,
@@ -152,12 +153,14 @@ export const teksten: Teksten = {
     klaar: 'Done',
     hout: (hout: number) => `${hout} wood`,
     houtEnLappen: (hout: number, lappen: number) => `${hout} wood, ${lappen} ${lappen === 1 ? 'rag' : 'rags'}`,
+    mastKosten: (hout: number, schroot: number) => `${hout} wood, ${schroot} scrap, 1 radio`,
     steenKosten: (steen: number, hout: number, lappen: number) => `${steen} stone, ${hout} wood, ${lappen} ${lappen === 1 ? 'rag' : 'rags'}`,
     steenMuur: 'Stone wall',
     fakkel: 'Torch',
     brug: 'Bridge',
     muurtoren: 'Wall tower',
     uitkijktoren: 'Lookout tower',
+    omroepmast: 'Siren mast',
     afbreken: 'Tear down?',
     afbrekenJa: 'Tear down',
     afbrekenNee: 'No',
@@ -172,6 +175,10 @@ export const teksten: Teksten = {
     werkplaats: 'Workshop',
     barak: 'Barracks',
     verzamelpost: 'Salvage post',
+  },
+  omroep: {
+    alarm: 'Alarm',
+    melding: 'Alarm! Everyone fights',
   },
   wapenkamerBord: {
     bijJe: 'with you',
@@ -280,6 +287,8 @@ export const teksten: Teksten = {
     opslagWissen: 'Clear saved game',
     naarRivier: 'Jump to the river',
     steenErbij: (aantal: number) => `Give ${aantal} stone`,
+    schrootErbij: (aantal: number) => `Give ${aantal} scrap`,
+    bouwMast: 'Build siren mast',
     haalbaarheid: 'Feasibility test',
     etenErbij: (aantal: number) => `+${aantal} food`,
     lappenErbij: (aantal: number) => `+${aantal} rags`,

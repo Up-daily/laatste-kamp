@@ -79,12 +79,13 @@ export const teksten = {
     gevlucht: 'Weggerend',
   },
   /** Wat je vond bij het looten, bijvoorbeeld "+3 kogels, +1 munt". */
-  buit: (kogels: number, munten: number, eten = 0, lappen = 0) => {
+  buit: (kogels: number, munten: number, eten = 0, lappen = 0, schroot = 0) => {
     const delen: string[] = [];
     if (eten > 0) delen.push(`+${eten} eten`);
     if (lappen > 0) delen.push(`+${lappen} ${lappen === 1 ? 'lap' : 'lappen'}`);
     if (kogels > 0) delen.push(`+${kogels} ${kogels === 1 ? 'kogel' : 'kogels'}`);
     if (munten > 0) delen.push(`+${munten} ${munten === 1 ? 'munt' : 'munten'}`);
+    if (schroot > 0) delen.push(`+${schroot} schroot`);
     return delen.length > 0 ? delen.join(', ') : 'Niets gevonden';
   },
   /** Overdag onder het dagnummer: hoe lang het nog licht is. */
@@ -176,6 +177,8 @@ export const teksten = {
     hout: (hout: number) => `${hout} hout`,
     /** Hout en lappen samen (sinds 0.19.0: een muur en een fakkel kosten allebei). */
     houtEnLappen: (hout: number, lappen: number) => `${hout} hout, ${lappen} ${lappen === 1 ? 'lap' : 'lappen'}`,
+    /** De omroepmast (sinds 0.32.0): hout, schroot en een radio. */
+    mastKosten: (hout: number, schroot: number) => `${hout} hout, ${schroot} schroot, 1 radio`,
     steenKosten: (steen: number, hout: number, lappen: number) => `${steen} steen, ${hout} hout, ${lappen} ${lappen === 1 ? 'lap' : 'lappen'}`,
     steenMuur: 'Stenen muur',
     fakkel: 'Fakkel',
@@ -183,6 +186,7 @@ export const teksten = {
     // Sinds 0.29.0 (K17).
     muurtoren: 'Muurtoren',
     uitkijktoren: 'Uitkijktoren',
+    omroepmast: 'Omroepmast',
     afbreken: 'Afbreken?',
     afbrekenJa: 'Afbreken',
     afbrekenNee: 'Nee',
@@ -200,6 +204,11 @@ export const teksten = {
   },
   /** Taken (sinds 0.21.0): het aanstel-bord van een taakgebouw. Kort, zonder uitleg. */
   /** Het wapenkamerbord (sinds 0.23.0). */
+  /** De omroepmast (sinds 0.32.0): de knop op zijn bord, en de melding als de sirene gaat. */
+  omroep: {
+    alarm: 'Alarm',
+    melding: 'Alarm! Iedereen vecht mee',
+  },
   wapenkamerBord: {
     bijJe: 'bij je',
     inWapenkamer: 'in de wapenkamer',
@@ -312,6 +321,8 @@ export const teksten = {
     opslagWissen: 'Opgeslagen spel wissen',
     naarRivier: 'Spring naar de rivier',
     steenErbij: (aantal: number) => `Geef ${aantal} steen`,
+    schrootErbij: (aantal: number) => `Geef ${aantal} schroot`,
+    bouwMast: 'Bouw omroepmast',
     haalbaarheid: 'Haalbaarheidstest',
     etenErbij: (aantal: number) => `+${aantal} eten`,
     lappenErbij: (aantal: number) => `+${aantal} lappen`,

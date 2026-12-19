@@ -10,6 +10,17 @@ export interface Nieuws {
 
 export const nieuws: readonly Nieuws[] = [
   {
+    versie: '0.32.0',
+    nl: [
+      'Nieuw: schroot, buit die je soms in lichamen vindt (in de tweede rij vakjes bovenin).',
+      'Nieuw: de omroepmast. Bouw hem met hout, een radio en schroot. Tik er \'s nachts op en kies Alarm: iedereen wordt wakker en vecht mee bij het vuur.',
+    ],
+    en: [
+      'New: scrap, loot you sometimes find on bodies (in the second row of counters at the top).',
+      'New: the siren mast. Build it with wood, a radio and scrap. Tap it at night and choose Alarm: everyone wakes up and fights by the fire.',
+    ],
+  },
+  {
     versie: '0.31.0',
     nl: [
       'Nieuw: de wachter. Tik op een uitkijktoren en kies een overlevende. Hij slaapt overdag in de toren en staat \'s nachts veilig boven op wacht.',

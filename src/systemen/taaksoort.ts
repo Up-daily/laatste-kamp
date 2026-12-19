@@ -5,8 +5,11 @@
 export const TAAK_SOORTEN = ['houthakkershut', 'werkplaats', 'barak', 'verzamelpost'] as const;
 export type TaakSoort = (typeof TAAK_SOORTEN)[number];
 
-/** Een klein huisje (vast, met een strook vóór de ingang, draaibaar): de wapenkamer en de taakgebouwen. */
-export type HuisSoort = 'wapenkamer' | TaakSoort;
+/**
+ * Een klein huisje (vast, met een strook vóór de ingang, draaibaar): de wapenkamer en de taakgebouwen. Sinds 0.32.0 ook
+ * de omroepmast (vast en draaibaar, maar zonder ingang).
+ */
+export type HuisSoort = 'wapenkamer' | TaakSoort | 'omroepmast';
 
 /** De taak die bij een taakgebouw hoort; de wachter (sinds 0.31.0) hoort bij de uitkijktoren. */
 export type Baan = 'houthakker' | 'bouwer' | 'bewaker' | 'looter' | 'wachter';
@@ -23,7 +26,7 @@ export function isTaak(soort: string): soort is TaakSoort {
 }
 
 export function isHuis(soort: string): soort is HuisSoort {
-  return soort === 'wapenkamer' || isTaak(soort);
+  return soort === 'wapenkamer' || soort === 'omroepmast' || isTaak(soort);
 }
 
 /** Een gebouw waar je iemand aan het werk zet (sinds 0.31.0): de taakgebouwen en de uitkijktoren (de wachter). */

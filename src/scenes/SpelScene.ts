@@ -38,6 +38,7 @@ import { Herstellen } from '../systemen/Herstellen';
 import { Proviand } from '../systemen/Proviand';
 import { Muurloop } from '../systemen/Muurloop';
 import { Taken, heeftVondst } from '../systemen/Taken';
+import { kanAlarm, schrootBuit } from '../systemen/omroep';
 import { TAAK_SOORTEN } from '../systemen/taaksoort';
 import { type Hongerbalk, volleBalk, zakHonger, eet, heeftHonger, bijnaLeeg } from '../systemen/honger';
 import { icoonTextuur, laadIconen, type IcoonNaam } from '../uiterlijk/iconen';
@@ -93,6 +94,8 @@ export const GEREEDSCHAP = 'gereedschap';
 export const BIJL_BLIJFT = 'bijl-blijft';
 /** Aan het eind van de dag (sinds 0.30.0): wat de overlevenden vandaag vonden (DagVondst), als het iets is. */
 export const DAG_VONDST = 'dag-vondst';
+/** Het alarm van de omroepmast ging (sinds 0.32.0): hoeveel overlevenden opstonden. */
+export const ALARM = 'alarm';
 
 /** Een lege groep mensen (voor de poort, als de held dood is). */
 const GEEN_MENSEN: readonly { x: number; y: number }[] = [];
@@ -200,6 +203,10 @@ export class SpelScene extends Phaser.Scene {
   nacht = 1;
   /** Munten op de teller (de HUD laat ze rustig optellen). */
   muntenTotaal: number = instellingen.start.munten;
+  /** Schroot (sinds 0.32.0, deel G): buit zoals munten, voor de omroepmast. */
+  schroot = 0;
+  /** In welke nacht het alarm van de omroepmast al ging (0: nog nooit); één keer per nacht. */
+  alarmNacht = 0;
   /** 'nacht': zombies komen; 'ochtend': het bord "De zon komt op" staat er; 'dag': licht, geen zombies. */
   fase: 'nacht' | 'ochtend' | 'dag' = 'nacht';
   /** 0 = dag, 1 = nacht. Schuift rustig tussen de twee. */
@@ -443,6 +450,8 @@ export class SpelScene extends Phaser.Scene {
       neemLappen: (aantal, bij, opslag) => this.bouw.neemLappenUitOpslag(aantal, bij, opslag),
       geefLappen: (aantal, bij) => this.geefLappenAanKamp(aantal, bij),
       geefMunten: (aantal) => (this.muntenTotaal += aantal),
+      geefSchroot: (aantal) => (this.schroot += aantal),
+      nacht: () => this.nacht,
     });
     taken.mensen = () => ov.lijst;
     ov.taken = taken;
@@ -481,6 +490,21 @@ export class SpelScene extends Phaser.Scene {
         if (b.pistolen) this.bouw.legInWapenkamers('pistolen', b.pistolen, b, undefined, true);
         if (b.radios) this.bouw.legInWapenkamers('radios', b.radios, b, undefined, true);
       }
+      // De omroepmast (sinds 0.32.0): het schroot komt terug, en de radio gaat naar een wapenkamer (hierboven) of, als er
+      // geen is, naar de held.
+      if (b.soort === 'omroepmast') {
+        if (b.schroot) this.schroot += b.schroot;
+        if (b.radios && this.bouw.wapenkamers.length === 0) this.held.radiosMee += b.radios;
+      }
+    };
+    // De omroepmast betalen (sinds 0.32.0): eerst de radio die de held bij zich heeft, anders een uit een wapenkamer.
+    this.bouw.betaalMast = () => {
+      const nodig = instellingen.omroepmast.schroot;
+      if (this.schroot < nodig) return false;
+      if (this.held.radiosMee > 0) this.held.radiosMee--;
+      else if (this.bouw.neemUitWapenkamers('radios', 1) <= 0) return false;
+      this.schroot -= nodig;
+      return true;
     };
     this.zombies.mensen = () => ov.wakker;
     this.zombies.raakMens = (wie, schade, van) => ov.raak(wie as Overlevende, schade, van);
@@ -1081,6 +1105,9 @@ export class SpelScene extends Phaser.Scene {
     const l = instellingen.looten;
     const eersteKeer = !lichaam.doorzocht;
     const munten = eersteKeer && Math.random() < l.muntKans ? Phaser.Math.Between(l.munten[0], l.munten[1]) : 0;
+    // Schroot (sinds 0.32.0): zoals munten, de eerste keer, vanaf schroot.vanafNacht.
+    const schroot = eersteKeer ? schrootBuit(this.nacht) : 0;
+    this.schroot += schroot;
     const { x, y } = lichaam;
     let kogels = this.held.pakKogels(lichaam.kogels);
     lichaam.kogels -= kogels;
@@ -1124,7 +1151,7 @@ export class SpelScene extends Phaser.Scene {
     this.lootDeel = 0;
     this.lootBalk.beeld.setVisible(false);
     this.lootBukt = false;
-    this.events.emit(BUIT, x, y, kogels, munten, lichaam.kogels > 0, eten, lichaam.eten > 0, lappen);
+    this.events.emit(BUIT, x, y, kogels, munten, lichaam.kogels > 0, eten, lichaam.eten > 0, lappen, schroot);
     geluid.speel('looten', this.held);
     // Het eerste lichaam dat je op dag 5 (of later) loot, heeft gegarandeerd een hakbijl (besluit 15).
     // (Sinds 0.21.0 maar één keer: geeft hij hem af aan een houthakkershut, dan vindt hij hem niet opnieuw.)
@@ -1527,6 +1554,33 @@ export class SpelScene extends Phaser.Scene {
     this.events.emit(GEREEDSCHAP, 'radio', false, RADIO_ZELD, verzameling.voegToe('radio', RADIO_ZELD));
   }
 
+  /** Testmenu (sinds 0.32.0): schroot erbij. */
+  geefSchroot(): void {
+    this.schroot += instellingen.testmenu.extraSchroot;
+  }
+
+  /** Testmenu (sinds 0.32.0): een omroepmast linksboven het vuur, meteen af (zonder radio of schroot). */
+  bouwOmroepmast(): void {
+    const a = instellingen.testmenu.mastAfstand;
+    this.bouw.testMast({ x: this.vuur.x - a, y: this.vuur.y - a });
+  }
+
+  /**
+   * Het alarm van de omroepmast (sinds 0.32.0, deel G): de sirene gaat, iedereen in het kamp wordt wakker en vecht mee
+   * (wachters komen uit hun toren naar het vuur). Verborgen: de sirene lokt extra zombies van de rand van de kaart, en
+   * wie gewekt is, werkt de dag erna langzamer. Eén keer per nacht. Geeft false als het nu niet kan.
+   */
+  alarm(): boolean {
+    const mast = this.bouw.omroepmast;
+    if (!mast || this.over || !kanAlarm(this.fase === 'nacht', mast.af, this.nacht, this.alarmNacht)) return false;
+    this.alarmNacht = this.nacht;
+    geluid.speel('sirene');
+    const opgestaan = this.overlevenden.alarm();
+    for (let i = 0; i < instellingen.omroepmast.extraZombies; i++) if (!this.zombies.laatVerschijnen()) break;
+    this.events.emit(ALARM, opgestaan);
+    return true;
+  }
+
   /** Testmenu (sinds 0.30.0): een lantaarn, of een betere als hij er al een heeft (tot oranje). */
   geefLantaarn(): void {
     const nu = this.held.lantaarn;
@@ -1900,6 +1954,8 @@ export class SpelScene extends Phaser.Scene {
     this.munten.ruimOp();
     this.lichamen.ruimOp();
     this.muntenTotaal = instellingen.start.munten;
+    this.schroot = 0;
+    this.alarmNacht = 0;
     this.bijlGehad = false;
     this.eersteBijlNacht = 0;
     this.tweedeBijl = false;
@@ -2063,6 +2119,8 @@ export class SpelScene extends Phaser.Scene {
       dagKlok: Math.round(this.dagKlok * 10) / 10,
       verschenenVandaag: this.verschenenVandaag,
       munten: this.muntenTotaal,
+      schroot: this.schroot || undefined,
+      alarmNacht: this.alarmNacht || undefined,
       bijlGehad: this.bijlGehad,
       eersteBijlNacht: this.eersteBijlNacht,
       tweedeBijl: this.tweedeBijl,
@@ -2125,6 +2183,8 @@ export class SpelScene extends Phaser.Scene {
     for (const t of this.tenten.lijst) if (t.leven < t.max) this.herstellen.markeer(t);
     if (this.proviand.heel.leven < this.proviand.heel.max) this.herstellen.markeer(this.proviand);
     this.muntenTotaal = d.munten;
+    this.schroot = typeof d.schroot === 'number' ? Math.max(0, d.schroot) : 0;
+    this.alarmNacht = typeof d.alarmNacht === 'number' ? d.alarmNacht : 0;
     this.bijlGehad = d.bijlGehad;
     this.eersteBijlNacht = d.eersteBijlNacht;
     this.tweedeBijl = d.tweedeBijl;
@@ -2171,6 +2231,8 @@ export class SpelScene extends Phaser.Scene {
     // Dag of nacht.
     if (d.fase === 'nacht') {
       this.beginNacht(this.nacht, false);
+      // Ging het alarm al deze nacht (sinds 0.32.0)? Dan is iedereen nog wakker en vecht mee (zonder nieuwe sirene).
+      if (this.alarmNacht === this.nacht && this.bouw.omroepmast?.af) this.overlevenden.alarm();
     } else if (d.fase === 'ochtend') {
       // Bewaard tijdens het bord "De zon komt op": meteen de dag in (iedereen gaat eten, zoals elke ochtend).
       this.lichamen.laad(d.lichamen);

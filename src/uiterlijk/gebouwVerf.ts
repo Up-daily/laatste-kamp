@@ -27,7 +27,8 @@ export type GeschilderdSoort =
   | 'verzamelpost'
   | 'werkplaats'
   | 'barak'
-  | 'muurtoren';
+  | 'muurtoren'
+  | 'omroepmast';
 
 // ---------------------------------------------------------------- kleuren (alles afgeleid van het palet)
 
@@ -543,6 +544,88 @@ function uitkijktoren(d: Doek, g: Vak): void {
 }
 
 /**
+ * De omroepmast (sinds 0.32.0): een hoge mast van vastgesjorde palen (zoals het icoon), van boven gezien. Vier poten lopen
+ * schuin naar een kleine top met drie luidsprekers (hoorns) die naar buiten wijzen. Onderaan een kastje en een lap aan een
+ * poot. Een lange schaduw: hij is hoog. Geen ingang.
+ */
+function omroepmast(d: Doek, g: Vak): void {
+  const { x0, x1, y0, y1 } = g;
+  const cx = (x0 + x1) / 2;
+  const voet: P[] = [
+    [x0 + 6, y0 + 6],
+    [x1 - 6, y0 + 6],
+    [x1 - 6, y1 - 6],
+    [x0 + 6, y1 - 6],
+  ];
+  const top = rechthoek(cx - 7, -7, cx + 7, 7);
+  // De lange schaduw: de poten als strepen naar de verre top, de top met de hoorns als een vlek.
+  const [sx, sy] = schaduwKant(d);
+  const ver = 52;
+  const verTop = top.map(([x, y]) => [x + sx * ver, y + sy * ver] as P);
+  voet.forEach((p, i) => lijn(d, [p, verTop[i]], 2.8, css(ZWART, 0.2)));
+  for (const [f, a] of [
+    [0.92, 0.15],
+    [1, 0.15],
+    [1.07, 0.1],
+  ] as const) {
+    vul(d, ovaal(cx + sx * ver * f, sy * ver * f, 15, 15, 14), css(ZWART, a));
+  }
+  // Kruisschoren, dan de poten (palen met een lichte kant).
+  const poot = css(mix(T(palet.hout), ZWART, 0.3));
+  voet.forEach((p, i) => {
+    lijn(d, [p, top[(i + 1) % 4]], 1.4, poot);
+    lijn(d, [voet[(i + 1) % 4], top[i]], 1.4, poot);
+  });
+  voet.forEach((p, i) => {
+    lijn(d, [p, top[i]], 3.6, poot);
+    lijn(d, [p, top[i]], 1.1, css(mix(T(palet.hout), PAPIER, 0.18)));
+  });
+  // Touw om de palen: een paar donkere slagen dwars over elke paal (geen bolletjes).
+  const touw = css(mix(T(palet.aarde), ZWART, 0.25));
+  voet.forEach((p, i) => {
+    const dx = top[i][0] - p[0];
+    const dy = top[i][1] - p[1];
+    const l = Math.hypot(dx, dy) || 1;
+    const nx = -dy / l;
+    const ny = dx / l;
+    for (const t of [0.42, 0.5]) {
+      const m: P = [p[0] + dx * t, p[1] + dy * t];
+      lijn(d, [[m[0] - nx * 2.6, m[1] - ny * 2.6], [m[0] + nx * 2.6, m[1] + ny * 2.6]], 1.3, touw);
+    }
+  });
+  // Onderaan: het kastje (de versterker) en een lap aan een poot.
+  const kast = rechthoek(x1 - 21, y1 - 18, x1 - 9, y1 - 8);
+  vul(d, kast, css(mix(T(palet.roest), T(palet.aarde), 0.4)));
+  belicht(d, kast, normaal('plat'));
+  omlijn(d, kast, 1);
+  const lap = bibber(d, rechthoek(x0 + 4, y1 - 17, x0 + 10, y1 - 7), 0.4);
+  vul(d, lap, css(mix(PAPIER, T(palet.aarde), 0.3)));
+  omlijn(d, lap, 0.8);
+  // De top: een plankje met drie hoorns naar buiten (opzij en naar voren).
+  vul(d, top, css(mix(T(palet.hout), T(palet.aarde), 0.2)));
+  omlijn(d, top, 1.1);
+  const metaal = mix(T(palet.beton), T(palet.roest), 0.35);
+  const hoorns: [number, Kant][] = [
+    [-Math.PI / 2, 'y-'],
+    [Math.PI / 2, 'y+'],
+    [0, 'x+'],
+  ];
+  for (const [hoek, kant] of hoorns) {
+    const c = Math.cos(hoek);
+    const s = Math.sin(hoek);
+    const w = (a: number, b: number): P => [cx + c * a - s * b, s * a + c * b];
+    const hoorn: P[] = [w(5, -2.5), w(19, -7), w(19, 7), w(5, 2.5)];
+    vul(d, hoorn, css(metaal));
+    belicht(d, hoorn, normaal(kant, 0.5));
+    omlijn(d, hoorn, 1);
+    const mond = w(19, 0);
+    const opzij = kant === 'x+';
+    vul(d, ovaal(mond[0], mond[1], opzij ? 2 : 6.5, opzij ? 6.5 : 2, 12), css(ZWART, 0.85));
+  }
+  korrel(d, top, 30);
+}
+
+/**
  * De muurtoren (sinds 0.29.0): een houten platform op vier zware palen, midden op de muur. x loopt langs de muur: daar
  * komt de loopbrug in en uit (open). Aan de twee buitenkanten (y) een borstwering. Een korte slagschaduw: hij is hoger
  * dan de muur. Geen dak: wie erop staat, zie je.
@@ -868,6 +951,7 @@ const SCHILDERS: Record<GeschilderdSoort, (d: Doek, g: Vak) => void> = {
   werkplaats,
   barak,
   muurtoren,
+  omroepmast,
 };
 
 const ZAAD: Record<GeschilderdSoort, number> = {
@@ -882,6 +966,7 @@ const ZAAD: Record<GeschilderdSoort, number> = {
   werkplaats: 97,
   barak: 101,
   muurtoren: 107,
+  omroepmast: 113,
 };
 
 /** De vrije strook vóór de ingang van een soort (de uitkijktoren en de opslag hebben er geen). */
@@ -889,7 +974,7 @@ function strookVan(soort: GeschilderdSoort): number {
   if (soort === 'tent') return instellingen.tent.ingangStrook;
   if (soort === 'kist' || soort === 'proviand') return instellingen.proviand.ingangStrook;
   if (soort === 'wapenkamer') return instellingen.wapenkamer.ingangStrook;
-  if (soort === 'opslag' || soort === 'uitkijktoren' || soort === 'muurtoren') return 0;
+  if (soort === 'opslag' || soort === 'uitkijktoren' || soort === 'muurtoren' || soort === 'omroepmast') return 0;
   return instellingen.taken.ingangStrook;
 }
 
@@ -909,7 +994,7 @@ export function gebouwPlaatje(scene: Phaser.Scene, soort: GeschilderdSoort, hoek
   const sleutel = `gebouw-${soort}-${(voor ? 1 : 0) + (spiegel ? 2 : 0)}`;
   const { diep, breed } = maatVan(soort);
   const strook = strookVan(soort);
-  const marge = soort === 'uitkijktoren' ? 46 : 12;
+  const marge = soort === 'uitkijktoren' ? 46 : soort === 'omroepmast' ? 56 : 12;
   const rechts = Math.max(marge, strook + 4);
   const w = marge + diep + rechts;
   const h = marge * 2 + breed;

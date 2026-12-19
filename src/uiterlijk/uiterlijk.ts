@@ -221,6 +221,8 @@ export interface Uiterlijk {
   houtTeller(scene: Phaser.Scene, getal: Phaser.GameObjects.Text): Teller;
   /** De teller voor steen (sinds 0.26.0). */
   steenTeller(scene: Phaser.Scene, getal: Phaser.GameObjects.Text): Teller;
+  /** De teller voor schroot (sinds 0.32.0). */
+  schrootTeller(scene: Phaser.Scene, getal: Phaser.GameObjects.Text): Teller;
   /** De lappen-teller (B5): een stapeltje opgevouwen lappen stof. */
   lappenTeller(scene: Phaser.Scene, getal: Phaser.GameObjects.Text): Teller;
   /** Eén lap stof (B5), klein, bijvoorbeeld als hij naar een tent vliegt. Midden in (0, 0). */

@@ -61,6 +61,7 @@ import type { Zombie } from '../figuren/Zombie';
 import type { Buit, Taken, WerkStap } from './Taken';
 import { baanIn, isNachtBaan, isWerkplek, type Baan } from './taaksoort';
 import { landschap } from './landschap';
+import { werkTempo } from './omroep';
 import { maatVan } from './gebouwMaat';
 import { teksten } from '../teksten/taal';
 import type { BewaardeOverlevende } from './bewaren';
@@ -156,6 +157,14 @@ export interface Overlevende {
   radio: boolean;
   /** Een wachter die 's nachts boven in zijn uitkijktoren staat (sinds 0.31.0): veilig, zombies lopen eronder door. */
   inToren: boolean;
+  /**
+   * Het alarm van de omroepmast ging (sinds 0.32.0): hij is wakker en vecht mee tot de ochtend, zoals een bewaker (bij
+   * het vuur, tenzij de speler hem ergens anders heen stuurt).
+   */
+  alarm: boolean;
+  /** Door het alarm gewekt (hij sliep): de dag erna is hij moe en loopt en werkt hij langzamer (verborgen). */
+  gewekt: boolean;
+  moe: boolean;
   /** Dagwerk: wat hij nu doet, en voor welke bouwtekening (bouwer). */
   werk: WerkStap | null;
   voor: Bouwwerk | null;
@@ -383,7 +392,7 @@ export class Overlevenden {
       x, y, stand: 'wacht', tent, plek, honger: volleBalk(), wilEten: false, naar: 'tent', denk: Math.random() * 0.5, doel: { x, y }, beeld, hongerTeken,
       leven, max: leven, levenBalk, kogels: kogelsDragen, schietKlok: 0, taak: 'thuis', post: null, route: [], opMuur: false, doelZombie: null,
       buiten: 'zit', wachtDagen: 0, handmatig: false, toren: null, omMuur: null, muurKlok: 0, muurDoel: { x: 0, y: 0 }, geenWeg: false,
-      naam: teksten.namen[this.naamTeller++ % teksten.namen.length], werkGebouw: null, gepland: undefined, slaapt: false, bijl: false, pistool: false, radio: false, inToren: false,
+      naam: teksten.namen[this.naamTeller++ % teksten.namen.length], werkGebouw: null, gepland: undefined, slaapt: false, bijl: false, pistool: false, radio: false, inToren: false, alarm: false, gewekt: false, moe: false,
       werk: null, voor: null, herstel: null, stammen: 0, steen: 0, lappen: 0, buit: null, drager: null, dragerStammen: 0, dragerBijl: null, vastKlok: 0, vastBest: Infinity, vastDoel: { x: 0, y: 0 }, overslaan: new Set(),
       voortgang: nieuweVoortgang(x, y), vlucht: null,
     };
@@ -427,6 +436,10 @@ export class Overlevenden {
     for (const o of this.lijst) {
       if (o.stand !== 'wacht') {
         o.wilEten = true;
+        // Het alarm is voorbij (sinds 0.32.0); wie erdoor gewekt werd, is vandaag moe (verborgen).
+        o.alarm = false;
+        o.moe = o.gewekt;
+        o.gewekt = false;
         // Een nieuwe dag: wat gisteren onbereikbaar was, probeert hij opnieuw (sinds 0.23.0).
         o.overslaan.clear();
         // Wie 's nachts sliep (iedereen behalve de bewakers en de wachters), wordt wakker: een geplande taak gaat nu in
@@ -462,6 +475,8 @@ export class Overlevenden {
     // naar hun tent om te slapen.
     for (const o of this.lijst) {
       if (o.stand === 'wacht') continue;
+      // Wie gisteren gewekt werd, heeft nu geslapen (sinds 0.32.0).
+      o.moe = false;
       if (isNachtBaan(this.baan(o))) this.pasToe(o);
       o.werk = null;
       o.voor = null;
@@ -484,6 +499,44 @@ export class Overlevenden {
     for (const o of this.lijst) if (heeftHonger(o.honger)) honger++;
     this.verdeelPosten();
     return honger;
+  }
+
+  /**
+   * Het alarm van de omroepmast (sinds 0.32.0, deel G): iedereen in het kamp wordt wakker en vecht mee tot de ochtend,
+   * bij het vuur. Wie sliep (dagwerkers en wie geen taak heeft), is gewekt: de dag erna werkt hij langzamer. Wachters
+   * komen uit hun toren naar het vuur. Bewakers blijven op hun post. Zonder wapenkamer krijgt wie nu gaat vechten zijn
+   * voorraadje kogels voor deze nacht (zoals een bewaker); met een wapenkamer vult hij daar aan als hij niets heeft.
+   * Geeft hoeveel er opstonden.
+   */
+  alarm(): number {
+    const vechters = this.lijst.filter((o) => o.stand !== 'wacht' && o.leven > 0 && !o.alarm && this.baan(o) !== 'bewaker');
+    const kogels = !this.wapenkamer();
+    vechters.forEach((o, i) => {
+      o.alarm = true;
+      if (!isNachtBaan(this.baan(o))) o.gewekt = true;
+      this.zetSlaap(o, false);
+      this.uitToren(o);
+      o.werk = null;
+      o.voor = null;
+      o.naar = 'tent';
+      o.handmatig = false;
+      o.taak = 'vuur';
+      o.post = null;
+      o.route = [];
+      o.doelZombie = null;
+      o.stand = 'loopt';
+      o.denk = 0;
+      const p = this.vuurPost(i + 0.5, vechters.length);
+      o.doel.x = p.x;
+      o.doel.y = p.y;
+      if (kogels) o.kogels = Math.max(o.kogels, instellingen.overlevenden.kogelsDragen);
+    });
+    return vechters.length;
+  }
+
+  /** Vecht hij vannacht (een bewaker, of iemand die door het alarm opstond)? */
+  private vecht(o: Overlevende): boolean {
+    return this.isNacht && (o.alarm || this.baan(o) === 'bewaker');
   }
 
   /**
@@ -953,7 +1006,7 @@ export class Overlevenden {
     let beste: Overlevende | null = null;
     let afstand = bereik;
     for (const o of this.lijst) {
-      if (o.stand === 'wacht' || o.slaapt || (alleenBewakers && this.baan(o) !== 'bewaker')) continue;
+      if (o.stand === 'wacht' || o.slaapt || (alleenBewakers && this.baan(o) !== 'bewaker' && !o.alarm)) continue;
       const d = Math.hypot(o.x - p.x, o.y - p.y);
       if (d <= afstand) {
         afstand = d;
@@ -1028,8 +1081,9 @@ export class Overlevenden {
     o.leven = Math.max(0, o.leven - schade);
     o.levenBalk.zet(o.leven / o.max);
     o.levenBalk.beeld.setVisible(true);
-    // Wie niet vecht (alles behalve een bewaker 's nachts), rent weg (sinds 0.24.1).
-    if (van && o.leven > 0 && !(this.isNacht && this.baan(o) === 'bewaker')) this.vlucht(o, van);
+    // Wie niet vecht (alles behalve een bewaker 's nachts, en sinds 0.32.0 wie door het alarm opstond), rent weg
+    // (sinds 0.24.1).
+    if (van && o.leven > 0 && !this.vecht(o)) this.vlucht(o, van);
   }
 
   /**
@@ -1183,6 +1237,7 @@ export class Overlevenden {
         wachtDagen: o.wachtDagen, honger: { balk: o.honger.balk, leeg: o.honger.leeg }, wilEten: o.wilEten, leven: o.leven,
         kogels: o.kogels, werk: plekVan(o.werkGebouw), gepland: o.gepland === undefined ? -2 : plekVan(o.gepland),
         bijl: o.bijl, pistool: o.pistool, stammen: o.stammen, lappen: o.lappen, steen: o.steen, radio: o.radio || undefined,
+        gewekt: o.gewekt || undefined, moe: o.moe || undefined,
       });
     }
     return uit;
@@ -1226,6 +1281,8 @@ export class Overlevenden {
         o.bijl = s.bijl;
         o.pistool = s.pistool;
         o.radio = s.radio === true;
+        o.gewekt = s.gewekt === true;
+        o.moe = s.moe === true;
         o.stammen = s.stammen;
         o.steen = s.steen ?? 0;
         o.lappen = s.lappen;
@@ -1288,8 +1345,8 @@ export class Overlevenden {
         }
         // Schieten (alleen 's nachts, op het doel dat hij koos): elk beeld de klok, maar alleen een afstand per schot.
         o.schietKlok = Math.max(0, o.schietKlok - dt);
-        // (Sinds 0.21.0 alleen de bewakers.)
-        if (nacht && this.baan(o) === 'bewaker') this.werkSchietenBij(o);
+        // (Sinds 0.21.0 alleen de bewakers; sinds 0.32.0 ook wie door het alarm opstond.)
+        if (nacht && this.vecht(o)) this.werkSchietenBij(o);
       }
       // Wachtenden (nog niet gerekruteerd): naar het vuur lopen, zitten, of weggaan.
       if (o.stand === 'wacht') {
@@ -1302,11 +1359,13 @@ export class Overlevenden {
         continue;
       }
       // Lopen: elk beeld (alleen wie loopt). Komt hij aan bij de proviand, dan eet hij (als er eten is).
-      const aan = o.stand === 'loopt' && this.loop(o, dt, snelheid);
+      // (Wie door het alarm gewekt werd, loopt en werkt de dag erna langzamer; sinds 0.32.0, verborgen.)
+      const tempo = werkTempo(o.moe);
+      const aan = o.stand === 'loopt' && this.loop(o, dt, snelheid * tempo);
       if (aan && o.taak === 'kogels') this.vulAan(o);
       if (aan && o.naar === 'radio') this.pakRadio(o);
       // Een wachter die 's nachts bij zijn toren aankomt, klimt er meteen in (sinds 0.31.0).
-      if (aan && nacht && this.baan(o) === 'wachter') this.naarUitkijk(o);
+      if (aan && nacht && this.baan(o) === 'wachter' && !o.alarm) this.naarUitkijk(o);
       if (aan && o.naar === 'proviand') {
         if (this.proviand.pak()) {
           eet(o.honger);
@@ -1342,7 +1401,7 @@ export class Overlevenden {
       // Dagwerk (sinds 0.21.0): op de plek van zijn stap loopt het klokje (hakken, oppakken, looten, ...).
       if (!nacht && o.werk && this.taken) {
         if (aan) this.taken.stap(o, 0);
-        else if (o.stand === 'thuis') this.taken.stap(o, dt);
+        else if (o.stand === 'thuis') this.taken.stap(o, dt * tempo);
       }
       if (o.stammen !== o.dragerStammen) this.zetRug(o);
       if (o.drager) o.drager.setRotation(o.beeld.rotation);
@@ -1485,8 +1544,19 @@ export class Overlevenden {
     const nodig = instellingen.overlevenden.kogelsDragen - o.kogels;
     if (nodig > 0) o.kogels += this.neemKogels(nodig, o);
     if (o.kogels <= 0 && this.wapenkamer()) return;
-    o.taak = o.post ? 'post' : 'thuis';
-    o.route = o.post ? this.routeNaarPost(o) : [];
+    // Terug naar zijn post op de muur; zonder post (sinds 0.32.0) terug naar het vuur (eerder ging hij dan slapen).
+    if (o.post) {
+      o.taak = 'post';
+      o.route = this.routeNaarPost(o);
+    } else {
+      o.taak = this.isNacht ? 'vuur' : 'thuis';
+      o.route = [];
+      if (this.isNacht) {
+        const p = this.vuurPost(this.lijst.indexOf(o), this.lijst.length);
+        o.doel.x = p.x;
+        o.doel.y = p.y;
+      }
+    }
     o.stand = 'loopt';
   }
 
@@ -1500,11 +1570,12 @@ export class Overlevenden {
     // Sinds 0.21.0: alleen bewakers verdedigen 's nachts; de rest slaapt in zijn tent.
     const baan = this.baan(o);
     // Een wachter (sinds 0.31.0) staat 's nachts boven in zijn uitkijktoren (of loopt erheen).
-    if (!magEten && baan === 'wachter') {
+    if (!magEten && baan === 'wachter' && !o.alarm) {
       this.naarUitkijk(o);
       return;
     }
-    if (!magEten && baan === 'bewaker') {
+    // (Sinds 0.32.0 ook wie door het alarm van de omroepmast opstond: die vecht mee zoals een bewaker.)
+    if (!magEten && (baan === 'bewaker' || o.alarm)) {
       // 's Nachts: kogels op? Dan naar de wapenkamer (eerst de muur af); zonder wapenkamer kan hij niet aanvullen
       // en blijft hij op zijn plek. Anders een doel kiezen (de gedeelde manier).
       const plek = o.kogels <= 0 && o.taak !== 'kogels' ? this.wapenkamerPlek(o) : null;
