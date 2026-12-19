@@ -220,6 +220,7 @@ export const instellingen = {
     tikBereik: 40, //       zo dicht bij een taakgebouw moet je tikken om het aanstel-bord te openen (schermpunten)
     hakAfstand: 520, //     een houthakker hakt bomen binnen deze afstand van zijn hut
     hakSlagSeconden: 0.9, // zo vaak slaat een houthakker met zijn bijl (de held: 1,5 slag per seconde)
+    maxNaam: 14, //        zo lang mag de naam van een overlevende zijn (sinds 0.23.0)
     draagStammen: 2, //     zoveel stammen draagt een houthakker of bouwer tegelijk (zoals de held aan het begin)
     legSeconden: 0.4, //    zo lang duurt één stam (of lap) neerleggen
     lootSeconden: 3, //     zo lang doorzoekt een looter een lichaam (zoals de held)
@@ -227,6 +228,7 @@ export const instellingen = {
     bereik: 34, //          zo dicht moet een werker bij iets staan om het te pakken of neer te leggen
     vastSeconden: 1.5, //   komt een werker zo lang niet verder, dan is hij er (binnen bijnaAfstand) of slaat hij dit doel over
     bijnaAfstand: 90,
+    vastVooruit: 6, //      zoveel moet een werker in vastSeconden dichter bij zijn doel komen, anders loopt hij vast (sinds 0.23.0)
   },
 
   opslag: {

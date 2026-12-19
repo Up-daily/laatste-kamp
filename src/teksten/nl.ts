@@ -162,6 +162,8 @@ export const teksten = {
     bijlen: (n: number) => `hakbijlen: ${n}`,
     geenWapen: 'geen wapen',
     sluiten: 'Sluiten',
+    geenTaak: 'geen taak',
+    naam: 'Naam',
   },
   /** Namen van overlevenden (sinds 0.21.0), om ze op het aanstel-bord uit elkaar te houden. */
   namen: ['Ada', 'Bram', 'Cor', 'Dina', 'Eef', 'Frits', 'Gijs', 'Hanna', 'Ivo', 'Joke', 'Kees', 'Lot', 'Mats', 'Noor', 'Otto', 'Pien', 'Rik', 'Sem', 'Tess', 'Wim'],

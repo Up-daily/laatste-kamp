@@ -33,19 +33,23 @@ describe('taken', () => {
     expect(ov.stelAan(mensen[2], hut)).toBe(true);
   });
 
-  test('een nieuwe taak gaat pas in na het slapen (dagwerk: na de nacht)', async () => {
+  test('een wissel van taak gaat pas in na het slapen (dagwerk: na de nacht)', async () => {
     const { t, ov, mensen } = await kamp();
     const post = bouwMeteen(t, 'verzamelpost', 300);
+    const hut = bouwMeteen(t, 'houthakkershut', -300);
     const o = mensen[0];
+    // Nog geen taak: hij begint meteen (sinds 0.23.0).
+    expect(ov.stelAan(o, hut)).toBe(true);
+    expect(ov.baan(o)).toBe('houthakker');
+    // Een wissel: nog dezelfde dag blijft hij houthakker.
     expect(ov.stelAan(o, post)).toBe(true);
-    // Nog dezelfde dag: nog geen looter.
     t.stap(30);
-    expect(ov.baan(o)).toBe(null);
+    expect(ov.baan(o)).toBe('houthakker');
     expect(o.gepland).toBe(post);
     // De nacht: hij slaapt. De ochtend erna is hij looter.
     t.spel.startNacht();
     t.stap(60 * 8);
-    expect(ov.baan(o)).toBe(null);
+    expect(ov.baan(o)).toBe('houthakker');
     t.spel.nachtKlaar();
     t.stap(5);
     t.spel.naarDag();

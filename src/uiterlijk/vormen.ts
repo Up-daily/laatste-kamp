@@ -914,6 +914,15 @@ function maakTexturen(scene: Phaser.Scene): void {
   }
 }
 
+/** Het getekende pistool (in het vakje, en sinds 0.23.0 op het barakbord), rond (0, 0), ongeveer 26 breed. */
+export function tekenPistool(plaatje: Phaser.GameObjects.Graphics): Phaser.GameObjects.Graphics {
+  plaatje.fillStyle(palet.beton.getal, 1).fillRect(-13, -9, 24, 7).fillRect(-13, -2, 9, 3);
+  plaatje.fillStyle(palet.hout.getal, 1).fillRect(-13, 0, 8, 12);
+  plaatje.lineStyle(1.5, palet.nachtzwart.getal, 1).strokeRect(-13, -9, 24, 7).strokeRect(-13, 0, 8, 12);
+  plaatje.lineStyle(1.5, palet.beton.getal, 1).strokeRect(-4, -1, 5, 5);
+  return plaatje;
+}
+
 export const vormen: Uiterlijk = {
   grond(scene, breedte, hoogte, vakje) {
     // Gras over de hele kaart: één herhaald plaatje (snel, ook op oude telefoons).
@@ -1564,10 +1573,7 @@ export const vormen: Uiterlijk = {
         const naam = voorwerp === 'mes' ? 'mes' : 'hakbijl';
         foto.setTexture(icoonTextuur(scene, naam, fotoMaat * vergroting * scherm.scherpte)).setDisplaySize(fotoMaat, fotoMaat).setVisible(true);
       } else if (voorwerp === 'pistool') {
-        plaatje.fillStyle(palet.beton.getal, 1).fillRect(-13, -9, 24, 7).fillRect(-13, -2, 9, 3);
-        plaatje.fillStyle(palet.hout.getal, 1).fillRect(-13, 0, 8, 12);
-        plaatje.lineStyle(1.5, palet.nachtzwart.getal, 1).strokeRect(-13, -9, 24, 7).strokeRect(-13, 0, 8, 12);
-        plaatje.lineStyle(1.5, palet.beton.getal, 1).strokeRect(-4, -1, 5, 5);
+        tekenPistool(plaatje);
       } else {
         // Leeg: twee dichtgetimmerde planken.
         plaatje.lineStyle(4, palet.hout.getal, 0.7).lineBetween(-14, -10, 14, 10).lineBetween(-14, 10, 14, -10);

@@ -143,3 +143,40 @@ function plaats(veld: HTMLElement, vlak: Vlak): void {
   veld.style.width = `${Math.round(vlak.breedte)}px`;
   veld.style.height = `${Math.round(vlak.hoogte)}px`;
 }
+
+/**
+ * Eén los naamvak (sinds 0.23.0, voor de naam van een overlevende), in dezelfde stijl als de feedbackvakken. Enter of
+ * ergens anders tikken: klaar met typen.
+ */
+export class Naamveld {
+  readonly veld: HTMLInputElement;
+
+  constructor(max: number) {
+    zetStijl();
+    this.veld = document.createElement('input');
+    this.veld.className = KLASSE;
+    this.veld.type = 'text';
+    this.veld.maxLength = max;
+    this.veld.autocomplete = 'off';
+    this.veld.spellcheck = false;
+    this.veld.setAttribute('autocapitalize', 'words');
+    this.veld.setAttribute('enterkeyhint', 'done');
+    this.veld.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') this.veld.blur();
+    });
+    this.veld.style.display = 'none';
+    this.veld.addEventListener('blur', () => window.scrollTo(0, 0));
+    document.body.appendChild(this.veld);
+  }
+
+  toon(vlak: Vlak, waarde: string): void {
+    this.veld.value = waarde;
+    plaats(this.veld, vlak);
+    this.veld.style.display = 'block';
+  }
+
+  verberg(): void {
+    if (document.activeElement === this.veld) this.veld.blur();
+    this.veld.style.display = 'none';
+  }
+}
