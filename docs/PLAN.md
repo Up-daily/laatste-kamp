@@ -529,6 +529,7 @@ Hier is alleen gelezen; er is niets gerepareerd. De volledige uitleg staat in he
   - **Uitlezen:** `npm run feedback` zet alles in `_verslag/FEEDBACK.md` (nieuwste bovenaan), met een leessleutel die alleen in Cloudflare en in een eigen geheimenbestand staat.
   - **Tests:** `tests/feedback.test.ts` (lengte, lege naam, wachtrij, spamgrens, uitlezen met sleutel).
 - Versie 0.23.0: overlevenden, taken, voorraad en schieten bijgesteld. Gebouwd in delen A tot en met D.
+- Versie 0.23.1: een korte tik op het wapenvakje werkt meteen vanaf de start (had de held nog niets anders vast, dan pakt hij het volgende wapen).
   - **Looter loopt nooit vast:** hij kijkt of hij dichter bij zijn doel komt (`taken.vastVooruit`, `taken.vastSeconden`); zo niet, dan slaat hij dat doel die dag over. Wat hij nergens kwijt kan (proviand vol, geen wapenkamer of alle wapenkamers vol), laat hij in het lichaam liggen.
   - **Houthakker:** draagt 2 stammen zichtbaar op zijn rug en zwaait zichtbaar met zijn bijl.
   - **Naambord:** tik overdag op een overlevende: zijn naam (aan te passen, hooguit `taken.maxNaam` tekens) en waar hij werkt, of "geen taak". 's Nachts blijft een tik "kiezen en verplaatsen".

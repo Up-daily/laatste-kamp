@@ -256,13 +256,24 @@ export class Held {
     return true;
   }
 
-  /** Korte tik op het vakje: weer pakken wat hij hiervoor vasthad. Geeft false als dat niet kan. */
+  /**
+   * Korte tik op het vakje: weer pakken wat hij hiervoor vasthad. Had hij nog niets anders vast (net begonnen), dan
+   * pakt hij het volgende wat hij heeft, zodat een tik ook meteen werkt. Geeft false als het niet kan.
+   */
   wisselTerug(): boolean {
     const terug = this.vorige;
-    if (!terug) return false;
-    // Een leeg pistool pakken heeft geen zin: dan zou hij meteen weer het mes nemen.
-    if (wapens[terug].soort === 'schiet' && this.kogels <= 0) return false;
-    return this.kies(terug);
+    if (terug && this.heeft(terug) && this.kanPakken(terug)) return this.kies(terug);
+    const start = this.spullen.indexOf(this.gekozen);
+    for (let stap = 1; stap < this.spullen.length; stap++) {
+      const naam = this.spullen[(start + stap) % this.spullen.length];
+      if (this.kanPakken(naam)) return this.kies(naam);
+    }
+    return false;
+  }
+
+  /** Een leeg pistool pakken heeft geen zin: dan zou hij meteen weer het mes nemen. */
+  private kanPakken(naam: WapenNaam): boolean {
+    return !(wapens[naam].soort === 'schiet' && this.kogels <= 0);
   }
 
   /** Heeft hij dit? */
