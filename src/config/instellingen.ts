@@ -424,6 +424,19 @@ export const instellingen = {
   landschap: {
     heuvelBereik: 1.35, //  vanaf een heuvel schiet de held (en een bewaker) zoveel keer zo ver (verborgen regel)
     verschijnRand: 28, //   zo ver van rivier en berg verschijnen zombies minstens
+    muurDiepte: 14, //      een muur die tegen een berg of rivier aan komt, loopt zo ver erin door (geen gat, sinds 0.26.0)
+  },
+
+  /**
+   * Een brug (sinds 0.26.0) over de rivier: van hout, iedereen kan erover (zombies ook). Het midden ligt boven het
+   * water, beide uiteinden op het droge. Zombies die erover lopen, slaan hem langzaam kapot; herstellen kan zoals een muur.
+   */
+  brug: {
+    lengte: 256, //       zo lang (van oever tot oever; de rivier is 2 tot 3 vakjes breed)
+    breedte: 64, //       zo breed
+    hout: 24, //          zoveel hout (drie stukken muur)
+    leven: 240, //        zoveel leven (twee stukken muur)
+    trapSchade: 2, //     zoveel schade per seconde per zombie die erover loopt
   },
 
   /**

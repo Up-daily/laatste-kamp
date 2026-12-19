@@ -335,6 +335,15 @@ export class Zombies {
       this.tenten?.duwWeg(z, straal);
       // Niet door rivier of berg (sinds 0.26.0).
       landschap.duwUit(z, straal);
+      // Over een brug lopen slaat hem langzaam kapot (sinds 0.26.0): één klap per seconde, niet elk beeld.
+      if (schadeAan && this.muren && landschap.aantalBruggen > 0 && landschap.opBrug(z.x, z.y)) {
+        z.brugKlok += dt;
+        if (z.brugKlok >= 1) {
+          z.brugKlok -= 1;
+          const brug = this.muren.brugOp(z.x, z.y);
+          if (brug) this.muren.raak(brug, instellingen.brug.trapSchade);
+        }
+      }
       const dx = z.x - vuur.x;
       const dy = z.y - vuur.y;
       const afstand = Math.sqrt(dx * dx + dy * dy);

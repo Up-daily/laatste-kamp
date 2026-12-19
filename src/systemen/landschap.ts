@@ -190,6 +190,30 @@ export class Landschap implements VerschijnVerbod {
     return this.vakHard(vx - 1, vy) && this.vakHard(vx + 1, vy) && this.vakHard(vx, vy - 1) && this.vakHard(vx, vy + 1);
   }
 
+  /** Het dichtstbijzijnde punt van een hard vakje (rivier zonder brug, of berg) binnen `max` beeldpunten, of null. */
+  dichtstbijHard(x: number, y: number, max: number): Punt | null {
+    const vak = this.vak;
+    const x0 = Math.floor((x - max) / vak);
+    const x1 = Math.floor((x + max) / vak);
+    const y0 = Math.floor((y - max) / vak);
+    const y1 = Math.floor((y + max) / vak);
+    let beste: Punt | null = null;
+    let besteD = max * max;
+    for (let vy = y0; vy <= y1; vy++) {
+      for (let vx = x0; vx <= x1; vx++) {
+        if (!this.vakHard(vx, vy)) continue;
+        const kx = Math.max(vx * vak, Math.min((vx + 1) * vak, x));
+        const ky = Math.max(vy * vak, Math.min((vy + 1) * vak, y));
+        const d = (kx - x) ** 2 + (ky - y) ** 2;
+        if (d <= besteD) {
+          besteD = d;
+          beste = { x: kx, y: ky };
+        }
+      }
+    }
+    return beste;
+  }
+
   /** Het midden van het dichtstbijzijnde vakje dat niet hard is (in ringen om het punt heen), of null. */
   dichtstbijVrij(x: number, y: number): Punt | null {
     const vx = Math.floor(x / this.vak);

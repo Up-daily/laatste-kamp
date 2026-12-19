@@ -260,7 +260,73 @@ function huisDetails(ctx: CanvasRenderingContext2D, soort: TaakSoort, m: number)
   }
 }
 
-function bouwTextuur(scene: Phaser.Scene, soort: 'muur' | 'opslag' | 'tent' | 'proviand' | HuisSoort | 'poort' | 'fakkel', stijl: PoortStijl): string {
+/**
+ * Een brug (sinds 0.26.0), van boven gezien: dwarse planken (iets ongelijk, in twee houtkleuren), aan beide kanten een
+ * leuning op palen, en een schaduw op het water. Als tekening: een blauw (of rood) vlak met stippellijn en een paar
+ * plankstrepen. Eén keer per stijl getekend.
+ */
+function brugTextuur(scene: Phaser.Scene, stijl: PoortStijl): string {
+  const sleutel = `${BOUW}-brug-${stijl}`;
+  if (scene.textures.exists(sleutel)) return sleutel;
+  const marge = 3;
+  const { lengte, breedte } = instellingen.brug;
+  const doek = scene.textures.createCanvas(sleutel, (lengte + marge * 2) * FIJN, (breedte + marge * 2) * FIJN);
+  if (!doek) return sleutel;
+  const ctx = doek.getContext();
+  ctx.scale(FIJN, FIJN);
+  ctx.translate(marge, marge);
+  const plank = 10;
+  if (stijl === 'plan' || stijl === 'fout') {
+    const kleur = stijl === 'plan' ? palet.blauwdruk : palet.roest;
+    ctx.fillStyle = doorzichtig(kleur, 0.42);
+    ctx.fillRect(0, 0, lengte, breedte);
+    ctx.strokeStyle = doorzichtig(kleur, 0.7);
+    ctx.lineWidth = 1;
+    for (let x = plank; x < lengte; x += plank * 2) {
+      ctx.beginPath();
+      ctx.moveTo(x, 4);
+      ctx.lineTo(x, breedte - 4);
+      ctx.stroke();
+    }
+    ctx.strokeStyle = doorzichtig(kleur, 1);
+    ctx.lineWidth = 2;
+    ctx.setLineDash([3, 2]);
+    ctx.strokeRect(1, 1, lengte - 2, breedte - 2);
+    ctx.setLineDash([]);
+  } else {
+    // Schaduw op het water (licht van linksboven).
+    ctx.fillStyle = doorzichtig(palet.nachtzwart, 0.4);
+    ctx.fillRect(3, 4, lengte, breedte);
+    // Dwarse planken.
+    let zaad = 7;
+    const toeval = () => ((zaad = (zaad * 16807) % 2147483647) / 2147483647);
+    for (let x = 0; x < lengte; x += plank) {
+      const scheef = (toeval() - 0.5) * 2;
+      ctx.fillStyle = toeval() < 0.5 ? palet.hout.hex : meng(palet.hout, palet.aarde, 0.35);
+      ctx.fillRect(x, 5 + scheef, plank - 1, breedte - 10);
+      ctx.fillStyle = doorzichtig(palet.nachtzwart, 0.25);
+      ctx.fillRect(x + plank - 2, 5 + scheef, 1, breedte - 10);
+      ctx.fillStyle = doorzichtig(palet.oudPapier, 0.1);
+      ctx.fillRect(x, 5 + scheef, plank - 1, 1.5);
+    }
+    // Leuningen op palen aan beide kanten.
+    for (const y of [2, breedte - 6]) {
+      ctx.fillStyle = meng(palet.hout, palet.nachtzwart, 0.35);
+      ctx.fillRect(0, y, lengte, 4);
+      ctx.fillStyle = doorzichtig(palet.oudPapier, 0.12);
+      ctx.fillRect(0, y, lengte, 1);
+      for (let x = 4; x < lengte; x += 42) {
+        ctx.fillStyle = meng(palet.hout, palet.nachtzwart, 0.55);
+        ctx.fillRect(x, y - 1.5, 6, 7);
+      }
+    }
+  }
+  doek.refresh();
+  return sleutel;
+}
+
+function bouwTextuur(scene: Phaser.Scene, soort: 'muur' | 'opslag' | 'tent' | 'proviand' | HuisSoort | 'poort' | 'fakkel' | 'brug', stijl: PoortStijl): string {
+  if (soort === 'brug') return brugTextuur(scene, stijl);
   const sleutel = `${BOUW}-${soort}-${stijl}`;
   if (scene.textures.exists(sleutel)) return sleutel;
   const marge = 3;

@@ -10,6 +10,17 @@ export interface Nieuws {
 
 export const nieuws: readonly Nieuws[] = [
   {
+    versie: '0.26.2',
+    nl: [
+      'Een muur tegen een berg of de rivier sluit zonder gat aan. Muur plus berg of rivier is ook een dichte ommuring.',
+      'Nieuw op het bouwbord: de brug (hout). Iedereen kan erover, zombies ook, en ze slaan hem langzaam kapot.',
+    ],
+    en: [
+      'A wall against a mountain or the river closes without a gap. Wall plus mountain or river also counts as a closed ring.',
+      'New on the build board: the bridge (wood). Everyone can cross it, zombies too, and they slowly smash it.',
+    ],
+  },
+  {
     versie: '0.26.1',
     nl: [
       'Zombies zoeken hun weg: om de rivier, bergen en gebouwen heen, naar een opening of open poort.',
