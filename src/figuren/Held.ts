@@ -20,6 +20,7 @@ import { uiterlijk, type HeldBeeld, type KleineBalk } from '../uiterlijk/uiterli
 import { besturing } from '../systemen/invoer';
 import { lichtOp } from '../stijl/gevoel';
 import type { Bos } from '../systemen/Bos';
+import { landschap } from '../systemen/landschap';
 
 interface Punt {
   x: number;
@@ -479,6 +480,8 @@ export class Held {
     this.muren?.duwWeg(this, straal);
     // Niet door een tent.
     this.tenten?.duwWeg(this, straal);
+    // Niet door rivier of berg (sinds 0.26.0).
+    landschap.duwUit(this, straal);
 
     // Niet door het kampvuur: duw hem terug naar de rand ervan (zo glijdt hij er langs).
     const dx = this.x - this.vuur.x;

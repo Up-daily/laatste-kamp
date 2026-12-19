@@ -2890,6 +2890,8 @@ export class HudScene extends Phaser.Scene {
         wisOpslag();
         this.toonMelding(teksten.start.gewist);
       }),
+      // Sinds 0.26.0: de held naar de bocht van de rivier.
+      enDicht(t.naarRivier, () => this.spel.naarRivier()),
       enDicht(t.haalbaarheid, () => this.startHaalbaarheid()),
       k(t.etenErbij(instellingen.testmenu.extraEten), () => this.spel.etenErbij(instellingen.testmenu.extraEten)),
       k(t.lappenErbij(instellingen.testmenu.extraLappen), () => this.spel.lappenErbij(instellingen.testmenu.extraLappen)),

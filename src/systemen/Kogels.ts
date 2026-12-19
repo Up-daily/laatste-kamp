@@ -5,6 +5,7 @@ import Phaser from 'phaser';
 import { instellingen } from '../config/instellingen';
 import { uiterlijk, type Laagje } from '../uiterlijk/uiterlijk';
 import type { Zombie } from '../figuren/Zombie';
+import { landschap } from './landschap';
 
 interface Kogel {
   beeld: Laagje;
@@ -83,7 +84,8 @@ export class Kogels {
       const tot = getroffen ? dichtst : stap;
       const ex = k.x + dx * tot;
       const ey = k.y + dy * tot;
-      if ((muren && muren.muurTussen(k.x, k.y, ex, ey)) || (gebouwen && gebouwen.gebouwTussen(k.x, k.y, ex, ey))) {
+      // Niet door een berg, ook niet vanaf de muur; over de rivier wel (sinds 0.26.0).
+      if ((muren && muren.muurTussen(k.x, k.y, ex, ey)) || (gebouwen && gebouwen.gebouwTussen(k.x, k.y, ex, ey)) || landschap.bergTussen(k.x, k.y, ex, ey)) {
         this.weg(k);
         continue;
       }

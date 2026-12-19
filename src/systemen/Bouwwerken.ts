@@ -42,6 +42,7 @@ import type { VastDeel } from './vastVlak';
 import { type Gedraaid, wereld, omhulsel, midden, totGedraaid, totIngang, lijnLokaal, eigenVlak, raken } from './draai';
 import { isHuis, isTaak, type HuisSoort, type TaakSoort } from './taaksoort';
 import type { BewaardStuk } from './bewaren';
+import { landschap } from './landschap';
 
 export type BouwSoort = 'muur' | 'opslag' | 'tent' | 'proviand' | HuisSoort | 'fakkel';
 /**
@@ -710,6 +711,7 @@ export class Bouwwerken implements VerschijnVerbod {
     const { dikte, minHoek } = instellingen.muur;
     const half = dikte / 2;
     if (!this.kamp.binnenBouwgrens(s.ax, s.ay) || !this.kamp.binnenBouwgrens(s.bx, s.by)) return false;
+    if (this.muurInLandschap(s)) return false;
     if (totLijn(this.vuur.x, this.vuur.y, s.ax, s.ay, s.bx, s.by).d < instellingen.kampvuur.botsStraal + vuurAfstand + half) return false;
     if (this.opBoom((x, y) => totLijn(x, y, s.ax, s.ay, s.bx, s.by).d, half, s)) return false;
     const sa = puntSleutel(s.ax, s.ay);
@@ -761,6 +763,32 @@ export class Bouwwerken implements VerschijnVerbod {
     for (const o of ookNieuw) if (!passen(o)) return false;
     for (const g of this.extraBezet()) if (lijnTotGedraaid(s, g) < half + 2) return false;
     return true;
+  }
+
+  /** Ligt dit stuk muur (met zijn dikte) in de rivier of op een berg (sinds 0.26.0)? */
+  private muurInLandschap(s: Vorm): boolean {
+    const half = instellingen.muur.dikte / 2;
+    const lengte = Math.hypot(s.bx - s.ax, s.by - s.ay);
+    const stappen = Math.max(1, Math.ceil(lengte / 8));
+    for (let i = 0; i <= stappen; i++) {
+      const t = i / stappen;
+      if (landschap.raaktHard(s.ax + (s.bx - s.ax) * t, s.ay + (s.by - s.ay) * t, half)) return true;
+    }
+    return false;
+  }
+
+  /** Ligt dit gebouw (gedraaid) ergens in de rivier of op een berg (sinds 0.26.0)? Om de 12 beeldpunten gekeken. */
+  private gebouwInLandschap(g: Gedraaid): boolean {
+    const stap = 12;
+    const nx = Math.max(1, Math.ceil((g.lbx - g.lax) / stap));
+    const ny = Math.max(1, Math.ceil((g.lby - g.lay) / stap));
+    for (let i = 0; i <= nx; i++) {
+      for (let j = 0; j <= ny; j++) {
+        const p = wereld(g.lax + ((g.lbx - g.lax) * i) / nx, g.lay + ((g.lby - g.lay) * j) / ny, g);
+        if (landschap.hard(p.x, p.y)) return true;
+      }
+    }
+    return false;
   }
 
   /** Staat er een boom (die niet omgehakt is) binnen `marge` van de vorm? `afstand` meet tot de vorm. */
@@ -838,6 +866,7 @@ export class Bouwwerken implements VerschijnVerbod {
     if (v.ax < kaartRand || v.ay < kaartRand || v.bx > kaartB - kaartRand || v.by > kaartH - kaartRand) return false;
     // Alles gemeten tegen het gedraaide gebouw zelf (niet tegen het omhulsel), zodat het ook schuin precies klopt.
     if (totGedraaid(this.vuur.x, this.vuur.y, g) < instellingen.kampvuur.botsStraal + instellingen.bouwen.vuurAfstand) return false;
+    if (this.gebouwInLandschap(g)) return false;
     if (this.opBoom((x, y) => totGedraaid(x, y, g), 0, v)) return false;
     for (const o of this.lijst) {
       if (o.soort === 'muur') {

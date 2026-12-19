@@ -8,6 +8,7 @@ import { instellingen } from '../config/instellingen';
 import { scherm } from '../scherm';
 import type { ProviandBeeld, TentBeeld, Uiterlijk, Voorwerp } from './uiterlijk';
 import { isHuis, isTaak, type HuisSoort, type TaakSoort } from '../systemen/taaksoort';
+import { BERG, HEUVEL, RIVIER } from '../systemen/landschap';
 
 const GLOED = 'vormen-gloed';
 const VONK = 'vormen-vonk';
@@ -770,6 +771,282 @@ function stamTextuur(scene: Phaser.Scene): string {
  * Geen perfecte cirkels: veel zachte vlekken op een grillige rand, met wat steentjes en plukjes gras.
  * `straal` is ongeveer hoe ver de aarde reikt (in de wereld); het plaatje is iets groter voor de zachte rand.
  */
+// ---------------------------------------------------------------- het landschap (sinds 0.26.0)
+
+const LANDSCHAP = 'vormen-landschap';
+/** Een tegel van het landschap is zo groot in het plaatje (twee keer de maat in de wereld: scherp genoeg). */
+const TEGEL = 128;
+/** Rand om elke tegel (de buitenste pixels herhaald), zodat er bij inzoomen geen naadjes tussen de tegels komen. */
+const TEGEL_RAND = 2;
+/** Schaduw van een berg op het gras ernaast (alleen voor het tekenen): bit 1 = berg erboven, bit 8 = berg links. */
+export const SCHADUW = 9;
+
+/**
+ * Het pad van één tegel: een vierkant, met afgeronde hoeken waar twee kanten naast elkaar open zijn (geen buur van
+ * dezelfde soort), aan de open kanten \`in\` naar binnen geschoven. open = [boven, rechts, onder, links].
+ */
+function tegelPad(ctx: CanvasRenderingContext2D, open: readonly boolean[], r: number, inset = 0): void {
+  const s = TEGEL;
+  const [n, o, z, w] = open;
+  const x0 = w ? inset : 0;
+  const y0 = n ? inset : 0;
+  const x1 = s - (o ? inset : 0);
+  const y1 = s - (z ? inset : 0);
+  ctx.beginPath();
+  ctx.moveTo(n && w ? x0 + r : x0, y0);
+  if (n && o) {
+    ctx.lineTo(x1 - r, y0);
+    ctx.arcTo(x1, y0, x1, y0 + r, r);
+  } else ctx.lineTo(x1, y0);
+  if (o && z) {
+    ctx.lineTo(x1, y1 - r);
+    ctx.arcTo(x1, y1, x1 - r, y1, r);
+  } else ctx.lineTo(x1, y1);
+  if (z && w) {
+    ctx.lineTo(x0 + r, y1);
+    ctx.arcTo(x0, y1, x0, y1 - r, r);
+  } else ctx.lineTo(x0, y1);
+  if (w && n) {
+    ctx.lineTo(x0, y0 + r);
+    ctx.arcTo(x0, y0, x0 + r, y0, r);
+  } else ctx.lineTo(x0, y0);
+  ctx.closePath();
+}
+
+/**
+ * Alleen de open kanten van een tegel als pad (met de afgeronde hoeken ertussen), om een oever of bergrand te
+ * trekken. Dichte kanten (een buur van dezelfde soort) krijgen geen lijn: zo komt er geen naad tussen twee tegels.
+ */
+function randPad(ctx: CanvasRenderingContext2D, open: readonly boolean[], r: number): void {
+  const s = TEGEL;
+  // Hoeken met de klok mee, vanaf linksboven; kant i loopt van hoek i naar hoek i+1.
+  const hoek = [
+    [0, 0],
+    [s, 0],
+    [s, s],
+    [0, s],
+  ];
+  // Kant 0 = boven, 1 = rechts, 2 = onder, 3 = links (zoals \`open\`).
+  ctx.beginPath();
+  for (let i = 0; i < 4; i++) {
+    if (!open[i]) continue;
+    const [ax, ay] = hoek[i];
+    const [bx, by] = hoek[(i + 1) % 4];
+    const lengte = s;
+    const ux = (bx - ax) / lengte;
+    const uy = (by - ay) / lengte;
+    const rondBegin = open[(i + 3) % 4];
+    const rondEind = open[(i + 1) % 4];
+    ctx.moveTo(ax + ux * (rondBegin ? r : 0), ay + uy * (rondBegin ? r : 0));
+    ctx.lineTo(bx - ux * (rondEind ? r : 0), by - uy * (rondEind ? r : 0));
+    if (rondEind) {
+      const [cx, cy] = hoek[(i + 2) % 4];
+      const vx = (cx - bx) / lengte;
+      const vy = (cy - by) / lengte;
+      ctx.arcTo(bx, by, bx + vx * r, by + vy * r, r);
+    }
+  }
+}
+
+/**
+ * Binnenhoeken: zijn twee kanten naast elkaar dicht maar ligt schuin daartussen iets anders, dan een rondje in die
+ * hoek (zo lopen de oevers en bergranden van de twee buren netjes in elkaar over). Bits 16, 32, 64, 128 = rechtsboven,
+ * rechtsonder, linksonder, linksboven ligt iets anders.
+ */
+function binnenHoeken(ctx: CanvasRenderingContext2D, buren: number, straal: number, kleur: string): void {
+  const s = TEGEL;
+  ctx.fillStyle = kleur;
+  const hoeken: [number, number, number][] = [
+    [16, s, 0],
+    [32, s, s],
+    [64, 0, s],
+    [128, 0, 0],
+  ];
+  for (const [bit, x, y] of hoeken) {
+    if (!(buren & bit)) continue;
+    ctx.beginPath();
+    ctx.arc(x, y, straal, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+/**
+ * Eén tegel tekenen. buren: bits 1 boven, 2 rechts, 4 onder, 8 links = buur van dezelfde soort; en 16, 32, 64, 128
+ * (rechtsboven, rechtsonder, linksonder, linksboven) = een binnenhoek: beide kanten ernaast dicht, schuin iets anders.
+ * Voor SCHADUW: bit 1 = berg erboven, 8 = berg links.
+ */
+function tekenTegel(ctx: CanvasRenderingContext2D, soort: number, buren: number): void {
+  const s = TEGEL;
+  const k = s / 64; // beeldpunten in het plaatje per beeldpunt in de wereld
+  const open = [!(buren & 1), !(buren & 2), !(buren & 4), !(buren & 8)];
+  let zaad = 17 + soort * 31 + buren * 7;
+  const toeval = () => ((zaad = (zaad * 16807) % 2147483647) / 2147483647);
+  ctx.save();
+  if (soort === SCHADUW) {
+    // De schaduw van een berg valt op het gras eronder en rechts ervan.
+    const lang = 20 * k;
+    if (buren & 1) {
+      const g = ctx.createLinearGradient(0, 0, 0, lang);
+      g.addColorStop(0, doorzichtig(palet.nachtzwart, 0.45));
+      g.addColorStop(1, doorzichtig(palet.nachtzwart, 0));
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, s, lang);
+    }
+    if (buren & 8) {
+      const g = ctx.createLinearGradient(0, 0, lang, 0);
+      g.addColorStop(0, doorzichtig(palet.nachtzwart, 0.36));
+      g.addColorStop(1, doorzichtig(palet.nachtzwart, 0));
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, lang, s);
+    }
+  } else if (soort === RIVIER) {
+    const water = meng(palet.blauwdruk, palet.asfalt, 0.58);
+    const r = 24 * k;
+    tegelPad(ctx, open, r);
+    ctx.clip();
+    ctx.fillStyle = water;
+    ctx.fillRect(0, 0, s, s);
+    // Iets donkerder midden in de stroom.
+    ctx.fillStyle = doorzichtig(palet.nachtzwart, 0.12);
+    tegelPad(ctx, open, r, 20 * k);
+    ctx.fill();
+    // Oever langs de open kanten: een donkere rand, daarbinnen modder, en een dun randje gras.
+    const oever = (breed: number, kleur: string) => {
+      randPad(ctx, open, r);
+      ctx.lineWidth = 2 * breed * k;
+      ctx.strokeStyle = kleur;
+      ctx.stroke();
+      binnenHoeken(ctx, buren, breed * k, kleur);
+    };
+    oever(11, meng(palet.aarde, palet.nachtzwart, 0.35));
+    oever(8, palet.aarde.hex);
+    oever(2, meng(palet.mosgrauw, palet.nachtzwart, 0.3));
+    // Rimpels: korte, lichte boogjes.
+    ctx.strokeStyle = doorzichtig(palet.oudPapier, 0.1);
+    ctx.lineWidth = 1.2 * k;
+    for (let i = 0; i < 5; i++) {
+      const x = (14 + toeval() * 36) * k;
+      const y = (14 + toeval() * 36) * k;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.quadraticCurveTo(x + 5 * k, y - 2 * k, x + 10 * k, y);
+      ctx.stroke();
+    }
+  } else if (soort === BERG) {
+    // Een berg: donkere hellingen langs de randen, een lichtere top, en aan de onderkant een steile wand.
+    const r = 18 * k;
+    const helling = meng(palet.beton, palet.nachtzwart, 0.5);
+    const top = meng(palet.beton, palet.bot, 0.22);
+    tegelPad(ctx, open, r);
+    ctx.clip();
+    ctx.fillStyle = helling;
+    ctx.fillRect(0, 0, s, s);
+    ctx.fillStyle = top;
+    tegelPad(ctx, open, r * 0.6, 13 * k);
+    ctx.fill();
+    // De top heeft binnenhoeken die met de buren meelopen.
+    binnenHoeken(ctx, buren, 13 * k, helling);
+    // Wand aan de onderkant (schaduw), licht op de boven- en linkerrand.
+    ctx.fillStyle = meng(palet.beton, palet.nachtzwart, 0.72);
+    if (open[2]) ctx.fillRect(0, s - 11 * k, s, 11 * k);
+    if (open[1]) ctx.fillRect(s - 6 * k, 0, 6 * k, s);
+    randPad(ctx, [open[0], false, false, open[3]], r);
+    ctx.lineWidth = 2 * 3 * k;
+    ctx.strokeStyle = doorzichtig(palet.oudPapier, 0.14);
+    ctx.stroke();
+    // Een duidelijke rand.
+    randPad(ctx, open, r);
+    ctx.lineWidth = 2 * 2 * k;
+    ctx.strokeStyle = meng(palet.nachtzwart, palet.beton, 0.2);
+    ctx.stroke();
+    binnenHoeken(ctx, buren, 2 * k, meng(palet.nachtzwart, palet.beton, 0.2));
+    // Brokken en barsten op de top.
+    for (let i = 0; i < 6; i++) {
+      const x = (12 + toeval() * 40) * k;
+      const y = (12 + toeval() * 40) * k;
+      const rb = (3 + toeval() * 6) * k;
+      ctx.fillStyle = toeval() < 0.5 ? doorzichtig(palet.oudPapier, 0.1) : doorzichtig(palet.nachtzwart, 0.18);
+      ctx.beginPath();
+      ctx.moveTo(x - rb, y + rb * 0.4);
+      ctx.lineTo(x - rb * 0.2, y - rb);
+      ctx.lineTo(x + rb, y - rb * 0.2);
+      ctx.lineTo(x + rb * 0.5, y + rb);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.strokeStyle = doorzichtig(palet.nachtzwart, 0.32);
+    ctx.lineWidth = 1.2 * k;
+    for (let i = 0; i < 2; i++) {
+      let x = (16 + toeval() * 32) * k;
+      let y = (16 + toeval() * 32) * k;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      for (let j = 0; j < 3; j++) {
+        x += (toeval() - 0.5) * 12 * k;
+        y += (3 + toeval() * 6) * k;
+        ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+    }
+  } else {
+    // Heuvel: subtiel. Een iets lichtere tint, met schaduw aan de onder- en rechterkant, ronde hoeken.
+    tegelPad(ctx, open, 32 * k);
+    ctx.clip();
+    ctx.fillStyle = doorzichtig(palet.zombiegroen, 0.1);
+    ctx.fillRect(0, 0, s, s);
+    ctx.fillStyle = doorzichtig(palet.oudPapier, 0.05);
+    tegelPad(ctx, open, 24 * k, 10 * k);
+    ctx.fill();
+    const strook = 18 * k;
+    const schaduw = (x0: number, y0: number, x1: number, y1: number) => {
+      const g = ctx.createLinearGradient(x0, y0, x1, y1);
+      g.addColorStop(0, doorzichtig(palet.nachtzwart, 0));
+      g.addColorStop(1, doorzichtig(palet.nachtzwart, 0.24));
+      return g;
+    };
+    if (open[2]) {
+      ctx.fillStyle = schaduw(0, s - strook, 0, s);
+      ctx.fillRect(0, s - strook, s, strook);
+    }
+    if (open[1]) {
+      ctx.fillStyle = schaduw(s - strook, 0, s, 0);
+      ctx.fillRect(s - strook, 0, strook, s);
+    }
+  }
+  ctx.restore();
+}
+
+/**
+ * Eenmalig de tegels van het landschap die de kaart gebruikt, in één plaatje (zuinig: één keer tekenen). `tegels`
+ * is de lijst [soort, buren]; tegel i komt op plek i (16 per rij).
+ */
+function landschapTextuur(scene: Phaser.Scene, tegels: readonly [number, number][]): string {
+  if (scene.textures.exists(LANDSCHAP)) return LANDSCHAP;
+  const cel = TEGEL + TEGEL_RAND * 2;
+  const rijen = Math.max(1, Math.ceil(tegels.length / 16));
+  const doek = scene.textures.createCanvas(LANDSCHAP, cel * 16, cel * rijen);
+  if (!doek) return LANDSCHAP;
+  const ctx = doek.getContext();
+  if (!ctx) return LANDSCHAP;
+  const c = doek.getSourceImage() as HTMLCanvasElement;
+  const r = TEGEL_RAND;
+  tegels.forEach(([soort, buren], i) => {
+    const x = (i % 16) * cel + r;
+    const y = Math.floor(i / 16) * cel + r;
+    ctx.save();
+    ctx.translate(x, y);
+    tekenTegel(ctx, soort, buren);
+    ctx.restore();
+    // De rand: de buitenste rij pixels herhalen.
+    ctx.drawImage(c, x, y, TEGEL, 1, x, y - r, TEGEL, r);
+    ctx.drawImage(c, x, y + TEGEL - 1, TEGEL, 1, x, y + TEGEL, TEGEL, r);
+    ctx.drawImage(c, x, y - r, 1, TEGEL + r * 2, x - r, y - r, r, TEGEL + r * 2);
+    ctx.drawImage(c, x + TEGEL - 1, y - r, 1, TEGEL + r * 2, x + TEGEL, y - r, r, TEGEL + r * 2);
+  });
+  doek.refresh();
+  return LANDSCHAP;
+}
+
 function kampgrondTextuur(scene: Phaser.Scene, straal: number): string {
   if (scene.textures.exists(KAMPGROND)) return KAMPGROND;
   const maat = Math.ceil(straal * 2.6);
@@ -934,6 +1211,62 @@ export const vormen: Uiterlijk = {
 
     // Rand van de kaart.
     g.lineStyle(6, palet.roest.getal, 0.6).strokeRect(0, 0, breedte, hoogte);
+  },
+
+  landschap(scene, land) {
+    // Eén tegelkaart (Phaser tekent alleen wat in beeld is): per vakje de tegel die past bij zijn buren.
+    const zelfde = (vx: number, vy: number, soort: number) =>
+      vx < 0 || vy < 0 || vx >= land.breed || vy >= land.hoog ? soort !== HEUVEL : land.vakSoort(vx, vy) === soort;
+    const data: number[][] = [];
+    const tegels: [number, number][] = [];
+    const nummer = new Map<number, number>();
+    for (let vy = 0; vy < land.hoog; vy++) {
+      const rij: number[] = [];
+      for (let vx = 0; vx < land.breed; vx++) {
+        let soort = land.vakSoort(vx, vy);
+        if (soort !== RIVIER && soort !== BERG && soort !== HEUVEL) {
+          // Gras: de schaduw van een berg erboven of links ervan.
+          const schaduw = (land.vakSoort(vx, vy - 1) === BERG ? 1 : 0) | (land.vakSoort(vx - 1, vy) === BERG ? 8 : 0);
+          if (schaduw === 0) {
+            rij.push(-1);
+            continue;
+          }
+          soort = SCHADUW;
+          const sleutelTegel = soort * 256 + schaduw;
+          let plek = nummer.get(sleutelTegel);
+          if (plek === undefined) {
+            plek = tegels.length;
+            nummer.set(sleutelTegel, plek);
+            tegels.push([soort, schaduw]);
+          }
+          rij.push(plek);
+          continue;
+        }
+        const z = (dx: number, dy: number) => zelfde(vx + dx, vy + dy, soort);
+        const n = z(0, -1);
+        const o = z(1, 0);
+        const zu = z(0, 1);
+        const w = z(-1, 0);
+        // Binnenhoeken tellen alleen als beide kanten ernaast dicht zijn (anders is het een gewone buitenhoek).
+        const buren =
+          (n ? 1 : 0) | (o ? 2 : 0) | (zu ? 4 : 0) | (w ? 8 : 0) |
+          (n && o && !z(1, -1) ? 16 : 0) | (zu && o && !z(1, 1) ? 32 : 0) | (zu && w && !z(-1, 1) ? 64 : 0) | (n && w && !z(-1, -1) ? 128 : 0);
+        const sleutelTegel = soort * 256 + buren;
+        let plek = nummer.get(sleutelTegel);
+        if (plek === undefined) {
+          plek = tegels.length;
+          nummer.set(sleutelTegel, plek);
+          tegels.push([soort, buren]);
+        }
+        rij.push(plek);
+      }
+      data.push(rij);
+    }
+    const sleutel = landschapTextuur(scene, tegels);
+    const kaart = scene.make.tilemap({ data, tileWidth: TEGEL, tileHeight: TEGEL });
+    const set = kaart.addTilesetImage(sleutel, sleutel, TEGEL, TEGEL, TEGEL_RAND, TEGEL_RAND * 2);
+    if (!set) return;
+    kaart.createLayer(0, set, 0, 0)?.setScale(land.vak / TEGEL);
   },
 
   stam(scene) {
