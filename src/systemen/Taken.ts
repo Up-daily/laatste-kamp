@@ -64,10 +64,10 @@ export interface TakenWereld {
   hak: (boom: Boom, van: Punt) => void;
   /** Je ziet hem zwaaien met zijn bijl (sinds 0.23.0). */
   zwaai: (o: Overlevende) => void;
-  /** De gezamenlijke lappen (die van het kamp). */
+  /** De gezamenlijke lappen (sinds 0.23.0: die in de opslag). */
   lappen: () => number;
-  neemLappen: (aantal: number) => number;
-  geefLappen: (aantal: number) => void;
+  neemLappen: (aantal: number, bij: Punt, opslag?: Bouwwerk) => number;
+  geefLappen: (aantal: number, bij: Punt) => void;
   /** Munten naar de teller (vanaf x, y). */
   geefMunten: (aantal: number, x: number, y: number) => void;
 }
@@ -211,7 +211,7 @@ export class Taken {
         if (s.klok < t.legSeconden) return;
         s.klok = 0;
         if (s.stof === 'lappen') {
-          o.lappen += this.w.neemLappen(s.aantal);
+          o.lappen += this.w.neemLappen(s.aantal, o, s.van);
           return this.klaar(o);
         }
         if (o.stammen >= s.aantal || !this.w.bouw.haalUitOpslag(s.van, o)) return this.klaar(o);
@@ -264,8 +264,8 @@ export class Taken {
     const t = instellingen.taken;
     if (!o.bijl) {
       if ((hut.bijlen ?? 0) > 0 && !o.overslaan.has(hut)) return { soort: 'bijlHalen', van: hut };
-      const wk = this.w.bouw.wapenkamer;
-      if (wk && (wk.bijlen ?? 0) > 0 && !o.overslaan.has(wk)) return { soort: 'bijlHalen', van: wk };
+      const wk = this.w.bouw.wapenkamers.find((b) => (b.bijlen ?? 0) > 0 && !o.overslaan.has(b));
+      if (wk) return { soort: 'bijlHalen', van: wk };
       return null;
     }
     const opslag = this.opslagMetPlek(hut, o);
@@ -365,7 +365,7 @@ export class Taken {
         o.voor = plan;
         return { soort: 'bouwen', plan, klok: 0 };
       }
-      this.w.geefLappen(o.lappen);
+      this.w.geefLappen(o.lappen, o);
       o.lappen = 0;
     }
     if (o.stammen > 0) {
@@ -377,11 +377,13 @@ export class Taken {
       return { soort: 'wegbrengen', naar: this.opslagMetPlek(o, o), klok: 0 };
     }
     // Iets halen voor een tekening: eerst lappen (licht), dan hout.
-    const lapPlan = this.w.lappen() > 0 ? this.tekeningDie('lappen', wp, o) : null;
-    if (lapPlan) {
+    // (Sinds 0.23.0 liggen de lappen in de opslag: daar haalt hij ze.)
+    const lapOpslag = this.w.lappen() > 0 ? this.w.bouw.dichtsteOpslag(wp, true) : null;
+    const lapPlan = lapOpslag && !o.overslaan.has(lapOpslag) ? this.tekeningDie('lappen', wp, o) : null;
+    if (lapPlan && lapOpslag) {
       o.voor = lapPlan;
       const aantal = Math.min(4, this.heeftNodig(lapPlan, 'lappen') - this.onderweg(lapPlan, 'lappen', o));
-      return { soort: 'halen', van: wp, stof: 'lappen', aantal, klok: 0 };
+      return { soort: 'halen', van: lapOpslag, stof: 'lappen', aantal, klok: 0 };
     }
     const houtPlan = this.tekeningDie('hout', wp, o);
     if (!houtPlan) return null;
@@ -412,10 +414,19 @@ export class Taken {
 
   // ---------------------------------------------------------------- looter
 
-  /** De wapenkamer waar hij buit heen kan brengen (er is er een en hij is niet onbereikbaar), of null. */
+  /** De dichtstbijzijnde wapenkamer waar hij buit heen kan brengen (niet onbereikbaar), of null. */
   private wapenkamerVoor(o: Overlevende): Bouwwerk | null {
-    const wk = this.w.bouw.wapenkamer;
-    return wk && !o.overslaan.has(wk) ? wk : null;
+    let beste: Bouwwerk | null = null;
+    let afstand = Infinity;
+    for (const wk of this.w.bouw.wapenkamers) {
+      if (o.overslaan.has(wk)) continue;
+      const d = Math.hypot(wk.x - o.x, wk.y - o.y);
+      if (d < afstand) {
+        afstand = d;
+        beste = wk;
+      }
+    }
+    return beste;
   }
 
   /** Kan hij eten kwijt (er is plek in de proviand en hij kan er komen)? */
@@ -472,12 +483,19 @@ export class Taken {
       l.eten -= eten;
     }
     if (this.wapenkamerVoor(o)) {
-      b.kogels += l.kogels;
-      l.kogels = 0;
-      if (l.bijl) b.bijlen++;
-      if (l.pistool) b.pistolen++;
-      l.bijl = false;
-      l.pistool = false;
+      // (Niet meer dan er nog in de wapenkamers past; de rest blijft liggen.)
+      const bouw = this.w.bouw;
+      const kogels = Math.min(l.kogels, Math.max(0, bouw.plekInWapenkamers('kogels') - b.kogels));
+      b.kogels += kogels;
+      l.kogels -= kogels;
+      if (l.bijl && bouw.plekInWapenkamers('bijlen') > b.bijlen) {
+        b.bijlen++;
+        l.bijl = false;
+      }
+      if (l.pistool && bouw.plekInWapenkamers('pistolen') > b.pistolen) {
+        b.pistolen++;
+        l.pistool = false;
+      }
     }
     o.buit = b;
     if (l.kogels <= 0 && l.eten <= 0 && !l.bijl && !l.pistool) this.w.lichamen.weg(l);
@@ -494,8 +512,7 @@ export class Taken {
       b.kogels = 0;
       b.bijlen = 0;
       b.pistolen = 0;
-      const wk = this.w.bouw.wapenkamer;
-      if (wk) o.overslaan.add(wk);
+      for (const wk of this.w.bouw.wapenkamers) o.overslaan.add(wk);
     } else {
       // Lappen en munten horen bij het kamp (de tellers): die komen er altijd, ook als hij de post niet haalt.
       this.geefAf(o, 'post');
@@ -510,17 +527,17 @@ export class Taken {
       this.w.proviand.leg(b.eten);
       b.eten = 0; // (wat niet meer past, is verloren; hij nam alleen mee wat paste)
     } else if (naar === 'wapenkamer') {
-      const wk = this.w.bouw.wapenkamer;
-      if (!wk) return;
-      wk.inhoud += b.kogels;
-      wk.bijlen = (wk.bijlen ?? 0) + b.bijlen;
-      wk.pistolen = (wk.pistolen ?? 0) + b.pistolen;
+      // In de wapenkamer waar hij staat; is die vol, dan in de volgende. Wat nergens past, laat hij vallen (sinds 0.23.0).
+      const bouw = this.w.bouw;
+      const wk = o.werk?.soort === 'afgeven' && o.werk.naar === 'wapenkamer' ? o.werk.wk : undefined;
+      bouw.legInWapenkamers('kogels', b.kogels, o, wk);
+      bouw.legInWapenkamers('bijlen', b.bijlen, o, wk);
+      bouw.legInWapenkamers('pistolen', b.pistolen, o, wk);
       b.kogels = 0;
       b.bijlen = 0;
       b.pistolen = 0;
-      this.w.bouw.toonInhoud(wk);
     } else {
-      if (b.lappen > 0) this.w.geefLappen(b.lappen);
+      if (b.lappen > 0) this.w.geefLappen(b.lappen, o);
       if (b.munten > 0) this.w.geefMunten(b.munten, o.x, o.y);
       b.lappen = 0;
       b.munten = 0;

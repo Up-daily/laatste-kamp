@@ -3,7 +3,7 @@
 // Daarna komt de zon op en wordt het dag: geen zombies, en na de dagklok begint vanzelf de nacht
 // (de speler kan de nacht ook eerder starten). Dode zombies blijven liggen tot de dag.
 // Overdag werk je: hakken, stammen dragen en bouwen. 's Nachts kan dat niet (zie magWerken). Lichamen doorzoeken
-// (looten) kan sinds 0.15.0 ook 's nachts (zie magLooten).
+// (looten) kan alleen overdag (0.15.0 tot 0.23.0 ook 's nachts; zie magLooten).
 // Alles wat over het spel heen ligt (titel, joystick, levensbalk, borden) staat in HudScene.
 
 import Phaser from 'phaser';
@@ -271,7 +271,7 @@ export class SpelScene extends Phaser.Scene {
     this.bouw.magProviandhut = () => this.proviand.soort === 'kist';
     // B6: een tent van lappen die af is, wordt een echte tent; een weggehaalde tent-tekening geeft de lappen terug.
     this.bouw.tentAf = (x, y, hoek) => this.tenten.nieuw(x, y, hoek);
-    this.bouw.lappenTerug = (aantal) => (this.held.lappen += aantal);
+    this.bouw.lappenTerug = (aantal) => this.geefLappenAanKamp(aantal, this.held);
     // De tenten zijn vast: de held en zombies lopen er omheen (sinds 0.11.0).
     this.held.tenten = this.tenten;
     this.zombies.tenten = this.tenten;
@@ -285,15 +285,9 @@ export class SpelScene extends Phaser.Scene {
     ov.vuur = this.vuur;
     ov.zoekZombie = (x, y, bereik, boven) => this.zombieInZicht(x, y, bereik, boven);
     // Sinds 0.18.0 alleen uit de wapenkamer (nooit meer uit de voorraad van de held).
-    ov.neemKogels = (aantal) => {
-      const wk = this.bouw.wapenkamer;
-      if (!wk) return 0;
-      const n = Math.max(0, Math.min(aantal, wk.inhoud));
-      wk.inhoud -= n;
-      this.bouw.toonInhoud(wk);
-      return n;
-    };
-    ov.wapenkamer = () => this.bouw.wapenkamer;
+    // (Sinds 0.23.0 kunnen er meer wapenkamers zijn: ze halen het bij de dichtstbijzijnde met kogels.)
+    ov.neemKogels = (aantal, bij) => this.bouw.neemUitWapenkamers('kogels', aantal, bij);
+    ov.wapenkamer = (bij) => this.bouw.wapenkamerMet('kogels', bij) ?? this.bouw.wapenkamer;
     ov.zoekOnrust = (x, y, bereik) => this.zombies.dichtstbij(x, y, bereik, (z) => !!z.muur) ?? this.zombies.dichtstbij(x, y, bereik);
     ov.verschijnPlek = () => this.zombies.verschijnPlek();
     ov.schiet = (o, z) => {
@@ -311,40 +305,36 @@ export class SpelScene extends Phaser.Scene {
       proviand: this.proviand,
       hak: (boom, van) => this.hak(boom, van),
       zwaai: (o) => this.overlevenden.zwaai(o),
-      lappen: () => this.held.lappen,
-      neemLappen: (aantal) => {
-        const n = Math.max(0, Math.min(aantal, this.held.lappen));
-        this.held.lappen -= n;
-        return n;
-      },
-      geefLappen: (aantal) => (this.held.lappen += aantal),
+      // Lappen (sinds 0.23.0): bouwers halen ze uit de opslag, looters brengen ze daarheen.
+      lappen: () => this.bouw.lappenInOpslag,
+      neemLappen: (aantal, bij, opslag) => this.bouw.neemLappenUitOpslag(aantal, bij, opslag),
+      geefLappen: (aantal, bij) => this.geefLappenAanKamp(aantal, bij),
       geefMunten: (aantal) => (this.muntenTotaal += aantal),
     });
     taken.mensen = () => ov.lijst;
     ov.taken = taken;
-    ov.wapenVrij = () => (this.bouw.wapenkamer?.pistolen ?? 0) > 0;
-    ov.neemWapen = () => {
-      const wk = this.bouw.wapenkamer;
-      if (!wk || (wk.pistolen ?? 0) <= 0) return false;
-      wk.pistolen = (wk.pistolen ?? 0) - 1;
-      return true;
-    };
-    ov.wapenTerug = () => {
-      const wk = this.bouw.wapenkamer;
-      if (wk) wk.pistolen = (wk.pistolen ?? 0) + 1;
+    ov.wapenVrij = () => this.bouw.inWapenkamers('pistolen') > 0;
+    ov.neemWapen = () => this.bouw.neemUitWapenkamers('pistolen', 1) > 0;
+    ov.wapenTerug = (o) => {
+      this.bouw.legInWapenkamers('pistolen', 1, o, undefined, true);
     };
     // Een hakbijl die een houthakker niet meer nodig heeft: naar de wapenkamer, anders terug in zijn hut.
     ov.bijlTerug = (o) => {
-      const naar = this.bouw.wapenkamer ?? (o.werkGebouw?.soort === 'houthakkershut' ? o.werkGebouw : this.bouw.taakgebouwen('houthakkershut')[0]);
+      if (this.bouw.wapenkamer) {
+        this.bouw.legInWapenkamers('bijlen', 1, o, undefined, true);
+        return;
+      }
+      const naar = o.werkGebouw?.soort === 'houthakkershut' ? o.werkGebouw : this.bouw.taakgebouwen('houthakkershut')[0];
       if (naar) naar.bijlen = (naar.bijlen ?? 0) + 1;
     };
     this.bouw.gebouwWeg = (b) => {
       ov.gebouwWeg(b);
-      // Bijlen en wapens die erin lagen, gaan naar de wapenkamer (als die er nog is).
-      const wk = this.bouw.wapenkamer;
-      if (wk && wk !== b) {
-        wk.bijlen = (wk.bijlen ?? 0) + (b.bijlen ?? 0);
-        wk.pistolen = (wk.pistolen ?? 0) + (b.pistolen ?? 0);
+      // Bijlen en wapens die erin lagen, gaan naar een andere wapenkamer (als die er nog is). (De wapenkamer zelf is
+      // dan al uit de lijst; past het nergens meer, dan toch in de eerste: niets verdwijnt.)
+      if (this.bouw.wapenkamers.some((w) => w !== b)) {
+        if (b.soort === 'wapenkamer' && b.inhoud > 0) this.bouw.legInWapenkamers('kogels', b.inhoud, b, undefined, true);
+        if (b.bijlen) this.bouw.legInWapenkamers('bijlen', b.bijlen, b, undefined, true);
+        if (b.pistolen) this.bouw.legInWapenkamers('pistolen', b.pistolen, b, undefined, true);
       }
     };
     this.zombies.mensen = () => ov.wakker;
@@ -412,6 +402,7 @@ export class SpelScene extends Phaser.Scene {
     if (!this.werkVuurBij(dt)) this.werkHoutBij(dt);
     this.werkEtenBij(dt);
     this.werkWapenkamerBij();
+    this.werkLappenBij();
     this.werkRekruterenBij(dt);
     this.werkOverlevendenBij(dt);
     this.held.buk(this.lootBukt || this.houtBukt);
@@ -556,15 +547,22 @@ export class SpelScene extends Phaser.Scene {
       return;
     }
     const { legBereik, legSeconden } = instellingen.bouwen;
+    // Looten gaat voor (sinds 0.23.0): staat hij bij een lichaam dat hij doorzoekt, dan pakt hij geen hout op en legt
+    // hij niets neer (anders gingen de twee balkjes door elkaar).
+    if (this.lootDoel) {
+      this.stopOppakken();
+      this.legKlok = 0;
+      return;
+    }
     const stil = besturing.x === 0 && besturing.y === 0;
     const kanDragen = h.draagt < this.ervaring.dragen;
 
     // 0. Lappen naar een tent-tekening (B6): de held legt ze er vanzelf bij, één voor één.
-    const tent = h.lappen > 0 ? this.bouw.nodigBij(h, legBereik, 'lappen') : null;
+    const tent = h.lappenBijJe > 0 ? this.bouw.nodigBij(h, legBereik, 'lappen') : null;
     if (tent) {
       this.stopOppakken();
       if (this.leg(dt, instellingen.lappen.legSeconden)) {
-        h.lappen--;
+        h.gebruikLap();
         this.bouw.legLap(tent, h);
         this.eersteKeer('bouwen');
       }
@@ -799,10 +797,10 @@ export class SpelScene extends Phaser.Scene {
     const { bereik, seconden } = instellingen.looten;
     // Een al doorzocht lichaam (met alleen nog kogels) doet pas weer mee als de held kogels kwijt is.
     // Net zo met eten: een lichaam met alleen nog eten doet weer mee als de held eten kwijt is.
-    const kanKogels = !this.held.kogelsVol || (!!this.bouw.wapenkamer && this.held.kogelsMee < instellingen.wapenkamer.meeDragen);
+    const kanKogels = !this.held.kogelsVol || (!!this.bouw.wapenkamer && this.held.kogelsMee < this.meeVoorWapenkamer);
     // (Sinds 0.21.0 ook een hakbijl: als hij er geen draagt, of als hij hem mee kan nemen voor de wapenkamer.)
-    const kanBijl = !this.held.heeft('bijl') || !!this.bouw.wapenkamer;
-    const nogIets = (l: Lichaam) => !l.doorzocht || (l.kogels > 0 && kanKogels) || (l.eten > 0 && !this.held.etenVol) || (l.bijl && kanBijl) || (l.pistool && !!this.bouw.wapenkamer);
+    const kanBijl = !this.held.heeft('bijl') || this.bouw.plekInWapenkamers('bijlen') > this.held.bijlenMee;
+    const nogIets = (l: Lichaam) => !l.doorzocht || (l.kogels > 0 && kanKogels) || (l.eten > 0 && !this.held.etenVol) || (l.bijl && kanBijl) || (l.pistool && this.bouw.plekInWapenkamers('pistolen') > this.held.pistolenMee);
     const lichaam = this.magLooten ? this.lichamen.dichtstbij(this.held.x, this.held.y, bereik, nogIets) : null;
     if (lichaam !== this.lootDoel) {
       this.lootDoel = lichaam;
@@ -833,9 +831,10 @@ export class SpelScene extends Phaser.Scene {
     const { x, y } = lichaam;
     let kogels = this.held.pakKogels(lichaam.kogels);
     lichaam.kogels -= kogels;
-    // Is er een wapenkamer (sinds 0.18.0), dan neemt hij de rest mee voor de wapenkamer (hooguit wapenkamer.meeDragen).
+    // Is er een wapenkamer (sinds 0.18.0), dan neemt hij de rest mee voor de wapenkamer (hooguit wapenkamer.meeDragen,
+    // en sinds 0.23.0 niet meer dan er nog in de wapenkamers past). Zonder wapenkamer blijft de rest in het lichaam.
     if (this.bouw.wapenkamer) {
-      const mee = Math.max(0, Math.min(lichaam.kogels, instellingen.wapenkamer.meeDragen - this.held.kogelsMee));
+      const mee = Math.max(0, Math.min(lichaam.kogels, this.meeVoorWapenkamer - this.held.kogelsMee));
       this.held.kogelsMee += mee;
       lichaam.kogels -= mee;
       kogels += mee;
@@ -850,7 +849,7 @@ export class SpelScene extends Phaser.Scene {
     lichaam.eten -= eten;
     // Lappen (B5): altijd allemaal mee, ze zijn licht.
     const lappen = lichaam.lappen;
-    this.held.lappen += lappen;
+    this.held.krijgLappen(lappen);
     lichaam.lappen = 0;
     const eersteDoorzoeking = !lichaam.doorzocht;
     lichaam.doorzocht = true;
@@ -957,35 +956,52 @@ export class SpelScene extends Phaser.Scene {
    * - Heeft hij bij de proviand minder dan eten.dragen eigen blikjes, dan pakt hij er vanzelf bij (als er genoeg ligt).
    * - Krijgt hij eten terwijl hij honger heeft (buit), dan eet hij meteen.
    */
+  /** Zoveel kogels kan de held in totaal meenemen voor de wapenkamers (sinds 0.23.0: niet meer dan erin past). */
+  private get meeVoorWapenkamer(): number {
+    return Math.min(instellingen.wapenkamer.meeDragen, this.bouw.plekInWapenkamers('kogels'));
+  }
+
+  /** De wapenkamer waar de held nu bij staat (binnen wapenkamer.bereik), of null. */
+  wapenkamerBijHeld(): Bouwwerk | null {
+    const h = this.held;
+    let beste: Bouwwerk | null = null;
+    let afstand: number = instellingen.wapenkamer.bereik;
+    for (const wk of this.bouw.wapenkamers) {
+      const d = this.bouw.afstandTot(wk, h);
+      if (d <= afstand) {
+        afstand = d;
+        beste = wk;
+      }
+    }
+    return beste;
+  }
+
   /**
-   * De wapenkamer (sinds 0.18.0): loopt de held erlangs, dan legt hij de kogels die hij meeneemt (boven zijn eigen
-   * held.maxKogels) erin, en vult hij zijn eigen voorraad vanzelf aan tot held.maxKogels.
+   * De wapenkamer (sinds 0.18.0): loopt de held erlangs, dan legt hij de kogels, wapens en het gereedschap die hij
+   * meeneemt erin (is die vol, dan gaat de rest naar de volgende wapenkamer; wat nergens past, houdt hij). Sinds 0.23.0
+   * vult hij zijn eigen kogels niet meer vanzelf aan: tik op de wapenkamer en kies zelf hoeveel (zie verschuifKogels).
    */
   private werkWapenkamerBij(): void {
-    const wk = this.bouw.wapenkamer;
     const h = this.held;
-    if (!wk || this.over || !h.levend || this.bouw.afstandTot(wk, h) > instellingen.wapenkamer.bereik) return;
-    let anders = false;
-    if (h.kogelsMee > 0) {
-      wk.inhoud += h.kogelsMee;
-      h.kogelsMee = 0;
-      anders = true;
-    }
-    // Gereedschap en wapens die hij meenam (sinds 0.21.0).
-    if (h.bijlenMee > 0 || h.pistolenMee > 0) {
-      wk.bijlen = (wk.bijlen ?? 0) + h.bijlenMee;
-      wk.pistolen = (wk.pistolen ?? 0) + h.pistolenMee;
-      h.bijlenMee = 0;
-      h.pistolenMee = 0;
-    }
-    const tekort = instellingen.held.maxKogels - h.kogels;
-    if (tekort > 0 && wk.inhoud > 0) {
-      const n = Math.min(tekort, wk.inhoud);
-      wk.inhoud -= n;
-      h.kogels += n;
-      anders = true;
-    }
-    if (anders) this.bouw.toonInhoud(wk);
+    if (this.over || !h.levend) return;
+    if (h.kogelsMee <= 0 && h.bijlenMee <= 0 && h.pistolenMee <= 0) return;
+    const wk = this.wapenkamerBijHeld();
+    if (!wk) return;
+    h.kogelsMee -= this.bouw.legInWapenkamers('kogels', h.kogelsMee, undefined, wk);
+    h.bijlenMee -= this.bouw.legInWapenkamers('bijlen', h.bijlenMee, undefined, wk);
+    h.pistolenMee -= this.bouw.legInWapenkamers('pistolen', h.pistolenMee, undefined, wk);
+  }
+
+  /**
+   * Kogels tussen de held en de wapenkamers schuiven (sinds 0.23.0, met de schuifbalk op het wapenkamerbord).
+   * `bijJe`: zoveel kogels wil hij zelf dragen (hooguit held.maxKogels). Geeft hoeveel hij er nu draagt.
+   */
+  verschuifKogels(wk: Bouwwerk, bijJe: number): number {
+    const h = this.held;
+    const doel = Math.max(0, Math.min(instellingen.held.maxKogels, Math.round(bijJe)));
+    if (doel > h.kogels) h.kogels += this.bouw.neemUitWapenkamers('kogels', doel - h.kogels, undefined, wk);
+    else if (doel < h.kogels) h.kogels -= this.bouw.legInWapenkamers('kogels', h.kogels - doel, undefined, wk);
+    return h.kogels;
   }
 
   private werkEtenBij(dt: number): void {
@@ -1045,12 +1061,43 @@ export class SpelScene extends Phaser.Scene {
     // Wie erin sliep, zoekt een andere vrije plek; anders vertrekt hij (B7).
     const vertrokken = this.overlevenden.tentWeg(t);
     if (vertrokken > 0) this.events.emit(OVERLEVENDEN_WEG, vertrokken);
-    this.held.lappen += Math.floor(instellingen.lappen.perTent / 2);
+    this.geefLappenAanKamp(Math.floor(instellingen.lappen.perTent / 2), t);
   }
 
-  /** Testmenu (B5): lappen erbij, in de handen van de held. */
+  /** Testmenu (B5): lappen erbij, in de handen van de held (wat hij niet zelf draagt, neemt hij mee voor de opslag). */
   lappenErbij(aantal: number): void {
-    this.held.lappen += aantal;
+    this.held.krijgLappen(aantal);
+  }
+
+  /**
+   * Lappen voor het kamp (sinds 0.23.0): in de dichtstbijzijnde opslag; is er geen opslag, dan bij de held (zijn
+   * eigen tot lappen.dragen, de rest neemt hij mee).
+   */
+  geefLappenAanKamp(aantal: number, bij: { x: number; y: number }): void {
+    if (aantal <= 0) return;
+    const opslag = this.bouw.dichtsteOpslag(bij);
+    if (opslag) {
+      opslag.lapVoorraad = (opslag.lapVoorraad ?? 0) + aantal;
+      return;
+    }
+    this.held.krijgLappen(aantal);
+  }
+
+  /**
+   * Lappen bij de opslag (sinds 0.23.0): loopt de held erlangs, dan legt hij de lappen die hij meeneemt erin, en vult
+   * hij zijn eigen lappen aan tot lappen.dragen (zoals eten bij de proviand). Lappen zijn licht: dat gaat meteen.
+   */
+  private werkLappenBij(): void {
+    const h = this.held;
+    if (this.over || !h.levend) return;
+    const opslag = this.bouw.opslagBij(h, instellingen.bouwen.legBereik);
+    if (!opslag) return;
+    if (h.lappenMee > 0) {
+      opslag.lapVoorraad = (opslag.lapVoorraad ?? 0) + h.lappenMee;
+      h.lappenMee = 0;
+    }
+    const tekort = instellingen.lappen.dragen - h.lappen;
+    if (tekort > 0 && (opslag.lapVoorraad ?? 0) > 0) h.lappen += this.bouw.neemLappenUitOpslag(tekort, h, opslag);
   }
 
   /** Al het hout dat je hebt (0.11.0, voor de teller): in de opslag en op de rug van de held. */
@@ -1126,7 +1173,7 @@ export class SpelScene extends Phaser.Scene {
     if (!this.held.heeft('bijl')) {
       lichaam.bijl = false;
       this.geefBijl();
-    } else if (this.bouw.wapenkamer) {
+    } else if (this.bouw.plekInWapenkamers('bijlen') > this.held.bijlenMee) {
       lichaam.bijl = false;
       this.held.bijlenMee++;
       this.events.emit(GEREEDSCHAP, 'bijl', false);
@@ -1140,7 +1187,7 @@ export class SpelScene extends Phaser.Scene {
    * daarheen (voor een bewaker), zonder blijft het liggen. De melding komt alleen de eerste keer.
    */
   private vondPistool(lichaam: Lichaam, eersteKeer: boolean): void {
-    if (this.bouw.wapenkamer) {
+    if (this.bouw.plekInWapenkamers('pistolen') > this.held.pistolenMee) {
       lichaam.pistool = false;
       this.held.pistolenMee++;
       this.events.emit(GEREEDSCHAP, 'pistool', false);
@@ -1243,13 +1290,13 @@ export class SpelScene extends Phaser.Scene {
     return Math.max(0, Math.ceil(instellingen.dagNacht.dagSeconden - this.dagKlok));
   }
 
-  /** Mag de held lichamen doorzoeken? Overdag en (sinds 0.15.0) ook 's nachts, als hij leeft. */
+  /** Mag de held lichamen doorzoeken? Alleen overdag (0.15.0 tot 0.23.0 ook 's nachts), als hij leeft. */
   get magLooten(): boolean {
-    return (this.fase === 'dag' || this.fase === 'nacht') && this.held.levend && !this.over;
+    return this.fase === 'dag' && this.held.levend && !this.over;
   }
 
   /**
-   * Mag de held werken (hakken, dragen, bouwen)? Alleen overdag en als hij leeft. Looten mag ook 's nachts (magLooten).
+   * Mag de held werken (hakken, dragen, bouwen)? Alleen overdag en als hij leeft.
    */
   get magWerken(): boolean {
     return this.fase === 'dag' && this.held.levend && !this.over;
@@ -1364,7 +1411,7 @@ export class SpelScene extends Phaser.Scene {
     const v = this.vuur;
     const wk = this.bouw.wapenkamer ?? (this.bouw.wapenkamerGepland ? null : this.bouw.testGebouw('wapenkamer', { x: v.x, y: v.y - 300 }));
     if (!wk) return;
-    wk.pistolen = (wk.pistolen ?? 0) + 1;
+    this.bouw.legInWapenkamers('pistolen', 1, undefined, wk, true);
     this.events.emit(GEREEDSCHAP, 'pistool', false);
   }
 

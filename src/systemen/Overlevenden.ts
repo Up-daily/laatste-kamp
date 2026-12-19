@@ -190,9 +190,9 @@ export class Overlevenden {
   /** Hij schiet op zombie z (SpelScene vuurt de kogel af en laat het schot horen). */
   schiet: (o: Overlevende, z: Zombie) => void = () => {};
   /** De wapenkamer (als hij af is), om kogels te halen (sinds 0.18.0). */
-  wapenkamer: () => Bouwwerk | null = () => null;
+  wapenkamer: (bij?: Punt) => Bouwwerk | null = () => null;
   /** Kogels uit de wapenkamer pakken (hooguit `aantal`); geeft hoeveel hij kreeg. */
-  neemKogels: (aantal: number) => number = () => 0;
+  neemKogels: (aantal: number, bij?: Punt) => number = () => 0;
   /** Een plek waar een zombie kan verschijnen (om te kiezen welke trap eerst). */
   verschijnPlek: (() => Punt) | null = null;
   /** De muren (sinds 0.18.1): staat er een muur tussen? */
@@ -688,7 +688,7 @@ export class Overlevenden {
 
   /** Een plek bij de wapenkamer (om kogels te halen), per overlevende een andere kant; null zonder wapenkamer. */
   private wapenkamerPlek(o: Overlevende): Punt | null {
-    const wk = this.wapenkamer();
+    const wk = this.wapenkamer(o);
     if (!wk) return null;
     // Sinds 0.18.1 is de wapenkamer vast: ze staan in de strook vóór de ingang, naast elkaar.
     if (!wk.draai) return { x: wk.x, y: wk.y };
@@ -1094,7 +1094,7 @@ export class Overlevenden {
    */
   private vulAan(o: Overlevende): void {
     const nodig = instellingen.overlevenden.kogelsDragen - o.kogels;
-    if (nodig > 0) o.kogels += this.neemKogels(nodig);
+    if (nodig > 0) o.kogels += this.neemKogels(nodig, o);
     if (o.kogels <= 0 && this.wapenkamer()) return;
     o.taak = o.post ? 'post' : 'thuis';
     o.route = o.post ? this.routeNaarPost(o) : [];

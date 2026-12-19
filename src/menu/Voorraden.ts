@@ -26,7 +26,7 @@ export interface Voorraad {
   /** Bij een tik: hoeveel bij je en hoeveel in het kamp. Zonder: een tik doet niets. */
   verdeling?: () => { bijJe: number; inKamp: number };
   /** Wat het bordje bij "in het kamp" toont: een tentje (standaard) of de proviandkist (eten, sinds 0.15.0). */
-  kamp?: 'tent' | 'proviand' | 'wapenkamer';
+  kamp?: 'tent' | 'proviand' | 'wapenkamer' | 'opslag';
   /** De kleur van het getal (bijvoorbeeld rood bij geen kogels). */
   kleur?: (waarde: number) => string;
 }
@@ -53,6 +53,7 @@ export class Voorraden {
   private readonly kistje: Phaser.GameObjects.Graphics;
   /** Bij kogels (sinds 0.18.0): het icoon van de wapenkamer. */
   private readonly wapenkamer: Phaser.GameObjects.Image;
+  private readonly opslag: Phaser.GameObjects.Image;
   private verdeelVan: Vakje | null = null;
   private verdeelTot = 0;
   /** De onderkant van de (zichtbare) rijen. */
@@ -108,7 +109,9 @@ export class Voorraden {
     this.bijJeTekst = maakTekst('0').setOrigin(0, 0.5).setPosition(-12, 14);
     this.inKampTekst = maakTekst('0').setOrigin(0, 0.5).setPosition(-12, 40);
     this.wapenkamer = icoon(scene, 'wapenkamer', 22).setPosition(-27, 40);
-    this.verdeelBord = scene.add.container(0, 0, [plank, tentje, kistje, this.wapenkamer, this.bijJeTekst, this.inKampTekst]).setDepth(diepte + 2).setVisible(false);
+    // Lappen (sinds 0.23.0): de opslag.
+    this.opslag = icoon(scene, 'opslag', 22).setPosition(-27, 40);
+    this.verdeelBord = scene.add.container(0, 0, [plank, tentje, kistje, this.wapenkamer, this.opslag, this.bijJeTekst, this.inKampTekst]).setDepth(diepte + 2).setVisible(false);
   }
 
   /** Zet de vakjes neer: de eerste rij begint op hoogte `boven`, over de hele breedte (met `rand` aan de kanten). */
@@ -174,6 +177,7 @@ export class Voorraden {
     this.tentje.setVisible(kamp === 'tent');
     this.kistje.setVisible(kamp === 'proviand');
     this.wapenkamer.setVisible(kamp === 'wapenkamer');
+    this.opslag.setVisible(kamp === 'opslag');
     this.verdeelTot = this.scene.time.now + instellingen.voorraden.verdelingSeconden * 1000;
     const vlak = v.vlak;
     this.verdeelBord.setPosition(vlak.x + v.breedte / 2, vlak.y + HOOGTE + 4).setVisible(true).setAlpha(0);
