@@ -27,6 +27,7 @@ import type { HerstelDoel, Herstellen } from './Herstellen';
 import type { Overlevende } from './Overlevenden';
 import { wereld, type Gedraaid } from './draai';
 import { baanVan, isHuis, isTaak } from './taaksoort';
+import { schrootBuit } from './omroep';
 
 interface Punt {
   x: number;
@@ -57,10 +58,12 @@ export interface Buit {
   pistolen: number;
   /** Sinds 0.31.0. */
   radios: number;
+  /** Sinds 0.32.0: schroot (naar de teller, zoals munten). */
+  schroot: number;
 }
 
 export function legeBuit(): Buit {
-  return { eten: 0, kogels: 0, lappen: 0, munten: 0, bijlen: 0, pistolen: 0, radios: 0 };
+  return { eten: 0, kogels: 0, lappen: 0, munten: 0, bijlen: 0, pistolen: 0, radios: 0, schroot: 0 };
 }
 
 /**
@@ -72,16 +75,18 @@ export interface DagVondst {
   kogels: number;
   lappen: number;
   munten: number;
+  /** Sinds 0.32.0. */
+  schroot: number;
   voorwerpen: { naam: 'bijl' | 'pistool' | 'radio'; zeld: Zeldzaamheid }[];
 }
 
 export function legeDagVondst(): DagVondst {
-  return { eten: 0, kogels: 0, lappen: 0, munten: 0, voorwerpen: [] };
+  return { eten: 0, kogels: 0, lappen: 0, munten: 0, schroot: 0, voorwerpen: [] };
 }
 
 /** Is er iets gevonden? */
 export function heeftVondst(v: DagVondst): boolean {
-  return v.eten + v.kogels + v.lappen + v.munten + v.voorwerpen.length > 0;
+  return v.eten + v.kogels + v.lappen + v.munten + v.schroot + v.voorwerpen.length > 0;
 }
 
 /** Wat het dagwerk van de rest van het spel nodig heeft (SpelScene vult het in). */
@@ -105,6 +110,9 @@ export interface TakenWereld {
   geefLappen: (aantal: number, bij: Punt) => void;
   /** Munten naar de teller (vanaf x, y). */
   geefMunten: (aantal: number, x: number, y: number) => void;
+  /** Schroot naar de teller (sinds 0.32.0), en de nacht van nu (schroot zit pas vanaf schroot.vanafNacht in lichamen). */
+  geefSchroot?: (aantal: number) => void;
+  nacht?: () => number;
 }
 
 export class Taken {
@@ -608,7 +616,7 @@ export class Taken {
         if (wk) return { soort: 'afgeven', naar: 'wapenkamer', wk, klok: 0 };
         this.laatVallen(o, 'wapenkamer');
       }
-      if (b.lappen > 0 || b.munten > 0) return { soort: 'afgeven', naar: 'post', klok: 0 };
+      if (b.lappen > 0 || b.munten > 0 || b.schroot > 0) return { soort: 'afgeven', naar: 'post', klok: 0 };
       o.buit = null;
     }
     const bezet = new Set<Lichaam>();
@@ -643,6 +651,10 @@ export class Taken {
       b.lappen += l.lappen;
       v.lappen += l.lappen;
       l.lappen = 0;
+      // Schroot (sinds 0.32.0): zoals munten, de eerste keer.
+      const schroot = schrootBuit(this.w.nacht?.() ?? 0);
+      b.schroot += schroot;
+      v.schroot += schroot;
       l.doorzocht = true;
     }
     if (this.proviandVoor(o)) {
@@ -727,8 +739,10 @@ export class Taken {
     } else {
       if (b.lappen > 0) this.w.geefLappen(b.lappen, o);
       if (b.munten > 0) this.w.geefMunten(b.munten, o.x, o.y);
+      if (b.schroot > 0) this.w.geefSchroot?.(b.schroot);
       b.lappen = 0;
       b.munten = 0;
+      b.schroot = 0;
     }
   }
 

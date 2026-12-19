@@ -34,12 +34,14 @@ import { geluid } from '../systemen/Geluid';
 import { meting, zetRust } from '../systemen/zuinig';
 import type { Bouwwerk, GebouwSoort, Vorm } from '../systemen/Bouwwerken';
 import { isTaak, isWerkplek, TAAK_SOORTEN } from '../systemen/taaksoort';
+import { kanAlarm, kanMastBouwen } from '../systemen/omroep';
 import { scherm, isDwars, SCHERM_VERANDERD, zetToetsenbordOpen } from '../scherm';
 import { Invoervelden, Naamveld } from '../menu/Invoervelden';
 import type { Overlevende } from '../systemen/Overlevenden';
 import { ditApparaat, verstuur } from '../systemen/feedback';
 import { isTestmodus, kiesManifest, zetTestmodusAan, zetTestmodusUit } from '../systemen/proefomgeving';
 import {
+  ALARM,
   BUIT,
   ETEN_GELEGD,
   GEGETEN,
@@ -75,7 +77,15 @@ type BouwModus = 'muur' | GebouwSoort | 'weg' | 'poort' | 'muurtoren';
 /** Is deze bouwstand een gebouw (tent, opslag of proviandhut) dat je als geheel sleept en draait? */
 function isGebouw(modus: BouwModus): modus is GebouwSoort {
   return (
-    modus === 'opslag' || modus === 'tent' || modus === 'proviand' || modus === 'wapenkamer' || modus === 'fakkel' || modus === 'brug' || modus === 'uitkijktoren' || isTaak(modus)
+    modus === 'opslag' ||
+    modus === 'tent' ||
+    modus === 'proviand' ||
+    modus === 'wapenkamer' ||
+    modus === 'fakkel' ||
+    modus === 'brug' ||
+    modus === 'uitkijktoren' ||
+    modus === 'omroepmast' ||
+    isTaak(modus)
   );
 }
 
@@ -238,6 +248,8 @@ export class HudScene extends Phaser.Scene {
   private mensBord: Phaser.GameObjects.Container | null = null;
   /** Het wapenkamerbord (sinds 0.23.0): kogels meenemen of erin leggen met een schuifbalk. */
   private wapenkamerBord: Phaser.GameObjects.Container | null = null;
+  /** Het bord van de omroepmast (sinds 0.32.0): de knop "Alarm". */
+  private mastBord: Phaser.GameObjects.Container | null = null;
   private mensNaam: Naamveld | null = null;
   private mensVan: Overlevende | null = null;
   /** De bouwstand: tekenen met één duim op een vlak over het spel (zo start de joystick niet). */
@@ -347,6 +359,7 @@ export class HudScene extends Phaser.Scene {
       [GEREEDSCHAP, this.ietsGevonden],
       [BIJL_BLIJFT, this.bijlBlijft],
       [DAG_VONDST, this.toonDagVondst],
+      [ALARM, this.alarmGegaan],
       [ETEN_GELEGD, this.etenGelegd],
       [GEGETEN, this.toonGegeten],
       [NIET_GEGETEN, this.toonNietGegeten],
@@ -406,7 +419,7 @@ export class HudScene extends Phaser.Scene {
     if (this.bouwStand && isGebouw(this.bouwStand.modus)) this.toonOpslag();
     if (this.bouwStand?.muurVuil) this.werkMuurBij();
     // Zuinig: staat het spel stil (pauze, een bord, game over), dan rustig aan (weinig beelden per seconde).
-    zetRust(this.gepauzeerd || this.heldBord !== null || this.bouwBord !== null || this.afbreekBord !== null || this.aanstelBord !== null || this.mensBord !== null || this.wapenkamerBord !== null || this.startBord !== null || this.spel.isOver);
+    zetRust(this.gepauzeerd || this.heldBord !== null || this.bouwBord !== null || this.afbreekBord !== null || this.aanstelBord !== null || this.mensBord !== null || this.wapenkamerBord !== null || this.mastBord !== null || this.startBord !== null || this.spel.isOver);
     this.werkAftellingBij();
 
     // De joystick werkt niet als de telefoon dwars is, bij game over, bij pauze,
@@ -489,6 +502,7 @@ export class HudScene extends Phaser.Scene {
     const houtTeller = uiterlijk.houtTeller(this, getal());
     const lappenTeller = uiterlijk.lappenTeller(this, getal());
     const steenTeller = uiterlijk.steenTeller(this, getal());
+    const schrootTeller = uiterlijk.schrootTeller(this, getal());
     const spel = () => this.spel;
     const houtBijJe = () => spel().held.draagt * instellingen.dragen.houtPerStam;
     this.voorraden = new Voorraden(
@@ -517,6 +531,8 @@ export class HudScene extends Phaser.Scene {
         // Steen (sinds 0.26.0): de voorraad in het kamp, zoals hout; een tik toont bij je en in de opslag. Het zesde
         // vakje: in de tweede rij (het knopje vouwt die uit).
         { teller: steenTeller, getoond: () => spel().bouw.steenInOpslag, verdeling: () => ({ bijJe: spel().held.steen, inKamp: spel().bouw.steenInOpslag }), kamp: 'opslag' },
+        // Schroot (sinds 0.32.0): wat je hebt, zoals munten (geen verdeling). Ook in de tweede rij.
+        { teller: schrootTeller, getoond: () => spel().schroot },
       ],
       40,
       (inhoud) => this.tekst(inhoud, letters.stencil, 18, palet.oudPapier.hex).setShadow(1, 1, palet.nachtzwart.hex, 0, false, true),
@@ -1061,6 +1077,11 @@ export class HudScene extends Phaser.Scene {
       if (!this.wapenkamerBord.getBounds().contains(w.x, w.y)) this.sluitWapenkamerBord();
       return;
     }
+    if (this.mastBord) {
+      const w = this.cameras.main.getWorldPoint(p.x, p.y);
+      if (!this.mastBord.getBounds().contains(w.x, w.y)) this.sluitMastBord();
+      return;
+    }
     if (this.mensBord) {
       // Tik naast het bordje: klaar met typen, of (als je niet typte) dicht.
       if (document.activeElement === this.mensNaam?.veld) this.mensNaam?.veld.blur();
@@ -1084,6 +1105,11 @@ export class HudScene extends Phaser.Scene {
     if (uitkijk) {
       this.spel.toonZicht(uitkijk);
       this.toonAanstelBord(uitkijk);
+      return;
+    }
+    // De omroepmast (sinds 0.32.0): het bord met "Alarm".
+    if (this.spel.bouw.omroepmastBij(plek, instellingen.taken.tikBereik / this.spel.zoom)) {
+      this.toonMastBord();
       return;
     }
     // Een wapenkamer (sinds 0.23.0): kogels meenemen of erin leggen.
@@ -1221,8 +1247,9 @@ export class HudScene extends Phaser.Scene {
   }
 
   /** Wat je vond bij het looten: een tekstje dat boven het lichaam opstijgt en vervaagt. */
-  private toonBuit(x: number, y: number, kogels: number, munten: number, kogelsBlijven = false, eten = 0, etenBlijft = false, lappen = 0): void {
-    this.zweefTekst(x, y - 34, teksten.buit(kogels, munten, eten, lappen), kogels + munten + eten + lappen > 0 ? palet.gloed.hex : palet.oudPapier.hex, 18);
+  private toonBuit(x: number, y: number, kogels: number, munten: number, kogelsBlijven = false, eten = 0, etenBlijft = false, lappen = 0, schroot = 0): void {
+    const iets = kogels + munten + eten + lappen + schroot > 0;
+    this.zweefTekst(x, y - 34, teksten.buit(kogels, munten, eten, lappen, schroot), iets ? palet.gloed.hex : palet.oudPapier.hex, 18);
     // De held is vol: de rest blijft in het lichaam.
     if (kogelsBlijven) this.zweefTekst(x, y - 10, teksten.kogelsVol, palet.oudPapier.hex, 16);
     else if (etenBlijft) this.zweefTekst(x, y - 10, teksten.etenVol, palet.oudPapier.hex, 16);
@@ -1784,6 +1811,49 @@ export class HudScene extends Phaser.Scene {
     });
   }
 
+  /**
+   * Het bord van de omroepmast (sinds 0.32.0, deel G): het icoon en één grote knop "Alarm" (alleen 's nachts en één keer
+   * per nacht; anders grijs), en "Sluiten". Geen uitleg: wat het alarm doet, merk je.
+   */
+  private toonMastBord(): void {
+    this.sluitMastBord();
+    const spel = this.spel;
+    const mast = spel.bouw.omroepmast;
+    if (!mast) return;
+    this.joystick.loslaten();
+    this.toonBouwLaag();
+    const breedte = 300;
+    const hoogte = 290;
+    const boven = -hoogte / 2;
+    const kop = this.tekst(teksten.bouwen.omroepmast, letters.marker, 26, palet.gloed.hex).setShadow(1, 2, palet.nachtzwart.hex, 0, false, true);
+    const bord = uiterlijk.bord(this, breedte, hoogte, kop);
+    this.pasIn(kop, breedte - 30);
+    kop.setY(boven + 34);
+    const delen: Phaser.GameObjects.GameObject[] = [bord, icoon(this, 'omroepmast', 64).setPosition(0, boven + 100)];
+    const alarm = this.knop(teksten.omroep.alarm, 200, 56, 22, () => {
+      this.sluitMastBord();
+      spel.alarm();
+    }).setY(boven + 172);
+    if (!kanAlarm(spel.fase === 'nacht', mast.af, spel.nacht, spel.alarmNacht)) alarm.setAlpha(0.35).disableInteractive();
+    delen.push(alarm);
+    delen.push(this.knop(teksten.taken.sluiten, 160, 46, 18, () => this.sluitMastBord()).setY(boven + hoogte - 40));
+    const { breedte: sb, hoogte: sh } = scherm;
+    const schaal = Math.min(1, (sb - 16) / breedte, (sh - 40) / hoogte);
+    this.mastBord = this.add.container(sb / 2, sh / 2, delen).setDepth(99).setScale(schaal);
+  }
+
+  private sluitMastBord(): void {
+    if (!this.mastBord) return;
+    this.mastBord.destroy();
+    this.mastBord = null;
+    if (!this.bouwBord && !this.afbreekBord && !this.aanstelBord && !this.mensBord && !this.wapenkamerBord) this.bouwLaag?.setVisible(false);
+  }
+
+  /** De sirene gaat (sinds 0.32.0): een korte melding. */
+  private alarmGegaan(): void {
+    this.toonMelding(teksten.omroep.melding);
+  }
+
   private sluitWapenkamerBord(): void {
     if (!this.wapenkamerBord) return;
     this.wapenkamerBord.destroy();
@@ -1864,6 +1934,15 @@ export class HudScene extends Phaser.Scene {
     // De torens (0.29.0, K17): een muurtoren zet je met een tik op een stuk muur; een uitkijktoren sleep je los neer.
     rij(rechts, y(6), t.muurtoren, bijl && bouw.lijst.some((b) => b.soort === 'muur' && !b.poort && !b.trap), () => this.startBouwstand('muurtoren'), 'muurtoren');
     rij(rechts, y(7), t.uitkijktoren, bijl, () => this.startBouwstand('uitkijktoren'), 'uitkijktoren');
+    // De omroepmast (0.32.0, deel G): hout, een radio (bij je of in een wapenkamer) en schroot. Eén per kamp.
+    const mastKan = kanMastBouwen({
+      bijl,
+      mastStaat: !!bouw.omroepmast,
+      radios: this.spel.held.radiosMee + bouw.inWapenkamers('radios'),
+      schroot: this.spel.schroot,
+      direct: bouw.directBouwen,
+    });
+    rij(links, y(7), t.omroepmast, mastKan, () => this.startBouwstand('omroepmast'), 'omroepmast');
     rij(links, 241, t.weghalen, bouw.lijst.length > 0 || this.spel.tenten.lijst.some((x) => !x.eigen), () => this.startBouwstand('weg'));
     delen.push(this.knop(t.sluiten, knopBreedte, 46, 17, () => this.sluitBouwBord()).setPosition(rechts, 241));
     const { breedte, hoogte } = scherm;
@@ -2177,6 +2256,10 @@ export class HudScene extends Phaser.Scene {
             ? teksten.bouwen.houtEnLappen(instellingen.fakkel.hout, instellingen.fakkel.lappen)
           : s.modus === 'brug'
             ? teksten.bouwen.hout(instellingen.brug.hout)
+          : s.modus === 'omroepmast'
+            ? teksten.bouwen.mastKosten(instellingen.omroepmast.hout, instellingen.omroepmast.schroot)
+          : s.modus === 'uitkijktoren'
+            ? teksten.bouwen.hout(instellingen.uitkijktoren.hout)
             : isTaak(s.modus)
               ? instellingen.taken.kosten[s.modus].lappen > 0
                 ? teksten.bouwen.houtEnLappen(instellingen.taken.kosten[s.modus].hout, instellingen.taken.kosten[s.modus].lappen)
@@ -2186,7 +2269,8 @@ export class HudScene extends Phaser.Scene {
               ),
       )
       .setColor(kan ? palet.gloed.hex : palet.roest.hex)
-      .setPosition(boven.x, boven.y - 6)
+      // Altijd helemaal in beeld (sinds 0.32.0; een lang label, zoals dat van de omroepmast, viel aan de rand weg).
+      .setPosition(Phaser.Math.Clamp(boven.x, s.label.displayWidth / 2 + 6, Math.max(s.label.displayWidth / 2 + 6, scherm.breedte - s.label.displayWidth / 2 - 6)), boven.y - 6)
       .setVisible(true);
   }
 
@@ -2393,7 +2477,7 @@ export class HudScene extends Phaser.Scene {
   private toonDagVondst(v: DagVondst): void {
     this.dagVondstBord?.destroy();
     const kop = this.tekst(teksten.dagVondst, letters.marker, 20, palet.gloed.hex).setShadow(1, 2, palet.nachtzwart.hex, 0, false, true);
-    const voorraad = ([['eten', v.eten], ['kogels', v.kogels], ['lappen', v.lappen], ['munten', v.munten]] as [IcoonNaam, number][]).filter(([, n]) => n > 0);
+    const voorraad = ([['eten', v.eten], ['kogels', v.kogels], ['lappen', v.lappen], ['munten', v.munten], ['schroot', v.schroot]] as [IcoonNaam, number][]).filter(([, n]) => n > 0);
     const voorwerpen = v.voorwerpen.slice(0, 6);
     const breedte = 300;
     const hoogte = 50 + (voorraad.length > 0 ? 40 : 0) + (voorwerpen.length > 0 ? 46 : 0) + 8;
@@ -3262,6 +3346,9 @@ export class HudScene extends Phaser.Scene {
       enDicht(t.bouwTorens, () => this.spel.bouwTorens()),
       enDicht(t.geefLantaarn, () => this.spel.geefLantaarn()),
       enDicht(t.geefRadio, () => this.spel.geefRadio()),
+      // Sinds 0.32.0 (deel G): schroot, en een omroepmast die meteen af is.
+      k(t.schrootErbij(instellingen.testmenu.extraSchroot), () => this.spel.geefSchroot()),
+      enDicht(t.bouwMast, () => this.spel.bouwOmroepmast()),
       // Sinds 0.24.0: alle bouwwerken op de helft van hun leven, om herstellen te testen.
       enDicht(t.allesBeschadigen, () => this.spel.herstellen.allesBeschadigen()),
       // Sinds 0.25.0: het opgeslagen spel weg (bij het volgende bewaren komt er weer een).

@@ -170,8 +170,10 @@ export interface Bouwwerk extends Vorm {
    */
   bijlen?: number;
   pistolen?: number;
-  /** Radio's in een wapenkamer (sinds 0.31.0, voor wachters). */
+  /** Radio's in een wapenkamer (sinds 0.31.0, voor wachters); in de omroepmast de radio die erin zit (sinds 0.32.0). */
   radios?: number;
+  /** Het schroot dat in de omroepmast zit (sinds 0.32.0): het komt terug als je hem weghaalt. */
+  schroot?: number;
   /** Opslag: de lappen die erin liggen (sinds 0.23.0; lappen zijn licht, er past altijd meer bij). */
   lapVoorraad?: number;
   /** Opslag: het getal "12/30" en de stammen die erin liggen. */
@@ -651,6 +653,23 @@ export class Bouwwerken implements VerschijnVerbod {
 
   /** Een taakgebouw (of de wapenkamer) is weggehaald (sinds 0.21.0): SpelScene laat de werkers los. */
   gebouwWeg: (b: Bouwwerk) => void = () => {};
+
+  /**
+   * De omroepmast betalen (sinds 0.32.0): een radio (bij de held of uit een wapenkamer) en schroot. Geeft false als dat
+   * er niet is. SpelScene vult dit in (die kent het schroot).
+   */
+  betaalMast: () => boolean = () => false;
+
+  /** De omroepmast (af of als tekening), of null. Er is er hooguit één. */
+  get omroepmast(): Bouwwerk | null {
+    return this.lijst.find((b) => b.soort === 'omroepmast') ?? null;
+  }
+
+  /** De omroepmast als hij af is en bij p staat (binnen bereik), om erop te tikken. */
+  omroepmastBij(p: Punt, bereik: number): Bouwwerk | null {
+    const b = this.omroepmast;
+    return b && b.af && this.afstandTot(b, p) <= bereik ? b : null;
+  }
 
   /** Staat er al een wapenkamer (af of als tekening)? (Sinds 0.23.0 mag je er meer bouwen; nog voor het testmenu.) */
   get wapenkamerGepland(): boolean {
@@ -1375,6 +1394,7 @@ export class Bouwwerken implements VerschijnVerbod {
       if (b.bijlen) s.bijlen = b.bijlen;
       if (b.pistolen) s.pistolen = b.pistolen;
       if (b.radios) s.radios = b.radios;
+      if (b.schroot) s.schroot = b.schroot;
       if (b.lapVoorraad) s.lapVoorraad = b.lapVoorraad;
       if (b.stenen) {
         s.stenen = true;
@@ -1418,6 +1438,7 @@ export class Bouwwerken implements VerschijnVerbod {
       if (s.bijlen) b.bijlen = s.bijlen;
       if (s.pistolen) b.pistolen = s.pistolen;
       if (s.radios) b.radios = s.radios;
+      if (s.schroot) b.schroot = s.schroot;
       if (s.lapVoorraad) b.lapVoorraad = s.lapVoorraad;
       if (s.stenen) {
         this.maakSteen(b, s.steenNodig ?? instellingen.steen.muurSteen);
@@ -1645,8 +1666,27 @@ export class Bouwwerken implements VerschijnVerbod {
     if (soort === 'uitkijktoren') return this.plaatsUitkijktoren(gx, gy, hoek);
     if (soort === 'proviand') return this.plaatsProviandhut(gx, gy, hoek);
     if (soort === 'wapenkamer') return this.wapenkamerGepland ? null : this.plaatsOpslag(gx, gy, hoek, 'wapenkamer');
+    if (soort === 'omroepmast') return this.plaatsOmroepmast(gx, gy, hoek);
     if (isTaak(soort)) return this.plaatsOpslag(gx, gy, hoek, soort);
     return soort === 'tent' ? this.plaatsTent(gx, gy, hoek) : this.plaatsOpslag(gx, gy, hoek);
+  }
+
+  /**
+   * De omroepmast als bouwtekening neerzetten (sinds 0.32.0): één per kamp, vast, zonder ingang. De radio en het schroot
+   * gaan er meteen af (betaalMast) en blijven in de mast tot je hem weghaalt; het hout breng je zoals bij elk gebouw.
+   * Met "Direct bouwen" is hij gratis (geen radio of schroot nodig).
+   */
+  plaatsOmroepmast(gx: number, gy: number, hoek = 0): Bouwwerk | null {
+    if (this.omroepmast || !this.kanGebouw('omroepmast', gx, gy, hoek)) return null;
+    const gratis = this.directBouwen;
+    if (!gratis && !this.betaalMast()) return null;
+    const b = this.maak('omroepmast', this.gebouwDraai('omroepmast', gx, gy, hoek), instellingen.omroepmast.hout, 1);
+    if (!gratis) {
+      b.radios = 1;
+      b.schroot = instellingen.omroepmast.schroot;
+    }
+    this.misschienMeteenAf(b);
+    return b;
   }
 
   /** Een losse fakkel als bouwtekening neerzetten (sinds 0.19.0): 1 hout en 1 lap. Geeft hem, of null als het hier niet kan. */
@@ -1686,6 +1726,17 @@ export class Bouwwerken implements VerschijnVerbod {
     this.directBouwen = true;
     const plek = this.beginPlekGebouw(soort, bij);
     const b = this.plaatsOpslag(plek.gx, plek.gy, 0, soort);
+    this.directBouwen = direct;
+    return b;
+  }
+
+  /** Testmenu (sinds 0.32.0): een omroepmast bij p, meteen af en gratis. Staat er al een, dan blijft het die. */
+  testMast(bij: Punt): Bouwwerk | null {
+    if (this.omroepmast) return this.omroepmast;
+    const direct = this.directBouwen;
+    this.directBouwen = true;
+    const plek = this.beginPlekGebouw('omroepmast', bij);
+    const b = this.plaatsOmroepmast(plek.gx, plek.gy, 0);
     this.directBouwen = direct;
     return b;
   }
@@ -1891,7 +1942,8 @@ export class Bouwwerken implements VerschijnVerbod {
     if (draai) {
       b.voorkant = this.maakVoorkant(soort, this.diepte + 0.25);
       this.zetVoorkant(b.voorkant, soort, draai);
-      if (isHuis(soort)) {
+      // (Alleen met een ingang: de omroepmast heeft er geen.)
+      if (isHuis(soort) && strookVan(soort) > 0) {
         const strook = strookVan(soort);
         // Zo breed als de deur (sinds 0.28.0 hooguit 34: een barak is breed, maar de deur niet).
         const drempel = uiterlijk.drempel(this.scene, Math.min(34, (draai.lby - draai.lay) * 0.45)).setDepth(this.diepte + 0.1);

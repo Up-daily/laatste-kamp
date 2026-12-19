@@ -38,16 +38,18 @@ export const GELADEN = [
   'lantaarn',
   // Sinds 0.31.0: de radio (vondst, wapenkamer, uitkijktoren en verzamelmenu).
   'radio',
+  // Sinds 0.32.0: de omroepmast (bouwbord) en schroot (tweede rij vakjes).
+  'omroepmast', 'schroot',
 ] as const;
 
 /** Klaar voor later: ze staan in public/iconen/, maar worden nog niet geladen. */
 export const LATER = [
   // Sinds 0.18.0 niet meer op de knoppen (alleen tekst): knop-held, knop-geluid, knop-muziek, knop-level.
   'knop-held', 'knop-geluid', 'knop-muziek', 'knop-level',
-  'hut', 'omroepmast',
+  'hut',
   'houweel', 'hamer', 'schep',
   'taak-bewaken', 'taak-fakkels', 'taak-hakken', 'taak-looten', 'taak-verkennen',
-  'kogelriem', 'jas', 'laarzen', 'helm', 'verband', 'schroot',
+  'kogelriem', 'jas', 'laarzen', 'helm', 'verband',
 ] as const;
 
 export type IcoonNaam = (typeof GELADEN)[number] | (typeof LATER)[number];

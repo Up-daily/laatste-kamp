@@ -248,7 +248,8 @@ function bouwTextuur(scene: Phaser.Scene, soort: 'muur' | 'opslag' | 'tent' | 'p
   const tentH = maatVan(soort === 'proviand' ? 'proviand' : 'tent').breed;
   const ingangStrook = soort === 'proviand' ? instellingen.proviand.ingangStrook : instellingen.tent.ingangStrook;
   // Een stuk muur is sinds 0.16.0 precies zo lang als het stuk (plus een klein beetje): op elke knik staat een paal.
-  const toren = soort === 'muurtoren' || soort === 'uitkijktoren';
+  // (De omroepmast als tekening ook zo, sinds 0.32.0: een vierkant met schoren, zonder ingang.)
+  const toren = soort === 'muurtoren' || soort === 'uitkijktoren' || soort === 'omroepmast';
   const huis = isHuis(soort) || soort === 'opslag' || toren ? maatVan(soort) : { diep: 0, breed: 0 };
   const alsMuur = soort === 'muur' || soort === 'poort';
   const wkStrook = soort === 'wapenkamer' ? instellingen.wapenkamer.ingangStrook : isTaak(soort) ? instellingen.taken.ingangStrook : 0;
@@ -1570,6 +1571,13 @@ export const vormen: Uiterlijk = {
       g.destroy();
     }
     return scene.add.image(0, 0, sleutel).setScale(1 / FIJN);
+  },
+
+  schrootTeller(scene, getal) {
+    // Sinds 0.32.0: het schroot-icoon van de eigenaar, zoals steen.
+    const icoon = scene.add.container(0, 0, [maakIcoon(scene, 'schroot')]);
+    getal.setOrigin(0, 0.5).setPosition(TELLER_GETAL_X, 1);
+    return { beeld: scene.add.container(0, 0, [icoon, getal]), icoon, getal };
   },
 
   steenTeller(scene, getal) {

@@ -54,8 +54,10 @@ export interface BewaardStuk {
   gratis?: boolean;
   bijlen?: number;
   pistolen?: number;
-  /** Radio's in een wapenkamer (sinds 0.31.0). */
+  /** Radio's in een wapenkamer (sinds 0.31.0); in de omroepmast de radio die erin zit (sinds 0.32.0). */
   radios?: number;
+  /** Het schroot in de omroepmast (sinds 0.32.0). */
+  schroot?: number;
   lapVoorraad?: number;
   /** Stenen muur (sinds 0.26.0): steen nodig en al gelegd. Opslag: de blokken steen erin. */
   stenen?: boolean;
@@ -98,6 +100,9 @@ export interface BewaardeOverlevende {
   steen?: number;
   /** Een wachter met een radio (sinds 0.31.0). */
   radio?: boolean;
+  /** Gewekt door het alarm van de omroepmast (sinds 0.32.0): de dag erna werkt hij langzamer. */
+  gewekt?: boolean;
+  moe?: boolean;
 }
 
 export interface BewaardLichaam {
@@ -132,6 +137,9 @@ export interface Opgeslagen {
   dagKlok: number;
   verschenenVandaag: boolean;
   munten: number;
+  /** Sinds 0.32.0: schroot (buit, voor de omroepmast) en de nacht waarin het alarm al ging (ontbreken in oudere spellen). */
+  schroot?: number;
+  alarmNacht?: number;
   bijlGehad: boolean;
   eersteBijlNacht: number;
   tweedeBijl: boolean;

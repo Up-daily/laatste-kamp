@@ -242,6 +242,25 @@ const recepten = {
     toon(u, 0.3, 147, 1.1, 0.13);
     toon(u, 0.45, 196, 0.9, 0.06, 'driehoek');
   },
+  /**
+   * De sirene van de omroepmast (sinds 0.32.0): een oude handsirene die drie keer aanzwelt en wegzakt (300 tot 720 Hz),
+   * door een krakende luidspreker (doffer, met wat ruis).
+   */
+  sirene: (u) => {
+    const ruis = maakRuis(181);
+    const laag = laagdoorlaat(0.3);
+    const lengte = u.length / METINGEN;
+    let fase = 0;
+    for (let i = 0; i < u.length; i++) {
+      const t = i / METINGEN;
+      const golf = 0.5 - 0.5 * Math.cos((2 * Math.PI * t) / 1.5);
+      fase += (2 * Math.PI * (300 + 420 * golf)) / METINGEN;
+      const p = (fase / (2 * Math.PI)) % 1;
+      const s = (1 - 4 * Math.abs(p - 0.5)) * 0.7 + (2 * p - 1) * 0.3;
+      const omhul = Math.min(1, t / 0.3) * Math.min(1, (lengte - t) / 0.6);
+      u[i] += laag(s + ruis() * 0.08) * 0.6 * omhul;
+    }
+  },
   /** De nacht valt: een lage, dreigende bromtoon die aanzwelt. */
   nacht: (u) => {
     toon(u, 0, 55, 3.0, 0.45);
@@ -284,6 +303,7 @@ const duur: Record<CodeNaam, number> = {
   eten: 0.3,
   levelUp: 1.05,
   aansluiten: 1.45,
+  sirene: 4.5,
   nacht: 3.0,
   dag: 2.5,
 };
