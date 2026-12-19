@@ -456,6 +456,7 @@ export class HudScene extends Phaser.Scene {
     const etenTeller = uiterlijk.etenTeller(this, getal());
     const houtTeller = uiterlijk.houtTeller(this, getal());
     const lappenTeller = uiterlijk.lappenTeller(this, getal());
+    const steenTeller = uiterlijk.steenTeller(this, getal());
     const spel = () => this.spel;
     const houtBijJe = () => spel().held.draagt * instellingen.dragen.houtPerStam;
     this.voorraden = new Voorraden(
@@ -481,6 +482,9 @@ export class HudScene extends Phaser.Scene {
           verdeling: () => ({ bijJe: spel().held.lappenBijJe, inKamp: spel().bouw.lappenInOpslag }),
           kamp: 'opslag',
         },
+        // Steen (sinds 0.26.0): de voorraad in het kamp, zoals hout; een tik toont bij je en in de opslag. Het zesde
+        // vakje: in de tweede rij (het knopje vouwt die uit).
+        { teller: steenTeller, getoond: () => spel().bouw.steenInOpslag, verdeling: () => ({ bijJe: spel().held.steen, inKamp: spel().bouw.steenInOpslag }), kamp: 'opslag' },
       ],
       40,
       (inhoud) => this.tekst(inhoud, letters.stencil, 18, palet.oudPapier.hex).setShadow(1, 1, palet.nachtzwart.hex, 0, false, true),
@@ -1664,8 +1668,9 @@ export class HudScene extends Phaser.Scene {
     const bouw = this.spel.bouw;
     const kop = this.tekst(t.kop, letters.marker, 30, palet.gloed.hex).setShadow(1, 2, palet.nachtzwart.hex, 0, false, true);
     // Sinds 0.21.0 twee kolommen (met de vier taakgebouwen rechts): links het kamp, rechts de fakkel en de taakgebouwen.
-    const bord = uiterlijk.bord(this, 360, 520, kop);
-    kop.setY(-228);
+    // Sinds 0.26.0 een rij erbij (brug en stenen muur): iets hoger.
+    const bord = uiterlijk.bord(this, 360, 580, kop);
+    kop.setY(-258);
     const delen: Phaser.GameObjects.GameObject[] = [bord];
     // Alleen knoppen (sinds 0.12.1): geen uitleg of prijzen. Wat (nog) niet kan, is grijs.
     // Sinds 0.15.1 met het icoon van het gebouw links op de knop.
@@ -1678,7 +1683,7 @@ export class HudScene extends Phaser.Scene {
     };
     const links = -86;
     const rechts = 86;
-    const y = (n: number) => -166 + n * 54;
+    const y = (n: number) => -196 + n * 54;
     // B6: eerst de tent (van lappen). Wat van hout is: grijs tot je de hakbijl hebt (sinds 0.21.0: ooit had, want je
     // kunt hem afgeven aan een houthakkershut).
     const bijl = this.spel.held.heeft('bijl') || this.spel.bijlGehad;
@@ -1691,14 +1696,16 @@ export class HudScene extends Phaser.Scene {
     rij(links, y(4), t.proviandhut, bijl && this.spel.proviand.soort === 'kist' && !bouw.proviandhutGepland, () => this.startBouwstand('proviand'), 'proviand');
     // De wapenkamer (0.18.0), met de hakbijl. Sinds 0.23.0 mag je er meer bouwen.
     rij(links, y(5), t.wapenkamer, bijl, () => this.startBouwstand('wapenkamer'), 'wapenkamer');
+    // De stenen muur (0.26.0, K20): trekken zoals een muur, maar van steen (met wat hout en een lap). Sterker.
+    rij(links, y(6), t.steenMuur, bijl, () => this.startBouwstand('muur', true), 'muur');
     // De losse fakkel (0.19.0): 1 hout en 1 lap, dus pas met de hakbijl.
     rij(rechts, y(0), t.fakkel, bijl, () => this.startBouwstand('fakkel'), 'fakkel');
     // De taakgebouwen (0.21.0), van hout.
     TAAK_SOORTEN.forEach((soort, i) => rij(rechts, y(1 + i), t[soort], bijl, () => this.startBouwstand(soort), soort));
     // De brug (0.26.0), van hout. (Nog geen eigen icoon.)
     rij(rechts, y(1 + TAAK_SOORTEN.length), t.brug, bijl, () => this.startBouwstand('brug'));
-    rij(links, 190, t.weghalen, bouw.lijst.length > 0 || this.spel.tenten.lijst.some((x) => !x.eigen), () => this.startBouwstand('weg'));
-    delen.push(this.knop(t.sluiten, knopBreedte, 46, 17, () => this.sluitBouwBord()).setPosition(rechts, 190));
+    rij(links, 214, t.weghalen, bouw.lijst.length > 0 || this.spel.tenten.lijst.some((x) => !x.eigen), () => this.startBouwstand('weg'));
+    delen.push(this.knop(t.sluiten, knopBreedte, 46, 17, () => this.sluitBouwBord()).setPosition(rechts, 214));
     const { breedte, hoogte } = scherm;
     this.bouwBord = this.add.container(breedte / 2, hoogte / 2, delen).setDepth(99).setScale(Math.min(1, (breedte - 16) / 360));
   }
@@ -1710,8 +1717,10 @@ export class HudScene extends Phaser.Scene {
   }
 
   /** De bouwstand aan: uitzoomen naar het kamp, een balk met knoppen onderin, en tekenen met één duim. */
-  private startBouwstand(modus: 'muur' | GebouwSoort | 'weg' | 'poort'): void {
+  private startBouwstand(modus: 'muur' | GebouwSoort | 'weg' | 'poort', steen = false): void {
     this.sluitBouwBord();
+    // Een stenen muur (sinds 0.26.0): de muren die nu getrokken worden, zijn van steen.
+    this.spel.bouw.steenModus = steen && modus === 'muur';
     // Een gebouw (de opslag) mag overal op de kaart; alleen bij muren is de bouwgrens zichtbaar.
     if (!this.spel.startBouwen(modus === 'muur')) return;
     this.joystick.loslaten();
@@ -1969,7 +1978,11 @@ export class HudScene extends Phaser.Scene {
     // Het benodigde hout boven je duim (zo zie je het, ook met je duim op het scherm).
     const goed = s.kan.every(Boolean);
     s.label
-      .setText(teksten.bouwen.houtEnLappen(s.stukken.length * instellingen.muur.houtPerStuk, s.stukken.length * instellingen.muur.lappenPerStuk))
+      .setText(
+        this.spel.bouw.steenModus
+          ? teksten.bouwen.steenKosten(s.stukken.length * instellingen.steen.muurSteen, s.stukken.length * instellingen.steen.muurHout, s.stukken.length * instellingen.muur.lappenPerStuk)
+          : teksten.bouwen.houtEnLappen(s.stukken.length * instellingen.muur.houtPerStuk, s.stukken.length * instellingen.muur.lappenPerStuk),
+      )
       .setColor(goed ? palet.gloed.hex : palet.roest.hex)
       .setPosition(s.duim.x, s.duim.y - 48)
       .setVisible(s.stukken.length > 0);
@@ -2896,6 +2909,7 @@ export class HudScene extends Phaser.Scene {
       }),
       // Sinds 0.26.0: de held naar de bocht van de rivier.
       enDicht(t.naarRivier, () => this.spel.naarRivier()),
+      k(t.steenErbij(instellingen.testmenu.extraSteen), () => this.spel.steenErbij(instellingen.testmenu.extraSteen)),
       enDicht(t.haalbaarheid, () => this.startHaalbaarheid()),
       k(t.etenErbij(instellingen.testmenu.extraEten), () => this.spel.etenErbij(instellingen.testmenu.extraEten)),
       k(t.lappenErbij(instellingen.testmenu.extraLappen), () => this.spel.lappenErbij(instellingen.testmenu.extraLappen)),

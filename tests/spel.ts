@@ -3,6 +3,7 @@
 import Phaser from 'phaser';
 import { SpelScene } from '../src/scenes/SpelScene';
 import { HudScene } from '../src/scenes/HudScene';
+import { wisTekenGeschiedenis } from './opzet';
 
 export interface TestSpel {
   game: Phaser.Game;
@@ -35,8 +36,14 @@ export async function startSpel(opslag?: string): Promise<TestSpel> {
   // Geen eigen klok: de test bepaalt wanneer er een beeld is.
   game.loop.stop();
   let tijd = 0;
+  let beelden = 0;
   const stap = (n = 1): void => {
-    for (let i = 0; i < n; i++) game.step((tijd += 1000 / 60), 1000 / 60);
+    for (let i = 0; i < n; i++) {
+      game.step((tijd += 1000 / 60), 1000 / 60);
+      // Om de 300 beelden de geschiedenis van het nep-tekenvlak weg (zie opzet.ts; niet elk beeld, dat meet mee).
+      // (Een meting zet het uit: globalThis.geenTekenWis.)
+      if (++beelden % 300 === 0 && !(globalThis as { geenTekenWis?: boolean }).geenTekenWis) wisTekenGeschiedenis();
+    }
   };
   // Wachten tot beide scènes draaien (het laden van plaatjes gaat buiten de beelden om).
   const scene = (naam: string) => game.scene.getScene(naam) as unknown;

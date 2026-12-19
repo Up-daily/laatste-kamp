@@ -54,6 +54,9 @@ export class Held {
   /** Stammen die hij op zijn rug draagt (K8). */
   private gedragen = 0;
   private readonly rug: Phaser.GameObjects.Image[] = [];
+  /** Blokken steen op zijn rug (sinds 0.26.0); samen met de stammen hooguit zoveel als hij kan dragen. */
+  private steenGedragen = 0;
+  private readonly steenRug: Phaser.GameObjects.Image[] = [];
   /** Wat hij hiervoor vasthad (een korte tik op het vakje pakt dat weer). */
   private vorige: WapenNaam | null = null;
   /** Extra leven en snelheid door ervaringspunten. */
@@ -247,6 +250,34 @@ export class Held {
       this.rug.push(stam);
     }
     this.rug.forEach((stam, i) => stam.setVisible(i < zichtbaar));
+    this.toonSteen();
+  }
+
+  /** Zoveel blokken steen draagt hij (sinds 0.26.0). */
+  get steen(): number {
+    return this.steenGedragen;
+  }
+
+  set steen(aantal: number) {
+    this.steenGedragen = Math.max(0, aantal);
+    this.toonSteen();
+  }
+
+  /** Stammen en blokken steen samen (wat hij kan dragen geldt voor allebei). */
+  get last(): number {
+    return this.gedragen + this.steenGedragen;
+  }
+
+  /** De blokken steen liggen op zijn rug na de stammen (samen hooguit 5 te zien). */
+  private toonSteen(): void {
+    const zichtbaar = Math.max(0, Math.min(5 - Math.min(5, this.gedragen), this.steenGedragen));
+    while (this.steenRug.length < zichtbaar) {
+      const blok = uiterlijk.steenBlok(this.scene).setRotation(Math.PI / 2);
+      this.beeld.add(blok);
+      this.steenRug.push(blok);
+    }
+    const start = Math.min(5, this.gedragen);
+    this.steenRug.forEach((blok, i) => blok.setVisible(i < zichtbaar).setPosition(-10 - (start + i) * 4.5, ((start + i) % 2) * 2 - 1));
   }
 
   /** Dit vasthouden (uit de rij boven het vakje). Geeft false als hij het niet heeft of al vasthoudt. */
@@ -311,6 +342,7 @@ export class Held {
     this.gekozen = instellingen.held.wapen;
     this.vorige = null;
     this.draagt = 0;
+    this.steen = 0;
     this.eten = 0;
     this.etenMee = 0;
     this.kogelsMee = 0;

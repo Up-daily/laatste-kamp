@@ -142,6 +142,12 @@ export interface Uiterlijk {
   boom(scene: Phaser.Scene, x: number, y: number, kruin: number, variant: number): Phaser.GameObjects.Image;
   /** Een stam op de grond (van een omgehakte boom), liggend van links naar rechts. */
   stam(scene: Phaser.Scene): Phaser.GameObjects.Image;
+  /** Een blok steen (sinds 0.26.0): op de grond, op de rug, in de lucht. */
+  steenBlok(scene: Phaser.Scene): Phaser.GameObjects.Image;
+  /** Een rots om steen uit te hakken (sinds 0.26.0), in een van vier varianten. */
+  rots(scene: Phaser.Scene, variant: number): Phaser.GameObjects.Image;
+  /** Het plaatje (de textuursleutel) van een stuk stenen muur (sinds 0.26.0), even groot als een houten stuk. */
+  steenMuurTextuur(scene: Phaser.Scene): string;
   /**
    * Een bouwwerk (K9 en K10), met het midden in (0, 0). Een muur ligt horizontaal en is één vakje lang (plus een halve
    * paal aan elke kant): draai en rek hem langs het stuk muur. 'plan' = doorschijnende blauwe tekening, 'fout' = rood.
@@ -190,6 +196,8 @@ export interface Uiterlijk {
   etenTeller(scene: Phaser.Scene, getal: Phaser.GameObjects.Text): Teller;
   /** De houtteller (0.11.0): drie gestapelde stammen, van de zaagkant gezien. */
   houtTeller(scene: Phaser.Scene, getal: Phaser.GameObjects.Text): Teller;
+  /** De teller voor steen (sinds 0.26.0). */
+  steenTeller(scene: Phaser.Scene, getal: Phaser.GameObjects.Text): Teller;
   /** De lappen-teller (B5): een stapeltje opgevouwen lappen stof. */
   lappenTeller(scene: Phaser.Scene, getal: Phaser.GameObjects.Text): Teller;
   /** Eén lap stof (B5), klein, bijvoorbeeld als hij naar een tent vliegt. Midden in (0, 0). */

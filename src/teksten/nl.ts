@@ -152,6 +152,8 @@ export const teksten = {
     hout: (hout: number) => `${hout} hout`,
     /** Hout en lappen samen (sinds 0.19.0: een muur en een fakkel kosten allebei). */
     houtEnLappen: (hout: number, lappen: number) => `${hout} hout, ${lappen} ${lappen === 1 ? 'lap' : 'lappen'}`,
+    steenKosten: (steen: number, hout: number, lappen: number) => `${steen} steen, ${hout} hout, ${lappen} ${lappen === 1 ? 'lap' : 'lappen'}`,
+    steenMuur: 'Stenen muur',
     fakkel: 'Fakkel',
     brug: 'Brug',
     afbreken: 'Afbreken?',
@@ -279,6 +281,7 @@ export const teksten = {
     allesBeschadigen: 'Alles beschadigen',
     opslagWissen: 'Opgeslagen spel wissen',
     naarRivier: 'Spring naar de rivier',
+    steenErbij: (aantal: number) => `Geef ${aantal} steen`,
     haalbaarheid: 'Haalbaarheidstest',
     etenErbij: (aantal: number) => `+${aantal} eten`,
     lappenErbij: (aantal: number) => `+${aantal} lappen`,

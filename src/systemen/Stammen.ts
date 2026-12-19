@@ -9,6 +9,8 @@ export interface Stam {
   x: number;
   y: number;
   beeld: Phaser.GameObjects.Image;
+  /** Een blok steen (sinds 0.26.0) in plaats van een stam: zelfde manier van oppakken, dragen en neerleggen. */
+  steen?: boolean;
 }
 
 export class Stammen {
@@ -23,11 +25,12 @@ export class Stammen {
     return this.lijst.length;
   }
 
-  /** De stam die het dichtst bij (x, y) ligt, binnen `bereik`; anders null. */
-  dichtstbij(x: number, y: number, bereik: number): Stam | null {
+  /** De stam die het dichtst bij (x, y) ligt, binnen `bereik`; anders null. Met `alleenHout`: geen blokken steen. */
+  dichtstbij(x: number, y: number, bereik: number, alleenHout = false): Stam | null {
     let beste: Stam | null = null;
     let afstand = bereik * bereik;
     for (const s of this.lijst) {
+      if (alleenHout && s.steen) continue;
       const d = (s.x - x) ** 2 + (s.y - y) ** 2;
       if (d <= afstand) {
         afstand = d;
@@ -59,17 +62,34 @@ export class Stammen {
     }
   }
 
-  /** Opslaan (sinds 0.25.0): de stammen op de grond als [x, y, draaiing]. */
-  bewaar(): [number, number, number][] {
-    return this.lijst.map((s) => [Math.round(s.x), Math.round(s.y), Math.round(s.beeld.rotation * 100) / 100]);
+  /** Opslaan (sinds 0.25.0): de stammen op de grond als [x, y, draaiing], een blok steen met een 1 erachter (0.26.0). */
+  bewaar(): number[][] {
+    return this.lijst.map((s) => {
+      const r = [Math.round(s.x), Math.round(s.y), Math.round(s.beeld.rotation * 100) / 100];
+      if (s.steen) r.push(1);
+      return r;
+    });
+  }
+
+  /** Blokken steen (sinds 0.26.0): een rots is gehakt of een stenen bouwwerk afgebroken. Kriskras rond (x, y). */
+  legSteen(x: number, y: number, aantal: number): void {
+    for (let i = 0; i < aantal; i++) {
+      const hoek = Math.random() * Math.PI * 2;
+      const afstand = 26 + Math.random() * 14 + Math.floor(i / 6) * 10;
+      const plek = { x: x + Math.cos(hoek) * afstand, y: y + Math.sin(hoek) * afstand };
+      landschap.duwUit(plek, 12);
+      const beeld = uiterlijk.steenBlok(this.scene).setDepth(this.diepte).setPosition(plek.x, plek.y).setRotation(Math.random() * Math.PI).setAlpha(0);
+      this.scene.tweens.add({ targets: beeld, alpha: 1, delay: i * 30, duration: 180 });
+      this.lijst.push({ x: plek.x, y: plek.y, beeld, steen: true });
+    }
   }
 
   /** Een opgeslagen spel: de stammen weer op hun plek. */
   laad(lijst: readonly (readonly number[])[]): void {
     this.ruimOp();
-    for (const [x, y, draai] of lijst) {
-      const beeld = uiterlijk.stam(this.scene).setDepth(this.diepte).setPosition(x, y).setRotation(draai);
-      this.lijst.push({ x, y, beeld });
+    for (const [x, y, draai, steen] of lijst) {
+      const beeld = (steen ? uiterlijk.steenBlok(this.scene) : uiterlijk.stam(this.scene)).setDepth(this.diepte).setPosition(x, y).setRotation(draai);
+      this.lijst.push(steen ? { x, y, beeld, steen: true } : { x, y, beeld });
     }
   }
 

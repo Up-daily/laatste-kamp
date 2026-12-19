@@ -62,7 +62,7 @@ export interface FakkelLicht {
   stuk: Bouwwerk | null;
 }
 /** Waar een bouwwerk van gemaakt wordt. */
-export type Stof = 'hout' | 'lappen';
+export type Stof = 'hout' | 'lappen' | 'steen';
 /** Wat er in een wapenkamer ligt (sinds 0.23.0): kogels, wapens (pistolen) en gereedschap (hakbijlen). */
 export type Wapenvoorraad = 'kogels' | 'pistolen' | 'bijlen';
 
@@ -124,6 +124,12 @@ export interface Bouwwerk extends Vorm {
   max: number;
   /** Opslag: zoveel hout ligt erin. Wapenkamer (sinds 0.18.0): zoveel kogels. */
   inhoud: number;
+  /** Stenen muur (sinds 0.26.0): naast hout en een lap ook zoveel steen nodig, en zoveel ligt er al. */
+  stenen?: boolean;
+  steenNodig?: number;
+  steen?: number;
+  /** Opslag (sinds 0.26.0): de blokken steen die erin liggen (naast het hout, met een eigen maximum). */
+  steenVoorraad?: number;
   plan: Phaser.GameObjects.Image;
   echt: Phaser.GameObjects.Image;
   /** Muur: alle stukken van de muur die in één keer getrokken is, in volgorde (om te zien waar twee verschillende muren op elkaar aansluiten: daar komt een paal). */
@@ -352,6 +358,89 @@ export class Bouwwerken implements VerschijnVerbod {
     for (const b of this.lijst) if (b.soort === 'opslag' && b.af) n += b.inhoud;
     return n;
   }
+
+  /** Alle steen in alle opslagplaatsen samen (sinds 0.26.0). */
+  get steenInOpslag(): number {
+    let n = 0;
+    for (const b of this.lijst) if (b.soort === 'opslag' && b.af) n += b.steenVoorraad ?? 0;
+    return n;
+  }
+
+  /** De dichtstbijzijnde opslag (af) met steen, of null. */
+  opslagMetSteen(p: Punt): Bouwwerk | null {
+    let beste: Bouwwerk | null = null;
+    let afstand = Infinity;
+    for (const b of this.opslagen) {
+      if (!(b.steenVoorraad ?? 0)) continue;
+      const d = Math.hypot(b.x - p.x, b.y - p.y);
+      if (d < afstand) {
+        afstand = d;
+        beste = b;
+      }
+    }
+    return beste;
+  }
+
+  /** Past er geen blok steen meer bij in deze opslag? */
+  steenVol(b: Bouwwerk): boolean {
+    return (b.steenVoorraad ?? 0) >= instellingen.steen.opslag;
+  }
+
+  /** Is er een stenen muur getekend die nog steen nodig heeft? */
+  get steenNodig(): boolean {
+    return this.lijst.some((b) => !b.af && (b.steen ?? 0) < (b.steenNodig ?? 0));
+  }
+
+  /** Eén blok steen in de opslag leggen (sinds 0.26.0). */
+  legSteenInOpslag(b: Bouwwerk, van: Punt): void {
+    b.steenVoorraad = Math.min(instellingen.steen.opslag, (b.steenVoorraad ?? 0) + 1);
+    this.vlieg(van, { x: b.x, y: b.y }, () => {
+      this.toonVoortgang(b);
+      geluid.speel('houtLeggen', b);
+    }, true);
+  }
+
+  /** Steen uit de opslag halen: hooguit `aantal` blokken. Geeft hoeveel. */
+  haalSteen(b: Bouwwerk, naar: Punt, aantal: number): number {
+    const n = Math.min(aantal, b.steenVoorraad ?? 0);
+    if (n <= 0) return 0;
+    b.steenVoorraad = (b.steenVoorraad ?? 0) - n;
+    this.toonVoortgang(b);
+    this.vlieg({ x: b.x, y: b.y }, naar, () => {}, true);
+    return n;
+  }
+
+  /** Steen in de opslag (testmenu), verdeeld tot ze vol zijn. Geeft wat er niet meer in paste. */
+  vulSteen(aantal: number): number {
+    let over = aantal;
+    for (const b of this.opslagen) {
+      const erin = Math.min(over, instellingen.steen.opslag - (b.steenVoorraad ?? 0));
+      if (erin <= 0) continue;
+      b.steenVoorraad = (b.steenVoorraad ?? 0) + erin;
+      over -= erin;
+      this.toonVoortgang(b);
+    }
+    return over;
+  }
+
+  /** Eén blok steen naar een stenen muur (sinds 0.26.0): het vliegt erheen en het stuk groeit. */
+  legSteen(b: Bouwwerk, van: Punt): void {
+    if (b.soort === 'muur' && b.hout === 0 && !(b.steen ?? 0)) b.vanB = Math.hypot(van.x - b.bx, van.y - b.by) < Math.hypot(van.x - b.ax, van.y - b.ay);
+    b.steen = Math.min(b.steenNodig ?? 0, (b.steen ?? 0) + 1);
+    const doel = totLijn(van.x, van.y, b.ax, b.ay, b.bx, b.by);
+    this.vlieg(van, doel, () => {
+      if (!this.lijst.includes(b)) return;
+      geluid.speel('houtLeggen', doel);
+      this.misschienAf(b, doel);
+      this.toonVoortgang(b);
+    }, true);
+  }
+
+  /** Blokken steen die terugkomen (afbreken, weghalen): op de grond. De scène vult dit in. */
+  legSteenBlokken: (x: number, y: number, aantal: number) => void = () => {};
+
+  /** De volgende muur die getrokken wordt, is van steen (het bouwbord zet dit; sinds 0.26.0). */
+  steenModus = false;
 
   /** Alle lappen in alle opslagplaatsen samen (sinds 0.23.0). */
   get lappenInOpslag(): number {
@@ -1023,7 +1112,9 @@ export class Bouwwerken implements VerschijnVerbod {
     stukken.forEach((s, i) => {
       if (!kan[i]) return;
       const { houtPerStuk, leven } = instellingen.muur;
-      const b = this.maak('muur', s, houtPerStuk, leven);
+      const st = instellingen.steen;
+      const b = this.steenModus ? this.maak('muur', s, st.muurHout, st.muurLeven) : this.maak('muur', s, houtPerStuk, leven);
+      if (this.steenModus) this.maakSteen(b, st.muurSteen);
       b.groep = nieuw;
       nieuw.push(b);
     });
@@ -1159,6 +1250,12 @@ export class Bouwwerken implements VerschijnVerbod {
       if (b.bijlen) s.bijlen = b.bijlen;
       if (b.pistolen) s.pistolen = b.pistolen;
       if (b.lapVoorraad) s.lapVoorraad = b.lapVoorraad;
+      if (b.stenen) {
+        s.stenen = true;
+        s.steenNodig = b.steenNodig;
+        s.steen = b.steen;
+      }
+      if (b.steenVoorraad) s.steenVoorraad = b.steenVoorraad;
       return s;
     });
   }
@@ -1185,6 +1282,11 @@ export class Bouwwerken implements VerschijnVerbod {
       if (s.bijlen) b.bijlen = s.bijlen;
       if (s.pistolen) b.pistolen = s.pistolen;
       if (s.lapVoorraad) b.lapVoorraad = s.lapVoorraad;
+      if (s.stenen) {
+        this.maakSteen(b, s.steenNodig ?? instellingen.steen.muurSteen);
+        b.steen = s.steen ?? 0;
+      }
+      if (s.steenVoorraad) b.steenVoorraad = s.steenVoorraad;
       if (s.groep !== undefined) {
         const groep = groepen.get(s.groep) ?? [];
         groepen.set(s.groep, groep);
@@ -1318,6 +1420,7 @@ export class Bouwwerken implements VerschijnVerbod {
     if (!this.directBouwen) return;
     b.hout = b.nodig;
     b.lappen = b.lappenNodig;
+    if (b.stenen) b.steen = b.steenNodig;
     b.gratis = true;
     if (b.soort === 'tent' || b.soort === 'proviand') {
       this.lijst.splice(this.lijst.indexOf(b), 1);
@@ -1416,6 +1519,15 @@ export class Bouwwerken implements VerschijnVerbod {
   }
 
   /** Een bouwwerk maken: een muur (een lijnstuk) of een gebouw (gedraaid, sinds 0.14.0). */
+  /** Een stuk muur wordt van steen (sinds 0.26.0): ander plaatje, en ook steen nodig. */
+  private maakSteen(b: Bouwwerk, steenNodig: number): void {
+    b.stenen = true;
+    b.steenNodig = steenNodig;
+    b.steen = 0;
+    b.echt.setTexture(uiterlijk.steenMuurTextuur(this.scene));
+    this.toonVoortgang(b);
+  }
+
   private maak(soort: BouwSoort, vorm: Vorm | Gedraaid, nodig: number, leven: number): Bouwwerk {
     const draai = 'cx' in vorm ? vorm : undefined;
     const v: Vorm = draai ? omhulsel(draai) : (vorm as Vorm);
@@ -1511,7 +1623,8 @@ export class Bouwwerken implements VerschijnVerbod {
   /** Het houten plaatje groeit mee met het hout dat er al ligt; is het af, dan verdwijnt de tekening. */
   private toonVoortgang(b: Bouwwerk): void {
     this.lichtVuil = true;
-    const deel = b.af ? 1 : b.hout / b.nodig;
+    // Een stenen muur (sinds 0.26.0) groeit met hout en steen samen.
+    const deel = b.af ? 1 : (b.hout + (b.steen ?? 0)) / (b.nodig + (b.steenNodig ?? 0));
     const w = b.echt.width;
     // Een losse fakkel is klein: hij staat er pas als hij af is (geen groeiend plaatje).
     if (b.soort === 'fakkel') b.echt.setVisible(b.af);
@@ -1649,7 +1762,8 @@ export class Bouwwerken implements VerschijnVerbod {
     for (const b of this.lijst) {
       if (b.af) continue;
       // Sinds 0.19.0 kan een bouwwerk van hout ook lappen nodig hebben (muur, losse fakkel).
-      const nodig = stof === stofVan(b.soort) ? b.hout < b.nodig : stof === 'lappen' && b.lappen < b.lappenNodig;
+      const nodig =
+        stof === 'steen' ? (b.steen ?? 0) < (b.steenNodig ?? 0) : stof === stofVan(b.soort) ? b.hout < b.nodig : stof === 'lappen' && b.lappen < b.lappenNodig;
       if (!nodig) continue;
       const d = this.afstandTot(b, p);
       if (d <= afstand) {
@@ -1700,7 +1814,7 @@ export class Bouwwerken implements VerschijnVerbod {
 
   /** Ligt al het hout én alle lappen er (sinds 0.19.0), dan is het bouwwerk af. */
   private misschienAf(b: Bouwwerk, doel: Punt): void {
-    if (b.af || b.hout < b.nodig || b.lappen < b.lappenNodig) return;
+    if (b.af || b.hout < b.nodig || b.lappen < b.lappenNodig || (b.steen ?? 0) < (b.steenNodig ?? 0)) return;
     b.af = true;
     b.leven = b.max;
     this.werkMuurVakBij();
@@ -1793,8 +1907,8 @@ export class Bouwwerken implements VerschijnVerbod {
   }
 
   /** Een stam die door de lucht gaat (neerleggen of oppakken). */
-  vlieg(van: Punt, naar: Punt, klaar: () => void): void {
-    const stam = uiterlijk.stam(this.scene).setDepth(22).setPosition(van.x, van.y - 6);
+  vlieg(van: Punt, naar: Punt, klaar: () => void, steen = false): void {
+    const stam = (steen ? uiterlijk.steenBlok(this.scene) : uiterlijk.stam(this.scene)).setDepth(22).setPosition(van.x, van.y - 6);
     const hoek = Math.atan2(naar.y - van.y, naar.x - van.x) + Math.PI / 2;
     stam.setRotation(hoek);
     this.scene.tweens.add({
@@ -1849,6 +1963,10 @@ export class Bouwwerken implements VerschijnVerbod {
     }
     const stammen = Math.floor(terug / instellingen.dragen.houtPerStam);
     if (stammen > 0) this.legStammen(b.x, b.y, stammen);
+    // Steen (sinds 0.26.0) komt terug zoals hout: uit de opslag alles, van een stenen muur een deel (of wat er al lag).
+    const steenInhoud = b.soort === 'opslag' ? (b.steenVoorraad ?? 0) : 0;
+    const steenTerug = b.gratis ? steenInhoud : (b.af ? Math.floor((b.steenNodig ?? 0) * instellingen.bouwen.afbreekTerug) : (b.steen ?? 0)) + steenInhoud;
+    if (steenTerug > 0) this.legSteenBlokken(b.x, b.y, steenTerug);
     this.lichtVuil = true;
   }
 
@@ -2081,6 +2199,7 @@ export class Bouwwerken implements VerschijnVerbod {
     b.af = false;
     b.hout = 0;
     b.lappen = 0;
+    if (b.stenen) b.steen = 0;
     b.gratis = false;
     b.leven = b.max;
     this.toonVoortgang(b);
