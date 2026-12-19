@@ -9,6 +9,7 @@ import Phaser from 'phaser';
 import type { WapenNaam } from '../config/wapens';
 import type { Kleur } from '../stijl/palet';
 import type { HuisSoort } from '../systemen/taaksoort';
+import type { Landschap } from '../systemen/landschap';
 import { type PoortStijl, vormen } from './vormen';
 
 /** Het kampvuur, met knoppen voor hoe het erbij staat. */
@@ -135,6 +136,8 @@ export interface KleineBalk {
 export interface Uiterlijk {
   /** De ondergrond van de kaart: gras, met kampgrond rond het midden. */
   grond(scene: Phaser.Scene, breedte: number, hoogte: number, vakje: number): void;
+  /** Rivier, bergen en heuvels (sinds 0.26.0): één keer getekend, daarna niets meer per beeld. */
+  landschap(scene: Phaser.Scene, land: Landschap): void;
   /** Eén boom, van bovenaf: een kruin met straal `kruin`. `variant` (0 tot 1) kiest een van de vormen en de draaiing. */
   boom(scene: Phaser.Scene, x: number, y: number, kruin: number, variant: number): Phaser.GameObjects.Image;
   /** Een stam op de grond (van een omgehakte boom), liggend van links naar rechts. */

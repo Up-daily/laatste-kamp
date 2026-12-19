@@ -420,6 +420,12 @@ export const instellingen = {
     bouwgrens: [448, 576, 704, 832, 960] as const,
   },
 
+  /** Het landschap (sinds 0.26.0, stap K18): rivier, bergen en heuvels staan in src/config/kaart.ts. */
+  landschap: {
+    heuvelBereik: 1.35, //  vanaf een heuvel schiet de held (en een bewaker) zoveel keer zo ver (verborgen regel)
+    verschijnRand: 28, //   zo ver van rivier en berg verschijnen zombies minstens
+  },
+
   /** Het kampvuur in het midden. Gaat het uit, dan is het game over. */
   kampvuur: {
     leven: 500,

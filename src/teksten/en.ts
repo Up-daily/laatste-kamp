@@ -252,6 +252,7 @@ export const teksten: Teksten = {
     bouwTaakgebouwen: 'Build job buildings',
     allesBeschadigen: 'Damage everything',
     opslagWissen: 'Clear saved game',
+    naarRivier: 'Jump to the river',
     haalbaarheid: 'Feasibility test',
     etenErbij: (aantal: number) => `+${aantal} food`,
     lappenErbij: (aantal: number) => `+${aantal} rags`,

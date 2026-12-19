@@ -2,6 +2,7 @@
 // Oppakken (K8): de held staat stil bij een stam en er loopt een balkje vol; dan draagt hij hem op zijn rug.
 
 import Phaser from 'phaser';
+import { landschap } from './landschap';
 import { uiterlijk } from '../uiterlijk/uiterlijk';
 
 export interface Stam {
@@ -83,8 +84,11 @@ export class Stammen {
     for (let i = 0; i < aantal; i++) {
       const afstand = 14 + i * 11;
       const zij = (i % 2 === 0 ? 1 : -1) * Phaser.Math.FloatBetween(2, 7);
-      const sx = x + Math.cos(hoek) * afstand - Math.sin(hoek) * zij;
-      const sy = y + Math.sin(hoek) * afstand + Math.cos(hoek) * zij;
+      const plek = { x: x + Math.cos(hoek) * afstand - Math.sin(hoek) * zij, y: y + Math.sin(hoek) * afstand + Math.cos(hoek) * zij };
+      // Niet in de rivier of op een berg (sinds 0.26.0): dan rolt hij naar de kant.
+      landschap.duwUit(plek, 16);
+      const sx = plek.x;
+      const sy = plek.y;
       const beeld = uiterlijk
         .stam(this.scene)
         .setDepth(this.diepte)

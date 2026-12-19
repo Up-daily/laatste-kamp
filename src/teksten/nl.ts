@@ -277,6 +277,7 @@ export const teksten = {
     bouwTaakgebouwen: 'Bouw taakgebouwen',
     allesBeschadigen: 'Alles beschadigen',
     opslagWissen: 'Opgeslagen spel wissen',
+    naarRivier: 'Spring naar de rivier',
     haalbaarheid: 'Haalbaarheidstest',
     etenErbij: (aantal: number) => `+${aantal} eten`,
     lappenErbij: (aantal: number) => `+${aantal} lappen`,

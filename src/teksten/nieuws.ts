@@ -10,6 +10,19 @@ export interface Nieuws {
 
 export const nieuws: readonly Nieuws[] = [
   {
+    versie: '0.26.0',
+    nl: [
+      'Nieuwe kaart: een rivier, bergen en heuvels. Niemand komt door water of over een berg; zombies ook niet.',
+      'Kogels gaan over de rivier, niet door een berg. Achter een berg zie je niets.',
+      'Een oud opgeslagen spel past niet op de nieuwe kaart: je begint opnieuw.',
+    ],
+    en: [
+      'New map: a river, mountains and hills. Nobody crosses water or climbs a mountain, zombies included.',
+      'Bullets fly over the river, not through a mountain. You cannot see behind a mountain.',
+      'An old saved game does not fit the new map: you start over.',
+    ],
+  },
+  {
     versie: '0.25.0',
     nl: [
       'Je kamp wordt bewaard: bij het begin van elke dag en nacht, bij pauze en als je de app sluit.',

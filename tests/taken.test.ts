@@ -128,7 +128,8 @@ describe('taken', () => {
   test('een looter brengt eten naar de proviand en kogels naar de wapenkamer', async () => {
     const { t, ov, mensen } = await kamp();
     const wk = bouwMeteen(t, 'wapenkamer', 0, -320);
-    const post = bouwMeteen(t, 'verzamelpost', 300, 100);
+    // (Sinds 0.26.0 links van het vuur: rechts ligt de rivier.)
+    const post = bouwMeteen(t, 'verzamelpost', -300, 120);
     const o = mensen[0];
     ov.stelAan(o, post, true);
     const s = t.binnen;
@@ -184,9 +185,10 @@ describe('taken', () => {
   test('een looter loopt nooit vast: wat hij niet kwijt kan laat hij liggen, en een lichaam dat hij niet kan bereiken slaat hij over', async () => {
     const { t, ov, mensen } = await kamp();
     const s = t.binnen;
-    const post = bouwMeteen(t, 'verzamelpost', 300, 100);
+    // (Sinds 0.26.0 links van het vuur: rechts ligt de rivier.)
+    const post = bouwMeteen(t, 'verzamelpost', -300, 120);
     // Een werkplaats waar een lichaam middenin ligt (onbereikbaar).
-    const wp = bouwMeteen(t, 'werkplaats', 340, -220);
+    const wp = bouwMeteen(t, 'werkplaats', -340, -220);
     const o = mensen[0];
     ov.stelAan(o, post, true);
     // De proviand is vol en er is geen wapenkamer: eten en kogels kan hij nergens kwijt.

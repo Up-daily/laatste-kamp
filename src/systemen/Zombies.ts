@@ -13,6 +13,7 @@ import type { Kamp, VerschijnVerbod } from './Kamp';
 import type { Bouwwerk, Bouwwerken } from './Bouwwerken';
 import type { Tenten } from './Tenten';
 import { volgVoortgang, stuurRichting } from './vastzitten';
+import { landschap } from './landschap';
 
 interface Punt {
   x: number;
@@ -214,7 +215,9 @@ export class Zombies {
       z.zichtKlok -= dt;
       if (z.zichtKlok <= 0) {
         z.zichtKlok += zichtSeconden;
-        z.zietHeld = !naarHeld || heldBoven || !this.muren || !this.muren.muurTussen(z.x, z.y, held.x, held.y);
+        // Zicht gaat ook niet door een berg (sinds 0.26.0).
+        z.zietHeld =
+          !naarHeld || ((heldBoven || !this.muren || !this.muren.muurTussen(z.x, z.y, held.x, held.y)) && !landschap.bergTussen(z.x, z.y, held.x, held.y));
         z.prooi = mensen.length > 0 ? this.zoekProoi(z, mensen, mensAfstand) : null;
         // Verborgen (sinds 0.19.0): een domme zombie loopt naar licht in de buurt (een fakkel), niet naar het vuur.
         z.licht = this.muren && zombieSoorten[z.soort].lichtLokt ? this.muren.lichtBij(z.x, z.y, lokAfstand) : null;
@@ -310,6 +313,8 @@ export class Zombies {
     for (const z of actief) {
       bos?.duwWeg(z);
       this.tenten?.duwWeg(z, straal);
+      // Niet door rivier of berg (sinds 0.26.0).
+      landschap.duwUit(z, straal);
       const dx = z.x - vuur.x;
       const dy = z.y - vuur.y;
       const afstand = Math.sqrt(dx * dx + dy * dy);
@@ -371,7 +376,7 @@ export class Zombies {
     for (const m of mensen) {
       if (m.leven <= 0 || m.opMuur) continue;
       const d = (m.x - z.x) ** 2 + (m.y - z.y) ** 2;
-      if (d < afstand && !this.muren?.muurTussen(z.x, z.y, m.x, m.y)) {
+      if (d < afstand && !this.muren?.muurTussen(z.x, z.y, m.x, m.y) && !landschap.bergTussen(z.x, z.y, m.x, m.y)) {
         afstand = d;
         beste = m;
       }

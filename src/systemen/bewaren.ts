@@ -7,8 +7,15 @@
 // (zet hieronder een stap in `zetOm`), of, als dat niet kan, netjes geweigerd: dan begint een nieuw spel.
 
 import { lees, bewaar, vergeet } from './opslag';
+import { landschap } from './landschap';
 
-export const OPSLAG_VERSIE = 1;
+/**
+ * Versie 2 (sinds 0.26.0): met de sleutel van de kaart. Een opslag van vóór het landschap (versie 1) past niet op de
+ * nieuwe kaart en wordt geweigerd: melding en een nieuw spel.
+ */
+export const OPSLAG_VERSIE = 2;
+/** De oudste versie die nog geladen kan worden. */
+const OUDSTE_VERSIE = 2;
 const SLEUTEL = 'opslag';
 
 /** Een punt met een draaiing (een gebouw). */
@@ -99,6 +106,8 @@ export interface Opgeslagen {
   versie: number;
   /** Met welke versie van het spel bewaard (alleen ter info). */
   spelVersie: string;
+  /** De sleutel van de kaart (sinds 0.26.0): is de kaart veranderd, dan past het spel er niet meer op. */
+  kaart: string;
   /** Wanneer (milliseconden sinds 1970). */
   tijd: number;
   nacht: number;
@@ -183,7 +192,7 @@ export function ontleed(tekst: string): Gelezen {
 function zetOm(ruw: unknown): Opgeslagen | null {
   if (typeof ruw !== 'object' || ruw === null) return null;
   const versie = (ruw as { versie?: unknown }).versie;
-  if (typeof versie !== 'number' || versie < 1 || versie > OPSLAG_VERSIE) return null;
+  if (typeof versie !== 'number' || versie < OUDSTE_VERSIE || versie > OPSLAG_VERSIE) return null;
   // Hier komen later stappen als: if (versie === 1) { ...; versie = 2; }
   return ruw as Opgeslagen;
 }
@@ -192,6 +201,7 @@ const getal = (x: unknown): x is number => typeof x === 'number' && Number.isFin
 
 /** Grove controle van de vorm: alles wat het laden nodig heeft, is er en heeft de goede soort. */
 function klopt(d: Opgeslagen): boolean {
+  if (d.kaart !== landschap.sleutel) return false;
   if (!getal(d.nacht) || d.nacht < 1 || !['nacht', 'ochtend', 'dag'].includes(d.fase)) return false;
   if (!getal(d.dagKlok) || !getal(d.munten) || !getal(d.vuur) || !getal(d.aantalBomen)) return false;
   const h = d.held;

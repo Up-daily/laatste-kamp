@@ -41,6 +41,7 @@ import { besturing } from '../systemen/invoer';
 import { lijnDoorDelen } from '../systemen/vastVlak';
 import { OPSLAG_VERSIE, heeftOpslag, schrijfOpslag, wisOpslag, type Opgeslagen } from '../systemen/bewaren';
 import { versie } from '../systemen/versie';
+import { landschap } from '../systemen/landschap';
 
 /** Seintjes van de speelwereld naar de HUD. */
 export const GAME_OVER = 'game-over';
@@ -230,6 +231,7 @@ export class SpelScene extends Phaser.Scene {
     geluid.zetKlaar();
 
     uiterlijk.grond(this, breedte, hoogte, instellingen.kaart.vakjeGrootte);
+    uiterlijk.landschap(this, landschap);
     // Het bos (K6): bomen op de vaste kaart. In het donker zwak te zien, net als zombies (het nachtvel ligt erover).
     this.bos = new Bos(this, DIEPTE.bomen);
     this.vuur = new Kampvuur(this, breedte / 2, hoogte / 2);
@@ -244,6 +246,8 @@ export class SpelScene extends Phaser.Scene {
     this.zombies.bos = this.bos;
     this.zombies.kamp = this.kamp;
     this.zombies.verboden.push(this.kamp);
+    // Niet in, vlak naast of achter rivier en bergen (sinds 0.26.0).
+    this.zombies.verboden.push(landschap);
     this.kogels = new Kogels(this, DIEPTE.kogels);
     this.snippers = new Snippers(this, (n) => uiterlijk.snipper(this, n), instellingen.raakgevoel.maxSnippers, DIEPTE.snippers);
     this.houtsnippers = new Snippers(this, (n) => uiterlijk.houtsnipper(this, n), instellingen.raakgevoel.maxSnippers / 4, DIEPTE.houtsnippers);
@@ -319,7 +323,7 @@ export class SpelScene extends Phaser.Scene {
     ov.schiet = (o, z) => {
       const hoek = Math.atan2(z.y - o.y, z.x - o.x);
       const w = instellingen.overlevenden.wapen;
-      this.kogels.vuur(o.x + Math.cos(hoek) * 12, o.y + Math.sin(hoek) * 12, hoek, o.opMuur, w.schade, w.bereik);
+      this.kogels.vuur(o.x + Math.cos(hoek) * 12, o.y + Math.sin(hoek) * 12, hoek, o.opMuur, w.schade, w.bereik * landschap.bereikFactor(o.x, o.y));
       geluid.speel('schot', o, instellingen.overlevenden.schotVolume);
     };
     // Taken (sinds 0.21.0): dagwerk, gereedschap en wapens. Wie slaapt (in zijn tent), laten zombies met rust.
@@ -422,7 +426,7 @@ export class SpelScene extends Phaser.Scene {
     const slag = nood ? wapens[nood] : wapen;
     if (actie === 'schiet') {
       const loop = this.held.loopPunt();
-      this.kogels.vuur(loop.x, loop.y, this.held.hoek, this.held.opMuur, vuurwapen.schade, vuurwapen.bereik);
+      this.kogels.vuur(loop.x, loop.y, this.held.hoek, this.held.opMuur, vuurwapen.schade, vuurwapen.bereik * landschap.bereikFactor(this.held.x, this.held.y));
       geluid.speel('schot', this.held);
     } else if (actie === 'slag' && doel) {
       geluid.speel(slag === wapens.bijl ? 'bijl' : 'mes', this.held);
@@ -495,26 +499,21 @@ export class SpelScene extends Phaser.Scene {
    */
   private kiesDoel(): { doel: Zombie | null; nood: WapenNaam | null } {
     const { x, y } = this.held;
+    // Vanaf een heuvel schiet hij verder (verborgen, sinds 0.26.0). Het slagwapen reikt niet verder.
+    const bereik = this.held.wapen.soort === 'schiet' ? this.held.wapen.bereik * landschap.bereikFactor(x, y) : this.held.wapen.bereik;
     // Op de grond schiet of slaat hij niet over of door een muur; op de muur wel (sinds 0.16.0).
-    // Sinds 0.23.0 ook niet door een tent of gebouw (daar blijft de kogel in steken).
-    if (!this.held.opMuur && (this.bouw.erZijnMuren || this.erZijnGebouwen)) {
-      const vrij = (z: Zombie) => this.vrijeLijn(x, y, z.x, z.y);
-      if (this.bos.onderKruin(x, y)) return { doel: this.zombies.dichtstbij(x, y, this.held.wapen.bereik, vrij), nood: null };
-      const slagwapen = this.held.slagwapen;
-      const vlakbij = this.zombies.dichtstbij(x, y, wapens[slagwapen].bereik, vrij);
-      if (vlakbij && this.bos.onderKruin(vlakbij.x, vlakbij.y)) {
-        return { doel: vlakbij, nood: this.held.wapen.soort === 'slag' ? null : slagwapen };
-      }
-      return { doel: this.zombies.dichtstbij(x, y, this.held.wapen.bereik, (z) => !this.bos.onderKruin(z.x, z.y) && vrij(z)), nood: null };
-    }
-    if (this.bos.onderKruin(x, y)) return { doel: this.zombies.dichtstbij(x, y, this.held.wapen.bereik), nood: null };
+    // Sinds 0.23.0 ook niet door een tent of gebouw (daar blijft de kogel in steken). Nooit door een berg (0.26.0).
+    const vrij =
+      !this.held.opMuur && (this.bouw.erZijnMuren || this.erZijnGebouwen)
+        ? (z: Zombie) => this.vrijeLijn(x, y, z.x, z.y)
+        : (z: Zombie) => !landschap.bergTussen(x, y, z.x, z.y);
+    if (this.bos.onderKruin(x, y)) return { doel: this.zombies.dichtstbij(x, y, bereik, vrij), nood: null };
     const slagwapen = this.held.slagwapen;
-    const vlakbij = this.zombies.dichtstbij(x, y, wapens[slagwapen].bereik);
+    const vlakbij = this.zombies.dichtstbij(x, y, wapens[slagwapen].bereik, vrij);
     if (vlakbij && this.bos.onderKruin(vlakbij.x, vlakbij.y)) {
       return { doel: vlakbij, nood: this.held.wapen.soort === 'slag' ? null : slagwapen };
     }
-    const zichtbaar = this.zombies.dichtstbij(x, y, this.held.wapen.bereik, (z) => !this.bos.onderKruin(z.x, z.y));
-    return { doel: zichtbaar, nood: null };
+    return { doel: this.zombies.dichtstbij(x, y, bereik, (z) => !this.bos.onderKruin(z.x, z.y) && vrij(z)), nood: null };
   }
 
   /**
@@ -1426,7 +1425,9 @@ export class SpelScene extends Phaser.Scene {
    * niet over of door een muur (dezelfde regel als de held); op de muur wel.
    */
   zombieInZicht(x: number, y: number, bereik: number, boven: boolean): Zombie | null {
-    if (boven || (!this.bouw.erZijnMuren && !this.erZijnGebouwen)) return this.zombies.dichtstbij(x, y, bereik);
+    // Vanaf een heuvel verder (verborgen, sinds 0.26.0); nooit door een berg.
+    bereik *= landschap.bereikFactor(x, y);
+    if (boven || (!this.bouw.erZijnMuren && !this.erZijnGebouwen)) return this.zombies.dichtstbij(x, y, bereik, (z) => !landschap.bergTussen(x, y, z.x, z.y));
     return this.zombies.dichtstbij(x, y, bereik, (z) => this.vrijeLijn(x, y, z.x, z.y));
   }
 
@@ -1437,7 +1438,7 @@ export class SpelScene extends Phaser.Scene {
 
   /** Kan een kogel van (ax, ay) naar (bx, by): geen muur, tent of gebouw ertussen? */
   vrijeLijn(ax: number, ay: number, bx: number, by: number): boolean {
-    return !this.bouw.muurTussen(ax, ay, bx, by) && !this.kogels.gebouwen?.gebouwTussen(ax, ay, bx, by);
+    return !this.bouw.muurTussen(ax, ay, bx, by) && !this.kogels.gebouwen?.gebouwTussen(ax, ay, bx, by) && !landschap.bergTussen(ax, ay, bx, by);
   }
 
   /**
@@ -1462,6 +1463,7 @@ export class SpelScene extends Phaser.Scene {
         const x = v.x + Math.cos(hoek) * straal;
         const y = v.y + Math.sin(hoek) * straal;
         if (this.bos.boomBij(x, y, 70) || this.bouw.bezet(x, y, 70)) continue;
+        if (!landschap.bereikbaar(x, y) || landschap.raaktHard(x, y, 80)) continue;
         if (this.tenten.lijst.some((t) => Math.hypot(t.x - x, t.y - y) < 110)) continue;
         const p = this.proviand.midden;
         if (Math.hypot(p.x - x, p.y - y) < 90) continue;
@@ -1491,6 +1493,18 @@ export class SpelScene extends Phaser.Scene {
     if (!wk) return;
     this.bouw.legInWapenkamers('pistolen', 1, undefined, wk, true);
     this.events.emit(GEREEDSCHAP, 'pistool', false);
+  }
+
+  /** Testmenu (sinds 0.26.0): de held naar de oever van de rivier, het dichtst bij het vuur. */
+  naarRivier(): void {
+    if (this.held.opMuur) return;
+    const v = this.vuur;
+    // Naar rechts lopen tot het water begint, en daar een stap terug.
+    let x = v.x;
+    while (x < kaartMaat.breedte && !landschap.hard(x + this.held.straal + 6, v.y)) x += 8;
+    this.held.x = x;
+    this.held.y = v.y;
+    this.cameras.main.centerOn(x, v.y);
   }
 
   /** Testmenu (sinds 0.21.0): een houthakkershut, werkplaats, barak en verzamelpost bij het kamp, meteen af. */
@@ -1660,6 +1674,7 @@ export class SpelScene extends Phaser.Scene {
     return {
       versie: OPSLAG_VERSIE,
       spelVersie: versie,
+      kaart: landschap.sleutel,
       tijd: Date.now(),
       nacht: this.nacht,
       fase: this.fase,

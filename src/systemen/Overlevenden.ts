@@ -60,6 +60,7 @@ import type { HerstelDoel } from './Herstellen';
 import type { Zombie } from '../figuren/Zombie';
 import type { Buit, Taken, WerkStap } from './Taken';
 import { baanVan, isTaak, type Baan } from './taaksoort';
+import { landschap } from './landschap';
 import { teksten } from '../teksten/taal';
 import type { BewaardeOverlevende } from './bewaren';
 
@@ -324,13 +325,19 @@ export class Overlevenden {
       if (!boom) break;
       const hoek = Math.atan2(midden.y - boom.y, midden.x - boom.x);
       const p = { x: boom.x + Math.cos(hoek) * boom.kruin * 0.9, y: boom.y + Math.sin(hoek) * boom.kruin * 0.9 };
-      // Niet bovenop een andere wachtende.
+      // Niet bovenop een andere wachtende, en niet aan de overkant van de rivier of tegen een berg (sinds 0.26.0).
       if (this.lijst.some((o) => Math.hypot(o.x - p.x, o.y - p.y) < 60)) continue;
+      if (!landschap.bereikbaar(p.x, p.y) || landschap.raaktHard(p.x, p.y, 20)) continue;
       return p;
     }
-    const hoek = Math.random() * Math.PI * 2;
-    const afstand = Phaser.Math.Between(dichtst, verst);
-    return { x: midden.x + Math.cos(hoek) * afstand, y: midden.y + Math.sin(hoek) * afstand };
+    let p = midden;
+    for (let poging = 0; poging < 30; poging++) {
+      const hoek = Math.random() * Math.PI * 2;
+      const afstand = Phaser.Math.Between(dichtst, verst);
+      p = { x: midden.x + Math.cos(hoek) * afstand, y: midden.y + Math.sin(hoek) * afstand };
+      if (landschap.bereikbaar(p.x, p.y) && !landschap.raaktHard(p.x, p.y, 20)) break;
+    }
+    return p;
   }
 
   private maak(x: number, y: number, tent: Tent | null, plek: number): Overlevende {
@@ -1223,6 +1230,7 @@ export class Overlevenden {
       o.y += (dy / afstand) * Math.min(stap, afstand);
       o.beeld.setRotation(Math.atan2(dy, dx));
       this.tenten.duwWeg(o, 10);
+      landschap.duwUit(o, 10);
       this.nietDoorHetVuur(o, dx / afstand, dy / afstand);
     }
     this.zetBeeld(o);
@@ -1232,7 +1240,9 @@ export class Overlevenden {
   private werkSchietenBij(o: Overlevende): void {
     const z = o.doelZombie;
     if (!z || o.schietKlok > 0 || o.kogels <= 0) return;
-    const { bereik, aanvallenPerSeconde } = instellingen.overlevenden.wapen;
+    const { aanvallenPerSeconde } = instellingen.overlevenden.wapen;
+    // Vanaf een heuvel verder (verborgen, sinds 0.26.0).
+    const bereik = instellingen.overlevenden.wapen.bereik * landschap.bereikFactor(o.x, o.y);
     if (!z.actief || z.vluchtend || (z.x - o.x) ** 2 + (z.y - o.y) ** 2 > bereik * bereik) {
       o.doelZombie = null;
       return;
@@ -1370,6 +1380,7 @@ export class Overlevenden {
       if (!o.doelZombie) o.beeld.setRotation(Math.atan2(r.y, r.x));
       if (!o.opMuur) {
         this.tenten.duwWeg(o, 10);
+        landschap.duwUit(o, 10);
         this.nietDoorHetVuur(o, dx / afstand, dy / afstand);
       }
     }
