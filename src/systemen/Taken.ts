@@ -35,7 +35,7 @@ export type WerkStap =
   | { soort: 'hakken'; boom: Boom; klok: number }
   | { soort: 'oppakken'; stam: Stam; klok: number }
   | { soort: 'wegbrengen'; naar: Bouwwerk | null; klok: number }
-  | { soort: 'halen'; van: Bouwwerk; stof: 'hout' | 'lappen'; aantal: number; klok: number }
+  | { soort: 'halen'; van: Bouwwerk; stof: 'hout' | 'lappen' | 'steen'; aantal: number; klok: number }
   | { soort: 'bouwen'; plan: Bouwwerk; klok: number }
   | { soort: 'herstellen'; doel: HerstelDoel; klok: number }
   | { soort: 'looten'; lichaam: Lichaam; klok: number }
@@ -230,6 +230,10 @@ export class Taken {
           o.lappen += this.w.neemLappen(s.aantal, o, s.van);
           return this.klaar(o);
         }
+        if (s.stof === 'steen') {
+          o.steen += this.w.bouw.haalSteen(s.van, o, s.aantal);
+          return this.klaar(o);
+        }
         if (o.stammen >= s.aantal || !this.w.bouw.haalUitOpslag(s.van, o)) return this.klaar(o);
         o.stammen++;
         if (o.stammen >= s.aantal) this.klaar(o);
@@ -243,6 +247,9 @@ export class Taken {
         if (o.lappen > 0 && this.heeftNodig(b, 'lappen') > 0) {
           o.lappen--;
           this.w.bouw.legLap(b, o);
+        } else if (o.steen > 0 && this.heeftNodig(b, 'steen') > 0) {
+          o.steen--;
+          this.w.bouw.legSteen(b, o);
         } else if (o.stammen > 0 && this.heeftNodig(b, 'hout') > 0) {
           o.stammen--;
           this.w.bouw.legHout(b, o);
@@ -317,7 +324,8 @@ export class Taken {
     let beste: Stam | null = null;
     let afstand = instellingen.taken.hakAfstand ** 2;
     for (const s of this.w.stammen.lijst) {
-      if (bezet.has(s) || o.overslaan.has(s)) continue;
+      // Blokken steen (sinds 0.26.0) laten werkers liggen: houthakkers hakken geen steen.
+      if (s.steen || bezet.has(s) || o.overslaan.has(s)) continue;
       const d = (s.x - bij.x) ** 2 + (s.y - bij.y) ** 2;
       if (nietBijHut && d < 90 * 90) continue;
       if (d < afstand) {
@@ -353,25 +361,26 @@ export class Taken {
   // ---------------------------------------------------------------- bouwer
 
   /** Zoveel hout (of lappen) heeft deze tekening nog nodig. Een tent rekent zijn lappen als hout (zie stofVan). */
-  private heeftNodig(b: Bouwwerk, stof: 'hout' | 'lappen'): number {
+  private heeftNodig(b: Bouwwerk, stof: 'hout' | 'lappen' | 'steen'): number {
     if (b.af) return 0;
+    if (stof === 'steen') return (b.steenNodig ?? 0) - (b.steen ?? 0);
     if (stofVan(b.soort) === 'lappen') return stof === 'lappen' ? b.nodig - b.hout : 0;
     return stof === 'hout' ? b.nodig - b.hout : b.lappenNodig - b.lappen;
   }
 
   /** Wat andere bouwers al naar deze tekening brengen (of gaan halen). */
-  private onderweg(b: Bouwwerk, stof: 'hout' | 'lappen', behalve: Overlevende): number {
+  private onderweg(b: Bouwwerk, stof: 'hout' | 'lappen' | 'steen', behalve: Overlevende): number {
     let n = 0;
     for (const m of this.mensen()) {
       if (m === behalve || m.voor !== b) continue;
-      n += stof === 'hout' ? m.stammen : m.lappen;
+      n += stof === 'hout' ? m.stammen : stof === 'steen' ? m.steen : m.lappen;
       if (m.werk?.soort === 'halen' && m.werk.stof === stof) n += m.werk.aantal;
     }
     return n;
   }
 
   /** De dichtstbijzijnde tekening die (na wat anderen brengen) nog `stof` nodig heeft. */
-  private tekeningDie(stof: 'hout' | 'lappen', bij: Punt, o: Overlevende): Bouwwerk | null {
+  private tekeningDie(stof: 'hout' | 'lappen' | 'steen', bij: Punt, o: Overlevende): Bouwwerk | null {
     let beste: Bouwwerk | null = null;
     let afstand = Infinity;
     for (const b of this.w.bouw.lijst) {
@@ -396,6 +405,17 @@ export class Taken {
       this.w.geefLappen(o.lappen, o);
       o.lappen = 0;
     }
+    // Steen (sinds 0.26.0): naar een stenen muur. Is er geen meer die steen nodig heeft, dan terug in de opslag.
+    if (o.steen > 0) {
+      const plan = o.voor && this.heeftNodig(o.voor, 'steen') > 0 ? o.voor : this.tekeningDie('steen', o, o);
+      if (plan) {
+        o.voor = plan;
+        return { soort: 'bouwen', plan, klok: 0 };
+      }
+      const over = this.w.bouw.vulSteen(o.steen);
+      if (over > 0) this.w.stammen.legSteen(o.x, o.y, over);
+      o.steen = 0;
+    }
     if (o.stammen > 0) {
       const plan = o.voor && this.heeftNodig(o.voor, 'hout') > 0 ? o.voor : this.tekeningDie('hout', o, o);
       if (plan) {
@@ -418,6 +438,14 @@ export class Taken {
       o.voor = lapPlan;
       const aantal = Math.min(4, this.heeftNodig(lapPlan, 'lappen') - this.onderweg(lapPlan, 'lappen', o));
       return { soort: 'halen', van: lapOpslag, stof: 'lappen', aantal, klok: 0 };
+    }
+    // Dan steen voor een stenen muur (sinds 0.26.0), uit de opslag.
+    const steenOpslag = this.w.bouw.opslagMetSteen(wp);
+    const steenPlan = steenOpslag && !o.overslaan.has(steenOpslag) ? this.tekeningDie('steen', wp, o) : null;
+    if (steenPlan && steenOpslag) {
+      o.voor = steenPlan;
+      const aantal = Math.min(t.draagStammen, this.heeftNodig(steenPlan, 'steen') - this.onderweg(steenPlan, 'steen', o));
+      return { soort: 'halen', van: steenOpslag, stof: 'steen', aantal, klok: 0 };
     }
     const houtPlan = this.tekeningDie('hout', wp, o);
     if (!houtPlan) return this.kiesHerstellen(o, wp);

@@ -242,7 +242,11 @@ export class Landschap implements VerschijnVerbod {
     return null;
   }
 
+  /** Rotsen (sinds 0.26.0) zijn ook vast: de scène zet hier hoe je eruit geduwd wordt. */
+  rotsDuw: ((p: Punt, straal: number) => void) | null = null;
+
   duwUit(p: Punt, straal: number): boolean {
+    this.rotsDuw?.(p, straal);
     const vak = this.vak;
     // Op of vlak naast een brug, boven water: op de brug houden (van de zijkant stap je niet in het water).
     if (this.bruggen.length > 0 && this.op(p.x, p.y) === RIVIER) {

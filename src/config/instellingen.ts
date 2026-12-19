@@ -428,6 +428,21 @@ export const instellingen = {
   },
 
   /**
+   * Steen (sinds 0.26.0, stap K20). Rotsen liggen bij de bergen; je hakt er met de hakbijl blokken steen uit (er is
+   * nog geen houweel). Een blok is 1 steen. Dragen en in de opslag leggen gaat zoals met stammen (een blok telt als
+   * een stam voor wat de held kan dragen). Een rots raakt niet op: hakken kost tijd, dat is de grens.
+   */
+  steen: {
+    slagenPerBlok: 5, //     zoveel slagen met de bijl voor één blok steen
+    rotsBereik: 18, //       zo dichtbij (vanaf de rand) moet de held bij een rots staan om te hakken
+    rotsStraal: 22, //       zo groot is een rots (niemand loopt erdoorheen)
+    opslag: 60, //           zoveel blokken steen passen in één opslag (naast het hout)
+    muurSteen: 6, //         een stuk stenen muur kost zoveel steen
+    muurHout: 2, //          en zoveel hout (balken), en net als elk stuk muur 1 lap
+    muurLeven: 300, //       zoveel leven heeft een stuk stenen muur (houten muur: 120)
+  },
+
+  /**
    * Een brug (sinds 0.26.0) over de rivier: van hout, iedereen kan erover (zombies ook). Het midden ligt boven het
    * water, beide uiteinden op het droge. Zombies die erover lopen, slaan hem langzaam kapot; herstellen kan zoals een muur.
    */
@@ -611,6 +626,7 @@ export const instellingen = {
     extraLappen: 10, //            knop "+10 lappen" (in de handen van de held)
     extraEten: 3, //               knop "+3 eten" (in de handen van de held, wat niet past in de proviand)
     extraHout: 20, //               knop "+20 hout" (in de opslag, of in de handen als er nog geen opslag is)
+    extraSteen: 30, //              knop "Geef 30 steen" (sinds 0.26.0; in de opslag, of in de handen)
     groeiKeer: 30, //               knop "Bomen sneller laten groeien": zoveel keer zo snel
     extraZombies: 10,
     vuurBijnaOpProcent: 5,

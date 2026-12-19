@@ -775,6 +775,178 @@ function proviandPlekken(soort: 'kist' | 'hut'): { plekken: [number, number][]; 
 const TELLER_GETAL_X = 16;
 
 /** Eenmalig een plaatje van een stam: schors met een lichte zaagkant aan beide uiteinden. */
+/** Een klein toeval met een vast begin (zodat een plaatje er elke keer hetzelfde uitziet). */
+function vastToeval(zaad: number): () => number {
+  let z = zaad;
+  return () => (z = (z * 16807) % 2147483647) / 2147483647;
+}
+
+/** Een onregelmatige veelhoek rond (mx, my): een brok steen. */
+function brokPad(ctx: CanvasRenderingContext2D, mx: number, my: number, rx: number, ry: number, punten: number, toeval: () => number): void {
+  ctx.beginPath();
+  for (let i = 0; i < punten; i++) {
+    const a = (i / punten) * Math.PI * 2 + toeval() * 0.3;
+    const f = 0.78 + toeval() * 0.28;
+    const x = mx + Math.cos(a) * rx * f;
+    const y = my + Math.sin(a) * ry * f;
+    if (i === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  }
+  ctx.closePath();
+}
+
+/**
+ * Een blok steen (sinds 0.26.0, K20): een hoekig grijs brok met licht van linksboven, zo groot als een stam. Ligt op
+ * de grond na het hakken van een rots, en op de rug van wie het draagt.
+ */
+function steenBlokTextuur(scene: Phaser.Scene): string {
+  const sleutel = 'vormen-steenblok';
+  if (scene.textures.exists(sleutel)) return sleutel;
+  const b = 16;
+  const h = 13;
+  const marge = 3;
+  const doek = scene.textures.createCanvas(sleutel, (b + marge * 2) * FIJN, (h + marge * 2) * FIJN);
+  if (!doek) return sleutel;
+  const ctx = doek.getContext();
+  ctx.scale(FIJN, FIJN);
+  ctx.translate(marge, marge);
+  ctx.fillStyle = doorzichtig(palet.nachtzwart, 0.45);
+  ctx.beginPath();
+  ctx.moveTo(4, 2), ctx.lineTo(b - 1, 2), ctx.lineTo(b + 1.5, h - 1), ctx.lineTo(3, h + 1.5), ctx.lineTo(1, 6);
+  ctx.closePath();
+  ctx.fill();
+  const vlak = () => {
+    ctx.beginPath();
+    ctx.moveTo(2.5, 0.5), ctx.lineTo(b - 2.5, 0), ctx.lineTo(b, h - 3), ctx.lineTo(b - 3, h), ctx.lineTo(1, h - 1), ctx.lineTo(0, 4);
+    ctx.closePath();
+  };
+  vlak();
+  ctx.fillStyle = meng(palet.beton, palet.bot, 0.35);
+  ctx.fill();
+  // De bovenkant iets lichter, de zijkant rechtsonder donkerder.
+  ctx.fillStyle = doorzichtig(palet.bot, 0.22);
+  ctx.beginPath();
+  ctx.moveTo(2.5, 0.5), ctx.lineTo(b - 2.5, 0), ctx.lineTo(b - 4, 5), ctx.lineTo(1.5, 5.5), ctx.lineTo(0, 4);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = doorzichtig(palet.nachtzwart, 0.25);
+  ctx.beginPath();
+  ctx.moveTo(b - 4, 5), ctx.lineTo(b, h - 3), ctx.lineTo(b - 3, h), ctx.lineTo(b - 5, h - 1);
+  ctx.closePath();
+  ctx.fill();
+  vlak();
+  ctx.strokeStyle = doorzichtig(palet.nachtzwart, 0.65);
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  doek.refresh();
+  return sleutel;
+}
+
+/**
+ * Een rots (sinds 0.26.0, K20): een groot, grauw brok met een paar kleinere stenen ernaast, barsten en licht van
+ * linksboven. Hier hak je steen uit. Vier varianten (één keer getekend).
+ */
+function rotsTextuur(scene: Phaser.Scene, variant: number): string {
+  const sleutel = `vormen-rots-${variant}`;
+  if (scene.textures.exists(sleutel)) return sleutel;
+  const maat = 64;
+  const doek = scene.textures.createCanvas(sleutel, maat * FIJN, maat * FIJN);
+  if (!doek) return sleutel;
+  const ctx = doek.getContext();
+  ctx.scale(FIJN, FIJN);
+  const toeval = vastToeval(97 + variant * 131);
+  const m = maat / 2;
+  const brokken: [number, number, number, number][] = [
+    [m + 7 + toeval() * 4, m + 9, 8, 6],
+    [m - 12, m + 10 + toeval() * 3, 6, 5],
+    [m, m, 21, 17],
+  ];
+  for (const [x, y, rx, ry] of brokken) {
+    const vorm = vastToeval(13 + variant * 7 + rx);
+    brokPad(ctx, x + 3, y + 4, rx, ry, 9, vastToeval(13 + variant * 7 + rx));
+    ctx.fillStyle = doorzichtig(palet.nachtzwart, 0.45);
+    ctx.fill();
+    brokPad(ctx, x, y, rx, ry, 9, vorm);
+    ctx.fillStyle = meng(palet.beton, palet.bot, 0.22);
+    ctx.fill();
+    // Licht van linksboven: een lichtere vlek, en donker rechtsonder.
+    const glans = ctx.createLinearGradient(x - rx, y - ry, x + rx, y + ry);
+    glans.addColorStop(0, doorzichtig(palet.bot, 0.3));
+    glans.addColorStop(0.55, doorzichtig(palet.bot, 0));
+    glans.addColorStop(1, doorzichtig(palet.nachtzwart, 0.35));
+    ctx.fillStyle = glans;
+    ctx.fill();
+    ctx.strokeStyle = doorzichtig(palet.nachtzwart, 0.7);
+    ctx.lineWidth = 1.1;
+    ctx.stroke();
+  }
+  // Barsten in het grote brok.
+  ctx.strokeStyle = doorzichtig(palet.nachtzwart, 0.5);
+  ctx.lineWidth = 0.8;
+  for (let i = 0; i < 3; i++) {
+    let x = m - 10 + toeval() * 20;
+    let y = m - 9 + toeval() * 8;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    for (let j = 0; j < 3; j++) {
+      x += (toeval() - 0.4) * 7;
+      y += 2 + toeval() * 4;
+      ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+  }
+  doek.refresh();
+  return sleutel;
+}
+
+/**
+ * Een stuk stenen muur (sinds 0.26.0, K20), even groot als een stuk houten muur: gemetselde grijze blokken in
+ * rijen (om en om verspringend), met voegen en licht van linksboven.
+ */
+function steenMuurTextuur(scene: Phaser.Scene): string {
+  const sleutel = 'vormen-steenmuur';
+  if (scene.textures.exists(sleutel)) return sleutel;
+  const marge = 3;
+  const lang = MUUR_LENGTE + MUUR_OVERLAP;
+  const hoog = MUUR_DIKTE;
+  const doek = scene.textures.createCanvas(sleutel, (lang + marge * 2) * FIJN, (hoog + marge * 2) * FIJN);
+  if (!doek) return sleutel;
+  const ctx = doek.getContext();
+  ctx.scale(FIJN, FIJN);
+  ctx.translate(marge, marge);
+  ctx.fillStyle = doorzichtig(palet.nachtzwart, 0.4);
+  ctx.fillRect(2, 2, lang, hoog);
+  // De voeg (donker) onder alles.
+  ctx.fillStyle = meng(palet.beton, palet.nachtzwart, 0.45);
+  ctx.fillRect(0, 0, lang, hoog);
+  const toeval = vastToeval(41);
+  const rijen = 3;
+  const rij = hoog / rijen;
+  for (let r = 0; r < rijen; r++) {
+    let x = r % 2 ? -7 : 0;
+    while (x < lang) {
+      const b = 12 + toeval() * 6;
+      const x0 = Math.max(0, x) + 0.8;
+      const x1 = Math.min(lang, x + b) - 0.8;
+      if (x1 > x0) {
+        const y0 = r * rij + 0.8;
+        ctx.fillStyle = meng(palet.beton, palet.bot, 0.18 + toeval() * 0.14);
+        ctx.fillRect(x0, y0, x1 - x0, rij - 1.6);
+        ctx.fillStyle = doorzichtig(palet.bot, 0.2);
+        ctx.fillRect(x0, y0, x1 - x0, 1.2);
+        ctx.fillStyle = doorzichtig(palet.nachtzwart, 0.22);
+        ctx.fillRect(x0, y0 + rij - 2.8, x1 - x0, 1.2);
+      }
+      x += b;
+    }
+  }
+  ctx.strokeStyle = doorzichtig(palet.nachtzwart, 0.6);
+  ctx.lineWidth = 1.2;
+  ctx.strokeRect(0.6, 0.6, lang - 1.2, hoog - 1.2);
+  doek.refresh();
+  return sleutel;
+}
+
 function stamTextuur(scene: Phaser.Scene): string {
   if (scene.textures.exists(STAM)) return STAM;
   const marge = 3;
@@ -1339,6 +1511,18 @@ export const vormen: Uiterlijk = {
     return scene.add.image(0, 0, stamTextuur(scene)).setScale(1 / FIJN);
   },
 
+  steenBlok(scene) {
+    return scene.add.image(0, 0, steenBlokTextuur(scene)).setScale(1 / FIJN);
+  },
+
+  rots(scene, variant) {
+    return scene.add.image(0, 0, rotsTextuur(scene, variant % 4)).setScale(1 / FIJN);
+  },
+
+  steenMuurTextuur(scene) {
+    return steenMuurTextuur(scene);
+  },
+
   muurPaal(scene, maat) {
     const sleutel = `vormen-muurpaal-${maat}`;
     if (!scene.textures.exists(sleutel)) {
@@ -1800,6 +1984,13 @@ export const vormen: Uiterlijk = {
       g.destroy();
     }
     return scene.add.image(0, 0, sleutel).setScale(1 / FIJN);
+  },
+
+  steenTeller(scene, getal) {
+    // Sinds 0.26.0: het steen-icoon van de eigenaar, zoals hout.
+    const icoon = scene.add.container(0, 0, [maakIcoon(scene, 'steen')]);
+    getal.setOrigin(0, 0.5).setPosition(TELLER_GETAL_X, 1);
+    return { beeld: scene.add.container(0, 0, [icoon, getal]), icoon, getal };
   },
 
   houtTeller(scene, getal) {

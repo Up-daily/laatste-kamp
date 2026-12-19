@@ -55,6 +55,11 @@ export interface BewaardStuk {
   bijlen?: number;
   pistolen?: number;
   lapVoorraad?: number;
+  /** Stenen muur (sinds 0.26.0): steen nodig en al gelegd. Opslag: de blokken steen erin. */
+  stenen?: boolean;
+  steenNodig?: number;
+  steen?: number;
+  steenVoorraad?: number;
 }
 
 export interface BewaardeTent {
@@ -87,6 +92,8 @@ export interface BewaardeOverlevende {
   pistool: boolean;
   stammen: number;
   lappen: number;
+  /** Blokken steen die hij draagt (sinds 0.26.0; een bouwer). */
+  steen?: number;
 }
 
 export interface BewaardLichaam {
@@ -136,6 +143,8 @@ export interface Opgeslagen {
     pistolenMee: number;
     lappen: number;
     lappenMee: number;
+    /** Blokken steen op zijn rug (sinds 0.26.0). */
+    steen?: number;
   };
   honger: { balk: number; leeg: number };
   ervaring: { xp: number; punten: number; niveau: Record<string, number> };
@@ -143,8 +152,10 @@ export interface Opgeslagen {
   bomen: [number, number, number, number, number][];
   /** Hoeveel bomen de kaart had (anders klopt de lijst hierboven niet). */
   aantalBomen: number;
-  /** Stammen op de grond: [x, y, draaiing]. */
-  stammen: [number, number, number][];
+  /** Stammen op de grond: [x, y, draaiing], een blok steen met een 1 erachter (sinds 0.26.0). */
+  stammen: number[][];
+  /** Per rots hoeveel slagen er al op zitten (sinds 0.26.0). */
+  rotsen?: number[];
   lichamen: BewaardLichaam[];
   tenten: BewaardeTent[];
   proviand: { soort: 'kist' | 'hut'; cx: number; cy: number; hoek: number; eten: number; leven: number };

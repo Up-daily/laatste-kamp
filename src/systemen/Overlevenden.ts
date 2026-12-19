@@ -151,6 +151,8 @@ export interface Overlevende {
   herstel: HerstelDoel | null;
   /** Wat hij draagt: stammen, lappen, en de buit van een lichaam (looter). */
   stammen: number;
+  /** Blokken steen die een bouwer draagt (sinds 0.26.0). */
+  steen: number;
   lappen: number;
   buit: Buit | null;
   /**
@@ -352,7 +354,7 @@ export class Overlevenden {
       leven, max: leven, levenBalk, kogels: kogelsDragen, schietKlok: 0, taak: 'thuis', post: null, route: [], opMuur: false, doelZombie: null,
       buiten: 'zit', wachtDagen: 0, handmatig: false, omMuur: null, muurKlok: 0, muurDoel: { x: 0, y: 0 },
       naam: teksten.namen[this.naamTeller++ % teksten.namen.length], werkGebouw: null, gepland: undefined, slaapt: false, bijl: false, pistool: false,
-      werk: null, voor: null, herstel: null, stammen: 0, lappen: 0, buit: null, drager: null, dragerStammen: 0, dragerBijl: null, vastKlok: 0, vastBest: Infinity, vastDoel: { x: 0, y: 0 }, overslaan: new Set(),
+      werk: null, voor: null, herstel: null, stammen: 0, steen: 0, lappen: 0, buit: null, drager: null, dragerStammen: 0, dragerBijl: null, vastKlok: 0, vastBest: Infinity, vastDoel: { x: 0, y: 0 }, overslaan: new Set(),
       voortgang: nieuweVoortgang(x, y), vlucht: null,
     };
   }
@@ -986,7 +988,7 @@ export class Overlevenden {
         naam: o.naam, x: Math.round(o.x), y: Math.round(o.y), wacht, tent: o.tent ? tenten.indexOf(o.tent) : -1, plek: o.plek,
         wachtDagen: o.wachtDagen, honger: { balk: o.honger.balk, leeg: o.honger.leeg }, wilEten: o.wilEten, leven: o.leven,
         kogels: o.kogels, werk: plekVan(o.werkGebouw), gepland: o.gepland === undefined ? -2 : plekVan(o.gepland),
-        bijl: o.bijl, pistool: o.pistool, stammen: o.stammen, lappen: o.lappen,
+        bijl: o.bijl, pistool: o.pistool, stammen: o.stammen, lappen: o.lappen, steen: o.steen,
       });
     }
     return uit;
@@ -1030,6 +1032,7 @@ export class Overlevenden {
         o.bijl = s.bijl;
         o.pistool = s.pistool;
         o.stammen = s.stammen;
+        o.steen = s.steen ?? 0;
         o.lappen = s.lappen;
       }
       this.lijst.push(o);

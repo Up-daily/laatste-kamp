@@ -10,6 +10,17 @@ export interface Nieuws {
 
 export const nieuws: readonly Nieuws[] = [
   {
+    versie: '0.26.3',
+    nl: [
+      'Steen: hak met de bijl blokken uit de rotsen bij de bergen, en leg ze in de opslag. Nieuwe teller (tik op het pijltje).',
+      'Nieuw op het bouwbord: de stenen muur. Kost steen, wat hout en een lap, en houdt veel langer stand.',
+    ],
+    en: [
+      'Stone: chop blocks out of the rocks near the mountains with your axe, and put them in the woodpile. New counter (tap the arrow).',
+      'New on the build board: the stone wall. Costs stone, some wood and a rag, and lasts much longer.',
+    ],
+  },
+  {
     versie: '0.26.2',
     nl: [
       'Een muur tegen een berg of de rivier sluit zonder gat aan. Muur plus berg of rivier is ook een dichte ommuring.',
