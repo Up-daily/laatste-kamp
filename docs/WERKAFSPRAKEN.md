@@ -35,3 +35,12 @@ Een opdracht kan kort zijn: "Volg docs/WERKAFSPRAKEN.md". Dan gelden deze regels
    - Het rekenbudget per beeld staat in de instellingen (`zuinig.rekenBudgetMs`, gemiddeld, gemeten op de testcomputer). Het is zo gekozen dat 60 beelden per seconde op een telefoon haalbaar blijft: een telefoon is 3 à 4 keer trager en een beeld duurt daar 16,7 ms. Pieken mogen niet boven het dubbele van het budget komen. Komt een stap daarboven, dan waarschuw je.
    - Kies altijd de zuinigste oplossing die goed werkt.
 9. **Afgekapt?** Controleer altijd of de opdracht eindigt met "EINDE OPDRACHT". Zo niet: stop en meld dat hij is afgekapt.
+10. **Rekening houden met multiplayer** (besluit Mike, december 2026; zie `docs/MULTIPLAYER.md`, deel 5b). Voor alle nieuwe code:
+    1. Nieuwe spelregels in gewone TypeScript, zonder Phaser: het tekenen roept de regels aan, niet andersom. Een nieuwe regel moet te testen zijn zonder scherm.
+    2. Toeval uit één bron met een zaadje, niet `Math.random`. Bestaande plekken bouwen we om als we er toch zijn.
+    3. Tijd uit de spelklok: geen `Date.now()` of tijd van de scène in spelregels.
+    4. Elk nieuw ding (gebouw, overlevende, lichaam) krijgt een vast id.
+    5. Toestand als gewone gegevens in gewone velden, niet alleen in een Phaser-plaatje.
+    6. Handelingen als opdracht: een knop roept één functie aan met een korte opdracht, en die functie doet de regels.
+    7. Niet uitgaan van één held: "de held die dit doet" is invoer, niet `spel.held`.
+    8. Nooit vanuit spelregels het scherm lezen (geen camera, schermpunten of HUD).
