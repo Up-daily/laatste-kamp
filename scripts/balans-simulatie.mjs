@@ -16,6 +16,7 @@
 // Sinds 0.20.0 rekent het script met het herstellende vuur (overdag vanzelf tot de helft, en stammen erin tot vol)
 // en met 1 lap per verslagen zombie (die regels staan in instellingen.ts; het script volgt ze vanzelf).
 //           node scripts/balans-simulatie.mjs 20 --aanVuur=5     (probeer: zombies slaan korter op het vuur)
+//           node scripts/balans-simulatie.mjs 20 --bijlOpDag=3   (probeer: de eerste hakbijl op een andere dag)
 // Uitvoer:  een tabel per spelertype op het scherm, en _verslag/balans-simulatie.md.
 
 import { writeFileSync, mkdirSync } from 'node:fs';
@@ -27,6 +28,9 @@ const KEER = Number(process.argv.find((a) => /^\d+$/.test(a))) || 20;
 const VUUR_HERSTEL = process.argv.includes('--vuurHerstel');
 const ZONDER_HERSTEL = process.argv.includes('--zonderHerstel');
 const AAN_VUUR = Number(process.argv.find((a) => a.startsWith('--aanVuur='))?.split('=')[1]) || null;
+// Sinds 0.24.0: probeer een andere dag voor de eerste hakbijl (standaard held.bijlOpDag uit instellingen.ts).
+const BIJL_ARG = Number(process.argv.find((a) => a.startsWith('--bijlOpDag='))?.split('=')[1]) || null;
+const BIJL_DAG = BIJL_ARG ?? I.held.bijlOpDag;
 const DAGEN = 8;
 
 // ---------------------------------------------------------------------------------------------- aannames (model)
@@ -187,7 +191,7 @@ function speel(type) {
     const eigen = Math.min(I.eten.dragen - st.eigenEten, etenBuit);
     st.eigenEten += eigen;
     st.proviand = Math.min(st.proviandMax, st.proviand + etenBuit - eigen);
-    if (n >= I.held.bijlOpDag) st.bijl = true;
+    if (n >= BIJL_DAG) st.bijl = true;
 
     // ---- ochtend: iedereen eet
     for (let i = st.overlevenden.length - 1; i >= 0; i--) {
@@ -244,7 +248,7 @@ function speel(type) {
       st.overlevenden.push({ gemist: 0 });
     }
 
-    if (st.bijl && n >= I.held.bijlOpDag + s.bouwVanaf) {
+    if (st.bijl && n >= BIJL_DAG + s.bouwVanaf) {
       const extraDragen = Math.min(I.ervaring.dragen.niveaus, verbeterpunten(st.xp) > 2 ? 1 : 0);
       const perStam = secondenPerStam() / (1 + extraDragen * 0.3);
       let houtVandaag = Math.floor(s.houtSeconden / perStam);
@@ -346,4 +350,4 @@ for (const type of Object.keys(SPELERS)) {
 }
 console.log(md);
 mkdirSync('_verslag', { recursive: true });
-writeFileSync(`_verslag/balans-simulatie${VUUR_HERSTEL ? '-vuurherstel' : ''}${ZONDER_HERSTEL ? '-zonderherstel' : ''}${AAN_VUUR ? '-aanvuur' + AAN_VUUR : ''}.md`, md);
+writeFileSync(`_verslag/balans-simulatie${VUUR_HERSTEL ? '-vuurherstel' : ''}${ZONDER_HERSTEL ? '-zonderherstel' : ''}${AAN_VUUR ? '-aanvuur' + AAN_VUUR : ''}${BIJL_ARG ? '-bijldag' + BIJL_ARG : ''}.md`, md);
