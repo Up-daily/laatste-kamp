@@ -1,6 +1,8 @@
 // De icoontjes (sinds 0.15.1): kant-en-klare plaatjes van de eigenaar, in public/iconen/ (PNG met een doorzichtige
 // achtergrond). Ze komen uit _iconen/ (256 x 256) en zijn alleen netjes verkleind: 128 x 128, de knoppen 160 x 160,
 // mes en hakbijl 256 x 256 (die staan bij een vondst groot in beeld). Niet hertekend of aangepast.
+// Sinds 0.21.0 nieuwe versies van tent, opslag, proviand, poort en uitkijktoren (de oude staan in _iconen/oud), en
+// nieuw: houthakkershut, werkplaats, barak, verzamelpost en omroepmast.
 // - Zuinig: alleen de plaatjes die het spel nu gebruikt worden geladen (`GELADEN`), één keer, bij het opstarten.
 //   De rest staat klaar voor later (`LATER`).
 // - Scherp: elk plaatje wordt één keer per maat verkleind (stap voor stap halveren, dan de laatste stap met de
@@ -32,7 +34,9 @@ export const GELADEN = [
 export const LATER = [
   // Sinds 0.18.0 niet meer op de knoppen (alleen tekst): knop-held, knop-geluid, knop-muziek, knop-level.
   'knop-held', 'knop-geluid', 'knop-muziek', 'knop-level',
-  'steen', 'hut', 'muurtoren', 'uitkijktoren',
+  'steen', 'hut', 'muurtoren', 'uitkijktoren', 'omroepmast',
+  // Sinds 0.21.0: de taakgebouwen (geladen zodra ze op het bouwbord staan).
+  'houthakkershut', 'werkplaats', 'barak', 'verzamelpost',
   'houweel', 'hamer', 'schep',
   'taak-bewaken', 'taak-fakkels', 'taak-hakken', 'taak-looten', 'taak-verkennen',
   'lantaarn', 'radio', 'kogelriem', 'jas', 'laarzen', 'helm', 'verband', 'schroot',
