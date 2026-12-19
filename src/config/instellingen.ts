@@ -159,7 +159,7 @@ export const instellingen = {
    * een balkje vol (iets sneller dan looten). Hoeveel hij tegelijk draagt: ervaring.dragen.
    */
   dragen: {
-    oppakSeconden: 1.2, //  zo lang duurt één stam oppakken (looten: 3; sinds 0.8.1, daarvoor 2)
+    oppakSeconden: 0.6, //  zo lang duurt één stam oppakken (looten: 3; sinds 0.21.0, daarvoor 1,2 en eerst 2)
     oppakBereik: 28, //   zo dicht moet hij bij de stam staan (midden tot midden)
     houtPerStam: 1, //    één stam is zoveel hout (balans in het plan: 1 stam = 1 hout)
   },
