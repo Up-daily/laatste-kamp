@@ -416,6 +416,35 @@ export const instellingen = {
     munten: [1, 2] as const, //     zoveel munten (kleinste, grootste)
   },
 
+  /**
+   * Voorwerpen met een zeldzaamheid (sinds 0.30.0, K14). Per trede (gewoon, ongewoon, zeldzaam, episch, legendarisch)
+   * worden wapens en de hakbijl sterker en sneller; een legendarische hakbijl doet ongeveer 2,4 keer zoveel per seconde.
+   * Het bereik blijft gelijk. Sneller geldt ook voor hakken.
+   */
+  voorwerpen: {
+    kracht: [1, 1.15, 1.3, 1.5, 1.75] as const, //   schade per slag of schot
+    snelheid: [1, 1.08, 1.16, 1.25, 1.35] as const, // slagen of schoten per seconde (en hakken)
+    // Hoe vaak elke zeldzaamheid valt (gewichten: van 100 voorwerpen ongeveer 55 gewoon, 25 ongewoon, 13 zeldzaam,
+    // 6 episch en 1 legendarisch). De eerste en de tweede hakbijl en de eerste lantaarn zijn altijd gewoon (wit).
+    kansen: [55, 25, 13, 6, 1] as const,
+  },
+
+  /**
+   * De lantaarn (sinds 0.30.0, K16): buit, van wit tot oranje. De held draagt de beste die hij vond aan zijn riem; die
+   * geeft 's nachts licht om hem heen. Een slechtere laat hij liggen.
+   */
+  lantaarn: {
+    licht: [90, 110, 130, 180, 250] as const, // straal van het licht per zeldzaamheid (beeldpunten; het kampvuur is 300)
+    zekerOpDag: 3, //    het eerste lichaam dat je op deze dag (of later) loot, heeft zeker een witte lantaarn
+    kans: 0.03, //       daarna: kans op een lantaarn per lichaam
+    vanafNacht: 3, //    lantaarns zitten pas vanaf deze nacht in lichamen
+    // Verborgen (besluit 15): zombies komen op een held met een lantaarn af van licht x lokFactor beeldpunten (als dat
+    // verder is dan het geluid van zijn wapen), en lopen dan zoveel keer sneller (beide per zeldzaamheid). Een witte
+    // lantaarn lokt nauwelijks (108, minder dan het pistool hoort: 170); een oranje van heel ver (550).
+    lokFactor: [1.2, 1.4, 1.6, 1.9, 2.2] as const,
+    lokSnelheid: [1, 1, 1.05, 1.12, 1.2] as const,
+  },
+
   /** Het vakje onderin (wat de held vasthoudt) en de rij met spullen die erboven openklapt. */
   vakjes: {
     maat: 48, //          het vakje (en elk vakje in de rij) is zo groot (beeldpunten)
@@ -431,6 +460,8 @@ export const instellingen = {
     veegDrempel: 12,
     veegPerPlek: 40,
     kleinsteMaat: 32, //  passen de spullen niet in één rij, dan worden de vakjes in de rij kleiner, maar niet kleiner dan dit
+    lantaarnMaat: 34, //  het kleine vakje met de lantaarn, links van het grote (sinds 0.30.0)
+    dubbelTik: 320, //    twee korte tikken binnen zoveel milliseconden = dubbel tikken: de voorwerpkaart (sinds 0.30.0)
   },
 
   /** Kogels van de held. */
@@ -597,6 +628,8 @@ export const instellingen = {
     groot: 2.4, //      zoveel keer zo groot als het vakje onderin
     gloedMaat: 300, //  zo groot is de gloed (beeldpunten, bij schaal 1)
     vliegSeconden: 0.45, // zo lang duurt het wegschuiven naar het vakje
+    kaartSeconden: 4.5, // de voorwerpkaart (dubbel tikken, verzamelmenu) blijft zo lang staan; een tik kan eerder (sinds 0.30.0)
+    dagOverzichtSeconden: 8, // het overzicht "Dit is er vandaag gevonden" blijft zo lang staan; een tik kan eerder
   },
 
   /**

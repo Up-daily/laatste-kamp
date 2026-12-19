@@ -14,6 +14,8 @@
 //   per seconde, buiten beeld minder vaak; zie Overlevenden). Elk beeld loopt alleen het klokje van de stap waar hij is.
 
 import { instellingen } from '../config/instellingen';
+import type { Zeldzaamheid } from '../config/wapens';
+import { verzameling } from './verzameling';
 import type { Boom, Bos } from './Bos';
 import type { Stam, Stammen } from './Stammen';
 import { stofVan, type Bouwwerk, type Bouwwerken } from './Bouwwerken';
@@ -58,6 +60,27 @@ export function legeBuit(): Buit {
   return { eten: 0, kogels: 0, lappen: 0, munten: 0, bijlen: 0, pistolen: 0 };
 }
 
+/**
+ * Wat de overlevenden vandaag gevonden hebben (sinds 0.30.0): het overzicht "Dit is er vandaag gevonden" aan het eind
+ * van de dag, in plaats van een melding per vondst. Hakbijlen en pistolen met hun zeldzaamheid.
+ */
+export interface DagVondst {
+  eten: number;
+  kogels: number;
+  lappen: number;
+  munten: number;
+  voorwerpen: { naam: 'bijl' | 'pistool'; zeld: Zeldzaamheid }[];
+}
+
+export function legeDagVondst(): DagVondst {
+  return { eten: 0, kogels: 0, lappen: 0, munten: 0, voorwerpen: [] };
+}
+
+/** Is er iets gevonden? */
+export function heeftVondst(v: DagVondst): boolean {
+  return v.eten + v.kogels + v.lappen + v.munten + v.voorwerpen.length > 0;
+}
+
 /** Wat het dagwerk van de rest van het spel nodig heeft (SpelScene vult het in). */
 export interface TakenWereld {
   bos: Bos;
@@ -85,7 +108,17 @@ export class Taken {
   /** Iedereen in het kamp (om te zien wat een ander al doet). */
   mensen: () => readonly Overlevende[] = () => [];
 
+  /** Wat de looters vandaag vonden (zie DagVondst). */
+  private vandaag = legeDagVondst();
+
   constructor(private readonly w: TakenWereld) {}
+
+  /** Het overzicht van vandaag ophalen (aan het eind van de dag); daarna begint het opnieuw. */
+  neemVandaag(): DagVondst {
+    const v = this.vandaag;
+    this.vandaag = legeDagVondst();
+    return v;
+  }
 
   /** Kies (opnieuw) wat hij gaat doen, als zijn stap klaar of niet meer geldig is. */
   kies(o: Overlevende): void {
@@ -595,10 +628,17 @@ export class Taken {
    */
   private neemBuit(o: Overlevende, l: Lichaam): void {
     const b = o.buit ?? legeBuit();
+    // Wat hij vindt, komt ook in het overzicht van vandaag (sinds 0.30.0).
+    const v = this.vandaag;
     if (!l.doorzocht) {
       const { muntKans, munten } = instellingen.looten;
-      if (Math.random() < muntKans) b.munten += munten[0] + Math.floor(Math.random() * (munten[1] - munten[0] + 1));
+      if (Math.random() < muntKans) {
+        const n = munten[0] + Math.floor(Math.random() * (munten[1] - munten[0] + 1));
+        b.munten += n;
+        v.munten += n;
+      }
       b.lappen += l.lappen;
+      v.lappen += l.lappen;
       l.lappen = 0;
       l.doorzocht = true;
     }
@@ -606,6 +646,7 @@ export class Taken {
       const plek = Math.max(0, this.w.proviand.max - this.w.proviand.eten);
       const eten = Math.min(l.eten, plek);
       b.eten += eten;
+      v.eten += eten;
       l.eten -= eten;
     }
     if (this.wapenkamerVoor(o)) {
@@ -613,18 +654,26 @@ export class Taken {
       const bouw = this.w.bouw;
       const kogels = Math.min(l.kogels, Math.max(0, bouw.plekInWapenkamers('kogels') - b.kogels));
       b.kogels += kogels;
+      v.kogels += kogels;
       l.kogels -= kogels;
+      // (In de wapenkamer telt de zeldzaamheid niet: een houthakker of bewaker gebruikt er een gewone van. De kaart
+      // komt wel in het verzamelmenu.)
       if (l.bijl && bouw.plekInWapenkamers('bijlen') > b.bijlen) {
         b.bijlen++;
         l.bijl = false;
+        v.voorwerpen.push({ naam: 'bijl', zeld: l.bijlZeld });
+        verzameling.voegToe('bijl', l.bijlZeld);
       }
       if (l.pistool && bouw.plekInWapenkamers('pistolen') > b.pistolen) {
         b.pistolen++;
         l.pistool = false;
+        v.voorwerpen.push({ naam: 'pistool', zeld: l.pistoolZeld });
+        verzameling.voegToe('pistool', l.pistoolZeld);
       }
     }
     o.buit = b;
-    if (l.kogels <= 0 && l.eten <= 0 && !l.bijl && !l.pistool) this.w.lichamen.weg(l);
+    // Een lantaarn laat hij liggen: die is voor de held (sinds 0.30.0). Dan blijft het lichaam ook liggen.
+    if (l.kogels <= 0 && l.eten <= 0 && !l.bijl && !l.pistool && !l.lantaarn) this.w.lichamen.weg(l);
   }
 
   /** Buit die hij niet kwijt kan (de plek is weg, vol of onbereikbaar): laten vallen, zodat hij verder kan. */

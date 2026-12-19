@@ -10,6 +10,19 @@ export interface Nieuws {
 
 export const nieuws: readonly Nieuws[] = [
   {
+    versie: '0.30.0',
+    nl: [
+      'Voorwerpen hebben nu een zeldzaamheid, van wit tot oranje: hoe zeldzamer, hoe sterker. Een vondst toont zijn kaart; dubbel tikken op het vakje onderin ook.',
+      'Nieuw: lantaarns. De held hangt de beste aan zijn riem en die geeft \'s nachts licht. Rond dag 3 vind je er zeker een.',
+      'Op het pauzebord staat de Verzameling met al je gevonden kaarten. Wat je overlevenden vonden, zie je aan het eind van de dag.',
+    ],
+    en: [
+      'Items now have a rarity, from white to orange: the rarer, the stronger. A find shows its card; so does a double tap on the slot at the bottom.',
+      'New: lanterns. The hero carries the best one on the belt, and it gives light at night. Around day 3 you are sure to find one.',
+      'The pause board has a Collection with all the cards you found. What your survivors found is shown at the end of the day.',
+    ],
+  },
+  {
     versie: '0.29.0',
     nl: [
       'Nieuw: de muurtoren. Tik in de bouwstand op een stuk muur. Op de toren schiet je verder en zombies slaan de toren in plaats van jou.',

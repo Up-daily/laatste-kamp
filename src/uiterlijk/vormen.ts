@@ -1844,6 +1844,7 @@ export const vormen: Uiterlijk = {
     beeld.setSize(maat, maat);
     let gekozen = false;
     let leeg = true;
+    let zeldKleur: number | null = null;
 
     const tekenRand = () => {
       rand.clear();
@@ -1853,6 +1854,8 @@ export const vormen: Uiterlijk = {
       } else {
         rand.lineStyle(2, palet.beton.getal, 0.8).strokeRect(-half, -half, maat, maat);
       }
+      // De zeldzaamheid (sinds 0.30.0): een streepje onderin, in de kleur van de gloed.
+      if (zeldKleur !== null) rand.fillStyle(zeldKleur, 0.95).fillRect(-half + 4, half - 6, maat - 8, 3);
       // Niet gekozen: half doorzichtig; leeg (dicht): nog vager.
       beeld.setAlpha(gekozen ? 1 : leeg ? 0.4 : 0.65);
     };
@@ -1860,8 +1863,8 @@ export const vormen: Uiterlijk = {
     const tekenPlaatje = (voorwerp: Voorwerp | null) => {
       plaatje.clear().setAngle(0);
       foto.setVisible(false);
-      if (voorwerp === 'mes' || voorwerp === 'bijl') {
-        const naam = voorwerp === 'mes' ? 'mes' : 'hakbijl';
+      if (voorwerp === 'mes' || voorwerp === 'bijl' || voorwerp === 'lantaarn') {
+        const naam = voorwerp === 'mes' ? 'mes' : voorwerp === 'lantaarn' ? 'lantaarn' : 'hakbijl';
         foto.setTexture(icoonTextuur(scene, naam, fotoMaat * vergroting * scherm.scherpte)).setDisplaySize(fotoMaat, fotoMaat).setVisible(true);
       } else if (voorwerp === 'pistool') {
         tekenPistool(plaatje);
@@ -1907,6 +1910,11 @@ export const vormen: Uiterlijk = {
         scene.tweens.killTweensOf(beeld);
         beeld.setScale(1.35);
         scene.tweens.add({ targets: beeld, scale: 1, duration: 500, ease: 'Bounce.easeOut' });
+      },
+      zetZeldKleur(kleur) {
+        if (kleur === zeldKleur) return;
+        zeldKleur = kleur;
+        tekenRand();
       },
     };
   },
@@ -2129,7 +2137,17 @@ export const vormen: Uiterlijk = {
     };
     spoor.setAlpha(0).setVisible(false);
 
-    const figuur = scene.add.container(0, 0, [loop, g, oplicht]);
+    // De lantaarn aan zijn riem (sinds 0.30.0): een klein ijzeren lampje met een warm lichtje, aan zijn zij.
+    const lamp = vastPlaatje(scene, 'vormen-held-lantaarn', { x: -5, y: -7, b: 10, h: 14 }, (g) => {
+      g.fillStyle(palet.nachtzwart.getal, 0.9).fillRect(-1, -7, 2, 3);
+      g.fillStyle(palet.gloed.getal, 0.35).fillCircle(0, 1, 5);
+      g.fillStyle(palet.asfalt.getal, 1).fillRect(-3.5, -4, 7, 10);
+      g.fillStyle(palet.gloed.getal, 1).fillRect(-2, -2.5, 4, 7);
+      g.fillStyle(palet.kampvuur.getal, 1).fillRect(-1, 0, 2, 3);
+      g.lineStyle(1, palet.nachtzwart.getal, 1).strokeRect(-3.5, -4, 7, 10);
+    });
+    lamp.setPosition(-5, 13).setVisible(false);
+    const figuur = scene.add.container(0, 0, [loop, g, oplicht, lamp]);
     let gebukt = false;
     const beeld = scene.add.container(x, y, [plas, spoor, mes, bijl, figuur, flits]);
 
@@ -2178,6 +2196,9 @@ export const vormen: Uiterlijk = {
         figuur.setAngle(-10);
         scene.tweens.add({ targets: figuur, scaleX: 0.8, scaleY: 0.8, x: 4, duration: 160, ease: 'Quad.easeOut' });
         scene.tweens.add({ targets: figuur, angle: 10, duration: 220, ease: 'Sine.easeInOut', yoyo: true, repeat: -1 });
+      },
+      lantaarn(aan) {
+        if (lamp.visible !== aan) lamp.setVisible(aan);
       },
     };
   },

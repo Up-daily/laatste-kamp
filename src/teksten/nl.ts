@@ -102,7 +102,26 @@ export const teksten = {
     pistool: 'Pistool',
     mes: 'Mes',
     bijl: 'Hakbijl',
+    /** Sinds 0.30.0: geen wapen, maar hij staat in dezelfde rij namen (vondst, kaart, verzamelmenu). */
+    lantaarn: 'Lantaarn',
   },
+  /** De regels op een voorwerpkaart (sinds 0.30.0). */
+  kaart: {
+    kracht: 'Kracht',
+    snelheid: 'Snelheid',
+    bereik: 'Bereik',
+    licht: 'Licht',
+    nieuw: 'Nieuw!',
+  },
+  /** Het verzamelmenu op het pauzebord (sinds 0.30.0). */
+  verzameling: {
+    knop: 'Verzameling',
+    kop: 'Verzameling',
+    teller: (gevonden: number, totaal: number) => `${gevonden} / ${totaal}`,
+    terug: 'Terug',
+  },
+  /** Aan het eind van de dag (sinds 0.30.0): wat de overlevenden vonden. */
+  dagVondst: 'Dit is er vandaag gevonden',
   /** Bij zonsopgang na nacht 1. */
   bijlGevonden: 'Hakbijl gevonden!',
   /** Sinds 0.21.0: hij draagt er al een en er is geen wapenkamer; de bijl blijft in het lichaam. */
@@ -283,6 +302,7 @@ export const teksten = {
     geefPistool: 'Geef pistool',
     bouwTaakgebouwen: 'Bouw taakgebouwen',
     bouwTorens: 'Bouw torens',
+    geefLantaarn: 'Geef lantaarn',
     allesBeschadigen: 'Alles beschadigen',
     opslagWissen: 'Opgeslagen spel wissen',
     naarRivier: 'Spring naar de rivier',
