@@ -109,9 +109,10 @@ export class Zombies {
     let beste: Zombie | null = null;
     let besteAfstand = bereik * bereik;
     for (const z of this.lijst) {
-      if (!z.actief || z.vluchtend || (mag && !mag(z))) continue;
+      if (!z.actief || z.vluchtend) continue;
       const afstand = (z.x - x) ** 2 + (z.y - y) ** 2;
-      if (afstand <= besteAfstand) {
+      // Eerst de afstand, dan pas de (dure) controle of hij mag (zichtlijn langs muren en gebouwen; sinds 0.23.0).
+      if (afstand <= besteAfstand && (!mag || mag(z))) {
         besteAfstand = afstand;
         beste = z;
       }
