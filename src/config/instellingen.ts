@@ -136,7 +136,7 @@ export const instellingen = {
      * de hakbijl zit gegarandeerd in het eerste lichaam dat je loot op dag `bijlOpDag` (sinds 0.9.0; eerst meteen).
      */
     spullen: ['pistool', 'mes'] as readonly WapenNaam[],
-    bijlOpDag: 3, //             de hakbijl zit in het eerste lichaam dat je op deze dag (of later) loot (besluit 15)
+    bijlOpDag: 1, //             de hakbijl zit in het eerste lichaam dat je op deze dag (of later) loot (sinds 0.24.0 dag 1; was 3)
     tweedeBijlNaDagen: 1, //     sinds 0.21.0: zoveel dagen later zit er gegarandeerd nog een hakbijl in een lichaam
   },
 

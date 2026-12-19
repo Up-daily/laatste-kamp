@@ -1,4 +1,4 @@
-// Hakbijlen (sinds 0.21.0): de eerste op dag 3, de dag erna gegarandeerd nog een. De held draagt er maar één: zonder
+// Hakbijlen (sinds 0.21.0): de eerste op dag 1 (sinds 0.24.0; was dag 3), de dag erna gegarandeerd nog een. De held draagt er maar één: zonder
 // wapenkamer blijft een tweede in het lichaam, met wapenkamer neemt hij hem mee daarheen.
 import { describe, test, expect } from 'vitest';
 import { instellingen } from '../src/config/instellingen';
@@ -25,14 +25,20 @@ function wapenkamer(t: TestSpel) {
 }
 
 describe('hakbijlen', () => {
-  test('de eerste hakbijl komt op dag 3, niet eerder', async () => {
+  test('de eerste hakbijl zit in het eerste lichaam dat je op dag 1 loot, niet eerder', async () => {
+    expect(bijlDag).toBe(1);
     const t = await startSpel();
-    t.dag(bijlDag - 1);
+    // Het spel begint met nacht 1: een lichaam van die nacht heeft nog geen bijl.
+    expect(t.binnen.fase).toBe('nacht');
     loot(t);
     expect(t.binnen.held.heeft('bijl')).toBe(false);
-    t.dag(bijlDag);
-    loot(t);
+    t.dag(1);
+    const l = loot(t);
     expect(t.binnen.held.heeft('bijl')).toBe(true);
+    // Alleen het eerste lichaam: het volgende heeft (op dag 1) geen gegarandeerde bijl.
+    expect(l.bijl).toBe(false);
+    const tweede = loot(t);
+    expect(tweede.bijl).toBe(false);
   });
 
   test('de held draagt maar 1 hakbijl: zonder wapenkamer blijft de tweede in het lichaam', async () => {
