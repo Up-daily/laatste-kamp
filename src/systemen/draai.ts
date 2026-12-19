@@ -121,3 +121,72 @@ export function raken(a: Gedraaid, b: Gedraaid, marge = 0): boolean {
   }
   return true;
 }
+
+/** Het vaste deel van een gebouw: dezelfde rechthoek, maar rechts tot `rechts` (zonder de strook vóór de ingang). */
+export function vastDeelVan(g: Gedraaid, rechts: number): Gedraaid {
+  return { cx: g.cx, cy: g.cy, hoek: g.hoek, lax: g.lax, lay: g.lay, lbx: rechts, lby: g.lby };
+}
+
+/** Afstand van punt p tot het lijnstuk a-b. */
+function totStuk(px: number, py: number, ax: number, ay: number, bx: number, by: number): number {
+  const lx = bx - ax;
+  const ly = by - ay;
+  const l2 = lx * lx + ly * ly;
+  const t = l2 > 0 ? Math.max(0, Math.min(1, ((px - ax) * lx + (py - ay) * ly) / l2)) : 0;
+  return Math.hypot(px - (ax + lx * t), py - (ay + ly * t));
+}
+
+/**
+ * De kleinste afstand tussen twee gedraaide rechthoeken (sinds 0.26.4, voor de regel "geen smal gat"): 0 als ze
+ * overlappen. Twee bolle vormen die niet overlappen: de kleinste afstand ligt tussen een hoek van de ene en een rand
+ * van de andere.
+ */
+export function afstandTussen(a: Gedraaid, b: Gedraaid): number {
+  if (raken(a, b)) return 0;
+  const ha = hoeken(a);
+  const hb = hoeken(b);
+  let kleinste = Infinity;
+  for (const [hoek, rand] of [
+    [ha, hb],
+    [hb, ha],
+  ] as const) {
+    for (const p of hoek) {
+      for (let i = 0; i < 4; i++) {
+        const q = rand[i];
+        const r = rand[(i + 1) % 4];
+        kleinste = Math.min(kleinste, totStuk(p.x, p.y, q.x, q.y, r.x, r.y));
+      }
+    }
+  }
+  return kleinste;
+}
+
+/** De kleinste afstand tussen een lijnstuk (de middellijn van een muur) en een gedraaide rechthoek: 0 als hij erdoor gaat. */
+export function lijnTotRechthoek(s: Vorm, g: Gedraaid): number {
+  const l = lijnLokaal(s, g);
+  // Gaat het stuk door de rechthoek? (Liang-Barsky, in het eigen assenstelsel.)
+  let t0 = 0;
+  let t1 = 1;
+  const dx = l.bx - l.ax;
+  const dy = l.by - l.ay;
+  let door = true;
+  for (const [p, q] of [
+    [-dx, l.ax - g.lax],
+    [dx, g.lbx - l.ax],
+    [-dy, l.ay - g.lay],
+    [dy, g.lby - l.ay],
+  ] as const) {
+    if (p === 0) {
+      if (q < 0) door = false;
+      continue;
+    }
+    const r = q / p;
+    if (p < 0) t0 = Math.max(t0, r);
+    else t1 = Math.min(t1, r);
+    if (t0 > t1) door = false;
+  }
+  if (door) return 0;
+  let kleinste = Math.min(totGedraaid(s.ax, s.ay, g), totGedraaid(s.bx, s.by, g));
+  for (const h of hoeken(g)) kleinste = Math.min(kleinste, totStuk(h.x, h.y, s.ax, s.ay, s.bx, s.by));
+  return kleinste;
+}

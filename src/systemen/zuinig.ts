@@ -7,7 +7,8 @@
 //   tekenen precies elk n-de beeld van het scherm (60 op 120 Hz: elk tweede beeld; op 60 Hz: elk beeld; op 90 Hz:
 //   elk tweede beeld, dus 45). Zo is de tijd tussen twee beelden altijd gelijk.
 // - Staat het spel stil (pauze, een bord open, game over), dan zakt het naar rustBeelden per seconde. Raak je het
-//   scherm aan, dan is het even weer vlot (zodat knoppen meteen reageren), en daarna weer rustig.
+//   scherm aan, dan is het even weer vlot (zodat knoppen meteen reageren), en daarna weer rustig. Schuift de vinger
+//   (slepen), dan blijft het vlot zolang hij schuift (sinds 0.26.4).
 // - Op de achtergrond (andere app, scherm uit) stopt Phaser zelf helemaal met tekenen.
 // - Meten: rekentijd per beeld = de tijd van het begin van een stap tot na het tekenen (alleen het werk in JavaScript).
 
@@ -115,6 +116,19 @@ export function begin(game: Phaser.Game): void {
   };
   game.canvas.addEventListener('pointerdown', wek, { passive: true });
   game.canvas.addEventListener('touchstart', wek, { passive: true });
+  // Slepen (sinds 0.26.4): zolang een vinger over het scherm schuift, blijft het vlot. Zo loopt een schuifbalk (de
+  // wapenkamer) of een lijst ("Wat is er nieuw") vloeiend mee, ook op een bord dat het spel verder rustig zet.
+  // Eerst bleef het maar 1,5 seconde na het neerzetten van de vinger vlot, en zakte het tijdens het slepen naar 5.
+  const sleep = (e: PointerEvent) => {
+    if (e.buttons !== 0 || e.pointerType === 'touch') wek();
+  };
+  game.canvas.addEventListener('pointermove', sleep, { passive: true });
+  game.canvas.addEventListener('touchmove', wek, { passive: true });
+}
+
+/** Testen: is het spel nu in rust (zo traag als rustBeelden)? */
+export function inRust(): boolean {
+  return rust && performance.now() > wakkerTot;
 }
 
 /** Staat het spel stil (pauze, bord open, game over)? Dan rustig aan. */

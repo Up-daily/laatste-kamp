@@ -87,6 +87,9 @@ export const GEREEDSCHAP = 'gereedschap';
 /** Een hakbijl of pistool die hij niet kan dragen, blijft in het lichaam liggen (sinds 0.21.0; met de naam erbij). */
 export const BIJL_BLIJFT = 'bijl-blijft';
 
+/** Een lege groep mensen (voor de poort, als de held dood is). */
+const GEEN_MENSEN: readonly { x: number; y: number }[] = [];
+
 /** Wat het bord "De zon komt op" laat zien. */
 export interface NachtVerslag {
   nacht: number;
@@ -165,6 +168,9 @@ export class SpelScene extends Phaser.Scene {
   private vuurLegKlok = 0;
   /** Stond hij vorige stap al bij de opslag? En legt hij er nu hout in (besloten bij aankomst)? */
   private bijOpslag = false;
+  /** Wie een poort kan laten opengaan (sinds 0.26.4): de held en de overlevenden. Eén keer gemaakt, elk beeld gevuld. */
+  private readonly poortMensen: (readonly { x: number; y: number; opMuur?: boolean }[])[] = [GEEN_MENSEN, GEEN_MENSEN];
+  private heldLijst: readonly { x: number; y: number; opMuur?: boolean }[] = GEEN_MENSEN;
   private legtInOpslag = false;
   /** Net hout in de opslag gelegd: pas weer oppakken als de held eerst wegloopt (sinds 0.12.1). */
   private netGelegd = false;
@@ -248,6 +254,7 @@ export class SpelScene extends Phaser.Scene {
     landschap.rotsDuw = (p, straal) => this.rotsen.duwUit(p, straal);
     this.vuur.beeld.setDepth(DIEPTE.vuur);
     this.held = new Held(this, this.vuur);
+    this.heldLijst = [this.held];
     // Neergevallen ligt hij op de grond: zombies lopen eroverheen.
     this.held.zetDiepte(DIEPTE.held, DIEPTE.snippers + 1, DIEPTE.heldBalk);
     this.held.bos = this.bos;
@@ -276,11 +283,16 @@ export class SpelScene extends Phaser.Scene {
     this.proviand = new Proviand(this, DIEPTE.bouw, this.vuur.x + pp.dx, this.vuur.y + pp.dy);
     this.tenten.ook = () => this.proviand.vast;
     this.tenten.ookMeer = () => this.bouw.vast;
-    // De stromingskaart (sinds 0.26.0): alleen de stukken muur tellen (af, en niet een open poort).
+    // De stromingskaart (sinds 0.26.0): alleen de stukken muur tellen (af; een poort telt altijd als dicht).
     const bouw = this.bouw;
     // (Vaste lijsten: één keer gemaakt, niet per beeld.)
     const delenLijst = [this.tenten.lijst, this.proviand.vast, this.bouw.vast];
     const gebouwDelen = () => delenLijst;
+    const gebouwKenmerk = () => {
+      let k = 0;
+      for (const delen of gebouwDelen()) for (const d of delen) k += d.ax * 3 + d.ay * 7 + d.bx * 11 + d.by * 13 + 1;
+      return k;
+    };
     this.stroming = new Stroming(
       this.vuur,
       landschap,
@@ -301,11 +313,7 @@ export class SpelScene extends Phaser.Scene {
             }
           }
         },
-        kenmerk: () => {
-          let k = 0;
-          for (const delen of gebouwDelen()) for (const d of delen) k += d.ax * 3 + d.ay * 7 + d.bx * 11 + d.by * 13 + 1;
-          return k;
-        },
+        kenmerk: gebouwKenmerk,
       },
     );
     this.zombies.stroming = this.stroming;
@@ -315,6 +323,10 @@ export class SpelScene extends Phaser.Scene {
       this.overlevenden?.poortVeranderd();
     };
     this.bouw.extraBezet = () => [...this.tenten.vlakken, this.proviand.draai];
+    // Geen smal gat tussen gebouwen (sinds 0.26.4): de tenten, de proviand en de rotsen tellen ook mee.
+    this.bouw.extraVast = () => [...this.tenten.lijst, ...this.proviand.vast];
+    const rotsRondjes = this.rotsen.lijst.map((r) => ({ x: r.x, y: r.y, r: instellingen.steen.rotsStraal }));
+    this.bouw.extraRondjes = () => rotsRondjes;
     // Op de muur lopen (sinds 0.16.0). Eigen gebouwen bepalen de kant van een trap bij een open muur.
     this.muurloop = new Muurloop(this, this.bouw, () => [
       this.vuur,
@@ -324,6 +336,9 @@ export class SpelScene extends Phaser.Scene {
       ...this.bouw.lijst.filter((b) => b.soort !== 'muur' && b.soort !== 'fakkel'),
     ], DIEPTE.bouw);
     this.muurloop.held = this.held;
+    // Het looprooster van mensen (sinds 0.26.4): ook gebouwen, het vuur en de rotsen, zodat overlevenden er echt omheen lopen.
+    const loopRondjes = [{ x: this.vuur.x, y: this.vuur.y, r: instellingen.kampvuur.botsStraal }, ...rotsRondjes];
+    this.muurloop.vast = { delen: gebouwDelen, rondjes: () => loopRondjes, kenmerk: gebouwKenmerk };
     this.held.klim = this.muurloop;
     // Een brug af, kapot of weg (sinds 0.26.0): routes, binnenkant van een ommuring en het looprooster opnieuw.
     this.bouw.bruggenVeranderd = () => {
@@ -510,6 +525,10 @@ export class SpelScene extends Phaser.Scene {
     this.werkLappenBij();
     this.werkRekruterenBij(dt);
     this.werkOverlevendenBij(dt);
+    // De poort gaat open voor de held en overlevenden die erdoor willen (sinds 0.26.4; zonder held als hij dood is).
+    this.poortMensen[0] = this.held.levend ? this.heldLijst : GEEN_MENSEN;
+    this.poortMensen[1] = this.overlevenden.lijst;
+    this.bouw.werkPoortenBij(this.poortMensen, dt);
     this.held.buk(this.lootBukt || this.houtBukt);
 
     const levenVoor = this.held.leven;
@@ -1138,8 +1157,8 @@ export class SpelScene extends Phaser.Scene {
     let beste: Bouwwerk | null = null;
     let afstand: number = instellingen.wapenkamer.bereik;
     for (const wk of this.bouw.wapenkamers) {
-      // Aan de voorkant (sinds 0.24.0): bij de ingang, niet tegen de achterkant.
-      const d = this.bouw.afstandTotIngang(wk, h);
+      // In de buurt is genoeg (sinds 0.26.4, eerst alleen aan de voorkant).
+      const d = this.bouw.afstandTot(wk, h);
       if (d <= afstand) {
         afstand = d;
         beste = wk;
@@ -1189,8 +1208,8 @@ export class SpelScene extends Phaser.Scene {
     if (heeftHonger(hb) && !netLeeg) h.zetHongerDeel(hb.leeg / instellingen.honger.heldZwakSeconden);
     h.zetHongerBalk(hb.balk);
     if (!h.levend) return;
-    // Aan de voorkant (sinds 0.24.0): bij de ingang, niet tegen de achterkant.
-    const bijProviand = this.proviand.bijIngang(h);
+    // In de buurt van de proviand is genoeg (sinds 0.26.4, eerst alleen aan de voorkant).
+    const bijProviand = this.proviand.bij(h);
     let plek: { x: number; y: number } | null = null;
     if (bijProviand) {
       const m = this.proviand.midden;
@@ -1407,11 +1426,12 @@ export class SpelScene extends Phaser.Scene {
   }
 
   /**
-   * Staat de held bij de voorkant van dit gebouw (sinds 0.24.1)? Alleen dan kan hij er spullen uitwisselen (kogels
-   * verschuiven in de wapenkamer, zijn hakbijl afgeven aan de hut). Van ver mag je het bord wel bekijken.
+   * Staat de held bij dit gebouw (sinds 0.24.1)? Alleen dan kan hij er spullen uitwisselen (kogels verschuiven in de
+   * wapenkamer, zijn hakbijl afgeven aan de hut). Van ver mag je het bord wel bekijken. Sinds 0.26.4 telt elke kant
+   * van het gebouw (in de buurt staan is genoeg); overlevenden lopen nog wel via de ingang naar binnen.
    */
-  heldBijIngang(b: Bouwwerk): boolean {
-    return this.held.levend && this.bouw.afstandTotIngang(b, this.held) <= instellingen.wapenkamer.bereik * 1.5;
+  heldBijGebouw(b: Bouwwerk): boolean {
+    return this.held.levend && this.bouw.afstandTot(b, this.held) <= instellingen.wapenkamer.bereik * 1.5;
   }
 
   /** Seintje EERSTE_KEER, één keer per soort actie (bijvoorbeeld 'looten' of 'wisselen'). */
@@ -1495,7 +1515,7 @@ export class SpelScene extends Phaser.Scene {
     this.dagKlok = 0;
     this.verschenenVandaag = false;
     this.overlevenden.nieuweDag();
-    this.bouw.zetPoorten(true);
+    this.bouw.sluitPoorten();
     if (!this.held.levend) this.held.zetTerug();
     // Wie nog aan het vluchten is, vervaagt.
     this.zombies.laatVluchtersGaan();
@@ -1755,8 +1775,8 @@ export class SpelScene extends Phaser.Scene {
       this.cameras.main.centerOn(this.held.x, this.held.y);
     }
     this.schuifSfeer(1);
-    // De poorten gaan 's nachts dicht (sinds 0.18.1).
-    this.bouw.zetPoorten(false);
+    // Alle poorten dicht (sinds 0.26.4 altijd; ze gaan even open voor wie erdoor wil).
+    this.bouw.sluitPoorten();
     this.zombies.startNacht(nachtVan(nummer));
     // Het eten van deze nacht (verborgen, sinds 0.12.1): verdeeld over de zombies die komen.
     const { perPersoon, spreiding } = instellingen.eten;
@@ -1845,7 +1865,7 @@ export class SpelScene extends Phaser.Scene {
     this.muurloop.ruimOp();
     // Kaart, kamp en voorraden.
     this.nacht = Math.max(1, Math.floor(d.nacht));
-    this.bouw.zetPoorten(d.fase !== 'nacht');
+    this.bouw.sluitPoorten();
     if (d.aantalBomen === this.bos.bomen.length) this.bos.laad(d.bomen);
     else this.bos.herstel();
     this.stammen.laad(d.stammen);

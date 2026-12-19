@@ -40,22 +40,22 @@ describe('voorkant van gebouwen', () => {
     expect(wk.voorkant.pijl.visible).toBe(false);
   });
 
-  test('de held legt kogels alleen in de wapenkamer als hij aan de voorkant staat', async () => {
+  test('de held legt kogels in de wapenkamer als hij ernaast staat, ook aan de achterkant (sinds 0.26.4)', async () => {
     const t = await startSpel();
     t.dag(4);
     const s = t.binnen;
     const wk = s.bouw.testGebouw('wapenkamer', { x: s.vuur.x + 300, y: s.vuur.y + 100 });
     const held = s.held;
     held.kogelsMee = 20;
-    // Tegen de achterkant: niets.
+    // Ver weg: niets.
+    held.x = wk.draai.cx - 300;
+    held.y = wk.draai.cy;
+    s.werkWapenkamerBij();
+    expect(held.kogelsMee).toBe(20);
+    // Tegen de achterkant: in de buurt is genoeg (sinds 0.26.4 hoeft hij niet precies voor de ingang te staan).
     const d = wk.draai;
     held.x = d.cx + Math.cos(d.hoek) * (d.lax - 12);
     held.y = d.cy + Math.sin(d.hoek) * (d.lax - 12);
-    s.werkWapenkamerBij();
-    expect(held.kogelsMee).toBe(20);
-    // Aan de voorkant: erin.
-    held.x = voorDeur(wk).x;
-    held.y = voorDeur(wk).y;
     s.werkWapenkamerBij();
     expect(held.kogelsMee).toBe(0);
   });

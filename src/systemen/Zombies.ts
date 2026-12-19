@@ -186,7 +186,7 @@ export class Zombies {
     const mensAfstand = instellingen.overlevenden.lokAfstand;
     const mensRing = instellingen.overlevenden.straal + straal;
     const fakkelRing = instellingen.fakkel.maat / 2 + straal;
-    const lokAfstand = instellingen.fakkel.lokAfstand;
+    const { lokAfstand, vuurVoorrang, langsAfstand } = instellingen.fakkel;
     // Dezelfde lijst elk beeld hergebruiken (geen nieuw lijstje per beeld: dat geeft opruimpieken).
     const actief = this.actief;
     actief.length = 0;
@@ -224,7 +224,11 @@ export class Zombies {
           !naarHeld || ((heldBoven || !this.muren || !this.muren.muurTussen(z.x, z.y, held.x, held.y)) && !landschap.bergTussen(z.x, z.y, held.x, held.y));
         z.prooi = mensen.length > 0 ? this.zoekProoi(z, mensen, mensAfstand) : null;
         // Verborgen (sinds 0.19.0): een domme zombie loopt naar licht in de buurt (een fakkel), niet naar het vuur.
-        z.licht = this.muren && zombieSoorten[z.soort].lichtLokt ? this.muren.lichtBij(z.x, z.y, lokAfstand) : null;
+        // Sinds 0.26.4: is het kampvuur dichtbij, dan gaat dat voor; alleen een fakkel waar hij vlak langs loopt telt nog.
+        if (this.muren && zombieSoorten[z.soort].lichtLokt) {
+          const vuurDichtbij = (vuur.x - z.x) ** 2 + (vuur.y - z.y) ** 2 < vuurVoorrang * vuurVoorrang;
+          z.licht = this.muren.lichtBij(z.x, z.y, vuurDichtbij ? langsAfstand : lokAfstand);
+        } else z.licht = null;
         // Kan hij recht naar het vuur (sinds 0.26.0)? Zo niet, dan volgt hij de stromingskaart.
         z.vrijeWeg = !this.stroming || this.stroming.rechtVrij(z.x, z.y, vuur.x, vuur.y);
       }

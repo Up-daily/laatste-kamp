@@ -10,6 +10,19 @@ export interface Nieuws {
 
 export const nieuws: readonly Nieuws[] = [
   {
+    versie: '0.26.4',
+    nl: [
+      'Op het pauzebord: "Nieuw spel". De poort is altijd dicht en gaat vanzelf open als iemand erdoor wil.',
+      'Overlevenden zoeken echt een weg om gebouwen heen. Spullen afgeven kan nu overal naast een gebouw.',
+      'Schuiven op borden loopt vloeiend. Zombies gaan vlak bij het vuur minder snel op fakkels af.',
+    ],
+    en: [
+      'On the pause board: "New game". The gate is always closed and opens by itself when someone wants through.',
+      'Survivors really find a way around buildings. You can now hand things over anywhere next to a building.',
+      'Sliding on boards is smooth. Near the fire, zombies are less drawn to torches.',
+    ],
+  },
+  {
     versie: '0.26.3',
     nl: [
       'Steen: hak met de bijl blokken uit de rotsen bij de bergen, en leg ze in de opslag. Nieuwe teller (tik op het pijltje).',

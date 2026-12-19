@@ -1376,7 +1376,7 @@ export class HudScene extends Phaser.Scene {
     if (hut) {
       const geef = this.knop(t.geefBijl, 240, 46, 18, () => {
         // Sinds 0.24.1: alleen als de held bij de hut staat (je geeft hem echt af).
-        if (!spel.heldBijIngang(b)) {
+        if (!spel.heldBijGebouw(b)) {
           this.toonMelding(t.loopNaarHut);
           return;
         }
@@ -1520,8 +1520,8 @@ export class HudScene extends Phaser.Scene {
   toonWapenkamerBord(wk: Bouwwerk): void {
     this.sluitWapenkamerBord();
     const spel = this.spel;
-    // Sinds 0.24.1: kijken mag van ver, schuiven alleen als de held aan de voorkant staat.
-    const dichtbij = spel.heldBijIngang(wk);
+    // Sinds 0.24.1: kijken mag van ver, schuiven alleen als de held erbij staat (sinds 0.26.4 aan elke kant).
+    const dichtbij = spel.heldBijGebouw(wk);
     const t = teksten.wapenkamerBord;
     this.joystick.loslaten();
     this.toonBouwLaag();
@@ -1768,7 +1768,9 @@ export class HudScene extends Phaser.Scene {
   private ongeplaatst(): { modus: GebouwSoort; gx: number; gy: number; hoek: number } | null {
     const s = this.bouwStand;
     if (!s || !isGebouw(s.modus)) return null;
-    return { modus: s.modus, gx: s.opslag.gx, gy: s.opslag.gy, hoek: s.hoek };
+    // Waar de tekening echt staat (ook als hij netjes tegen een buur aansloot, sinds 0.26.4).
+    const p = this.spel.bouw.sluitAan(s.modus, s.opslag.gx, s.opslag.gy, s.hoek);
+    return { modus: s.modus, gx: p.gx, gy: p.gy, hoek: s.hoek };
   }
 
   /**
@@ -1993,9 +1995,11 @@ export class HudScene extends Phaser.Scene {
     const s = this.bouwStand;
     if (!s || !isGebouw(s.modus)) return;
     const bouw = this.spel.bouw;
-    const kan = bouw.kanGebouw(s.modus, s.opslag.gx, s.opslag.gy, s.hoek);
-    bouw.toonGebouwVoorbeeld(s.modus, s.opslag.gx, s.opslag.gy, kan, s.hoek);
-    const v = bouw.gebouwVorm(s.modus, s.opslag.gx, s.opslag.gy, s.hoek);
+    // Vlak naast een buur (even gedraaid) of een muur sluit hij netjes aan (sinds 0.26.4); je vinger blijft de baas.
+    const p = bouw.sluitAan(s.modus, s.opslag.gx, s.opslag.gy, s.hoek);
+    const kan = bouw.kanGebouw(s.modus, p.gx, p.gy, s.hoek);
+    bouw.toonGebouwVoorbeeld(s.modus, p.gx, p.gy, kan, s.hoek);
+    const v = bouw.gebouwVorm(s.modus, p.gx, p.gy, s.hoek);
     const boven = this.opScherm((v.ax + v.bx) / 2, v.ay);
     s.label
       .setText(
@@ -2022,7 +2026,8 @@ export class HudScene extends Phaser.Scene {
     const s = this.bouwStand;
     if (!s) return;
     if (!isGebouw(s.modus)) return;
-    if (this.spel.bouw.plaatsGebouw(s.modus, s.opslag.gx, s.opslag.gy, s.hoek)) this.stopBouwstand();
+    const p = this.spel.bouw.sluitAan(s.modus, s.opslag.gx, s.opslag.gy, s.hoek);
+    if (this.spel.bouw.plaatsGebouw(s.modus, p.gx, p.gy, s.hoek)) this.stopBouwstand();
   }
 
   /** "Ongedaan": de laatste muur die je in deze bouwstand trok, weer weghalen (hout dat er al lag, komt terug). */
@@ -2106,34 +2111,72 @@ export class HudScene extends Phaser.Scene {
     this.pauzeLaag = this.add.rectangle(0, 0, 10, 10, palet.nachtzwart.getal, 0.55).setOrigin(0).setDepth(96).setVisible(false);
     this.pauzeLaag.setInteractive();
     const kop = this.tekst(teksten.pauze, letters.marker, 32, palet.oudPapier.hex).setShadow(1, 2, palet.nachtzwart.hex, 0, false, true);
-    // Sinds 0.19.1 iets hoger, voor de taalknop; sinds 0.22.0 nog iets hoger, voor de feedbackknop.
-    const bord = uiterlijk.bord(this, 260, 426, kop);
-    kop.setY(-165);
-    const verder = this.knop(teksten.verder, 150, 48, 20, () => this.hervat()).setY(-111);
-    const versieTekst = this.tekst(teksten.versie(versie, versieDatum), letters.typemachine, 12, palet.oudPapier.hex).setOrigin(0.5).setY(191).setAlpha(0.7);
-    const held = this.knop(teksten.held.knop(0), 150, 44, 18, () => this.openHeldBord()).setY(-57);
+    // Sinds 0.19.1 iets hoger, voor de taalknop; sinds 0.22.0 nog iets hoger, voor de feedbackknop; sinds 0.26.4 voor
+    // "Nieuw spel". Alles staat 25 hoger dan in 0.26.3 (het bord is 50 hoger).
+    const bord = uiterlijk.bord(this, 260, 476, kop);
+    kop.setY(-190);
+    const verder = this.knop(teksten.verder, 150, 48, 20, () => this.hervat()).setY(-136);
+    const versieTekst = this.tekst(teksten.versie(versie, versieDatum), letters.typemachine, 12, palet.oudPapier.hex).setOrigin(0.5).setY(216).setAlpha(0.7);
+    const held = this.knop(teksten.held.knop(0), 150, 44, 18, () => this.openHeldBord()).setY(-82);
     this.pauzeHeldTekst = held.list[1] as Phaser.GameObjects.Text;
     // Geluid aan of uit (sinds 0.13.0), onthouden op dit toestel. Sinds 0.18.0 weer alleen tekst (zoals "Verder").
     const geluidKnop = this.knop(geluid.aan ? teksten.geluidAan : teksten.geluidUit, 170, 44, 18, () => {
       geluid.zetAan(!geluid.aan);
       this.pasIn((geluidKnop.list[1] as Phaser.GameObjects.Text).setText(geluid.aan ? teksten.geluidAan : teksten.geluidUit));
-    }).setY(-7);
+    }).setY(-32);
     // Muziek aan of uit (sinds 0.13.1), los van het geluid, ook onthouden.
     const muziekKnop = this.knop(geluid.muziekAan ? teksten.muziekAan : teksten.muziekUit, 170, 44, 18, () => {
       geluid.zetMuziekAan(!geluid.muziekAan);
       this.pasIn((muziekKnop.list[1] as Phaser.GameObjects.Text).setText(geluid.muziekAan ? teksten.muziekAan : teksten.muziekUit));
-    }).setY(43);
+    }).setY(18);
     // De taal (sinds 0.19.1): Nederlands of Engels, onthouden. De knop noemt de taal die nu aan staat.
-    const taalKnop = this.knop(teksten.taal, 210, 44, 18, () => this.wisselTaal()).setY(93);
+    const taalKnop = this.knop(teksten.taal, 210, 44, 18, () => this.wisselTaal()).setY(68);
     // Feedback (sinds 0.22.0): een bordje om een idee of opmerking te sturen.
-    const feedbackKnop = this.knop(teksten.feedback.knop, 170, 44, 18, () => this.openFeedback()).setY(143);
+    const feedbackKnop = this.knop(teksten.feedback.knop, 170, 44, 18, () => this.openFeedback()).setY(118);
+    // Nieuw spel (sinds 0.26.4): eerst de waarschuwing dat het huidige kamp verloren gaat.
+    const nieuwKnop = this.knop(teksten.start.nieuw, 170, 44, 18, () => this.vraagNieuwSpelInPauze()).setY(168);
     // Het versienummer is aan te tikken (sinds 0.24.2): dan opent "Wat is er nieuw". Een streepje eronder laat zien
     // dat het een knop is; het vak om te tikken is ruimer dan de tekst (goed te raken met een duim).
     versieTekst.setAlpha(0.9);
-    const streep = this.add.rectangle(0, 199, 120, 1.5, palet.oudPapier.getal, 0.6);
-    const versieVak = this.add.rectangle(0, 191, 200, 34, palet.nachtzwart.getal, 0.001).setInteractive({ useHandCursor: true });
+    const streep = this.add.rectangle(0, 224, 120, 1.5, palet.oudPapier.getal, 0.6);
+    const versieVak = this.add.rectangle(0, 216, 200, 30, palet.nachtzwart.getal, 0.001).setInteractive({ useHandCursor: true });
     versieVak.on(Phaser.Input.Events.GAMEOBJECT_POINTER_UP, () => this.openNieuws());
-    this.pauzeBord = this.add.container(0, 0, [bord, verder, held, geluidKnop, muziekKnop, taalKnop, feedbackKnop, versieTekst, streep, versieVak]).setDepth(97).setVisible(false);
+    this.pauzeBord = this.add.container(0, 0, [bord, verder, held, geluidKnop, muziekKnop, taalKnop, feedbackKnop, nieuwKnop, versieTekst, streep, versieVak]).setDepth(97).setVisible(false);
+  }
+
+  /** Het vraagbord "Je huidige kamp gaat verloren" boven het pauzebord (sinds 0.26.4), alleen zolang het open is. */
+  private pauzeVraag: Phaser.GameObjects.Container | null = null;
+
+  /** "Nieuw spel" op het pauzebord: eerst kort vragen; "Terug" brengt je terug op het pauzebord. */
+  private vraagNieuwSpelInPauze(): void {
+    if (!this.gepauzeerd || this.pauzeVraag || this.nieuwsBord || this.feedbackOpen) return;
+    const t = teksten.start;
+    const vraag = this.tekst(t.zeker, letters.marker, 22, palet.oudPapier.hex).setShadow(1, 2, palet.nachtzwart.hex, 0, false, true).setWordWrapWidth(250, true);
+    const bord = uiterlijk.bord(this, 290, 170, vraag);
+    vraag.setY(-34);
+    const ja = this.knop(t.ja, 140, 46, 18, () => this.nieuwSpelUitPauze()).setPosition(-66, 40);
+    const nee = this.knop(t.terug, 110, 46, 18, () => this.sluitPauzeVraag()).setPosition(78, 40);
+    this.pauzeVraag = this.add.container(scherm.breedte / 2, scherm.hoogte / 2, [bord, ja, nee]).setDepth(98).setScale(this.bordSchaal());
+    this.pauzeBord.setVisible(false);
+    this.meetBlok?.setVisible(false);
+  }
+
+  private sluitPauzeVraag(): void {
+    this.pauzeVraag?.destroy();
+    this.pauzeVraag = null;
+    if (this.gepauzeerd) {
+      this.pauzeBord.setVisible(true);
+      this.meetBlok?.setVisible(true);
+    }
+  }
+
+  /** Bevestigd: de pauze uit en een nieuw spel (zoals vanaf het startbord). */
+  private nieuwSpelUitPauze(): void {
+    this.pauzeVraag?.destroy();
+    this.pauzeVraag = null;
+    this.hervat();
+    this.sluitHeldBord();
+    this.nieuwSpel(false);
   }
 
   // ---------------------------------------------------------------- startbord (sinds 0.25.0)
@@ -2486,8 +2529,9 @@ export class HudScene extends Phaser.Scene {
     this.sluitTestmenu();
     this.scene.pause('spel');
     this.pauzeLaag.setVisible(true);
-    this.pauzeBord.setVisible(true).setScale(0.85).setAlpha(0);
-    this.tweens.add({ targets: this.pauzeBord, alpha: 1, scale: 1, duration: 250, ease: 'Back.easeOut' });
+    const schaal = this.pauzeSchaal();
+    this.pauzeBord.setVisible(true).setScale(0.85 * schaal).setAlpha(0);
+    this.tweens.add({ targets: this.pauzeBord, alpha: 1, scale: schaal, duration: 250, ease: 'Back.easeOut' });
     this.toonMeetBlok();
     // Terug uit een andere app? Dan staat hier de pauze: een goed moment om naar een nieuwe versie te kijken.
     this.kijkNaarVersie();
@@ -2514,7 +2558,12 @@ export class HudScene extends Phaser.Scene {
 
   /** Net boven het pauzebord, in het midden. */
   private plaatsMeetBlok(): void {
-    this.meetBlok?.setPosition(scherm.breedte / 2, this.pauzeBord.y - 185 - 12);
+    this.meetBlok?.setPosition(scherm.breedte / 2, this.pauzeBord.y - 238 * this.pauzeSchaal() - 12);
+  }
+
+  /** Het pauzebord is 476 hoog (sinds 0.26.4): op een heel laag scherm wordt het iets kleiner, zodat alles past. */
+  private pauzeSchaal(): number {
+    return Math.min(1, (scherm.hoogte - scherm.veiligBoven - scherm.veiligOnder - 12) / 480, (scherm.breedte - 16) / 270);
   }
 
   private hervat(): void {
@@ -3094,6 +3143,8 @@ export class HudScene extends Phaser.Scene {
     this.pauzeLaag.setSize(breedte, hoogte);
     this.pauzeLaag.input?.hitArea.setTo(0, 0, breedte, hoogte);
     this.pauzeBord.setPosition(breedte / 2, hoogte / 2);
+    if (this.gepauzeerd) this.pauzeBord.setScale(this.pauzeSchaal());
+    this.pauzeVraag?.setPosition(breedte / 2, hoogte / 2).setScale(this.bordSchaal());
     this.schikFeedback();
     // "Wat is er nieuw" opnieuw opbouwen in de nieuwe maat (sinds 0.24.2).
     if (this.nieuwsBord) {

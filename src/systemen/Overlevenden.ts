@@ -132,6 +132,8 @@ export interface Overlevende {
   /** Wanneer hij weer kijkt of er een muur tussen hem en zijn doel staat, en voor welk doel hij keek. */
   muurKlok: number;
   muurDoel: Punt;
+  /** Hij kan niet bij zijn doel komen (sinds 0.26.4): dan blijft hij staan en kijkt af en toe opnieuw. */
+  geenWeg: boolean;
   // Taken (sinds 0.21.0).
   /** Zijn naam (op het aanstel-bord). */
   naam: string;
@@ -352,7 +354,7 @@ export class Overlevenden {
     return {
       x, y, stand: 'wacht', tent, plek, honger: volleBalk(), wilEten: false, naar: 'tent', denk: Math.random() * 0.5, doel: { x, y }, beeld, hongerTeken,
       leven, max: leven, levenBalk, kogels: kogelsDragen, schietKlok: 0, taak: 'thuis', post: null, route: [], opMuur: false, doelZombie: null,
-      buiten: 'zit', wachtDagen: 0, handmatig: false, omMuur: null, muurKlok: 0, muurDoel: { x: 0, y: 0 },
+      buiten: 'zit', wachtDagen: 0, handmatig: false, omMuur: null, muurKlok: 0, muurDoel: { x: 0, y: 0 }, geenWeg: false,
       naam: teksten.namen[this.naamTeller++ % teksten.namen.length], werkGebouw: null, gepland: undefined, slaapt: false, bijl: false, pistool: false,
       werk: null, voor: null, herstel: null, stammen: 0, steen: 0, lappen: 0, buit: null, drager: null, dragerStammen: 0, dragerBijl: null, vastKlok: 0, vastBest: Infinity, vastDoel: { x: 0, y: 0 }, overslaan: new Set(),
       voortgang: nieuweVoortgang(x, y), vlucht: null,
@@ -1169,24 +1171,26 @@ export class Overlevenden {
     return u;
   }
 
-  /** Een poort ging open of dicht (of kwam erbij of ging kapot): iedereen kijkt opnieuw hoe hij loopt. */
+  /** Een poort kwam erbij, ging kapot of weg: iedereen kijkt opnieuw hoe hij loopt. */
   poortVeranderd(): void {
     for (const o of this.lijst) {
       o.omMuur = null;
       o.muurKlok = 0;
+      o.geenWeg = false;
     }
   }
 
   /**
-   * Op de grond niet dwars door muren (sinds 0.18.1): staat er een muur (af, of een dichte poort) tussen hem en zijn
-   * doel, dan loopt hij via een open poort: eerst naar een plek vóór de poort, dan naar een plek erachter. Zo kijkt
-   * hij alleen als zijn doel verandert, en daarna twee keer per seconde (zuinig). Is er geen open poort die helpt, dan
-   * loopt hij voorlopig nog door de muur (zodat niemand vastloopt). Trappen gebruikt hij voor de muur op en af.
-   * Geeft het punt waar hij nu heen loopt.
+   * Een route op de grond (sinds 0.26.4 met echt padzoeken): kan hij recht naar zijn doel, dan loopt hij recht. Staat
+   * er iets tussen (een muur, een gebouw, het vuur, een rots, rivier of berg), dan zoekt hij een route over het
+   * looprooster: om gebouwen heen, via openingen en door een poort (die gaat voor hem open). Hij kijkt alleen opnieuw
+   * als zijn doel verandert, en daarna twee keer per seconde (zuinig). Kan hij er niet komen, dan blijft hij staan
+   * (in plaats van eindeloos te proberen) en kijkt hij af en toe opnieuw. Trappen gebruikt hij voor de muur op en af.
+   * Geeft het punt waar hij nu heen loopt (zijn eigen plek als hij blijft staan).
    */
   private langsMuren(o: Overlevende, doel: Punt, dt: number): Punt {
-    const m = this.muren;
-    if (!m || !m.erZijnMuren || !this.muurloop) {
+    const ml = this.muurloop;
+    if (!ml) {
       o.omMuur = null;
       return doel;
     }
@@ -1199,12 +1203,19 @@ export class Overlevenden {
     }
     o.omMuur = null;
     o.muurKlok -= dt;
-    if (!nieuwDoel && o.muurKlok > 0) return doel;
+    if (!nieuwDoel && o.muurKlok > 0) return o.geenWeg ? o : doel;
     o.muurKlok = 0.5;
     o.muurDoel = { x: doel.x, y: doel.y };
-    if (!m.muurTussen(o.x, o.y, doel.x, doel.y)) return doel;
-    const route = this.muurloop.grondRoute(o, doel);
-    if (!route || route.length < 2) return doel;
+    o.geenWeg = false;
+    if (ml.vrijePad(o, doel)) return doel;
+    const route = ml.grondRoute(o, doel);
+    if (!route) {
+      // Geen weg: blijven staan en over een paar seconden opnieuw kijken (er kan een poort of opening bij komen).
+      o.geenWeg = true;
+      o.muurKlok = instellingen.overlevenden.geenWegSeconden;
+      return o;
+    }
+    if (route.length < 2) return doel;
     o.omMuur = route;
     return route[0];
   }
@@ -1212,9 +1223,9 @@ export class Overlevenden {
   /** Een wachtende: rechtstreeks naar zijn doel lopen (rennen als hij vlucht). Zittend kijkt hij naar het vuur. */
   private werkWachtendeBij(o: Overlevende, dt: number, snelheid: number): void {
     if (o.buiten === 'zit') return;
-    // Om tenten heen (zoals in het kamp), en door een open poort in plaats van door een muur.
+    // Om gebouwen heen en door een poort in plaats van door een muur (sinds 0.26.4 met echt padzoeken).
     const naar = this.langsMuren(o, o.doel, dt);
-    const via = this.tenten.omweg(o, naar, 10);
+    const via = this.muurloop ? naar : this.tenten.omweg(o, naar, 10);
     const dx = via.x - o.x;
     const dy = via.y - o.y;
     const afstand = Math.hypot(dx, dy);
@@ -1235,8 +1246,20 @@ export class Overlevenden {
       this.tenten.duwWeg(o, 10);
       landschap.duwUit(o, 10);
       this.nietDoorHetVuur(o, dx / afstand, dy / afstand);
+    } else if (naar === o) {
+      // Geen weg naar buiten (een dichte ommuring zonder poort, sinds 0.26.4): wie vertrekt of vlucht, is dan weg
+      // (hij klimt eroverheen); zo blijft niemand eeuwig staan. Anders: blijven staan, wel uit gebouwen en water.
+      if (o.buiten === 'vertrekt' || o.buiten === 'vlucht') (o.buiten === 'vlucht' ? this.uitkomst.gevlucht : this.uitkomst.vertrokken).push(o);
+      else this.duwStilstaand(o);
     }
     this.zetBeeld(o);
+  }
+
+  /** Staat hij stil (geen weg, sinds 0.26.4): toch uit een gebouw, het water en het vuur houden. */
+  private duwStilstaand(o: Overlevende): void {
+    this.tenten.duwWeg(o, 10);
+    landschap.duwUit(o, 10);
+    this.nietDoorHetVuur(o, 1, 0);
   }
 
   /** Schiet hij? Alleen als zijn wapen klaar is, hij kogels heeft en zijn doel nog leeft en binnen bereik is. */
@@ -1352,8 +1375,9 @@ export class Overlevenden {
       o.doel.x = punt.x;
       o.doel.y = punt.y;
     }
-    // Op de muur (of op weg naar boven) loopt hij rechtdoor; op de grond om tenten heen.
-    const via = o.opMuur ? o.doel : this.tenten.omweg(o, this.langsMuren(o, o.doel, dt), 10);
+    // Op de muur (of op weg naar boven) loopt hij rechtdoor; op de grond langs zijn route (sinds 0.26.4 echt
+    // padzoeken om gebouwen, het vuur en muren heen; zonder looprooster nog het oude omlopen van tenten).
+    const via = o.opMuur ? o.doel : this.muurloop ? this.langsMuren(o, o.doel, dt) : this.tenten.omweg(o, o.doel, 10);
     const dx = via.x - o.x;
     const dy = via.y - o.y;
     const afstand = Math.hypot(dx, dy);
@@ -1386,7 +1410,7 @@ export class Overlevenden {
         landschap.duwUit(o, 10);
         this.nietDoorHetVuur(o, dx / afstand, dy / afstand);
       }
-    }
+    } else if (via === o && !o.opMuur) this.duwStilstaand(o);
     this.zetBeeld(o);
     return aan;
   }
