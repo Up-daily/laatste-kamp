@@ -11,6 +11,8 @@ export class Kampvuur {
   leven: number = instellingen.kampvuur.leven;
   /** Wanneer het voor het laatst geraakt werd (performance.now, ms): voor de rode pijl naar het vuur. */
   laatstGeraakt = -Infinity;
+  /** Vanzelf herstellen gaat in kleine stapjes; pas bij een heel punt wordt het vuur bijgewerkt (zuinig). */
+  private vanzelfOpgespaard = 0;
   private readonly vuur: VuurBeeld;
 
   constructor(scene: Phaser.Scene, x: number, y: number) {
@@ -55,6 +57,35 @@ export class Kampvuur {
     this.leven = Phaser.Math.Clamp(leven, 0, this.max);
     const kleinste = instellingen.kampvuur.kleinsteVlam;
     this.vuur.grootte(kleinste + (1 - kleinste) * this.deel);
+  }
+
+  /**
+   * Overdag vanzelf herstellen (sinds 0.20.0), tot de helft (instellingen.kampvuur.vanzelfTot), niet verder.
+   * Een gedoofd vuur herstelt niet.
+   */
+  herstelVanzelf(dt: number): void {
+    const { vanzelfPerSeconde, vanzelfTot } = instellingen.kampvuur;
+    const tot = this.max * vanzelfTot;
+    if (!this.brandt || this.leven >= tot) {
+      this.vanzelfOpgespaard = 0;
+      return;
+    }
+    this.vanzelfOpgespaard += vanzelfPerSeconde * dt;
+    if (this.vanzelfOpgespaard < 1) return;
+    const erbij = Math.floor(this.vanzelfOpgespaard);
+    this.vanzelfOpgespaard -= erbij;
+    this.zetLeven(Math.min(tot, this.leven + erbij));
+  }
+
+  /** Hout erin (sinds 0.20.0): zoveel leven erbij, tot vol. Alleen als het vuur nog brandt. */
+  voed(leven: number): void {
+    if (!this.brandt) return;
+    this.zetLeven(this.leven + leven);
+  }
+
+  /** Is er genoeg schade om er een stam in te gooien? (Minstens een halve stam aan leven ontbreekt.) */
+  get wilHout(): boolean {
+    return this.brandt && this.max - this.leven >= instellingen.kampvuur.houtHerstel / 2;
   }
 
   /** Weer helemaal vol en aan. */

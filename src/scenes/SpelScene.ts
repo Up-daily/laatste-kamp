@@ -141,6 +141,8 @@ export class SpelScene extends Phaser.Scene {
   private teOppakken: Stam | null = null;
   /** Tijd sinds de vorige stam die hij neerlegde. */
   private legKlok = 0;
+  /** Stam in het kampvuur gooien (sinds 0.20.0): eigen klokje, los van het neerleggen bij bouwwerken. */
+  private vuurLegKlok = 0;
   /** Stond hij vorige stap al bij de opslag? En legt hij er nu hout in (besloten bij aankomst)? */
   private bijOpslag = false;
   private legtInOpslag = false;
@@ -354,7 +356,8 @@ export class SpelScene extends Phaser.Scene {
 
     if (this.fase === 'nacht') this.munten.update(dt, this.held, this.muntGepakt);
     this.werkLootenBij(dt);
-    this.werkHoutBij(dt);
+    // Het kampvuur herstellen (sinds 0.20.0). Gooit de held er een stam in, dan doet hij verder even niets met hout.
+    if (!this.werkVuurBij(dt)) this.werkHoutBij(dt);
     this.werkEtenBij(dt);
     this.werkWapenkamerBij();
     this.werkRekruterenBij(dt);
@@ -451,6 +454,34 @@ export class SpelScene extends Phaser.Scene {
     geluid.speel('boomValt', boom);
     const [minst, meest] = instellingen.bos.stammen;
     this.stammen.leg(boom.x, boom.y, hoek, Phaser.Math.Between(minst, meest));
+  }
+
+  // ---------------------------------------------------------------- kampvuur herstellen (0.20.0)
+
+  /**
+   * Overdag groeit het vuur vanzelf terug tot de helft. Loopt de held met hout bij het vuur en heeft het genoeg schade,
+   * dan gooit hij er vanzelf een stam in (ook 's nachts, ook als hij doorloopt). Geeft true zolang hij dat doet.
+   */
+  private werkVuurBij(dt: number): boolean {
+    const v = this.vuur;
+    if (this.over) return false;
+    if (this.fase === 'dag') v.herstelVanzelf(dt);
+    const h = this.held;
+    const { legBereik, houtHerstel } = instellingen.kampvuur;
+    const dichtbij = Phaser.Math.Distance.Between(h.x, h.y, v.x, v.y) <= legBereik;
+    if (!h.levend || this.bouwt || h.draagt <= 0 || !v.wilHout || !dichtbij) {
+      this.vuurLegKlok = 0;
+      return false;
+    }
+    this.stopOppakken();
+    this.vuurLegKlok += dt;
+    if (this.vuurLegKlok >= instellingen.bouwen.legSeconden) {
+      this.vuurLegKlok = 0;
+      h.draagt--;
+      v.voed(houtHerstel);
+      this.bouw.vlieg(h, v, () => geluid.speel('houtLeggen', v));
+    }
+    return true;
   }
 
   // ---------------------------------------------------------------- hout (K8 en K10)
@@ -775,7 +806,7 @@ export class SpelScene extends Phaser.Scene {
     this.eersteKeer('looten');
   }
 
-  /** Zitten er lappen in het lichaam van een zombie die nu doodgaat (B5)? Pas vanaf nacht 2. */
+  /** Zitten er lappen in het lichaam van een zombie die nu doodgaat (B5)? Sinds 0.20.0 altijd 1, vanaf nacht 1. */
   private lappenInLichaam(): number {
     const { vanafNacht, kans } = instellingen.lappen;
     return this.nacht >= vanafNacht && Math.random() < kans ? 1 : 0;

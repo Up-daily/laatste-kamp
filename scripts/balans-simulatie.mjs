@@ -10,7 +10,11 @@
 //
 // Draaien:  node scripts/balans-simulatie.mjs                    (20 keer per spelertype)
 //           node scripts/balans-simulatie.mjs 100                (vaker)
-//           node scripts/balans-simulatie.mjs 20 --vuurHerstel   (probeer: het vuur is elke ochtend weer heel)
+//           node scripts/balans-simulatie.mjs 20 --vuurHerstel   (probeer: het vuur is elke ochtend weer helemaal heel)
+//           node scripts/balans-simulatie.mjs 20 --zonderHerstel (zoals tot 0.20.0: het vuur herstelt nooit)
+//
+// Sinds 0.20.0 rekent het script met het herstellende vuur (overdag vanzelf tot de helft, en stammen erin tot vol)
+// en met 1 lap per verslagen zombie (die regels staan in instellingen.ts; het script volgt ze vanzelf).
 //           node scripts/balans-simulatie.mjs 20 --aanVuur=5     (probeer: zombies slaan korter op het vuur)
 // Uitvoer:  een tabel per spelertype op het scherm, en _verslag/balans-simulatie.md.
 
@@ -21,6 +25,7 @@ import { wapens } from '../src/config/wapens.ts';
 const I = instellingen;
 const KEER = Number(process.argv.find((a) => /^\d+$/.test(a))) || 20;
 const VUUR_HERSTEL = process.argv.includes('--vuurHerstel');
+const ZONDER_HERSTEL = process.argv.includes('--zonderHerstel');
 const AAN_VUUR = Number(process.argv.find((a) => a.startsWith('--aanVuur='))?.split('=')[1]) || null;
 const DAGEN = 8;
 
@@ -41,13 +46,17 @@ const AANNAMES = {
   loopPerStam: 4.5,
   // Een tekening af maken kost lopen: per bouwwerk zoveel seconden extra.
   loopPerBouwwerk: 6,
+  // Een stam naar het vuur brengen: hakken en oppakken zoals altijd, maar het vuur staat midden in het kamp, dus het
+  // lopen is korter dan naar een bouwplek aan de rand (zoveel keer de gewone looptijd).
+  loopNaarVuur: 0.7,
 };
 
 // ---------------------------------------------------------------------------------------------- spelertypen
 const SPELERS = {
-  goed: { naam: 'Goed', doodt: 0.95, spreiding: 0.04, loot: 1.0, mis: 1.15, houtSeconden: 200, bouwVanaf: 0, ringDoel: 1.0 },
-  gemiddeld: { naam: 'Gemiddeld', doodt: 0.7, spreiding: 0.08, loot: 0.85, mis: 1.35, houtSeconden: 140, bouwVanaf: 1, ringDoel: 0.6 },
-  slecht: { naam: 'Slecht', doodt: 0.4, spreiding: 0.1, loot: 0.5, mis: 1.7, houtSeconden: 80, bouwVanaf: 2, ringDoel: 0.3 },
+  // vuurVol (sinds 0.20.0): tot welk deel de speler het vuur met hout bijvult (eerst het vuur, daarna bouwen).
+  goed: { naam: 'Goed', doodt: 0.95, spreiding: 0.04, loot: 1.0, mis: 1.15, houtSeconden: 200, bouwVanaf: 0, ringDoel: 1.0, vuurVol: 1.0 },
+  gemiddeld: { naam: 'Gemiddeld', doodt: 0.7, spreiding: 0.08, loot: 0.85, mis: 1.35, houtSeconden: 140, bouwVanaf: 1, ringDoel: 0.6, vuurVol: 0.8 },
+  slecht: { naam: 'Slecht', doodt: 0.4, spreiding: 0.1, loot: 0.5, mis: 1.7, houtSeconden: 80, bouwVanaf: 2, ringDoel: 0.3, vuurVol: 0.6 },
 };
 
 // ---------------------------------------------------------------------------------------------- hulp
@@ -101,7 +110,7 @@ function speel(type) {
     const Z = nacht.aantal;
     const L = golf.leven;
     const mensen = 1 + st.overlevenden.length;
-    const dag = { n, zombies: Z, gedood: 0, heldDood: 0, overlevendeHonger: 0, overlevendeZombie: 0, kogelsOp: 0 };
+    const dag = { n, zombies: Z, gedood: 0, heldDood: 0, overlevendeHonger: 0, overlevendeZombie: 0, kogelsOp: 0, vuurStammen: 0 };
 
     // ---- nacht
     // Eten van deze nacht (verborgen regel): mensen x perPersoon, plus een deel van spreiding, naar beneden afgerond.
@@ -204,6 +213,12 @@ function speel(type) {
     st.eigenEten += bij;
     st.proviand -= bij;
 
+    // ---- dag: het vuur groeit vanzelf terug, tot de helft (sinds 0.20.0)
+    if (!ZONDER_HERSTEL && !VUUR_HERSTEL && st.vuur > 0) {
+      const tot = I.kampvuur.leven * I.kampvuur.vanzelfTot;
+      if (st.vuur < tot) st.vuur = Math.min(tot, st.vuur + I.kampvuur.vanzelfPerSeconde * I.dagNacht.dagSeconden);
+    }
+
     // ---- dag: overlevenden komen naar het vuur (dag 4, daarna om de 2)
     let komen = 0;
     if (n >= I.overlevenden.vanafDag && (n - I.overlevenden.vanafDag) % I.overlevenden.elkeNachten === 0) komen = I.overlevenden.perKeer;
@@ -241,6 +256,22 @@ function speel(type) {
         ['poort', I.poort.hout * 2, () => st.ring >= 1 && !st.poort, () => (st.poort = true)],
         ['proviandhut', I.proviand.hut.hout, () => st.proviandMax === I.proviand.kist.eten, () => (st.proviandMax = I.proviand.hut.eten)],
       ];
+      // Eerst het vuur (sinds 0.20.0): stammen erin tot het deel dat deze speler aanhoudt (en alleen als het vuur hout
+      // wil: minstens een halve stam schade). Hout uit de opslag mag ook. Een stam naar het vuur is iets sneller.
+      if (!ZONDER_HERSTEL && !VUUR_HERSTEL) {
+        const K = I.kampvuur;
+        const doel = K.leven * s.vuurVol;
+        let tijd = s.houtSeconden;
+        const perVuurStam = perStam - AANNAMES.loopPerStam * (1 - AANNAMES.loopNaarVuur);
+        while (st.vuur < doel && K.leven - st.vuur >= K.houtHerstel / 2) {
+          if (st.hout >= I.dragen.houtPerStam) st.hout -= I.dragen.houtPerStam;
+          else if (tijd >= perVuurStam) tijd -= perVuurStam;
+          else break;
+          st.vuur = Math.min(K.leven, st.vuur + K.houtHerstel);
+          dag.vuurStammen++;
+        }
+        houtVandaag = Math.floor(tijd / perStam);
+      }
       st.hout += houtVandaag;
       for (const [soort, kost, nodig, doe] of lijst) {
         while (nodig() && st.hout >= kost) {
@@ -258,6 +289,7 @@ function speel(type) {
 
     log.push({
       ...dag,
+      vuurDag: Math.max(0, Math.round(st.vuur)),
       kogels: st.kogels + (st.wapenkamer ?? 0),
       eten: st.eigenEten + st.proviand,
       lappen: st.lappen,
@@ -295,17 +327,17 @@ const gem = (lijst) => (lijst.length ? lijst.reduce((a, b) => a + b, 0) / lijst.
 const f1 = (x) => (Number.isNaN(x) ? '-' : x.toFixed(1).replace('.', ','));
 const pct = (x) => `${Math.round(x * 100)}%`;
 
-let md = `# Balans-simulatie (model), ${KEER} keer per spelertype${VUUR_HERSTEL ? ', vuur elke ochtend heel' : ''}${AAN_VUUR ? `, ${AAN_VUUR} s aan het vuur` : ''}\n\n`;
+let md = `# Balans-simulatie (model), ${KEER} keer per spelertype${VUUR_HERSTEL ? ', vuur elke ochtend heel' : ''}${ZONDER_HERSTEL ? ', vuur herstelt nooit' : ''}${AAN_VUUR ? `, ${AAN_VUUR} s aan het vuur` : ''}\n\n`;
 md += `Gemaakt met scripts/balans-simulatie.mjs. Een seconde per stam hout: ${f1(secondenPerStam())}. Ring: ${RING_STUKKEN} stukken.\n\n`;
 for (const type of Object.keys(SPELERS)) {
   const spellen = Array.from({ length: KEER }, () => speel(type));
   const s = SPELERS[type];
-  const kop = `| Dag | Nog bezig | Gedood | Held dood | Kogels op | Kogels | Eten | Lappen | Hout | Ring | Overlevenden | Wachtend | Vrije plek | Overl. dood (honger/zombie) | Vuur | Held honger |`;
-  let tabel = `${kop}\n|${'---|'.repeat(16)}\n`;
+  const kop = `| Dag | Nog bezig | Gedood | Held dood | Kogels op | Kogels | Eten | Lappen | Hout | Ring | Overlevenden | Wachtend | Vrije plek | Overl. dood (honger/zombie) | Vuur na nacht | Stammen in vuur | Vuur na dag | Held honger |`;
+  let tabel = `${kop}\n|${'---|'.repeat(18)}\n`;
   for (let d = 1; d <= DAGEN; d++) {
     const r = spellen.map((x) => x.log[d - 1]).filter(Boolean);
     const v = (k) => gem(r.map((x) => x[k]));
-    tabel += `| ${d} | ${r.length}/${KEER} | ${f1(v('gedood'))} van ${r[0]?.zombies ?? '-'} | ${pct(v('heldDood'))} | ${pct(v('kogelsOp'))} | ${f1(v('kogels'))} | ${f1(v('eten'))} | ${f1(v('lappen'))} | ${f1(v('hout'))} | ${pct(v('ring'))} | ${f1(v('overlevenden'))} | ${f1(v('wachtend'))} | ${f1(v('vrij'))} | ${f1(v('overlevendeHonger'))}/${f1(v('overlevendeZombie'))} | ${f1(v('vuur'))} | ${pct(v('heldHonger'))} |\n`;
+    tabel += `| ${d} | ${r.length}/${KEER} | ${f1(v('gedood'))} van ${r[0]?.zombies ?? '-'} | ${pct(v('heldDood'))} | ${pct(v('kogelsOp'))} | ${f1(v('kogels'))} | ${f1(v('eten'))} | ${f1(v('lappen'))} | ${f1(v('hout'))} | ${pct(v('ring'))} | ${f1(v('overlevenden'))} | ${f1(v('wachtend'))} | ${f1(v('vrij'))} | ${f1(v('overlevendeHonger'))}/${f1(v('overlevendeZombie'))} | ${f1(v('vuur'))} | ${f1(v('vuurStammen'))} | ${f1(v('vuurDag'))} | ${pct(v('heldHonger'))} |\n`;
   }
   const gehaald = spellen.filter((x) => x.vuurUit === null).length;
   const tenten = spellen.map((x) => x.eersteTent).filter((x) => x !== null);
@@ -314,4 +346,4 @@ for (const type of Object.keys(SPELERS)) {
 }
 console.log(md);
 mkdirSync('_verslag', { recursive: true });
-writeFileSync(`_verslag/balans-simulatie${VUUR_HERSTEL ? '-vuurherstel' : ''}${AAN_VUUR ? '-aanvuur' + AAN_VUUR : ''}.md`, md);
+writeFileSync(`_verslag/balans-simulatie${VUUR_HERSTEL ? '-vuurherstel' : ''}${ZONDER_HERSTEL ? '-zonderherstel' : ''}${AAN_VUUR ? '-aanvuur' + AAN_VUUR : ''}.md`, md);
