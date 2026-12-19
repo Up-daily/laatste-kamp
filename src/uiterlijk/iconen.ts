@@ -36,6 +36,8 @@ export const GELADEN = [
   'muurtoren', 'uitkijktoren',
   // Sinds 0.30.0: de lantaarn (vondst, vakje en verzamelmenu).
   'lantaarn',
+  // Sinds 0.31.0: de radio (vondst, wapenkamer, uitkijktoren en verzamelmenu).
+  'radio',
 ] as const;
 
 /** Klaar voor later: ze staan in public/iconen/, maar worden nog niet geladen. */
@@ -45,7 +47,7 @@ export const LATER = [
   'hut', 'omroepmast',
   'houweel', 'hamer', 'schep',
   'taak-bewaken', 'taak-fakkels', 'taak-hakken', 'taak-looten', 'taak-verkennen',
-  'radio', 'kogelriem', 'jas', 'laarzen', 'helm', 'verband', 'schroot',
+  'kogelriem', 'jas', 'laarzen', 'helm', 'verband', 'schroot',
 ] as const;
 
 export type IcoonNaam = (typeof GELADEN)[number] | (typeof LATER)[number];

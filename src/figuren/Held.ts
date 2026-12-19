@@ -228,6 +228,8 @@ export class Held {
    */
   bijlenMee = 0;
   pistolenMee = 0;
+  /** Radio's die hij meeneemt voor de wapenkamer (sinds 0.31.0: zelf kan hij er niets mee, een wachter wel). */
+  radiosMee = 0;
   /**
    * Zijn eigen lappen (B5; sinds 0.23.0 hooguit instellingen.lappen.dragen). Hij legt ze vanzelf bij een tekening die
    * lappen nodig heeft.
@@ -390,6 +392,7 @@ export class Held {
     this.kogelsMee = 0;
     this.bijlenMee = 0;
     this.pistolenMee = 0;
+    this.radiosMee = 0;
     this.lappen = 0;
     this.lappenMee = 0;
     this.zetHonger(false);

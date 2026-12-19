@@ -33,6 +33,8 @@ export interface Lichaam {
   pistoolZeld: Zeldzaamheid;
   /** Sinds 0.30.0: een lantaarn zit erin (de zeldzaamheid), of null. */
   lantaarn: Zeldzaamheid | null;
+  /** Sinds 0.31.0: een radio zit erin (zeldzame buit, voor een wachter). */
+  radio: boolean;
   /** Al doorzocht (munten en voorwerpen zijn eruit; er zitten alleen nog kogels in, want de held was vol). */
   doorzocht: boolean;
   beeld: Phaser.GameObjects.Container;
@@ -74,7 +76,7 @@ export class Lichamen {
     const hergebruik = this.vrij.findIndex((l) => l.soort === soort);
     let lichaam = hergebruik >= 0 ? this.vrij.splice(hergebruik, 1)[0] : undefined;
     if (!lichaam) {
-      lichaam = { x, y, soort, kogels, eten, lappen, bijl: false, pistool: false, bijlZeld: 'gewoon', pistoolZeld: 'gewoon', lantaarn: null, doorzocht: false, beeld: uiterlijk.lichaam(this.scene, zombieSoorten[soort].kleur).setDepth(this.diepte) };
+      lichaam = { x, y, soort, kogels, eten, lappen, bijl: false, pistool: false, bijlZeld: 'gewoon', pistoolZeld: 'gewoon', lantaarn: null, radio: false, doorzocht: false, beeld: uiterlijk.lichaam(this.scene, zombieSoorten[soort].kleur).setDepth(this.diepte) };
     }
     lichaam.x = x;
     lichaam.y = y;
@@ -86,6 +88,7 @@ export class Lichamen {
     lichaam.bijlZeld = 'gewoon';
     lichaam.pistoolZeld = 'gewoon';
     lichaam.lantaarn = null;
+    lichaam.radio = false;
     lichaam.doorzocht = false;
     // Neervallen: even doorschuiven in de richting van de klap, en dan stil liggen.
     lichaam.beeld.setPosition(x, y).setRotation(hoek).setVisible(true).setAlpha(0).setScale(1.15);
@@ -114,7 +117,7 @@ export class Lichamen {
 
   /** Opslaan (sinds 0.25.0): de lichamen die er nog liggen (overdag, om te looten). */
   bewaar(): BewaardLichaam[] {
-    return this.lijst.map((l) => ({ x: Math.round(l.x), y: Math.round(l.y), soort: l.soort, kogels: l.kogels, eten: l.eten, lappen: l.lappen, bijl: l.bijl, pistool: l.pistool, doorzocht: l.doorzocht, bijlZeld: l.bijlZeld, pistoolZeld: l.pistoolZeld, lantaarn: l.lantaarn }));
+    return this.lijst.map((l) => ({ x: Math.round(l.x), y: Math.round(l.y), soort: l.soort, kogels: l.kogels, eten: l.eten, lappen: l.lappen, bijl: l.bijl, pistool: l.pistool, doorzocht: l.doorzocht, bijlZeld: l.bijlZeld, pistoolZeld: l.pistoolZeld, lantaarn: l.lantaarn, radio: l.radio || undefined }));
   }
 
   /** Een opgeslagen spel: de lichamen weer neerleggen, met wat erin zat. */
@@ -128,6 +131,7 @@ export class Lichamen {
       l.bijlZeld = leesZeld(s.bijlZeld);
       l.pistoolZeld = leesZeld(s.pistoolZeld);
       l.lantaarn = s.lantaarn ? leesZeld(s.lantaarn) : null;
+      l.radio = s.radio === true;
       l.doorzocht = s.doorzocht;
     }
   }

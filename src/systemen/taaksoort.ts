@@ -8,8 +8,8 @@ export type TaakSoort = (typeof TAAK_SOORTEN)[number];
 /** Een klein huisje (vast, met een strook vóór de ingang, draaibaar): de wapenkamer en de taakgebouwen. */
 export type HuisSoort = 'wapenkamer' | TaakSoort;
 
-/** De taak die bij een taakgebouw hoort. */
-export type Baan = 'houthakker' | 'bouwer' | 'bewaker' | 'looter';
+/** De taak die bij een taakgebouw hoort; de wachter (sinds 0.31.0) hoort bij de uitkijktoren. */
+export type Baan = 'houthakker' | 'bouwer' | 'bewaker' | 'looter' | 'wachter';
 
 export const baanVan: Readonly<Record<TaakSoort, Baan>> = {
   houthakkershut: 'houthakker',
@@ -26,7 +26,19 @@ export function isHuis(soort: string): soort is HuisSoort {
   return soort === 'wapenkamer' || isTaak(soort);
 }
 
-/** Werkt deze taak 's nachts (en slaapt hij overdag)? Alleen de bewaker. */
+/** Een gebouw waar je iemand aan het werk zet (sinds 0.31.0): de taakgebouwen en de uitkijktoren (de wachter). */
+export type WerkSoort = TaakSoort | 'uitkijktoren';
+
+export function isWerkplek(soort: string): soort is WerkSoort {
+  return soort === 'uitkijktoren' || isTaak(soort);
+}
+
+/** De taak in dit gebouw. */
+export function baanIn(soort: WerkSoort): Baan {
+  return soort === 'uitkijktoren' ? 'wachter' : baanVan[soort];
+}
+
+/** Werkt deze taak 's nachts (en slaapt hij overdag)? De bewaker en (sinds 0.31.0) de wachter. */
 export function isNachtBaan(baan: Baan | null): boolean {
-  return baan === 'bewaker';
+  return baan === 'bewaker' || baan === 'wachter';
 }

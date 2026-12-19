@@ -66,7 +66,7 @@ export interface HeldBeeld {
 }
 
 /** Wat de held kan vasthouden (en wat er in een vakje kan staan). Sinds 0.30.0 ook zijn lantaarn. */
-export type Voorwerp = WapenNaam | 'lantaarn';
+export type Voorwerp = WapenNaam | 'lantaarn' | 'radio';
 
 /** Een vakje met een voorwerp: het vakje onderin (wat de held vasthoudt) en de vakjes in de rij erboven. */
 export interface Vakje {
@@ -258,6 +258,12 @@ export interface Uiterlijk {
   snipper(scene: Phaser.Scene, nummer: number): Laagje;
   /** Pijltje aan de schermrand naar een zombie buiten beeld, wijzend naar rechts. */
   pijltje(scene: Phaser.Scene): Phaser.GameObjects.Image;
+  /**
+   * Sinds 0.31.0: de pijl naar een zombie die een wachter met een radio meldde (groter en feller groen, met een lichte
+   * rand), wijzend naar rechts; en het tekentje boven zo'n zombie als hij in beeld is (een punt naar beneden).
+   */
+  meldPijl(scene: Phaser.Scene): Phaser.GameObjects.Image;
+  meldTeken(scene: Phaser.Scene): Phaser.GameObjects.Image;
   /** Een overlevende (B7), van boven gezien: één vast plaatje (zuinig). Kijkt naar rechts bij hoek 0. */
   overlevende(scene: Phaser.Scene): Phaser.GameObjects.Image;
   /** Pijl aan de schermrand naar een overlevende die wacht (B7). */

@@ -67,7 +67,7 @@ export interface FakkelLicht {
 /** Waar een bouwwerk van gemaakt wordt. */
 export type Stof = 'hout' | 'lappen' | 'steen';
 /** Wat er in een wapenkamer ligt (sinds 0.23.0): kogels, wapens (pistolen) en gereedschap (hakbijlen). */
-export type Wapenvoorraad = 'kogels' | 'pistolen' | 'bijlen';
+export type Wapenvoorraad = 'kogels' | 'pistolen' | 'bijlen' | 'radios';
 
 /** Van welke stof een bouwwerk gemaakt wordt. */
 /**
@@ -170,6 +170,8 @@ export interface Bouwwerk extends Vorm {
    */
   bijlen?: number;
   pistolen?: number;
+  /** Radio's in een wapenkamer (sinds 0.31.0, voor wachters). */
+  radios?: number;
   /** Opslag: de lappen die erin liggen (sinds 0.23.0; lappen zijn licht, er past altijd meer bij). */
   lapVoorraad?: number;
   /** Opslag: het getal "12/30" en de stammen die erin liggen. */
@@ -525,18 +527,20 @@ export class Bouwwerken implements VerschijnVerbod {
 
   /** Zoveel ligt er van deze soort in één wapenkamer. */
   static inWapenkamer(b: Bouwwerk, wat: Wapenvoorraad): number {
-    return wat === 'kogels' ? b.inhoud : wat === 'pistolen' ? (b.pistolen ?? 0) : (b.bijlen ?? 0);
+    return wat === 'kogels' ? b.inhoud : wat === 'pistolen' ? (b.pistolen ?? 0) : wat === 'radios' ? (b.radios ?? 0) : (b.bijlen ?? 0);
   }
 
   /** Zoveel past er van deze soort in één wapenkamer (instellingen.wapenkamer.max). */
   static wapenkamerMax(wat: Wapenvoorraad): number {
     const m = instellingen.wapenkamer.max;
+    // (Radio's tellen apart, met hetzelfde maximum als het gereedschap.)
     return wat === 'kogels' ? m.kogels : wat === 'pistolen' ? m.wapens : m.gereedschap;
   }
 
   private static zetInWapenkamer(b: Bouwwerk, wat: Wapenvoorraad, n: number): void {
     if (wat === 'kogels') b.inhoud = n;
     else if (wat === 'pistolen') b.pistolen = n;
+    else if (wat === 'radios') b.radios = n;
     else b.bijlen = n;
   }
 
@@ -1370,6 +1374,7 @@ export class Bouwwerken implements VerschijnVerbod {
       if (b.gratis) s.gratis = true;
       if (b.bijlen) s.bijlen = b.bijlen;
       if (b.pistolen) s.pistolen = b.pistolen;
+      if (b.radios) s.radios = b.radios;
       if (b.lapVoorraad) s.lapVoorraad = b.lapVoorraad;
       if (b.stenen) {
         s.stenen = true;
@@ -1412,6 +1417,7 @@ export class Bouwwerken implements VerschijnVerbod {
       if (s.gratis) b.gratis = true;
       if (s.bijlen) b.bijlen = s.bijlen;
       if (s.pistolen) b.pistolen = s.pistolen;
+      if (s.radios) b.radios = s.radios;
       if (s.lapVoorraad) b.lapVoorraad = s.lapVoorraad;
       if (s.stenen) {
         this.maakSteen(b, s.steenNodig ?? instellingen.steen.muurSteen);
@@ -2309,7 +2315,8 @@ export class Bouwwerken implements VerschijnVerbod {
       b.lapVoorraad = 0;
     }
     const terug = b.gratis ? inhoud : (b.af ? Math.floor(b.nodig * instellingen.bouwen.afbreekTerug) : b.hout) + inhoud;
-    if (isHuis(b.soort)) this.gebouwWeg(b);
+    // (Sinds 0.31.0 ook de uitkijktoren: daar kan een wachter wonen.)
+    if (isHuis(b.soort) || b.soort === 'uitkijktoren') this.gebouwWeg(b);
     this.verwijderBeeld(b);
     if (b.af) this.werkMuurVakBij();
     if (b.soort === 'muur') {

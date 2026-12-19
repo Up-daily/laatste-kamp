@@ -24,6 +24,8 @@ const BOOM_MAAT = 72;
 const KAMPGROND = 'vormen-kampgrond';
 const STAM = 'vormen-stam';
 const PIJLTJE = 'vormen-pijltje';
+const MELDPIJL = 'vormen-meldpijl';
+const MELDTEKEN = 'vormen-meldteken';
 const VUURPIJL = 'vormen-vuurpijl';
 const OVERLEVENDE = 'vormen-overlevende';
 const MENSENPIJL = 'vormen-mensenpijl';
@@ -1863,8 +1865,8 @@ export const vormen: Uiterlijk = {
     const tekenPlaatje = (voorwerp: Voorwerp | null) => {
       plaatje.clear().setAngle(0);
       foto.setVisible(false);
-      if (voorwerp === 'mes' || voorwerp === 'bijl' || voorwerp === 'lantaarn') {
-        const naam = voorwerp === 'mes' ? 'mes' : voorwerp === 'lantaarn' ? 'lantaarn' : 'hakbijl';
+      if (voorwerp === 'mes' || voorwerp === 'bijl' || voorwerp === 'lantaarn' || voorwerp === 'radio') {
+        const naam = voorwerp === 'bijl' ? 'hakbijl' : voorwerp;
         foto.setTexture(icoonTextuur(scene, naam, fotoMaat * vergroting * scherm.scherpte)).setDisplaySize(fotoMaat, fotoMaat).setVisible(true);
       } else if (voorwerp === 'pistool') {
         tekenPistool(plaatje);
@@ -1946,6 +1948,32 @@ export const vormen: Uiterlijk = {
       g.destroy();
     }
     return scene.add.image(0, 0, PIJLTJE).setOrigin(13 / 24, 0.5);
+  },
+
+  meldPijl(scene) {
+    if (!scene.textures.exists(MELDPIJL)) {
+      // Zelfde vorm als het pijltje, maar groter, in bladgroen met een rand van oud papier: dit is een melding.
+      const g = scene.make.graphics({}, false);
+      g.fillStyle(palet.nachtzwart.getal, 0.7).fillTriangle(35, 15, 13, 2, 13, 28).fillRect(3, 11, 11, 8);
+      g.fillStyle(palet.bladgroen.getal, 1).fillTriangle(32, 15, 15, 5, 15, 25).fillRect(5, 12.5, 10, 5);
+      g.lineStyle(2, palet.oudPapier.getal, 0.9).strokeTriangle(32, 15, 15, 5, 15, 25);
+      g.generateTexture(MELDPIJL, 38, 30);
+      g.destroy();
+    }
+    return scene.add.image(0, 0, MELDPIJL).setOrigin(20 / 38, 0.5);
+  },
+
+  meldTeken(scene) {
+    if (!scene.textures.exists(MELDTEKEN)) {
+      // Een kleine groene punt naar beneden, boven de zombie (ook in het donker te zien).
+      const g = scene.make.graphics({}, false);
+      g.fillStyle(palet.nachtzwart.getal, 0.7).fillTriangle(1, 1, 19, 1, 10, 16);
+      g.fillStyle(palet.bladgroen.getal, 1).fillTriangle(3.5, 2.5, 16.5, 2.5, 10, 13);
+      g.lineStyle(1.5, palet.oudPapier.getal, 0.85).strokeTriangle(3.5, 2.5, 16.5, 2.5, 10, 13);
+      g.generateTexture(MELDTEKEN, 20, 17);
+      g.destroy();
+    }
+    return scene.add.image(0, 0, MELDTEKEN).setOrigin(0.5, 1);
   },
 
   overlevende(scene) {

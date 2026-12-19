@@ -7,7 +7,10 @@ import { instellingen } from '../config/instellingen';
 import { wapens, zeldzaamheden, type Wapen, type WapenNaam, type Zeldzaamheid } from '../config/wapens';
 
 /** Alles wat de held kan vinden en op een kaart staat. */
-export type VoorwerpNaam = WapenNaam | 'lantaarn';
+export type VoorwerpNaam = WapenNaam | 'lantaarn' | 'radio';
+
+/** Een radio (sinds 0.31.0) is altijd zeldzaam (blauwe gloed): er is maar één soort. */
+export const RADIO_ZELD: Zeldzaamheid = 'zeldzaam';
 
 /** De trede van een zeldzaamheid: 0 (gewoon) tot 4 (legendarisch). */
 export function trede(z: Zeldzaamheid): number {
@@ -77,6 +80,8 @@ export interface Eigenschap {
 /** Wat er op de kaart staat (de verborgen regels niet). */
 export function eigenschappen(naam: VoorwerpNaam, z: Zeldzaamheid): Eigenschap[] {
   if (naam === 'lantaarn') return [{ soort: 'licht', waarde: lantaarnLicht(z) }];
+  // Een radio heeft geen getallen: hij laat een wachter melden wat hij ziet.
+  if (naam === 'radio') return [];
   const w = wapenVan(naam, z);
   const lijst: Eigenschap[] = [
     { soort: 'kracht', waarde: w.schade },
@@ -88,13 +93,15 @@ export function eigenschappen(naam: VoorwerpNaam, z: Zeldzaamheid): Eigenschap[]
 
 /**
  * Alle kaarten van het verzamelmenu, per voorwerp de zeldzaamheden die er zijn. Het mes is er alleen gewoon; pistolen,
- * hakbijlen en lantaarns vind je in alle vijf (het gewone mes en pistool heb je vanaf het begin).
+ * hakbijlen en lantaarns vind je in alle vijf (het gewone mes en pistool heb je vanaf het begin). De radio (sinds 0.31.0)
+ * is er alleen zeldzaam.
  */
 export const VERZAMELING: readonly { naam: VoorwerpNaam; zeldzaamheden: readonly Zeldzaamheid[] }[] = [
   { naam: 'mes', zeldzaamheden: ['gewoon'] },
   { naam: 'pistool', zeldzaamheden: zeldzaamheden },
   { naam: 'bijl', zeldzaamheden: zeldzaamheden },
   { naam: 'lantaarn', zeldzaamheden: zeldzaamheden },
+  { naam: 'radio', zeldzaamheden: [RADIO_ZELD] },
 ];
 
 /** De sleutel van een kaart (voor het verzamelmenu). */

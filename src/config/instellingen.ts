@@ -205,7 +205,7 @@ export const instellingen = {
      * Zoveel past er in één wapenkamer (sinds 0.23.0; je mag er meer bouwen). Is er een vol, dan gaat de rest naar de
      * volgende. Kogels, wapens (pistolen) en gereedschap (hakbijlen) tellen apart.
      */
-    max: { kogels: 300, wapens: 6, gereedschap: 6 },
+    max: { kogels: 300, wapens: 6, gereedschap: 6 }, // (radio's tellen apart, met hetzelfde maximum als gereedschap)
     bereik: 40, //     zo dicht erbij legt hij kogels erin en vult hij aan (sinds 0.26.4 aan elke kant van het gebouw, niet alleen de voorkant)
   },
   /**
@@ -235,6 +235,25 @@ export const instellingen = {
     hout: 20, //       zoveel hout kost hij
     zicht: 560, //     zo ver ziet hij (beeldpunten)
     zichtTonen: 3, //  een tik op de toren laat zijn zicht zoveel seconden zien
+  },
+  /**
+   * De wachter (sinds 0.31.0, deel F): een nachttaak in de uitkijktoren. Hij slaapt overdag in de toren (zijn eigen
+   * slaapplek), eet 's ochtends bij de proviand en kijkt 's nachts uit, veilig boven de zombies. Een zombie die in het
+   * licht loopt (kampvuur, fakkels, de lantaarn van de held) en binnen het zicht van zijn toren komt, ziet hij. Met een
+   * radio meldt hij die: een groene pijl aan de schermrand (en een groen tekentje erboven als hij in beeld is), ook als
+   * de zombie daarna het donker in loopt. Zonder radio meldt hij niets.
+   */
+  wachter: {
+    plekken: 1, //          zoveel wachters per uitkijktoren
+    kijkSeconden: 0.3, //   zo vaak kijken de wachters rond (niet elk beeld)
+    maxTekens: 12, //       zoveel groene tekentjes boven gemelde zombies in beeld tegelijk
+    klimAfstand: 16, //     zo dicht bij zijn toren klimt hij erin
+    pakAfstand: 140, //     zo dicht bij (het midden van) de wapenkamer kan hij een radio pakken
+  },
+  /** De radio (sinds 0.31.0): zeldzame buit. Hij gaat naar de wapenkamer; daar pakt een wachter hem. */
+  radio: {
+    kans: 0.012, //   kans op een radio per lichaam (zeldzamer dan een pistool: 0,04)
+    vanafNacht: 3, // radio's zitten pas vanaf deze nacht in lichamen
   },
   taken: {
     werkplekken: 2, //      zoveel werkplekken heeft elk taakgebouw (later uit te bouwen)
@@ -672,6 +691,10 @@ export const instellingen = {
     marge: 14, //        afstand tot de schermrand
     maxAfstand: 900, //  zombies verder dan dit buiten beeld krijgen een vaag pijltje
     vuurAanvalSeconden: 1.2, // de rode pijl naar het vuur blijft zo lang na de laatste klap op het vuur
+    // Sinds 0.31.0: zet je dit op true, dan zie je alleen nog pijltjes naar zombies die een wachter met een radio meldde
+    // (het idee "pijltjes heroverwegen" in het plan). Nu nog uit: elke zombie buiten beeld heeft een pijltje, en een
+    // gemelde zombie een grotere groene pijl.
+    alleenGemeld: false,
   },
 
   /**
