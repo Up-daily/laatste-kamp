@@ -686,8 +686,8 @@ export class HudScene extends Phaser.Scene {
     this.toonVondst(naam, wapens[naam].zeldzaamheid, inHanden);
   }
 
-  private bijlBlijft(): void {
-    this.toonMelding(teksten.bijlBlijft);
+  private bijlBlijft(naam: WapenNaam): void {
+    this.toonMelding(naam === 'pistool' ? teksten.pistoolBlijft : teksten.bijlBlijft);
   }
 
   /**
