@@ -507,6 +507,19 @@ Hier is alleen gelezen; er is niets gerepareerd. De volledige uitleg staat in he
   - **groterVuur** (in `upgrades`): hoort bij de oude ochtend-upgradekeuze (oude stap 11), die met besluit 1 is vervangen door ervaringspunten. Het was een kaart waaruit je 's ochtends kon kiezen: het vuur kreeg 100 leven extra en was weer heel. Het staat nog in de instellingen, maar wordt nergens gebruikt. Niet weggehaald.
   - De balans-simulatie (`scripts/balans-simulatie.mjs`) rekent met het herstellende vuur; `--zonderHerstel` rekent zoals vroeger. Uitkomst en advies staan in het verslag van 0.20.0.
   - Tests: `tests/vuur.test.ts` (herstellen) en `tests/buit.test.ts` (lap per zombie, kogelbuit).
+- Versie 0.21.0: takensysteem deel 1 (taakgebouwen, gereedschap en wapens als buit). Gebouwd in delen A tot en met H.
+  - **Iconen:** nieuwe tent, opslag, proviand en poort; houthakkershut, werkplaats, barak en verzamelpost; uitkijktoren en omroepmast klaargezet.
+  - **Taakgebouwen:** houthakkershut (12 hout), werkplaats (12 hout, 2 lappen), barak (16 hout, 4 lappen), verzamelpost (10 hout, 2 lappen), elk met 2 werkplekken (`taken.werkplekken`, `taken.kosten`). Vast, draaibaar, met een vrije strook bij de ingang. Het bord "Bouwen" heeft twee kolommen.
+  - **Aanstellen:** tik op een taakgebouw. Je ziet de werkplekken (naam en "Weg") en wie je kunt kiezen (grijs als het vol is, of bij de barak als er geen wapen ligt). Een wissel staat er als "na het slapen". Overlevenden krijgen een naam uit een vaste lijst (`teksten.namen`).
+  - **Dag- en nachtritme:** dagwerkers (houthakker, bouwer, looter) en wie geen taak heeft, slapen 's nachts in hun tent en vechten niet; slapers zijn niet te zien en zombies negeren ze. Bewakers slapen overdag en verdedigen 's nachts (op de muur bij de trappen, anders rond het vuur). Een nieuwe taak gaat in na de volgende slaap: voor dagwerk 's ochtends, voor een bewaker bij het begin van de nacht. Iedereen eet 's ochtends bij de proviand. Vervangt "alle overlevenden vechten 's nachts mee" (0.17.0).
+  - **Houthakker:** haalt een bijl (uit de hut, of met een wapenkamer daaruit), hakt bomen tot `taken.hakAfstand` van de hut en brengt 2 stammen tegelijk naar de opslag. Zonder bijl doet hij niets.
+  - **Bouwer:** haalt hout uit de opslag en lappen bij de werkplaats (uit de gezamenlijke lappen) en maakt bouwtekeningen af zoals de held.
+  - **Looter:** doorzoekt overdag lichamen (3 seconden) en brengt eten naar de proviand, kogels, bijlen en pistolen naar de wapenkamer, lappen en munten naar de tellers. Zonder wapenkamer laat hij kogels, bijlen en pistolen liggen. Wie lang vastzit bij een onbereikbaar lichaam, slaat het over (`taken.vastSeconden`).
+  - **Hakbijlen:** de eerste blijft op dag 3; het eerste lichaam dat je de dag erna loot, heeft gegarandeerd een tweede (`held.tweedeBijlNaDagen`). Daarna 3% kans per lichaam (`looten.bijlKans`). De held draagt er één; een tweede gaat met een wapenkamer daarheen, zonder blijft hij in het lichaam. De held geeft zijn bijl af met "Geef je hakbijl" op het bord van de hut.
+  - **Pistolen:** vanaf nacht 2, 4% kans per lichaam (`looten.pistoolKans`). Naar de wapenkamer; zonder wapenkamer blijft het liggen. Een bewaker krijgt een pistool uit de wapenkamer mee en brengt het terug als hij van de barak af gaat.
+  - **Hout oppakken:** 0,6 seconde (`dragen.oppakSeconden`, was 1,2).
+  - **Testmenu:** "Geef pistool" (zet zo nodig eerst een wapenkamer) en "Bouw taakgebouwen" (alle vier, meteen af).
+  - **Tests:** `tests/taken.test.ts` (aanstellen, wissel na het slapen, ritme, houthakker met en zonder bijl, looter), `tests/hakbijlen.test.ts`, `tests/wapens.test.ts`.
 - Versie 0.19.1 (deel E): Engelse vertaling. Alle teksten staan nu ook in `src/teksten/en.ts` (lappen = Rags); de code haalt ze uit `src/teksten/taal.ts`. Op het pauzebord de knop "Taal: Nederlands / Language: English", onthouden op het toestel, Nederlands is standaard. Wisselen kan midden in het spel: niets begint opnieuw, alles wat op het scherm staat wordt meteen omgezet. Een nieuwe tekst zet je in beide bestanden.
 - Versie 0.19.1 (deel D): zuiniger tekenen. De held (lijf, mes, bijl, vuurflits, zwaaispoor), de lichamen, het hongerteken en de levens- en lootbalkjes zijn vaste plaatjes (één keer gemaakt) in plaats van Graphics die elk beeld opnieuw werden opgebouwd. Balkjes werken alleen bij als ze zichtbaar veranderen. Er ziet niets anders uit.
 - Versie 0.19.1 (deel C): automatische tests (`npm run test`, Vitest, het echte spel zonder scherm, map `tests/`).
@@ -979,7 +992,7 @@ De eerste 2 dagen worden een speelbare uitleg: het spel laat stap voor stap zien
 - **Wapenkamer:** een gebouw om wapens in op te slaan en uit te delen aan overlevenden (fase 2). (Sinds 0.18.0 staat er een wapenkamer voor kogels; wapens erin opslaan komt later.)
 - **Draaglimiet:** de held draagt niet alles tegelijk, bijvoorbeeld 2 wapens + mes + hakbijl. De rest ligt in de wapenkamer.
 
-### Takensysteem (besluit 0.18.0, nog niet bouwen)
+### Takensysteem (besluit 0.18.0; deel 1 gebouwd in 0.21.0)
 
 - **Nachttaken** slapen overdag: wachters in de wachttoren (met een eigen slaapplek daar) en bewakers op de muur.
 - **Dagtaken** slapen 's nachts: houthakkers, looters, bouwers (die bouwtekeningen afmaken, ook fakkels zetten en grachten graven met een schep).
@@ -1001,6 +1014,15 @@ Sinds 0.12.0 mag een dichte ommuring, dus kun je jezelf opsluiten met muren. Sin
 ### Handel met munten (idee, nog niet besloten)
 
 Munten vind je als buit. Wat je ermee doet, besluiten we later. Een idee: af en toe komen er mensen langs (handelaars) bij wie je munten kunt ruilen tegen spullen.
+
+### Takensysteem deel 2 en verder (besluit 0.21.0, nog niet bouwen)
+
+- **Tutorial-stappen voor het takensysteem** (horen bij K22): hakbijl gevonden; bouw een houthakkershut; je kunt maar 1 bijl dragen; bouw een wapenkamer; leg je bijl in de hut.
+- **Wachters in uitkijktorens:** slapen overdag in de toren (eigen slaapplek), spotten 's nachts zombies (met een radio melden ze wat ze zien; zie "Wachttorens").
+- **Scouts:** slapen overdag buiten de kaart en zoeken spullen of overlevenden verder weg.
+- **Omroepmast:** zie hieronder (besluit 0.18.0).
+- **Commandeur:** een overlevende die anderen vanzelf opdrachten geeft (bijvoorbeeld kogels halen, bewakers verdelen).
+- Werkplekken uitbouwen (meer dan 2 per gebouw), en overlevenden die hout naar het vuur brengen.
 
 ### Besloten voor later (december 2026, nog niet bouwen)
 
