@@ -40,6 +40,11 @@
 //   - Wie geen taak heeft, zit overdag vóór zijn tent en slaapt 's nachts. Hij vecht niet.
 //   - Iedereen eet 's ochtends bij de proviand (ook de bewakers, voor ze gaan slapen).
 //   - Wie slaapt, is niet te zien (hij ligt in zijn tent) en zombies laten hem met rust.
+// - Verkenners (sinds 0.35.0, deel C): één per kant van het kamp (noord, oost, zuid, west), aan te stellen bij de
+//   verzamelpost. Een nachttaak: 's nachts is hij buiten de kaart (niet te zien, veilig). 's Ochtends komt hij terug om
+//   te eten (vanaf zijn uitgang, het verste punt aan zijn kant waar hij kan komen) en daarna loopt hij weer naar buiten
+//   en slaapt daar (ook niet te zien). Overdag meldt hij een grote groep die vannacht van zijn kant komt (SpelScene), en
+//   's nachts krijgt zo'n groep een groene pijl.
 
 import { wereld } from './draai';
 import Phaser from 'phaser';
@@ -65,6 +70,7 @@ import { werkTempo } from './omroep';
 import { maatVan } from './gebouwMaat';
 import { teksten } from '../teksten/taal';
 import type { BewaardeOverlevende } from './bewaren';
+import { hoekVan, isKant, type Kant } from './nachtplan';
 
 interface Punt {
   x: number;
@@ -148,6 +154,12 @@ export interface Overlevende {
   werkGebouw: Bouwwerk | null;
   /** Een nieuwe taak die pas na zijn volgende slaap ingaat (undefined: geen wissel; null: geen taak meer). */
   gepland: Bouwwerk | null | undefined;
+  /**
+   * Verkenner (sinds 0.35.0): de kant die hij verkent (null: geen verkenner; dan kan hij een werkGebouw hebben, anders
+   * nooit), en een wissel die na zijn slaap ingaat (undefined: geen wissel; null: geen verkenner meer).
+   */
+  verkent: Kant | null;
+  geplandKant: Kant | null | undefined;
   /** Slaapt hij (in zijn tent)? */
   slaapt: boolean;
   /** Heeft hij een hakbijl (houthakker) of een pistool (bewaker)? */
@@ -249,6 +261,11 @@ export class Overlevenden {
   private isNacht = false;
   /** Het dagwerk (sinds 0.21.0); SpelScene maakt het. */
   taken: Taken | null = null;
+  /**
+   * De uitgang van een verkenner aan zijn kant (sinds 0.35.0): daar gaat hij de kaart af en komt hij 's ochtends terug.
+   * SpelScene vult het in.
+   */
+  uitgang: (kant: Kant) => Punt = () => this.vuur;
   /** Een gereedschap of wapen komt terug als iemand zijn taak verliest (SpelScene legt het in de wapenkamer of de hut). */
   bijlTerug: (o: Overlevende) => void = () => {};
   wapenTerug: (o: Overlevende) => void = () => {};
@@ -392,7 +409,7 @@ export class Overlevenden {
       x, y, stand: 'wacht', tent, plek, honger: volleBalk(), wilEten: false, naar: 'tent', denk: Math.random() * 0.5, doel: { x, y }, beeld, hongerTeken,
       leven, max: leven, levenBalk, kogels: kogelsDragen, schietKlok: 0, taak: 'thuis', post: null, route: [], opMuur: false, doelZombie: null,
       buiten: 'zit', wachtDagen: 0, handmatig: false, toren: null, omMuur: null, muurKlok: 0, muurDoel: { x: 0, y: 0 }, geenWeg: false,
-      naam: teksten.namen[this.naamTeller++ % teksten.namen.length], werkGebouw: null, gepland: undefined, slaapt: false, bijl: false, pistool: false, radio: false, inToren: false, alarm: false, gewekt: false, moe: false,
+      naam: teksten.namen[this.naamTeller++ % teksten.namen.length], werkGebouw: null, gepland: undefined, verkent: null, geplandKant: undefined, slaapt: false, bijl: false, pistool: false, radio: false, inToren: false, alarm: false, gewekt: false, moe: false,
       werk: null, voor: null, herstel: null, stammen: 0, steen: 0, lappen: 0, buit: null, drager: null, dragerStammen: 0, dragerBijl: null, vastKlok: 0, vastBest: Infinity, vastDoel: { x: 0, y: 0 }, overslaan: new Set(),
       voortgang: nieuweVoortgang(x, y), vlucht: null,
     };
@@ -487,6 +504,9 @@ export class Overlevenden {
         // Sinds 0.31.0: hij sliep in zijn uitkijktoren; nu staat hij boven op wacht (was hij ergens anders, dan loopt
         // hij erheen).
         this.naarUitkijk(o);
+      } else if (baan === 'verkenner') {
+        // Sinds 0.35.0: hij is de hele nacht buiten de kaart.
+        this.naarBuiten(o);
       } else if (!o.slaapt) {
         o.naar = 'tent';
         o.taak = 'thuis';
@@ -509,7 +529,8 @@ export class Overlevenden {
    * Geeft hoeveel er opstonden.
    */
   alarm(): number {
-    const vechters = this.lijst.filter((o) => o.stand !== 'wacht' && o.leven > 0 && !o.alarm && this.baan(o) !== 'bewaker');
+    // (Verkenners zijn buiten de kaart: die horen het niet; sinds 0.35.0.)
+    const vechters = this.lijst.filter((o) => o.stand !== 'wacht' && o.leven > 0 && !o.alarm && this.baan(o) !== 'bewaker' && this.baan(o) !== 'verkenner');
     const kogels = !this.wapenkamer();
     vechters.forEach((o, i) => {
       o.alarm = true;
@@ -609,8 +630,9 @@ export class Overlevenden {
 
   // ---------------------------------------------------------------- taken (sinds 0.21.0)
 
-  /** Zijn taak nu (door het gebouw waar hij werkt), of null. */
+  /** Zijn taak nu (door het gebouw waar hij werkt, of verkenner), of null. */
   baan(o: Overlevende): Baan | null {
+    if (o.verkent !== null) return 'verkenner';
     const g = o.werkGebouw;
     return g && isWerkplek(g.soort) ? baanIn(g.soort) : null;
   }
@@ -630,6 +652,107 @@ export class Overlevenden {
     return this.lijst.filter((o) => o.stand !== 'wacht' && this.doelGebouw(o) === b);
   }
 
+  // ---------------------------------------------------------------- verkenners (sinds 0.35.0, deel C)
+
+  /** De kant die hij straks verkent (de geplande wissel, anders de huidige), of null. */
+  doelKant(o: Overlevende): Kant | null {
+    return o.geplandKant !== undefined ? o.geplandKant : o.verkent;
+  }
+
+  /** Wie (nu of straks) deze kant verkent, of null. */
+  verkennerVoor(kant: Kant): Overlevende | null {
+    return this.lijst.find((o) => o.stand !== 'wacht' && o.leven > 0 && this.doelKant(o) === kant) ?? null;
+  }
+
+  /** Wie deze kant nu verkent (levend), of null: hij meldt grote groepen van zijn kant. */
+  verkennerVan(kant: Kant): Overlevende | null {
+    return this.lijst.find((o) => o.stand !== 'wacht' && o.leven > 0 && o.verkent === kant) ?? null;
+  }
+
+  /**
+   * Iemand verkenner maken voor een kant (één per kant). Had hij nog geen taak, dan begint hij meteen; een wissel gaat
+   * pas in na zijn volgende slaap (`meteen`: toch nu, voor het testmenu en de tests). Geeft false als het niet kan.
+   */
+  stelAanKant(o: Overlevende, kant: Kant, meteen = false): boolean {
+    if (o.stand === 'wacht') return false;
+    const ander = this.verkennerVoor(kant);
+    if (ander && ander !== o) return false;
+    // Een wapen dat hij voor een (geplande) barak kreeg, gaat meteen terug (hij wordt geen bewaker).
+    if (o.pistool && this.baan(o) !== 'bewaker') this.geefWapenTerug(o);
+    o.geplandKant = o.verkent === kant ? undefined : kant;
+    // Zijn werk in een gebouw stopt (na het slapen).
+    o.gepland = o.werkGebouw ? null : undefined;
+    if (meteen || (!o.werkGebouw && o.verkent === null)) {
+      this.pasToe(o);
+      // Midden in de nacht verkenner geworden: meteen de kaart af.
+      if (this.isNacht && this.baan(o) === 'verkenner') this.naarBuiten(o);
+    }
+    return true;
+  }
+
+  /** Iemand is geen verkenner meer (na zijn volgende slaap; een geplande wissel naar verkenner gaat niet door). */
+  haalWegKant(o: Overlevende, meteen = false): void {
+    if (o.geplandKant !== undefined && o.geplandKant !== null && o.geplandKant !== o.verkent) {
+      o.geplandKant = undefined;
+      // Hij houdt zijn werk in een gebouw.
+      if (o.gepland === null && o.werkGebouw) o.gepland = undefined;
+    } else if (o.verkent !== null) o.geplandKant = null;
+    if (meteen) this.pasToe(o);
+  }
+
+  /**
+   * Een verkenner gaat de kaart af (bij het begin van de nacht, of overdag als hij bij zijn uitgang is): hij staat dan
+   * bij zijn uitgang, slaapt (niet te zien) en zombies laten hem met rust.
+   */
+  private naarBuiten(o: Overlevende): void {
+    if (o.verkent === null) return;
+    this.uitToren(o);
+    this.zetOpMuur(o, false);
+    const p = this.uitgang(o.verkent);
+    o.x = p.x;
+    o.y = p.y;
+    o.doel.x = p.x;
+    o.doel.y = p.y;
+    o.route = [];
+    o.omMuur = null;
+    o.post = null;
+    o.toren = null;
+    o.handmatig = false;
+    o.taak = 'thuis';
+    o.naar = 'tent';
+    o.werk = null;
+    o.voor = null;
+    o.doelZombie = null;
+    o.vlucht = null;
+    o.geenWeg = false;
+    o.stand = 'thuis';
+    this.zetSlaap(o, true);
+    this.zetBeeld(o);
+  }
+
+  /** Is hij (een verkenner) nu buiten de kaart? */
+  isBuiten(o: Overlevende): boolean {
+    return o.verkent !== null && o.slaapt;
+  }
+
+  /** Er is geen verzamelpost meer (sinds 0.35.0): niemand is nog verkenner; wie buiten was, komt terug naar zijn tent. */
+  verkennersWeg(): void {
+    for (const o of this.lijst) {
+      if (o.stand === 'wacht') continue;
+      if (o.geplandKant !== undefined && o.geplandKant !== null) {
+        o.geplandKant = undefined;
+        if (o.gepland === null && o.werkGebouw) o.gepland = undefined;
+      }
+      if (o.verkent === null) continue;
+      o.verkent = null;
+      o.geplandKant = undefined;
+      this.zetSlaap(o, false);
+      o.naar = 'tent';
+      o.stand = 'loopt';
+      o.denk = 0;
+    }
+  }
+
   /**
    * Iemand aanstellen in een taakgebouw. Had hij nog geen taak, dan begint hij meteen (sinds 0.23.0); een wissel van
    * taak gaat pas in na zijn volgende slaap (`meteen`: toch nu, voor het testmenu en de tests). Geeft false als het niet
@@ -645,7 +768,9 @@ export class Overlevenden {
     // Een wapen dat hij voor een andere (geplande) barak kreeg, gaat meteen terug.
     if (o.pistool && b.soort !== 'barak' && this.baan(o) !== 'bewaker') this.geefWapenTerug(o);
     o.gepland = b === o.werkGebouw ? undefined : b;
-    if (meteen || !o.werkGebouw) {
+    // Een verkenner stopt met verkennen (na het slapen); een geplande wissel naar verkenner gaat niet door (0.35.0).
+    o.geplandKant = o.verkent !== null ? null : undefined;
+    if (meteen || (!o.werkGebouw && o.verkent === null)) {
       this.pasToe(o);
       // Midden in de nacht bewaker geworden: wakker worden, kogels mee en een post kiezen.
       if (this.isNacht && this.baan(o) === 'bewaker') {
@@ -662,8 +787,11 @@ export class Overlevenden {
   /** Iemand van zijn taak halen (gaat ook pas na zijn volgende slaap in). */
   haalWeg(o: Overlevende, meteen = false): void {
     // Stond er een wissel naar een ander gebouw klaar, dan gaat die niet door (hij houdt zijn taak); anders stopt hij.
-    if (o.gepland && o.gepland !== o.werkGebouw) o.gepland = undefined;
-    else o.gepland = o.werkGebouw ? null : undefined;
+    if (o.gepland && o.gepland !== o.werkGebouw) {
+      o.gepland = undefined;
+      // (Een verkenner die naar dit gebouw zou gaan, blijft verkenner; sinds 0.35.0.)
+      if (o.geplandKant === null && o.verkent !== null) o.geplandKant = undefined;
+    } else o.gepland = o.werkGebouw ? null : undefined;
     // Had hij voor de barak al een wapen gekregen maar was hij nog geen bewaker, dan gaat het meteen terug.
     if (o.pistool && this.baan(o) !== 'bewaker') this.geefWapenTerug(o);
     if (meteen) this.pasToe(o);
@@ -671,9 +799,13 @@ export class Overlevenden {
 
   /** Na zijn slaap: de geplande taak gaat in. Gereedschap of een wapen dat hij niet meer nodig heeft, gaat terug. */
   private pasToe(o: Overlevende): void {
-    if (o.gepland === undefined) return;
-    o.werkGebouw = o.gepland;
+    if (o.gepland === undefined && o.geplandKant === undefined) return;
+    if (o.gepland !== undefined) o.werkGebouw = o.gepland;
     o.gepland = undefined;
+    // Verkenner (sinds 0.35.0): hij verkent een kant en werkt dan in geen gebouw.
+    if (o.geplandKant !== undefined) o.verkent = o.geplandKant;
+    o.geplandKant = undefined;
+    if (o.verkent !== null) o.werkGebouw = null;
     o.werk = null;
     o.voor = null;
     const baan = this.baan(o);
@@ -877,6 +1009,11 @@ export class Overlevenden {
 
   /** Waar hij slaapt (en overdag zit): bij zijn tent, of (een wachter) in zijn uitkijktoren, zijn eigen slaapplek. */
   private slaapPlek(o: Overlevende): { x: number; y: number; hoek: number } {
+    // Een verkenner (sinds 0.35.0) slaapt buiten de kaart: hij loopt naar zijn uitgang.
+    if (o.verkent !== null) {
+      const p = this.uitgang(o.verkent);
+      return { x: p.x, y: p.y, hoek: hoekVan(o.verkent) };
+    }
     const b = o.werkGebouw;
     if (b && b.soort === 'uitkijktoren' && b.af) return { x: b.x, y: b.y, hoek: b.draai?.hoek ?? 0 };
     return this.tenten.standPlek(o.tent as Tent, o.plek);
@@ -1238,6 +1375,8 @@ export class Overlevenden {
         kogels: o.kogels, werk: plekVan(o.werkGebouw), gepland: o.gepland === undefined ? -2 : plekVan(o.gepland),
         bijl: o.bijl, pistool: o.pistool, stammen: o.stammen, lappen: o.lappen, steen: o.steen, radio: o.radio || undefined,
         gewekt: o.gewekt || undefined, moe: o.moe || undefined,
+        // Verkenner (sinds 0.35.0): zijn kant, een geplande wissel, en of hij buiten de kaart is.
+        verkent: o.verkent ?? undefined, geplandKant: o.geplandKant, buitenKaart: this.isBuiten(o) || undefined,
       });
     }
     return uit;
@@ -1255,6 +1394,7 @@ export class Overlevenden {
       const b = bouw[i];
       return b && isWerkplek(b.soort) ? b : null;
     };
+    const buiten: Overlevende[] = [];
     for (const s of lijst) {
       const tent = s.wacht ? null : tenten[s.tent] ?? null;
       // Zonder tent (die er niet meer is) kan hij niet in het kamp horen.
@@ -1286,11 +1426,21 @@ export class Overlevenden {
         o.stammen = s.stammen;
         o.steen = s.steen ?? 0;
         o.lappen = s.lappen;
+        // Verkenner (sinds 0.35.0; ontbreekt in oudere spellen).
+        o.verkent = isKant(s.verkent) ? s.verkent : null;
+        o.geplandKant = s.geplandKant === null ? null : isKant(s.geplandKant) ? s.geplandKant : undefined;
+        if (o.verkent !== null) {
+          o.werkGebouw = null;
+          if (o.gepland !== null) o.gepland = undefined;
+          if (nacht || s.buitenKaart) buiten.push(o);
+        }
       }
       this.lijst.push(o);
     }
     this.naamTeller = naamTeller;
     this.zetBeelden();
+    // Verkenners die buiten de kaart waren, zijn dat nog (en 's nachts is iedere verkenner buiten).
+    for (const o of buiten) this.naarBuiten(o);
   }
 
   /** Iemand is weg (dood, vertrokken). Zijn hakbijl of wapen gaat terug (sinds 0.21.0; niet bij game over). */
@@ -1574,6 +1724,11 @@ export class Overlevenden {
       this.naarUitkijk(o);
       return;
     }
+    // Een verkenner (sinds 0.35.0) is 's nachts buiten de kaart.
+    if (!magEten && baan === 'verkenner') {
+      if (!o.slaapt) this.naarBuiten(o);
+      return;
+    }
     // (Sinds 0.32.0 ook wie door het alarm van de omroepmast opstond: die vecht mee zoals een bewaker.)
     if (!magEten && (baan === 'bewaker' || o.alarm)) {
       // 's Nachts: kogels op? Dan naar de wapenkamer (eerst de muur af); zonder wapenkamer kan hij niet aanvullen
@@ -1654,6 +1809,11 @@ export class Overlevenden {
     const plek = this.slaapPlek(o);
     o.doel.x = plek.x;
     o.doel.y = plek.y;
+    // Een verkenner die niet bij zijn uitgang kan komen (een dichte muur zonder poort), klimt er toch uit (sinds 0.35.0).
+    if (baan === 'verkenner' && o.geenWeg && !o.slaapt) {
+      this.naarBuiten(o);
+      return;
+    }
     if (o.stand === 'thuis') {
       // Bij zijn tent (of een wachter in zijn toren): slapen ('s nachts, of overdag met een nachttaak), anders zit hij
       // ervoor.

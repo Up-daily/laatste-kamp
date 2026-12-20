@@ -64,9 +64,11 @@ import {
   NACHT_BEGONNEN,
   OPNIEUW_BEGONNEN,
   ZON_OP,
+  VERKENNER_MELDING,
   type NachtVerslag,
   type SpelScene,
 } from './SpelScene';
+import { KANTEN, type Kant } from '../systemen/nachtplan';
 
 /** Het feedbackbordje (sinds 0.22.0): maat zonder schalen. */
 const FEEDBACK_BREED = 300;
@@ -143,7 +145,7 @@ export class HudScene extends Phaser.Scene {
   private meterGeheugenKlok = -Infinity;
   /**
    * Pijltjes aan de schermrand (sinds 0.33.0 te wisselen in het testmenu): naar alle zombies buiten beeld, of alleen
-   * naar zombies die gemeld zijn (een wachter met radio, later ook een verkenner). Begint zoals in de instellingen.
+   * naar zombies die gemeld zijn (een wachter met radio, of sinds 0.35.0 een verkenner). Begint zoals in de instellingen.
    */
   pijltjesAlleenGemeld: boolean = instellingen.pijltjes.alleenGemeld;
   private overLaag!: Phaser.GameObjects.Rectangle;
@@ -177,6 +179,7 @@ export class HudScene extends Phaser.Scene {
   private melding!: Phaser.GameObjects.Container;
   /** Hoe breed het meldingbordje nu is (sinds 0.27.0 groeit het mee met een lange tekst). */
   private meldingBreedte = MELDING_BREEDTE;
+  private meldingHoogte = 54;
   private meldingTekst!: Phaser.GameObjects.Text;
   private dagKnoppen!: Phaser.GameObjects.Container;
   private pauzeKnop!: Phaser.GameObjects.Container;
@@ -380,6 +383,7 @@ export class HudScene extends Phaser.Scene {
       [OVERLEVENDE_DOOD, this.overlevendeDood],
       [OVERLEVENDEN_WEG, this.overlevendenWeg],
       [OVERLEVENDE_GEVLUCHT, this.overlevendeGevlucht],
+      [VERKENNER_MELDING, this.verkennerMeldt],
     ];
     for (const [naam, actie] of seintjes) this.spel.events.on(naam, actie, this);
     this.schik();
@@ -1470,24 +1474,34 @@ export class HudScene extends Phaser.Scene {
   }
 
   private maakMelding(): void {
-    this.meldingTekst = this.tekst('', letters.stencil, 18, palet.gloed.hex).setShadow(1, 1, palet.nachtzwart.hex, 0, false, true);
+    this.meldingTekst = this.tekst('', letters.stencil, 18, palet.gloed.hex).setShadow(1, 1, palet.nachtzwart.hex, 0, false, true).setAlign('center');
     // Sinds 0.24.1 boven de borden (diepte 99), zodat een melding als "Loop naar de wapenkamer" ook daar te zien is.
     this.melding = uiterlijk.bord(this, MELDING_BREEDTE, 54, this.meldingTekst).setDepth(100).setVisible(false);
   }
 
-  /** Kort een houten bordje met een tekst, dat vanzelf weer verdwijnt (sinds 0.18.0 zonder icoon, ook bij "Level up!"). */
-  private toonMelding(tekst: string): void {
+  /** Een verkenner meldt een grote groep die vannacht van zijn kant komt (sinds 0.35.0): wat langer te zien. */
+  private verkennerMeldt(kant: Kant): void {
+    this.toonMelding(teksten.verkenner.melding(teksten.kanten.kort[kant], teksten.kanten.uit[kant]), instellingen.verkenner.meldSeconden);
+  }
+
+  /**
+   * Kort een houten bordje met een tekst, dat vanzelf weer verdwijnt (sinds 0.18.0 zonder icoon, ook bij "Level up!").
+   * Sinds 0.35.0 mag de tekst twee regels hebben (het bordje wordt dan hoger) en kan hij langer blijven staan.
+   */
+  private toonMelding(tekst: string, seconden = 1.6): void {
     this.meldingTekst.setScale(1).setText(tekst);
     // Past de tekst niet, dan wordt het bordje breder (tot vlak bij de schermrand) en zo nodig de tekst iets kleiner.
     const ruimte = scherm.breedte - 24;
     const nodig = Math.min(ruimte, Math.max(MELDING_BREEDTE, Math.ceil(this.meldingTekst.width) + 36));
-    if (nodig !== this.meldingBreedte) {
+    const hoog = Math.max(54, Math.ceil(this.meldingTekst.height) + 24);
+    if (nodig !== this.meldingBreedte || hoog !== this.meldingHoogte) {
       const { x, y } = this.melding;
       this.tweens.killTweensOf(this.melding);
       this.melding.remove(this.meldingTekst);
       this.melding.destroy();
-      this.melding = uiterlijk.bord(this, nodig, 54, this.meldingTekst).setDepth(100).setPosition(x, y);
+      this.melding = uiterlijk.bord(this, nodig, hoog, this.meldingTekst).setDepth(100).setPosition(x, y);
       this.meldingBreedte = nodig;
+      this.meldingHoogte = hoog;
     }
     if (this.meldingTekst.width > nodig - 28) this.meldingTekst.setScale((nodig - 28) / this.meldingTekst.width);
     this.tweens.killTweensOf(this.melding);
@@ -1496,7 +1510,7 @@ export class HudScene extends Phaser.Scene {
     this.tweens.add({
       targets: this.melding,
       alpha: 0,
-      delay: 1600,
+      delay: seconden * 1000,
       duration: 400,
       onComplete: () => this.melding.setVisible(false),
     });
@@ -1564,11 +1578,13 @@ export class HudScene extends Phaser.Scene {
     const kandidaten = ov.lijst.filter((o) => o.stand !== 'wacht' && !werkers.includes(o));
     const hut = b.soort === 'houthakkershut';
     const barak = b.soort === 'barak';
+    // De verzamelpost (sinds 0.35.0): bovenaan een knop naar het bord Verkenners.
+    const post = b.soort === 'verzamelpost' && b.af;
     const bijlen = hut ? spel.hutBijlen(b) : [];
     const kolommen = 3;
     const kandidaatRijen = Math.ceil(kandidaten.length / kolommen);
     const breedte = 340;
-    const hoogte = 70 + (hut ? 58 : 0) + (barak ? 46 : 0) + plekken * 50 + 12 + kandidaatRijen * 46 + 10 + 46 + 22;
+    const hoogte = 70 + (hut ? 58 : 0) + (barak ? 46 : 0) + (post ? 58 : 0) + plekken * 50 + 12 + kandidaatRijen * 46 + 10 + 46 + 22;
     const kop = this.tekst(teksten.bouwen[b.soort], letters.marker, 26, palet.gloed.hex).setShadow(1, 2, palet.nachtzwart.hex, 0, false, true);
     const bord = uiterlijk.bord(this, breedte, hoogte, kop);
     const boven = -hoogte / 2;
@@ -1587,6 +1603,11 @@ export class HudScene extends Phaser.Scene {
       this.metIcoon(geef, 'hakbijl', 240, 40);
       if (!spel.held.heeft('bijl') || bijlen.every((x) => x)) geef.setAlpha(0.35).disableInteractive();
       delen.push(geef);
+      y += 58;
+    }
+    if (post) {
+      const verkenners = this.knop(t.verkenners, 240, 46, 18, () => this.toonVerkennerBord(b)).setPosition(0, y + 23);
+      delen.push(this.metIcoon(verkenners, 'taak-verkennen', 240, 40));
       y += 58;
     }
     if (barak) {
@@ -1635,11 +1656,7 @@ export class HudScene extends Phaser.Scene {
       delen.push(knop);
       // Werkt hij al ergens (sinds 0.24.1)? Dan het icoon van dat gebouw op de hoek van zijn knop. Kies je hem toch,
       // dan stapt hij over (na het slapen, zoals altijd bij een wissel).
-      const werk = ov.doelGebouw(o);
-      if (werk && isWerkplek(werk.soort)) {
-        const hoek = this.add.circle(kx + 42, ky - 15, 12, palet.nachtzwart.getal, 0.85).setStrokeStyle(2, palet.gloed.getal, 1);
-        delen.push(hoek, icoon(this, werk.soort, 20).setPosition(kx + 42, ky - 15));
-      }
+      this.hoekIcoon(delen, o, kx, ky);
     });
     y += kandidaatRijen * 46 + 10;
     delen.push(this.knop(t.sluiten, 160, 46, 18, () => this.sluitAanstelBord()).setY(y + 23));
@@ -1648,12 +1665,117 @@ export class HudScene extends Phaser.Scene {
   }
 
   /**
+   * Werkt hij al ergens (sinds 0.24.1)? Dan het icoon van dat gebouw (of, sinds 0.35.0, het kompas van een verkenner) op
+   * de hoek van zijn knop. Kies je hem toch, dan stapt hij over (na het slapen, zoals altijd bij een wissel).
+   */
+  private hoekIcoon(delen: Phaser.GameObjects.GameObject[], o: Overlevende, kx: number, ky: number): void {
+    const ov = this.spel.overlevenden;
+    const werk = ov.doelGebouw(o);
+    const naam: IcoonNaam | null = ov.doelKant(o) !== null ? 'taak-verkennen' : werk && isWerkplek(werk.soort) ? werk.soort : null;
+    if (!naam) return;
+    const hoek = this.add.circle(kx + 42, ky - 15, 12, palet.nachtzwart.getal, 0.85).setStrokeStyle(2, palet.gloed.getal, 1);
+    delen.push(hoek, icoon(this, naam, 20).setPosition(kx + 42, ky - 15));
+  }
+
+  /** Welke kant er gekozen is op het bord Verkenners (een vrije kant; null: de eerste vrije). */
+  private verkenKeuze: Kant | null = null;
+
+  /**
+   * Het bord Verkenners (sinds 0.35.0, deel C), via de verzamelpost: vier rijen, één per kant (noord, oost, zuid, west),
+   * met wie daar verkent ("Weg" haalt hem eraf; een wissel die pas na het slapen ingaat, staat erbij). Een vrije kant
+   * kies je door erop te tikken (hij licht op; eerst is dat de eerste vrije kant); daaronder iedereen die je kunt
+   * kiezen. Zonder uitleg.
+   */
+  toonVerkennerBord(post: Bouwwerk): void {
+    this.sluitAanstelBord();
+    const spel = this.spel;
+    const ov = spel.overlevenden;
+    const t = teksten.taken;
+    this.joystick.loslaten();
+    this.toonBouwLaag();
+    const wie = KANTEN.map((k) => ov.verkennerVoor(k));
+    if (this.verkenKeuze !== null && wie[this.verkenKeuze]) this.verkenKeuze = null;
+    const keuze = this.verkenKeuze ?? KANTEN.find((k) => !wie[k]) ?? null;
+    const kandidaten = ov.lijst.filter((o) => o.stand !== 'wacht' && o.leven > 0 && ov.doelKant(o) === null);
+    const kolommen = 3;
+    const kandidaatRijen = Math.ceil(kandidaten.length / kolommen);
+    const breedte = 340;
+    const hoogte = 70 + 4 * 50 + 12 + kandidaatRijen * 46 + 10 + 46 + 22;
+    const kop = this.tekst(t.verkenners, letters.marker, 26, palet.gloed.hex).setShadow(1, 2, palet.nachtzwart.hex, 0, false, true);
+    const bord = uiterlijk.bord(this, breedte, hoogte, kop);
+    const boven = -hoogte / 2;
+    kop.setY(boven + 34);
+    const delen: Phaser.GameObjects.GameObject[] = [bord];
+    let y = boven + 70;
+    for (const k of KANTEN) {
+      const o = wie[k];
+      const ry = y + 21;
+      const gekozen = !o && k === keuze;
+      const vak = this.add
+        .rectangle(0, ry, breedte - 60, 42, palet.nachtzwart.getal, gekozen ? 0.55 : 0.35)
+        .setStrokeStyle(gekozen ? 3 : 2, gekozen ? palet.gloed.getal : palet.nachtzwart.getal, gekozen ? 1 : 0.6);
+      if (!o) {
+        vak.setInteractive({ useHandCursor: true });
+        vak.on(Phaser.Input.Events.GAMEOBJECT_POINTER_UP, () => {
+          this.verkenKeuze = k;
+          this.toonVerkennerBord(post);
+        });
+      }
+      delen.push(vak);
+      delen.push(icoon(this, 'taak-verkennen', 30).setPosition(-breedte / 2 + 50, ry).setAlpha(o ? 1 : 0.3));
+      const naamX = -breedte / 2 + 72;
+      // Boven: de kant (en "na het slapen" als er een wissel klaarstaat); onder: wie er verkent (of "vrij").
+      const wissel = !!o && (o.verkent !== k || o.geplandKant !== undefined);
+      const kantTekst = wissel ? `${teksten.kanten.naam[k]} · ${t.naSlapen}` : teksten.kanten.naam[k];
+      // (Niet onder de knop "Weg" door: dan iets kleiner.)
+      delen.push(this.pasIn(this.tekst(kantTekst, letters.marker, 15, palet.gloed.hex).setOrigin(0, 0.5).setPosition(naamX, ry - 10), breedte / 2 - (o ? 128 : 30) - naamX));
+      if (o) {
+        delen.push(this.pasIn(this.tekst(o.naam, letters.stencil, 19, palet.oudPapier.hex).setOrigin(0, 0.5).setPosition(naamX, ry + 9), breedte / 2 - 125 - naamX));
+        delen.push(this.knop(t.weg, 86, 34, 16, () => {
+          ov.haalWegKant(o);
+          this.toonVerkennerBord(post);
+        }).setPosition(breedte / 2 - 80, ry));
+      } else {
+        delen.push(this.tekst(t.vrij, letters.marker, 18, palet.oudPapier.hex).setAlpha(0.5).setOrigin(0, 0.5).setPosition(naamX, ry + 9));
+      }
+      y += 50;
+    }
+    y += 12;
+    kandidaten.forEach((o, i) => {
+      const kx = ((i % kolommen) - 1) * 104;
+      const ky = y + 19 + Math.floor(i / kolommen) * 46;
+      const knop = this.knop(o.naam, 98, 38, 16, () => {
+        if (keuze !== null && ov.stelAanKant(o, keuze)) {
+          this.verkenKeuze = null;
+          this.toonVerkennerBord(post);
+        }
+      }).setPosition(kx, ky);
+      if (keuze === null) knop.setAlpha(0.35).disableInteractive();
+      delen.push(knop);
+      this.hoekIcoon(delen, o, kx, ky);
+    });
+    y += kandidaatRijen * 46 + 10;
+    delen.push(this.knop(t.terug, 140, 46, 18, () => this.toonAanstelBord(post)).setPosition(-76, y + 23));
+    delen.push(this.knop(t.sluiten, 140, 46, 18, () => this.sluitAanstelBord()).setPosition(76, y + 23));
+    const { breedte: sb, hoogte: sh } = scherm;
+    this.aanstelBord = this.add.container(sb / 2, sh / 2, delen).setDepth(99).setScale(Math.min(1, (sb - 16) / breedte, (sh - 40) / hoogte));
+  }
+
+  /** Zijn taak (nu, of straks na een wissel): het gebouw, verkenner met zijn kant (sinds 0.35.0), of "geen taak". */
+  private taakNaam(o: Overlevende, straks: boolean): string {
+    const ov = this.spel.overlevenden;
+    const kant = straks ? ov.doelKant(o) : o.verkent;
+    if (kant !== null) return teksten.taken.verkenner(teksten.kanten.kort[kant]);
+    const g = straks ? ov.doelGebouw(o) : o.werkGebouw;
+    return g && isWerkplek(g.soort) ? teksten.bouwen[g.soort] : teksten.taken.geenTaak;
+  }
+
+  /**
    * Het bordje van één overlevende: zijn naam in een tekstvak (aan te passen, zoals bij de feedback) en daaronder waar
    * hij werkt (het icoon en de naam van het gebouw, of "geen taak"; een wissel die nog komt staat erbij). Geen uitleg.
    */
   toonMensBord(o: Overlevende): void {
     this.sluitMensBord();
-    const ov = this.spel.overlevenden;
     const t = teksten.taken;
     this.joystick.loslaten();
     this.toonBouwLaag();
@@ -1666,15 +1788,16 @@ export class HudScene extends Phaser.Scene {
     // Waar hij werkt (en waar hij na het slapen gaat werken).
     const werk = o.werkGebouw;
     const wy = boven + 104;
-    if (werk && isWerkplek(werk.soort)) {
-      delen.push(icoon(this, werk.soort, 34).setPosition(-breedte / 2 + 44, wy));
-      delen.push(this.pasIn(this.tekst(teksten.bouwen[werk.soort], letters.marker, 22, palet.oudPapier.hex).setOrigin(0, 0.5).setPosition(-breedte / 2 + 70, wy), breedte - 100));
+    // (Een verkenner, sinds 0.35.0: het kompas en "Verkenner noord".)
+    const werkIcoon: IcoonNaam | null = o.verkent !== null ? 'taak-verkennen' : werk && isWerkplek(werk.soort) ? werk.soort : null;
+    if (werkIcoon) {
+      delen.push(icoon(this, werkIcoon, 34).setPosition(-breedte / 2 + 44, wy));
+      delen.push(this.pasIn(this.tekst(this.taakNaam(o, false), letters.marker, 22, palet.oudPapier.hex).setOrigin(0, 0.5).setPosition(-breedte / 2 + 70, wy), breedte - 100));
     } else {
       delen.push(this.tekst(t.geenTaak, letters.marker, 22, palet.oudPapier.hex).setAlpha(0.6).setOrigin(0.5).setPosition(0, wy));
     }
-    const straks = ov.doelGebouw(o);
-    if (o.gepland !== undefined && straks !== werk) {
-      const naar = straks && isWerkplek(straks.soort) ? teksten.bouwen[straks.soort] : t.geenTaak;
+    const naar = this.taakNaam(o, true);
+    if ((o.gepland !== undefined || o.geplandKant !== undefined) && naar !== this.taakNaam(o, false)) {
       delen.push(this.pasIn(this.tekst(`${t.naSlapen}: ${naar}`, letters.marker, 16, palet.gloed.hex).setOrigin(0.5).setPosition(0, wy + 28), breedte - 40));
     }
     delen.push(this.knop(t.sluiten, 140, 46, 18, () => this.sluitMensBord()).setY(boven + hoogte - 38));
@@ -3394,6 +3517,11 @@ export class HudScene extends Phaser.Scene {
       // Sinds 0.34.0 (deel B, de nachtplanner).
       enDicht(t.afleiding, () => this.spel.stuurAfleiding()),
       k(t.toonNachtplan, () => this.toonNachtplan()),
+      // Sinds 0.35.0 (deel C, verkenners).
+      enDicht(t.maakVerkenners, () => this.spel.maakVerkenners()),
+      enDicht(t.meldVerkenners, () => {
+        if (this.spel.meldVerkenners() === 0) this.toonMelding(t.geenGroep);
+      }),
       k(t.terug, naar(1)),
       k(t.sluiten, () => this.sluitTestmenu()),
     ];

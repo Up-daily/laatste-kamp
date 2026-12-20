@@ -10,6 +10,17 @@ export interface Nieuws {
 
 export const nieuws: readonly Nieuws[] = [
   {
+    versie: '0.35.0',
+    nl: [
+      'Nieuw: verkenners. Tik op de verzamelpost en kies "Verkenners". Per kant (noord, oost, zuid, west) één verkenner.',
+      'Een verkenner is \'s nachts buiten de kaart en ziet grote groepen aankomen. Overdag hoor je van welke kant ze komen.',
+    ],
+    en: [
+      'New: scouts. Tap the salvage post and choose "Scouts". One scout per side (north, east, south, west).',
+      'A scout spends the night outside the map and spots large groups. During the day you hear which side they come from.',
+    ],
+  },
+  {
     versie: '0.34.0',
     nl: ['De zombies worden slimmer.'],
     en: ['The zombies are getting smarter.'],

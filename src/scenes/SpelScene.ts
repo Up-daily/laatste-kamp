@@ -54,6 +54,12 @@ import { Stroming, type StroomGebouwen } from '../systemen/stroming';
 import { hoekVan, kantVan, KANTEN, maakNachtPlan, VerdedigingsMeter, type Kant, type NachtPlan, type Verdediging } from '../systemen/nachtplan';
 import { vastToeval } from '../systemen/ruis';
 
+/** Een punt op de kaart. */
+interface Punt {
+  x: number;
+  y: number;
+}
+
 /** Seintjes van de speelwereld naar de HUD. */
 export const GAME_OVER = 'game-over';
 export const OPNIEUW_BEGONNEN = 'opnieuw-begonnen';
@@ -99,6 +105,8 @@ export const BIJL_BLIJFT = 'bijl-blijft';
 export const DAG_VONDST = 'dag-vondst';
 /** Het alarm van de omroepmast ging (sinds 0.32.0): hoeveel overlevenden opstonden. */
 export const ALARM = 'alarm';
+/** Een verkenner meldt een grote groep die vannacht van zijn kant komt (sinds 0.35.0): de kant. */
+export const VERKENNER_MELDING = 'verkenner-melding';
 
 /** Een lege groep mensen (voor de poort, als de held dood is). */
 const GEEN_MENSEN: readonly { x: number; y: number }[] = [];
@@ -222,6 +230,14 @@ export class SpelScene extends Phaser.Scene {
   schroot = 0;
   /** In welke nacht het alarm van de omroepmast al ging (0: nog nooit); één keer per nacht. */
   alarmNacht = 0;
+  /** Verkenners (sinds 0.35.0): de dag (het nummer van de nacht ervoor) waarop ze al gemeld hebben (bewaard). */
+  verkenDag = 0;
+  /** Meldingen van verkenners die nog moeten komen (één voor één), en de tijd tot de volgende. */
+  private readonly verkenRij: Kant[] = [];
+  private verkenKlok = 0;
+  /** De uitgangen van verkenners per kant (opnieuw als de routekaart verandert). */
+  private readonly uitgangen: (Punt | null)[] = [null, null, null, null];
+  private uitgangKeer = -1;
   /** 'nacht': zombies komen; 'ochtend': het bord "De zon komt op" staat er; 'dag': licht, geen zombies. */
   fase: 'nacht' | 'ochtend' | 'dag' = 'nacht';
   /** 0 = dag, 1 = nacht. Schuift rustig tussen de twee. */
@@ -471,6 +487,9 @@ export class SpelScene extends Phaser.Scene {
     ov.wapenkamer = (bij) => this.bouw.wapenkamerMet('kogels', bij) ?? this.bouw.wapenkamer;
     ov.zoekOnrust = (x, y, bereik) => this.zombies.dichtstbij(x, y, bereik, (z) => !!z.muur) ?? this.zombies.dichtstbij(x, y, bereik);
     ov.verschijnPlek = () => this.zombies.verschijnPlek();
+    // Verkenners (sinds 0.35.0): hun uitgang aan hun kant, en een grote groep van hun kant is gemeld.
+    ov.uitgang = (kant) => this.uitgangVan(kant);
+    this.zombies.verkend = (kant) => ov.verkennerVan(kant) !== null;
     ov.schiet = (o, z) => {
       const hoek = Math.atan2(z.y - o.y, z.x - o.x);
       const w = instellingen.overlevenden.wapen;
@@ -525,6 +544,8 @@ export class SpelScene extends Phaser.Scene {
     };
     this.bouw.gebouwWeg = (b) => {
       ov.gebouwWeg(b);
+      // De laatste verzamelpost is weg (sinds 0.35.0): niemand is nog verkenner.
+      if (b.soort === 'verzamelpost' && !this.bouw.lijst.some((x) => x !== b && x.soort === 'verzamelpost' && x.af)) ov.verkennersWeg();
       // Bijlen en wapens die erin lagen, gaan naar een andere wapenkamer (als die er nog is). (De wapenkamer zelf is
       // dan al uit de lijst; past het nergens meer, dan toch in de eerste: niets verdwijnt.)
       if (this.bouw.wapenkamers.some((w) => w !== b)) {
@@ -679,6 +700,7 @@ export class SpelScene extends Phaser.Scene {
     // Overdag loopt de dagklok; is de dag om, dan begint vanzelf de nacht.
     if (this.fase === 'dag' && !this.over) {
       this.dagKlok += dt;
+      this.werkVerkennersBij(dt);
       if (this.dagKlok >= instellingen.dagNacht.dagSeconden) this.startNacht();
     }
 
@@ -1862,6 +1884,102 @@ export class SpelScene extends Phaser.Scene {
     this.bewaarNu();
   }
 
+  // ---------------------------------------------------------------- verkenners (sinds 0.35.0, deel C)
+
+  /**
+   * De uitgang van een verkenner aan zijn kant: het verste punt in die richting (tot verkenner.uitgangAfstand van het
+   * vuur) waar hij over land kan komen. Een berg of plateau ertussen telt niet (hij loopt eromheen); de overkant van
+   * de rivier zonder brug wel (dan is zijn uitgang aan de oever). Opnieuw uitgerekend als de routekaart verandert
+   * (een brug, muren).
+   */
+  uitgangVan(kant: Kant): Punt {
+    if (this.stroming.keer !== this.uitgangKeer) {
+      this.uitgangen.fill(null);
+      this.uitgangKeer = this.stroming.keer;
+    }
+    const bewaard = this.uitgangen[kant];
+    if (bewaard) return bewaard;
+    const v = this.vuur;
+    const hoek = hoekVan(kant);
+    const rand = 64;
+    let beste: Punt = { x: Math.round(v.x + Math.cos(hoek) * 140), y: Math.round(v.y + Math.sin(hoek) * 140) };
+    for (let r = 160; r <= instellingen.verkenner.uitgangAfstand; r += 32) {
+      const x = Math.round(v.x + Math.cos(hoek) * r);
+      const y = Math.round(v.y + Math.sin(hoek) * r);
+      if (x < rand || y < rand || x > kaartMaat.breedte - rand || y > kaartMaat.hoogte - rand) break;
+      if (!landschap.bereikbaar(x, y) || landschap.raaktHard(x, y, 24) || !Number.isFinite(this.stroming.afstandBij(x, y))) continue;
+      beste = { x, y };
+    }
+    this.uitgangen[kant] = beste;
+    return beste;
+  }
+
+  /** Overdag (in de tweede helft van de dag, één keer): de verkenners melden wat ze vannacht zien aankomen. */
+  private werkVerkennersBij(dt: number): void {
+    if (this.fase !== 'dag' || this.over) return;
+    const v = instellingen.verkenner;
+    if (this.verkenDag !== this.nacht && this.dagKlok >= instellingen.dagNacht.dagSeconden * v.meldMoment) {
+      this.verkenDag = this.nacht;
+      this.verkenRij.push(...this.verkennerMeldingen());
+    }
+    if (this.verkenRij.length === 0) return;
+    this.verkenKlok -= dt;
+    if (this.verkenKlok > 0) return;
+    this.verkenKlok = v.meldTussen;
+    this.events.emit(VERKENNER_MELDING, this.verkenRij.shift());
+  }
+
+  /**
+   * De kanten waarvan een verkenner vannacht een grote groep ziet komen (uit het plan van de komende nacht). Hij heeft
+   * altijd gelijk, maar ziet alleen groepen van minstens verkenner.zietVanaf (geen sluipers).
+   */
+  verkennerMeldingen(): Kant[] {
+    const plan = this.zorgVoorPlan(this.fase === 'nacht' ? this.nacht : this.nacht + 1);
+    const uit: Kant[] = [];
+    for (const g of plan.groepen) {
+      if (g.sluip || g.aantal < instellingen.verkenner.zietVanaf || uit.includes(g.kant)) continue;
+      if (this.overlevenden.verkennerVan(g.kant)) uit.push(g.kant);
+    }
+    return uit;
+  }
+
+  /**
+   * Testmenu (deel C): vier verkenners, één per kant, meteen aan het werk. Is er nog geen verzamelpost, dan komt die er
+   * eerst (meteen af, op dezelfde plek als bij "Bouw taakgebouwen"); zijn er te weinig mensen zonder verkennerstaak,
+   * dan komen er overlevenden (met een tent) bij. Geeft hoeveel kanten een verkenner hebben.
+   */
+  maakVerkenners(): number {
+    const ov = this.overlevenden;
+    if (!this.bouw.lijst.some((b) => b.soort === 'verzamelpost' && b.af)) {
+      const v = this.vuur;
+      const r = instellingen.testmenu.taakgebouwenAfstand;
+      const hoek = Math.PI / 4 + (TAAK_SOORTEN.indexOf('verzamelpost') * Math.PI) / 2;
+      this.bouw.testGebouw('verzamelpost', { x: v.x + Math.cos(hoek) * r, y: v.y + Math.sin(hoek) * r });
+    }
+    const vrij = () => ov.lijst.filter((o) => o.stand !== 'wacht' && o.leven > 0 && ov.doelKant(o) === null);
+    const nodig = () => KANTEN.filter((k) => !ov.verkennerVoor(k)).length;
+    for (let i = 0; i < 6 && vrij().length < nodig(); i++) if (!this.overlevendenErbij()) break;
+    for (const k of KANTEN) {
+      if (ov.verkennerVoor(k)) continue;
+      const o = vrij()[0];
+      if (o) ov.stelAanKant(o, k, true);
+    }
+    return KANTEN.filter((k) => ov.verkennerVoor(k)).length;
+  }
+
+  /** Testmenu (deel C): de verkenners melden nu wat ze zien (geeft hoeveel meldingen er komen). */
+  meldVerkenners(): number {
+    const kanten = this.verkennerMeldingen();
+    this.verkenRij.length = 0;
+    this.verkenRij.push(...kanten);
+    this.verkenKlok = 0;
+    if (this.fase !== 'dag') {
+      // ('s Nachts loopt de klok van de meldingen niet: dan meteen allemaal achter elkaar.)
+      for (const k of this.verkenRij.splice(0)) this.events.emit(VERKENNER_MELDING, k);
+    }
+    return kanten.length;
+  }
+
   /** Muren, poorten of bruggen veranderden: de routes van de zombies (ook die van sluipers) opnieuw uitrekenen. */
   private routesVeranderd(): void {
     this.stroming.veranderd();
@@ -2104,6 +2222,8 @@ export class SpelScene extends Phaser.Scene {
     this.alarmNacht = 0;
     // De nachtplanner (sinds 0.34.0): opnieuw beginnen, met een nieuw toeval.
     this.nachtplan = null;
+    this.verkenDag = 0;
+    this.verkenRij.length = 0;
     this.planZaad = Math.floor(Math.random() * 1e9);
     this.verdedigingsMeter.wis();
     this.bijlGehad = false;
@@ -2279,6 +2399,7 @@ export class SpelScene extends Phaser.Scene {
       alarmNacht: this.alarmNacht || undefined,
       nachtplan: this.nachtplan ?? undefined,
       planZaad: this.planZaad,
+      verkenDag: this.verkenDag || undefined,
       bijlGehad: this.bijlGehad,
       eersteBijlNacht: this.eersteBijlNacht,
       tweedeBijl: this.tweedeBijl,
@@ -2347,6 +2468,9 @@ export class SpelScene extends Phaser.Scene {
     this.nachtplan = isNachtPlan(d.nachtplan) ? d.nachtplan : null;
     if (typeof d.planZaad === 'number' && Number.isFinite(d.planZaad)) this.planZaad = d.planZaad;
     this.verdedigingsMeter.wis();
+    // Verkenners (sinds 0.35.0): op welke dag ze al gemeld hebben.
+    this.verkenDag = typeof d.verkenDag === 'number' ? d.verkenDag : 0;
+    this.verkenRij.length = 0;
     this.bijlGehad = d.bijlGehad;
     this.eersteBijlNacht = d.eersteBijlNacht;
     this.tweedeBijl = d.tweedeBijl;

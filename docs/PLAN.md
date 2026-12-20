@@ -648,6 +648,16 @@ Hier is alleen gelezen; er is niets gerepareerd. De volledige uitleg staat in he
   - **Opslag:** het plan en het zaadje worden bewaard. Een spel uit 0.33.x laadt gewoon en krijgt bij de volgende nacht een plan (zonder vorige nacht om van te leren).
   - **Testmenu:** een tweede bladzijde ("Meer", terug met "Terug") met "Stuur een afleiding" (overdag begint eerst de nacht; meteen een grote groep van de hoofdkant en 20 seconden later 1 tot 5 sluipers van een andere kant) en "Toon nachtplan" (een korte melding: uit welke kant, hoe groot de groep, en of er een afleiding komt). "Toon verschijnplekken" volgt nu ook het plan.
   - **Tests:** `tests/nachtplan-034.test.ts`.
+- Versie 0.35.0: verkenners (deel C van de nachtopdracht van 20 december 2026).
+  - **Aanstellen:** tik op een afgebouwde verzamelpost en kies "Verkenners". Een eigen bord met vier rijen: noord, oost, zuid en west, met wie daar verkent (of "vrij"). Tik op een vrije kant (hij licht op; eerst is dat de eerste vrije kant) en daarna op een naam. Hooguit één verkenner per kant, dus hooguit vier. "Weg" haalt hem eraf. Wie nog geen taak had, begint meteen; wie al ergens werkte, wisselt na zijn slaap (zoals bij de andere taken; er staat dan "na het slapen" bij). Op de knop van een overlevende staat een kompasje als hij verkenner is; zijn eigen bordje zegt bijvoorbeeld "Verkenner noord".
+  - **Een nachttaak zonder gebouw:** een verkenner werkt in geen taakgebouw en neemt geen werkplek van de verzamelpost in. Is er geen afgebouwde verzamelpost meer, dan is niemand nog verkenner (ze komen terug naar hun tent).
+  - **'s Nachts:** bij het begin van de nacht gaat hij de kaart af bij zijn uitgang: het verste punt aan zijn kant (tot 1100 van het vuur, `verkenner.uitgangAfstand`) waar hij kan komen; bij de rivier of een berg stopt het eerder. Hij is dan niet te zien en zombies laten hem met rust. Het alarm van de omroepmast haalt hem niet terug (hij is te ver weg).
+  - **Overdag:** hij slaapt buiten de kaart (niet te zien). 's Ochtends komt hij terug om te eten bij de proviand (als er eten is) en daarna loopt hij weer naar zijn uitgang en gaat daar slapen. Kan hij er niet komen (een dichte muur zonder poort), dan klimt hij er toch uit.
+  - **Melden:** een verkenner heeft altijd gelijk, maar ziet alleen grote groepen: minstens 10 zombies (`verkenner.zietVanaf`), geen sluipers. Overdag, iets na de helft van de dag (`meldMoment` 0,55), meldt hij het één keer als de grote groep van de komende nacht van zijn kant komt, bijvoorbeeld "Verkenner noord: een grote groep komt vannacht uit het noorden" (4 seconden te zien, `meldSeconden`; meerdere meldingen 4,5 seconden na elkaar, `meldTussen`). Geen verkenner aan die kant: geen melding. Het plan voor de nacht ligt al vast vanaf zonsopgang (zie 0.34.0), dus de melding klopt altijd.
+  - **Pijlen:** 's nachts krijgt elke zombie van zo'n grote groep (van een kant met een verkenner) een groene pijl aan de schermrand en in beeld een tekentje erboven, net als een zombie die een wachter met radio heeft gemeld. Ook als hij daarna uit het licht loopt.
+  - **Opslag:** wie verkenner is (en een wissel die nog komt), wie buiten de kaart is, en of er die dag al gemeld is. Een spel uit 0.34.x laadt gewoon (nog geen verkenners).
+  - **Testmenu** (tweede bladzijde): "Maak verkenners" (vier verkenners, één per kant, meteen; zo nodig komt er eerst een verzamelpost en komen er overlevenden met een tent bij) en "Verkenners melden" (de meldingen nu; "Geen grote groep gezien" als er niets te melden is).
+  - **Tests:** `tests/verkenners-035.test.ts`.
 - Versie 0.19.1 (deel E): Engelse vertaling. Alle teksten staan nu ook in `src/teksten/en.ts` (lappen = Rags); de code haalt ze uit `src/teksten/taal.ts`. Op het pauzebord de knop "Taal: Nederlands / Language: English", onthouden op het toestel, Nederlands is standaard. Wisselen kan midden in het spel: niets begint opnieuw, alles wat op het scherm staat wordt meteen omgezet. Een nieuwe tekst zet je in beide bestanden.
 - Versie 0.19.1 (deel D): zuiniger tekenen. De held (lijf, mes, bijl, vuurflits, zwaaispoor), de lichamen, het hongerteken en de levens- en lootbalkjes zijn vaste plaatjes (één keer gemaakt) in plaats van Graphics die elk beeld opnieuw werden opgebouwd. Balkjes werken alleen bij als ze zichtbaar veranderen. Er ziet niets anders uit.
 - Versie 0.19.1 (deel C): automatische tests (`npm run test`, Vitest, het echte spel zonder scherm, map `tests/`).
@@ -1124,7 +1134,7 @@ De eerste 2 dagen worden een speelbare uitleg: het spel laat stap voor stap zien
 
 - **Nachttaken** slapen overdag: wachters in de wachttoren (met een eigen slaapplek daar) en bewakers op de muur.
 - **Dagtaken** slapen 's nachts: houthakkers, looters, bouwers (die bouwtekeningen afmaken, ook fakkels zetten en grachten graven met een schep).
-- **Scouts** slapen overdag, buiten de kaart.
+- **Scouts** slapen overdag, buiten de kaart. (**Gebouwd in 0.35.0** als verkenners: een nachttaak, één per kant; ze melden grote groepen.)
 - **De held** slaapt nooit.
 - Iedereen heeft een eigen bed en iedereen eet 's ochtends.
 - Een nieuwe taak gaat pas in na de volgende slaap.
@@ -1149,7 +1159,7 @@ Munten vind je als buit. Wat je ermee doet, besluiten we later. Een idee: af en 
 
 - **Tutorial-stappen voor het takensysteem** (horen bij K22): hakbijl gevonden; bouw een houthakkershut; je kunt maar 1 bijl dragen; bouw een wapenkamer; leg je bijl in de hut.
 - **Wachters in uitkijktorens** (gebouwd in 0.31.0): slapen overdag in de toren (eigen slaapplek), spotten 's nachts zombies (met een radio melden ze wat ze zien; zie "Wachttorens").
-- **Scouts:** slapen overdag buiten de kaart en zoeken spullen of overlevenden verder weg.
+- **Scouts:** slapen overdag buiten de kaart en zoeken spullen of overlevenden verder weg. (Sinds 0.35.0 zijn er verkenners die grote groepen melden; spullen of overlevenden zoeken komt later.)
 - **Omroepmast** (gebouwd in 0.32.0): zie hieronder (besluit 0.18.0).
 - **Commandeur:** een overlevende die anderen vanzelf opdrachten geeft (bijvoorbeeld kogels halen, bewakers verdelen).
 - Werkplekken uitbouwen (meer dan 2 per gebouw), en overlevenden die hout naar het vuur brengen.

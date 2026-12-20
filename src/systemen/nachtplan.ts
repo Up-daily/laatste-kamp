@@ -31,6 +31,11 @@ export function kantVan(dx: number, dy: number): Kant {
 }
 
 /** Het midden van een kant als hoek (radialen; rechts 0, onder een kwart slag). */
+/** Is dit een kant (0 tot en met 3)? Voor opgeslagen spellen. */
+export function isKant(x: unknown): x is Kant {
+  return x === 0 || x === 1 || x === 2 || x === 3;
+}
+
 export function hoekVan(kant: Kant): number {
   return (kant - 1) * (Math.PI / 2);
 }

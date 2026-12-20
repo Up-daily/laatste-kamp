@@ -42,6 +42,8 @@ export const GELADEN = [
   'radio',
   // Sinds 0.32.0: de omroepmast (bouwbord) en schroot (tweede rij vakjes).
   'omroepmast', 'schroot',
+  // Sinds 0.35.0: de verkenner (een kompas; bord Verkenners en het bordje van een overlevende).
+  'taak-verkennen',
 ] as const;
 
 /** Klaar voor later: ze staan in public/iconen/, maar worden nog niet geladen. */
@@ -49,7 +51,7 @@ export const LATER = [
   // Sinds 0.18.0 niet meer op de knoppen (alleen tekst): knop-held, knop-geluid, knop-muziek, knop-level.
   'knop-held', 'knop-geluid', 'knop-muziek', 'knop-level',
   'houweel', 'hamer', 'schep',
-  'taak-bewaken', 'taak-fakkels', 'taak-hakken', 'taak-looten', 'taak-verkennen',
+  'taak-bewaken', 'taak-fakkels', 'taak-hakken', 'taak-looten',
   'kogelriem', 'jas', 'laarzen', 'helm', 'verband',
 ] as const;
 
