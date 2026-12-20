@@ -3,7 +3,8 @@
 //
 // - Een wachter ziet zo ver als zijn toren kijkt (instellingen.uitkijktoren.zicht, verder op een heuvel).
 // - Maar alleen wat in het licht loopt: het kampvuur, de fakkels en de lantaarn van de held. In het donker ziet hij niets.
-// - Hij kijkt over muren en bomen heen (hij zit hoog).
+// - Hij kijkt over muren heen (hij zit hoog), maar niet in het bos: een zombie onder een boomkruin ziet hij niet, ook niet
+//   in het licht (sinds 0.33.0; de bladeren zitten ertussen).
 
 /** Een lichtje: waar, en hoe ver het licht reikt. */
 export interface Licht {
@@ -25,8 +26,11 @@ export function inHetLicht(x: number, y: number, lichten: readonly Licht[]): boo
   return false;
 }
 
-/** Ziet een van de wachters (x, y)? Alleen binnen zijn zicht, en alleen als het daar licht is. */
-export function gezien(x: number, y: number, kijkers: readonly Kijker[], lichten: readonly Licht[]): boolean {
+/**
+ * Ziet een van de wachters (x, y)? Alleen binnen zijn zicht, alleen als het daar licht is, en niet onder een boomkruin
+ * (`verstopt`: staat (x, y) onder een kruin? Zonder: geen bos).
+ */
+export function gezien(x: number, y: number, kijkers: readonly Kijker[], lichten: readonly Licht[], verstopt?: (x: number, y: number) => boolean): boolean {
   let binnen = false;
   for (const k of kijkers) {
     if ((x - k.x) ** 2 + (y - k.y) ** 2 <= k.zicht * k.zicht) {
@@ -34,5 +38,5 @@ export function gezien(x: number, y: number, kijkers: readonly Kijker[], lichten
       break;
     }
   }
-  return binnen && inHetLicht(x, y, lichten);
+  return binnen && inHetLicht(x, y, lichten) && !verstopt?.(x, y);
 }

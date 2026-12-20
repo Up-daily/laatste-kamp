@@ -29,6 +29,8 @@ export interface Tent extends VastDeel {
   /** Leven (sinds 0.24.0, voor herstellen; zombies vallen tenten nog niet aan). */
   leven: number;
   max: number;
+  /** Een houten hut (sinds 0.33.0): sterker, ander plaatje, evenveel slaapplekken. */
+  hut?: boolean;
 }
 
 export class Tenten {
@@ -76,11 +78,34 @@ export class Tenten {
     return omwegVan(this.lijst, p, doel, straal) ?? omwegVan(this.ook(), p, doel, straal) ?? omwegVan(this.ookMeer(), p, doel, straal) ?? doel;
   }
 
-  /** Een nieuwe tent (B6, gemaakt van lappen), met het midden van de tent zelf op (x, y). */
-  nieuw(x: number, y: number, hoek = 0): Tent {
-    const tent = this.maak(x, y, false, hoek);
+  /** Een nieuwe tent (B6, gemaakt van lappen), met het midden van de tent zelf op (x, y). Sinds 0.33.0 ook een hut. */
+  nieuw(x: number, y: number, hoek = 0, hut = false): Tent {
+    const tent = this.maak(x, y, false, hoek, hut);
     this.lijst.push(tent);
     return tent;
+  }
+
+  /** De tent met zijn midden op (x, y) (sinds 0.33.0, voor een hut die over een tent gebouwd wordt), of null. */
+  op(x: number, y: number): Tent | null {
+    return this.lijst.find((t) => Math.abs(t.x - x) < 1 && Math.abs(t.y - y) < 1) ?? null;
+  }
+
+  /**
+   * Een tent wordt een houten hut (sinds 0.33.0): een ander plaatje en meer leven (de schade blijft: evenveel minder
+   * leven), evenveel slaapplekken. Wie erin slaapt, blijft erin slapen. Niet de eigen tent.
+   */
+  wordHut(t: Tent): void {
+    if (t.hut || t.eigen || !this.lijst.includes(t)) return;
+    const oud = t.beeld.beeld;
+    const nieuw = uiterlijk.tent(this.scene, t.draai.hoek, true);
+    nieuw.beeld.setPosition(oud.x, oud.y).setRotation(oud.rotation).setDepth(oud.depth);
+    oud.destroy();
+    t.beeld = nieuw;
+    t.hut = true;
+    t.slaapplekken = instellingen.hut.slaapplekken;
+    const max = instellingen.herstel.hutLeven;
+    t.leven = Math.min(max, Math.max(1, t.leven + (max - t.max)));
+    t.max = max;
   }
 
   /** Een tent die je kunt weghalen (niet de eigen tent) binnen `bereik` van p, of null. */
@@ -97,7 +122,7 @@ export class Tenten {
 
   /** Opslaan (sinds 0.25.0): alle tenten (ook de eigen tent, voor zijn leven), in volgorde. */
   bewaar(): BewaardeTent[] {
-    return this.lijst.map((t) => ({ x: t.x, y: t.y, hoek: t.draai.hoek, eigen: t.eigen, leven: t.leven }));
+    return this.lijst.map((t) => ({ x: t.x, y: t.y, hoek: t.draai.hoek, eigen: t.eigen, leven: t.leven, ...(t.hut ? { hut: true } : {}) }));
   }
 
   /**
@@ -108,7 +133,7 @@ export class Tenten {
     this.ruimOp();
     const eigen = this.lijst.find((t) => t.eigen);
     return lijst.map((s) => {
-      const t = s.eigen && eigen ? eigen : this.nieuw(s.x, s.y, s.hoek);
+      const t = s.eigen && eigen ? eigen : this.nieuw(s.x, s.y, s.hoek, !!s.hut);
       t.leven = Math.min(t.max, Math.max(1, s.leven));
       return t;
     });
@@ -123,11 +148,11 @@ export class Tenten {
     }
   }
 
-  private maak(x: number, y: number, eigen: boolean, hoek = 0): Tent {
+  private maak(x: number, y: number, eigen: boolean, hoek = 0, hut = false): Tent {
     const { ingangStrook } = instellingen.tent;
     // Sinds 0.28.0: de maat uit gebouwMaten (1 x 1 vakje); diep naar de ingang, breed langs de voorkant.
     const { diep: breedte, breed: hoogte } = maatVan('tent');
-    const beeld = uiterlijk.tent(this.scene, hoek);
+    const beeld = uiterlijk.tent(this.scene, hoek, hut);
     beeld.beeld.setPosition(x, y).setRotation(hoek).setDepth(this.diepte);
     const draai: Gedraaid = { cx: x, cy: y, hoek, lax: -breedte / 2, lay: -hoogte / 2, lbx: breedte / 2 + ingangStrook, lby: hoogte / 2 };
     const omtrek = omhulsel(draai);
@@ -137,11 +162,12 @@ export class Tenten {
       ...omtrek,
       draai,
       vastLbx: breedte / 2,
-      slaapplekken: eigen ? 1 : instellingen.tent.slaapplekken,
+      slaapplekken: eigen ? 1 : hut ? instellingen.hut.slaapplekken : instellingen.tent.slaapplekken,
       eigen,
       beeld,
-      leven: instellingen.herstel.tentLeven,
-      max: instellingen.herstel.tentLeven,
+      leven: hut ? instellingen.herstel.hutLeven : instellingen.herstel.tentLeven,
+      max: hut ? instellingen.herstel.hutLeven : instellingen.herstel.tentLeven,
+      ...(hut ? { hut: true } : {}),
     };
     return tent;
   }

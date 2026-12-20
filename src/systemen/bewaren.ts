@@ -64,6 +64,10 @@ export interface BewaardStuk {
   steenNodig?: number;
   steen?: number;
   steenVoorraad?: number;
+  /** Een houten stuk muur dat van steen wordt (sinds 0.33.0): zoveel steen nodig, zoveel ligt er al. */
+  ombouw?: { nodig: number; steen: number };
+  /** De tekening van een hut over een bestaande tent (sinds 0.33.0): als hij af is, wordt die tent een hut. */
+  tentOmbouw?: boolean;
 }
 
 export interface BewaardeTent {
@@ -72,6 +76,8 @@ export interface BewaardeTent {
   hoek: number;
   eigen: boolean;
   leven: number;
+  /** Een houten hut (sinds 0.33.0). */
+  hut?: boolean;
 }
 
 export interface BewaardeOverlevende {

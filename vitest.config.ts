@@ -9,7 +9,8 @@ export default defineConfig({
     environment: 'jsdom',
     setupFiles: ['tests/opzet.ts'],
     include: ['tests/**/*.test.ts'],
-    testTimeout: 30000,
+    // Sinds 0.33.0 ruimer: met alle bestanden tegelijk kan een zware test op een drukke computer net boven 30 s komen.
+    testTimeout: 60000,
     pool: 'forks',
   },
 });

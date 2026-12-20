@@ -202,7 +202,8 @@ export class Taken {
       case 'looten':
         return this.w.lichamen.lijst.includes(s.lichaam);
       case 'bouwen':
-        return !s.plan.af && this.w.bouw.lijst.includes(s.plan);
+        // (Een houten stuk dat van steen wordt, sinds 0.33.0, is al af maar heeft nog steen nodig.)
+        return (!s.plan.af || !!s.plan.ombouw) && this.w.bouw.lijst.includes(s.plan);
       case 'herstellen':
         return this.w.herstellen.nodig(s.doel) > 0;
       case 'bijlHalen':
@@ -407,9 +408,10 @@ export class Taken {
 
   /** Zoveel hout (of lappen) heeft deze tekening nog nodig. Een tent rekent zijn lappen als hout (zie stofVan). */
   private heeftNodig(b: Bouwwerk, stof: 'hout' | 'lappen' | 'steen'): number {
+    // Steen: ook voor een houten stuk dat van steen wordt (sinds 0.33.0; dat is al af).
+    if (stof === 'steen') return this.w.bouw.steenTekort(b);
     // Een muurtoren (sinds 0.29.0) kan pas gebouwd worden als het stuk muur eronder af is.
     if (b.af || !this.w.bouw.bouwbaar(b)) return 0;
-    if (stof === 'steen') return (b.steenNodig ?? 0) - (b.steen ?? 0);
     if (stofVan(b.soort) === 'lappen') return stof === 'lappen' ? b.nodig - b.hout : 0;
     return stof === 'hout' ? b.nodig - b.hout : b.lappenNodig - b.lappen;
   }
@@ -430,7 +432,7 @@ export class Taken {
     let beste: Bouwwerk | null = null;
     let afstand = Infinity;
     for (const b of this.w.bouw.lijst) {
-      if (b.af || o.overslaan.has(b) || this.heeftNodig(b, stof) - this.onderweg(b, stof, o) <= 0) continue;
+      if ((b.af && !b.ombouw) || o.overslaan.has(b) || this.heeftNodig(b, stof) - this.onderweg(b, stof, o) <= 0) continue;
       const d = (b.x - bij.x) ** 2 + (b.y - bij.y) ** 2;
       if (d < afstand) {
         afstand = d;

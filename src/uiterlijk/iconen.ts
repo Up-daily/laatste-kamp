@@ -28,6 +28,8 @@ export const GELADEN = [
   // Sinds 0.26.0: steen (in de tweede rij vakjes).
   'steen',
   'tent', 'opslag', 'proviand', 'muur', 'wapenkamer', 'poort', 'fakkel',
+  // Sinds 0.33.0: de houten hut (bouwbord en tekening).
+  'hut',
   // Sinds 0.21.0: de taakgebouwen op het bouwbord.
   'houthakkershut', 'werkplaats', 'barak', 'verzamelpost',
   'mes', 'hakbijl',
@@ -46,7 +48,6 @@ export const GELADEN = [
 export const LATER = [
   // Sinds 0.18.0 niet meer op de knoppen (alleen tekst): knop-held, knop-geluid, knop-muziek, knop-level.
   'knop-held', 'knop-geluid', 'knop-muziek', 'knop-level',
-  'hut',
   'houweel', 'hamer', 'schep',
   'taak-bewaken', 'taak-fakkels', 'taak-hakken', 'taak-looten', 'taak-verkennen',
   'kogelriem', 'jas', 'laarzen', 'helm', 'verband',

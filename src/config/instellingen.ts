@@ -326,6 +326,7 @@ export const instellingen = {
    */
   gebouwMaten: {
     tent: { breed: 1, diep: 1 },
+    hut: { breed: 1, diep: 1 }, //           sinds 0.33.0: een houten slaaphut, zo groot als een tent
     kist: { breed: 1, diep: 1 }, //          de proviandkist
     proviand: { breed: 2, diep: 1 }, //      de proviandhut
     uitkijktoren: { breed: 1, diep: 1 },
@@ -353,6 +354,16 @@ export const instellingen = {
     eigenPlek: { dx: -130, dy: -20 }, // waar je eigen tent staat, gezien vanaf het kampvuur
     slaapplekken: 2, //    zoveel overlevenden slapen in een nieuwe tent (de eigen tent: alleen de held)
     ingangStrook: 22, //   zo breed is de strook vóór de ingang (rechts): vrij om te lopen, niet om te bouwen
+  },
+
+  /**
+   * Een houten hut (sinds 0.33.0): een slaapplek zoals een tent, maar van hout en sterker. Je bouwt er een via het
+   * bouwbord, of je maakt een tent om tot hut (tik op de tent). Je eigen tent blijft een tent. Leven: herstel.hutLeven.
+   */
+  hut: {
+    hout: 14, //         een nieuwe hut (via het bouwbord) kost zoveel hout
+    ombouwHout: 10, //   een tent ombouwen tot hut kost zoveel hout (het doek van de tent gaat over het dak)
+    slaapplekken: 2, //  zoveel overlevenden slapen erin (net als in een tent)
   },
 
   /**
@@ -576,6 +587,9 @@ export const instellingen = {
     muurSteen: 6, //         een stuk stenen muur kost zoveel steen
     muurHout: 2, //          en zoveel hout (balken), en net als elk stuk muur 1 lap
     muurLeven: 300, //       zoveel leven heeft een stuk stenen muur (houten muur: 120)
+    // Een houten muur ombouwen tot steen (sinds 0.33.0): het hout en de lap zitten er al in, dus alleen het verschil
+    // met een nieuw stenen stuk (de steen). Het houten stuk blijft staan tot de steen er ligt.
+    ombouwSteen: 6, //       zoveel steen per stuk
   },
 
   /**
@@ -833,6 +847,7 @@ export const instellingen = {
     tentStammen: 2,
     kistStammen: 2,
     tentLeven: 100, //     zoveel leven heeft een tent (zombies vallen tenten nog niet aan; testmenu "Alles beschadigen")
+    hutLeven: 250, //      zoveel leven heeft een houten hut (sinds 0.33.0)
     proviandLeven: 100, // en de proviand (kist of hut)
     levenSeconden: 3, //   een tik op een bouwwerk overdag of in de bouwstand: zo lang blijft zijn leven zichtbaar
     flitsSeconden: 0.15, // zo lang licht een bouwwerk op als er een stam in gaat

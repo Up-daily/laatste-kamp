@@ -164,6 +164,10 @@ export const teksten = {
     knop: 'Bouwen',
     kop: 'Bouwen',
     tent: 'Tent',
+    /** Sinds 0.33.0: de houten hut, en de keuzes "ombouwen" (een tent tot hut, een houten muur tot steen). */
+    hut: 'Hut',
+    maakHut: 'Maak een houten hut',
+    maakSteen: 'Maak van steen',
     opslag: 'Opslag',
     muur: 'Muur',
     proviandhut: 'Proviandhut',
@@ -299,6 +303,8 @@ export const teksten = {
     heldBijnaDood: 'Held bijna dood',
     zombieSchadeUit: 'Zombie-schade uit',
     zombieSchadeAan: 'Zombie-schade aan',
+    pijltjesAlle: 'Pijltjes: alle zombies',
+    pijltjesGemeld: 'Pijltjes: alleen gemeld',
     nachtKlaar: 'Nacht klaar',
     springNaarNacht: (nummer: number) => `Spring naar nacht ${nummer}`,
     /** B7: meteen de ochtend van die dag, met een tent (de overlevenden staan er meteen). */

@@ -409,6 +409,14 @@ export class SpelScene extends Phaser.Scene {
     this.bouw.magProviandhut = () => this.proviand.soort === 'kist';
     // B6: een tent van lappen die af is, wordt een echte tent; een weggehaalde tent-tekening geeft de lappen terug.
     this.bouw.tentAf = (x, y, hoek) => this.tenten.nieuw(x, y, hoek);
+    // Een houten hut (sinds 0.33.0): nieuw, of een tent die een hut wordt (wie erin sliep, blijft erin slapen).
+    this.bouw.hutAf = (x, y, hoek, overTent) => {
+      const tent = overTent ? this.tenten.op(x, y) : null;
+      if (tent && !tent.eigen) {
+        this.tenten.wordHut(tent);
+        this.herstellen.toon(tent);
+      } else this.tenten.nieuw(x, y, hoek, true);
+    };
     this.bouw.lappenTerug = (aantal) => this.geefLappenAanKamp(aantal, this.held);
     // De tenten zijn vast: de held en zombies lopen er omheen (sinds 0.11.0).
     this.held.tenten = this.tenten;
@@ -933,7 +941,10 @@ export class SpelScene extends Phaser.Scene {
     const h = this.held;
     const loop = Math.atan2(besturing.y, besturing.x);
     return this.bouw.lijst.some((b) => {
-      if (b.af || (b.hout >= b.nodig && (b.steen ?? 0) >= (b.steenNodig ?? 0)) || b.soort === 'tent') return false;
+      if (b.soort === 'tent') return false;
+      // (Sinds 0.33.0 kan ook een houten stuk dat af is nog steen nodig hebben: het wordt van steen.)
+      const steen = this.bouw.steenTekort(b);
+      if (b.af ? steen <= 0 : b.hout >= b.nodig && steen <= 0) return false;
       if (Math.hypot(b.x - h.x, b.y - h.y) > opWegAfstand) return false;
       const naar = Math.atan2(b.y - h.y, b.x - h.x);
       return Math.abs(Phaser.Math.Angle.Wrap(naar - loop)) < Phaser.Math.DegToRad(opWegHoek);
@@ -1348,11 +1359,18 @@ export class SpelScene extends Phaser.Scene {
   /** Een tent die af is afbreken (sinds 0.12.1): de helft van de lappen komt terug (naar beneden afgerond). */
   tentAfbreken(t: Tent): void {
     if (t.eigen) return;
+    // Stond er een hut over deze tent getekend (sinds 0.33.0)? Die gaat mee (het hout dat er lag, komt terug).
+    const hut = this.bouw.hutOver(t);
+    if (hut) this.bouw.weg(hut);
     this.tenten.weg(t);
     // Wie erin sliep, zoekt een andere vrije plek; anders vertrekt hij (B7).
     const vertrokken = this.overlevenden.tentWeg(t);
     if (vertrokken > 0) this.events.emit(OVERLEVENDEN_WEG, vertrokken);
-    this.geefLappenAanKamp(Math.floor(instellingen.lappen.perTent / 2), t);
+    // Een houten hut (sinds 0.33.0) geeft de helft van het hout terug (stammen op de grond), een tent de helft van de lappen.
+    if (t.hut) {
+      const stammen = Math.floor((instellingen.hut.hout * instellingen.bouwen.afbreekTerug) / instellingen.dragen.houtPerStam);
+      if (stammen > 0) this.stammen.strooi(t.x, t.y, stammen);
+    } else this.geefLappenAanKamp(Math.floor(instellingen.lappen.perTent / 2), t);
   }
 
   /** Testmenu (B5): lappen erbij, in de handen van de held (wat hij niet zelf draagt, neemt hij mee voor de opslag). */
@@ -1481,6 +1499,8 @@ export class SpelScene extends Phaser.Scene {
   /** Wachters met een radio (sinds 0.31.0, deel F): af en toe rondkijken (niet elk beeld). */
   private kijkKlok = 0;
   private readonly kijkers: Kijker[] = [];
+  /** Staat (x, y) onder een boomkruin? (vast, zodat er niet elke keer een nieuwe functie gemaakt wordt) */
+  private readonly onderKruin = (x: number, y: number): boolean => this.bos.onderKruin(x, y);
   private readonly uitkijkLichten: Licht[] = [];
   private readonly uitkijkPool: Licht[] = [];
 
@@ -1518,9 +1538,11 @@ export class SpelScene extends Phaser.Scene {
     zet(this.vuur.x, this.vuur.y, this.vuurLichtStraal());
     for (const f of this.bouw.lichten) zet(f.x, f.y, instellingen.fakkel.licht);
     if (this.held.lantaarn) zet(this.held.x, this.held.y, this.held.levend ? this.held.licht : this.held.licht * 0.6);
+    // Niet in het bos (sinds 0.33.0): onder een boomkruin ziet een wachter niets, ook niet in het licht.
+    const verstopt = this.onderKruin;
     for (const z of this.zombies.lijst) {
       if (!z.actief || z.gemeld || z.vluchtend) continue;
-      if (gezien(z.x, z.y, kijkers, lichten)) z.gemeld = true;
+      if (gezien(z.x, z.y, kijkers, lichten, verstopt)) z.gemeld = true;
     }
   }
 

@@ -10,6 +10,19 @@ export interface Nieuws {
 
 export const nieuws: readonly Nieuws[] = [
   {
+    versie: '0.33.0',
+    nl: [
+      'Nieuw: tik overdag op een tent en kies "Maak een houten hut". Een hut is sterker. Je kunt ook meteen een hut bouwen.',
+      'Nieuw: tik in de bouwstand (muur) op een houten muur en kies "Maak van steen". Het hout blijft staan tot de steen er ligt.',
+      'Een wachter ziet geen zombies onder de bomen, ook niet in het licht.',
+    ],
+    en: [
+      'New: tap a tent during the day and choose "Build a wooden hut". A hut is sturdier. You can also build a hut straight away.',
+      'New: in build mode (wall), tap a wooden wall and choose "Rebuild in stone". The wood stays up until the stone is in.',
+      'A lookout cannot see zombies under the trees, not even in the light.',
+    ],
+  },
+  {
     versie: '0.32.1',
     nl: ['Het spel start weer op de iPhone: het gebruikt nu veel minder geheugen.'],
     en: ['The game starts on iPhone again: it now uses much less memory.'],

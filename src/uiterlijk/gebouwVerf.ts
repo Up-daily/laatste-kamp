@@ -18,6 +18,7 @@ export const VERF = 3;
 
 export type GeschilderdSoort =
   | 'tent'
+  | 'hut'
   | 'kist'
   | 'proviand'
   | 'uitkijktoren'
@@ -424,6 +425,50 @@ function tent(d: Doek, g: Vak): void {
   omlijn(d, flap, 1);
   omlijn(d, lijf, 1.6);
   korrel(d, lijf, 90);
+}
+
+/**
+ * Een houten slaaphut (sinds 0.33.0), 1 x 1 vakje zoals de tent: een blokhut met een plankendak (de nok van achter naar
+ * voor), op de hoeken de koppen van de stammen, een lap van de oude tent over het dak en de deur aan de voorkant.
+ */
+function hut(d: Doek, g: Vak): void {
+  const { x0, x1, y0, y1 } = g;
+  const yA = y0 + 3;
+  const yB = y1 - 3;
+  const dak = rechthoek(x0 + 1, yA, x1 - 1, yB);
+  slagschaduw(d, dak, 8);
+  const tinten = [mix(T(palet.hout), PAPIER, 0.1), mix(T(palet.hout), T(palet.aarde), 0.25), T(palet.hout), mix(T(palet.roest), T(palet.hout), 0.6)];
+  dakvlak(d, rechthoek(x0 + 1, yA, x1 - 1, 0), 'y-', 'y', 6, tinten, 0.66);
+  dakvlak(d, rechthoek(x0 + 1, 0, x1 - 1, yB), 'y+', 'y', 6, tinten, 0.66);
+  // Een lap van de oude tent over het dak (tegen de regen).
+  const doek = mix(PAPIER, T(palet.aarde), 0.35);
+  const lap: P[] = [
+    [x0 + 7, yA + 4],
+    [x0 + 25, yA + 2],
+    [x0 + 26, -2],
+    [x0 + 8, -1],
+  ];
+  vul(d, lap, css(doek));
+  streken(d, lap, doek, 6, 4);
+  belicht(d, lap, normaal('y-', 0.66));
+  omlijn(d, lap, 0.9);
+  // De nok: een zware balk die er voor en achter iets uitsteekt.
+  lijn(d, [[x0 - 1, 0], [x1 + 1, 0]], 3.2, css(mix(T(palet.hout), ZWART, 0.3)));
+  lijn(d, [[x0, -0.7], [x1, -0.7]], 0.8, css(PAPIER, 0.25));
+  // De koppen van de stammen op de hoeken.
+  for (const [x, y] of [
+    [x0 + 1, yA],
+    [x1 - 1, yA],
+    [x0 + 1, yB],
+    [x1 - 1, yB],
+  ] as P[]) {
+    const kop = ovaal(x, y, 2.6, 2.6, 8);
+    vul(d, kop, css(mix(T(palet.bot), T(palet.hout), 0.4)));
+    omlijn(d, kop, 0.7);
+  }
+  ingang(d, x1 - 1, 0, 16);
+  omlijn(d, dak, 1.6);
+  korrel(d, dak, 100);
 }
 
 function kist(d: Doek, g: Vak): void {
@@ -941,6 +986,7 @@ function barak(d: Doek, g: Vak): void {
 
 const SCHILDERS: Record<GeschilderdSoort, (d: Doek, g: Vak) => void> = {
   tent,
+  hut,
   kist,
   proviand: proviandhut,
   uitkijktoren,
@@ -956,6 +1002,7 @@ const SCHILDERS: Record<GeschilderdSoort, (d: Doek, g: Vak) => void> = {
 
 const ZAAD: Record<GeschilderdSoort, number> = {
   tent: 11,
+  hut: 127,
   kist: 23,
   proviand: 37,
   uitkijktoren: 41,
@@ -971,7 +1018,7 @@ const ZAAD: Record<GeschilderdSoort, number> = {
 
 /** De vrije strook vóór de ingang van een soort (de uitkijktoren en de opslag hebben er geen). */
 function strookVan(soort: GeschilderdSoort): number {
-  if (soort === 'tent') return instellingen.tent.ingangStrook;
+  if (soort === 'tent' || soort === 'hut') return instellingen.tent.ingangStrook;
   if (soort === 'kist' || soort === 'proviand') return instellingen.proviand.ingangStrook;
   if (soort === 'wapenkamer') return instellingen.wapenkamer.ingangStrook;
   if (soort === 'opslag' || soort === 'uitkijktoren' || soort === 'muurtoren' || soort === 'omroepmast') return 0;

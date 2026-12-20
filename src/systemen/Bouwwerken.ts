@@ -46,13 +46,13 @@ import { landschap, BERG, RIVIER } from './landschap';
 import { maatVan } from './gebouwMaat';
 import type { GeschilderdSoort } from '../uiterlijk/gebouwVerf';
 
-export type BouwSoort = 'muur' | 'opslag' | 'tent' | 'proviand' | HuisSoort | 'fakkel' | 'brug' | 'muurtoren' | 'uitkijktoren';
+export type BouwSoort = 'muur' | 'opslag' | 'tent' | 'hut' | 'proviand' | HuisSoort | 'fakkel' | 'brug' | 'muurtoren' | 'uitkijktoren';
 /**
  * Een gebouw dat je als geheel neerzet (geen muur). 'proviand' is de proviandhut (sinds 0.15.0), 'wapenkamer' sinds
  * 0.18.0, 'fakkel' (een losse fakkel, klein) sinds 0.19.0, de taakgebouwen sinds 0.21.0, de uitkijktoren sinds 0.29.0.
  * (De muurtoren is geen gebouw dat je sleept: die zet je met een tik op een stuk muur, zie plaatsMuurtoren.)
  */
-export type GebouwSoort = 'opslag' | 'tent' | 'proviand' | HuisSoort | 'fakkel' | 'brug' | 'uitkijktoren';
+export type GebouwSoort = 'opslag' | 'tent' | 'hut' | 'proviand' | HuisSoort | 'fakkel' | 'brug' | 'uitkijktoren';
 
 /**
  * Licht van een fakkel (sinds 0.19.0): een losse fakkel (`los`, die zombies kapotslaan) of een fakkel op een stuk
@@ -75,7 +75,8 @@ export type Wapenvoorraad = 'kogels' | 'pistolen' | 'bijlen' | 'radios';
  * opslag, een hekje waar je doorheen loopt). De ingang is de rechterkant van het gebouw in zijn eigen assenstelsel.
  */
 export function strookVan(soort: BouwSoort): number {
-  if (soort === 'tent') return instellingen.tent.ingangStrook;
+  // (Een houten hut, sinds 0.33.0, heeft dezelfde ingang als een tent.)
+  if (soort === 'tent' || soort === 'hut') return instellingen.tent.ingangStrook;
   if (soort === 'proviand') return instellingen.proviand.ingangStrook;
   if (soort === 'wapenkamer') return instellingen.wapenkamer.ingangStrook;
   if (isTaak(soort)) return instellingen.taken.ingangStrook;
@@ -184,6 +185,13 @@ export interface Bouwwerk extends Vorm {
   lapStapel?: Phaser.GameObjects.Image[];
   /** Muurtoren (sinds 0.29.0): het stuk muur waar hij op staat (midden op het stuk, in dezelfde hoek). */
   drager?: Bouwwerk;
+  /**
+   * Een houten stuk muur dat van steen wordt (sinds 0.33.0): zoveel steen is nodig, zoveel ligt er al, en het stenen
+   * plaatje dat over het hout groeit. Het houten stuk blijft af (en houdt iedereen tegen) tot alle steen er ligt.
+   */
+  ombouw?: { nodig: number; steen: number; beeld: Phaser.GameObjects.Image | null };
+  /** Een hut-tekening precies over een bestaande tent (sinds 0.33.0): als hij af is, wordt die tent een hut. */
+  tentOmbouw?: boolean;
 }
 
 /** Afstand van p tot het lijnstuk a-b, en het dichtstbijzijnde punt erop. */
@@ -342,6 +350,11 @@ export class Bouwwerken implements VerschijnVerbod {
   tentAf: (x: number, y: number, hoek: number) => void = () => {};
   /** Een proviandhut is af (sinds 0.15.0): SpelScene laat de proviand verhuizen. */
   proviandAf: (x: number, y: number, hoek: number) => void = () => {};
+  /**
+   * Een houten hut is af (sinds 0.33.0): maak hier een hut (midden van de hut zelf, in deze hoek). `overTent`: hij is
+   * over een bestaande tent gebouwd; die tent wordt dan een hut.
+   */
+  hutAf: (x: number, y: number, hoek: number, overTent: boolean) => void = () => {};
   /** Mag er een proviandhut komen (is de proviand nog een kist)? SpelScene vult dit in. */
   magProviandhut: () => boolean = () => true;
   /** Lappen die terugkomen (een tent-tekening weghalen): terug in de handen van de held. */
@@ -421,9 +434,16 @@ export class Bouwwerken implements VerschijnVerbod {
     return (b.steenVoorraad ?? 0) >= instellingen.steen.opslag;
   }
 
-  /** Is er een stenen muur getekend die nog steen nodig heeft? */
+  /** Is er een stenen muur getekend die nog steen nodig heeft (sinds 0.33.0 ook een houten muur die van steen wordt)? */
   get steenNodig(): boolean {
-    return this.lijst.some((b) => !b.af && (b.steen ?? 0) < (b.steenNodig ?? 0));
+    return this.lijst.some((b) => this.steenTekort(b) > 0);
+  }
+
+  /** Zoveel steen heeft dit bouwwerk nog nodig: een stenen tekening, of (sinds 0.33.0) een houten stuk dat van steen wordt. */
+  steenTekort(b: Bouwwerk): number {
+    if (b.ombouw) return b.ombouw.nodig - b.ombouw.steen;
+    if (b.af || !this.bouwbaar(b)) return 0;
+    return (b.steenNodig ?? 0) - (b.steen ?? 0);
   }
 
   /** Eén blok steen in de opslag leggen (sinds 0.26.0). */
@@ -460,6 +480,20 @@ export class Bouwwerken implements VerschijnVerbod {
 
   /** Eén blok steen naar een stenen muur (sinds 0.26.0): het vliegt erheen en het stuk groeit. */
   legSteen(b: Bouwwerk, van: Punt): void {
+    // Een houten stuk dat van steen wordt (sinds 0.33.0): het stenen plaatje groeit over het hout heen.
+    const o = b.ombouw;
+    if (o) {
+      if (o.steen === 0) b.vanB = Math.hypot(van.x - b.bx, van.y - b.by) < Math.hypot(van.x - b.ax, van.y - b.ay);
+      o.steen = Math.min(o.nodig, o.steen + 1);
+      const doel = totLijn(van.x, van.y, b.ax, b.ay, b.bx, b.by);
+      this.vlieg(van, doel, () => {
+        if (!this.lijst.includes(b) || b.ombouw !== o) return;
+        geluid.speel('houtLeggen', doel);
+        if (o.steen >= o.nodig) this.ombouwAf(b);
+        else this.toonVoortgang(b);
+      }, true);
+      return;
+    }
     if (b.soort === 'muur' && b.hout === 0 && !(b.steen ?? 0)) b.vanB = Math.hypot(van.x - b.bx, van.y - b.by) < Math.hypot(van.x - b.ax, van.y - b.ay);
     b.steen = Math.min(b.steenNodig ?? 0, (b.steen ?? 0) + 1);
     const doel = totLijn(van.x, van.y, b.ax, b.ay, b.bx, b.by);
@@ -1137,7 +1171,7 @@ export class Bouwwerken implements VerschijnVerbod {
    * ingang)? Null als je er gewoon doorheen loopt (opslag, fakkel, brug): dan kan er geen smal gat ontstaan.
    */
   vastRechts(soort: GebouwSoort | BouwSoort): number | null {
-    if (soort === 'tent' || soort === 'proviand' || isHuis(soort)) return maatVan(soort).diep / 2;
+    if (soort === 'tent' || soort === 'hut' || soort === 'proviand' || isHuis(soort)) return maatVan(soort).diep / 2;
     return null;
   }
 
@@ -1402,6 +1436,8 @@ export class Bouwwerken implements VerschijnVerbod {
         s.steen = b.steen;
       }
       if (b.steenVoorraad) s.steenVoorraad = b.steenVoorraad;
+      if (b.ombouw) s.ombouw = { nodig: b.ombouw.nodig, steen: b.ombouw.steen };
+      if (b.tentOmbouw) s.tentOmbouw = true;
       return s;
     });
   }
@@ -1417,7 +1453,7 @@ export class Bouwwerken implements VerschijnVerbod {
    * verdwijnt niets); je kunt het zelf weghalen.
    */
   private metMaatVanNu(soort: BouwSoort, d: Gedraaid): Gedraaid {
-    if (soort === 'tent' || soort === 'proviand' || soort === 'opslag' || soort === 'uitkijktoren' || isHuis(soort)) return this.gebouwDraai(soort, d.cx / this.vakje, d.cy / this.vakje, d.hoek);
+    if (soort === 'tent' || soort === 'hut' || soort === 'proviand' || soort === 'opslag' || soort === 'uitkijktoren' || isHuis(soort)) return this.gebouwDraai(soort, d.cx / this.vakje, d.cy / this.vakje, d.hoek);
     return { ...d };
   }
 
@@ -1445,6 +1481,9 @@ export class Bouwwerken implements VerschijnVerbod {
         b.steen = s.steen ?? 0;
       }
       if (s.steenVoorraad) b.steenVoorraad = s.steenVoorraad;
+      // Sinds 0.33.0: een houten stuk dat van steen wordt, en een hut-tekening over een tent.
+      if (s.ombouw && b.af && b.soort === 'muur' && !b.stenen) this.zetOmbouw(b, s.ombouw.nodig, s.ombouw.steen);
+      if (s.tentOmbouw) this.overTent(b);
       if (s.groep !== undefined) {
         const groep = groepen.get(s.groep) ?? [];
         groepen.set(s.groep, groep);
@@ -1629,12 +1668,13 @@ export class Bouwwerken implements VerschijnVerbod {
     b.lappen = b.lappenNodig;
     if (b.stenen) b.steen = b.steenNodig;
     b.gratis = true;
-    if (b.soort === 'tent' || b.soort === 'proviand') {
+    if (b.soort === 'tent' || b.soort === 'proviand' || b.soort === 'hut') {
       this.lijst.splice(this.lijst.indexOf(b), 1);
       this.verwijderBeeld(b);
       const d = b.draai;
       if (!d) return;
       if (b.soort === 'tent') this.tentAf(d.cx, d.cy, d.hoek);
+      else if (b.soort === 'hut') this.hutAf(d.cx, d.cy, d.hoek, !!b.tentOmbouw);
       else this.proviandAf(d.cx, d.cy, d.hoek);
       return;
     }
@@ -1667,6 +1707,7 @@ export class Bouwwerken implements VerschijnVerbod {
     if (soort === 'proviand') return this.plaatsProviandhut(gx, gy, hoek);
     if (soort === 'wapenkamer') return this.wapenkamerGepland ? null : this.plaatsOpslag(gx, gy, hoek, 'wapenkamer');
     if (soort === 'omroepmast') return this.plaatsOmroepmast(gx, gy, hoek);
+    if (soort === 'hut') return this.plaatsHut(gx, gy, hoek);
     if (isTaak(soort)) return this.plaatsOpslag(gx, gy, hoek, soort);
     return soort === 'tent' ? this.plaatsTent(gx, gy, hoek) : this.plaatsOpslag(gx, gy, hoek);
   }
@@ -1906,6 +1947,111 @@ export class Bouwwerken implements VerschijnVerbod {
     this.toonVoortgang(b);
   }
 
+  /** Kan dit stuk muur van steen worden (sinds 0.33.0)? Een houten stuk dat af is, geen poort, en nog niet bezig. */
+  kanOmbouwen(b: Bouwwerk): boolean {
+    return b.soort === 'muur' && b.af && !b.stenen && !b.poort && !b.ombouw;
+  }
+
+  /** De stukken die van steen worden als je op dit stuk tikt: de hele muur die in één keer getrokken is (sinds 0.33.0). */
+  ombouwStukken(b: Bouwwerk): Bouwwerk[] {
+    return (b.groep ?? [b]).filter((s) => this.lijst.includes(s) && this.kanOmbouwen(s));
+  }
+
+  /**
+   * Een houten muur wordt van steen (sinds 0.33.0): over elk houten stuk van die muur (af, geen poort) komt een
+   * tekening. Het houten stuk blijft staan en houdt iedereen tegen tot al zijn steen er ligt (steen.ombouwSteen per
+   * stuk; het hout en de lap zitten er al in); dan is het een stenen stuk. Met "Direct bouwen" meteen af (gratis: geen
+   * steen terug bij afbreken). Geeft hoeveel stukken.
+   */
+  maakVanSteen(b: Bouwwerk): number {
+    const stukken = this.ombouwStukken(b);
+    for (const s of stukken) {
+      this.zetOmbouw(s, instellingen.steen.ombouwSteen, 0);
+      if (this.directBouwen && s.ombouw) {
+        s.gratis = true;
+        s.ombouw.steen = s.ombouw.nodig;
+        this.ombouwAf(s);
+      }
+    }
+    return stukken.length;
+  }
+
+  /** De tekening voor steen over een houten stuk leggen (ook bij laden), met het stenen plaatje dat meegroeit. */
+  private zetOmbouw(b: Bouwwerk, nodig: number, steen: number): void {
+    b.ombouw?.beeld?.destroy();
+    // Even groot als het houten plaatje (beide plaatjes zijn even groot): dezelfde plek, hoek en schaal.
+    const beeld = this.scene.add
+      .image(b.echt.x, b.echt.y, uiterlijk.steenMuurTextuur(this.scene))
+      .setRotation(b.echt.rotation)
+      .setScale(b.echt.scaleX, b.echt.scaleY)
+      .setDepth(this.diepte + 0.05);
+    b.ombouw = { nodig, steen: Math.min(nodig, steen), beeld };
+    this.toonVoortgang(b);
+  }
+
+  /** Alle steen ligt er (sinds 0.33.0): het houten stuk wordt een stenen stuk. De schade blijft (evenveel minder leven). */
+  private ombouwAf(b: Bouwwerk): void {
+    const o = b.ombouw;
+    if (!o) return;
+    o.beeld?.destroy();
+    b.ombouw = undefined;
+    const oudMax = b.max;
+    this.maakSteen(b, o.nodig);
+    b.steen = o.nodig;
+    b.max = instellingen.steen.muurLeven;
+    b.leven = Math.min(b.max, Math.max(1, b.leven + (b.max - oudMax)));
+    geluid.speel('stukAf', b);
+    this.toonVoortgang(b);
+    if (b.leven < b.max) this.naSchade(b);
+  }
+
+  /**
+   * De tekening voor steen weer weghalen (sinds 0.33.0, bij weghalen): het houten stuk blijft gewoon staan, de steen die
+   * er al lag komt terug (op de grond).
+   */
+  stopOmbouw(b: Bouwwerk): void {
+    const o = b.ombouw;
+    if (!o) return;
+    o.beeld?.destroy();
+    b.ombouw = undefined;
+    if (o.steen > 0) this.legSteenBlokken(b.x, b.y, o.steen);
+    this.toonVoortgang(b);
+  }
+
+  /**
+   * Een tent ombouwen tot houten hut (sinds 0.33.0): een tekening van de hut precies over de tent. De tent blijft
+   * staan (er wordt gewoon in geslapen) tot al het hout er ligt; dan wordt de tent een hut. Geeft de tekening, of null
+   * als er voor deze tent al een hut getekend staat.
+   */
+  ombouwTent(t: { x: number; y: number; draai: Gedraaid; eigen: boolean; hut?: boolean }): Bouwwerk | null {
+    // (Niet de eigen tent: die blijft een tent, ook bij game over. En een hut is al een hut.)
+    if (t.eigen || t.hut || this.hutOver(t)) return null;
+    const b = this.maak('hut', this.gebouwDraai('hut', t.x / this.vakje, t.y / this.vakje, t.draai.hoek), instellingen.hut.ombouwHout, 1);
+    this.overTent(b);
+    this.misschienMeteenAf(b);
+    return b;
+  }
+
+  /** De tekening van een hut over deze tent (sinds 0.33.0), of null. */
+  hutOver(t: { x: number; y: number }): Bouwwerk | null {
+    return this.lijst.find((b) => b.tentOmbouw && b.draai && Math.abs(b.draai.cx - t.x) < 1 && Math.abs(b.draai.cy - t.y) < 1) ?? null;
+  }
+
+  /** Een hut-tekening ligt over een tent (die even diep ligt): de tekening en de groeiende hut erboven. */
+  private overTent(b: Bouwwerk): void {
+    b.tentOmbouw = true;
+    b.plan.setDepth(this.diepte + 0.05);
+    b.echt.setDepth(this.diepte + 0.06);
+  }
+
+  /** Een houten hut als bouwtekening neerzetten (sinds 0.33.0), zoals een tent maar van hout. */
+  plaatsHut(gx: number, gy: number, hoek = 0): Bouwwerk | null {
+    if (!this.kanGebouw('hut', gx, gy, hoek)) return null;
+    const b = this.maak('hut', this.gebouwDraai('hut', gx, gy, hoek), instellingen.hut.hout, 1);
+    this.misschienMeteenAf(b);
+    return b;
+  }
+
   private maak(soort: BouwSoort, vorm: Vorm | Gedraaid, nodig: number, leven: number): Bouwwerk {
     const draai = 'cx' in vorm ? vorm : undefined;
     const v: Vorm = draai ? omhulsel(draai) : (vorm as Vorm);
@@ -1914,7 +2060,7 @@ export class Bouwwerken implements VerschijnVerbod {
     const plan = uiterlijk.bouwStuk(this.scene, soort, 'plan').setDepth(this.diepte + 0.2);
     // Sinds 0.28.0 zijn de gebouwen geschilderd (gebouwVerf.ts): het echte plaatje groeit mee met het hout (of de
     // lappen) en ligt met zijn draaipunt op het midden van het gebouw zelf (zonder de strook).
-    const geschilderd = draai && (soort === 'tent' || soort === 'proviand' || soort === 'opslag' || soort === 'muurtoren' || soort === 'uitkijktoren' || isHuis(soort));
+    const geschilderd = draai && (soort === 'tent' || soort === 'hut' || soort === 'proviand' || soort === 'opslag' || soort === 'muurtoren' || soort === 'uitkijktoren' || isHuis(soort));
     const echt = (
       geschilderd && draai
         ? uiterlijk.gebouw(this.scene, soort as GeschilderdSoort, draai.hoek)
@@ -2008,7 +2154,15 @@ export class Bouwwerken implements VerschijnVerbod {
     // Een losse fakkel is klein: hij staat er pas als hij af is (geen groeiend plaatje).
     if (b.soort === 'fakkel') b.echt.setVisible(b.af);
     else b.echt.setVisible(deel > 0).setCrop(b.vanB ? w * (1 - deel) : 0, 0, w * deel, b.echt.height);
-    b.plan.setVisible(!b.af);
+    // Een houten stuk dat van steen wordt (sinds 0.33.0): de tekening erover, en het stenen plaatje groeit mee.
+    const o = b.ombouw;
+    // (Lichter dan een gewone tekening: het houten stuk staat er nog, en dat moet je blijven zien.)
+    b.plan.setVisible(!b.af || !!o).setAlpha(o ? 0.5 : 1);
+    if (o?.beeld) {
+      const ow = o.beeld.width;
+      const od = o.nodig > 0 ? o.steen / o.nodig : 1;
+      o.beeld.setVisible(od > 0).setCrop(b.vanB ? ow * (1 - od) : 0, 0, ow * od, o.beeld.height);
+    }
     b.voorkant?.teken?.setVisible(!b.af);
     b.voorkant?.pijl?.setVisible(!b.af);
     b.drempel?.setVisible(b.af);
@@ -2162,11 +2316,15 @@ export class Bouwwerken implements VerschijnVerbod {
     let beste: Bouwwerk | null = null;
     let afstand = bereik;
     for (const b of this.lijst) {
-      if (b.af || !this.bouwbaar(b)) continue;
-      // Sinds 0.19.0 kan een bouwwerk van hout ook lappen nodig hebben (muur, losse fakkel).
-      const nodig =
-        stof === 'steen' ? (b.steen ?? 0) < (b.steenNodig ?? 0) : stof === stofVan(b.soort) ? b.hout < b.nodig : stof === 'lappen' && b.lappen < b.lappenNodig;
-      if (!nodig) continue;
+      // Steen (sinds 0.33.0 ook voor een houten stuk dat van steen wordt, en dat is al af).
+      if (stof === 'steen') {
+        if (this.steenTekort(b) <= 0) continue;
+      } else {
+        if (b.af || !this.bouwbaar(b)) continue;
+        // Sinds 0.19.0 kan een bouwwerk van hout ook lappen nodig hebben (muur, losse fakkel).
+        const nodig = stof === stofVan(b.soort) ? b.hout < b.nodig : stof === 'lappen' && b.lappen < b.lappenNodig;
+        if (!nodig) continue;
+      }
       const d = this.afstandTot(b, p);
       if (d <= afstand) {
         afstand = d;
@@ -2200,13 +2358,15 @@ export class Bouwwerken implements VerschijnVerbod {
     this.vlieg(van, doel, () => {
       if (!this.lijst.includes(b)) return;
       geluid.speel('houtLeggen', doel);
-      if (b.hout >= b.nodig && !b.af && b.soort === 'proviand') {
-        // Een proviandhut is af: de echte proviand verhuist erheen (de tekening verdwijnt).
+      if (b.hout >= b.nodig && !b.af && (b.soort === 'proviand' || b.soort === 'hut')) {
+        // Een proviandhut is af: de echte proviand verhuist erheen (de tekening verdwijnt). Een houten hut (sinds
+        // 0.33.0) wordt een slaapplek, net als een tent.
         geluid.speel('stukAf', doel);
         this.lijst.splice(this.lijst.indexOf(b), 1);
         this.verwijderBeeld(b);
         const d = b.draai;
-        if (d) this.proviandAf(d.cx, d.cy, d.hoek);
+        if (d && b.soort === 'hut') this.hutAf(d.cx, d.cy, d.hoek, !!b.tentOmbouw);
+        else if (d) this.proviandAf(d.cx, d.cy, d.hoek);
         return;
       }
       this.misschienAf(b, doel);
@@ -2382,7 +2542,8 @@ export class Bouwwerken implements VerschijnVerbod {
     if (stammen > 0) this.legStammen(b.x, b.y, stammen);
     // Steen (sinds 0.26.0) komt terug zoals hout: uit de opslag alles, van een stenen muur een deel (of wat er al lag).
     const steenInhoud = b.soort === 'opslag' ? (b.steenVoorraad ?? 0) : 0;
-    const steenTerug = b.gratis ? steenInhoud : (b.af ? Math.floor((b.steenNodig ?? 0) * instellingen.bouwen.afbreekTerug) : (b.steen ?? 0)) + steenInhoud;
+    // (Een houten stuk dat van steen werd, sinds 0.33.0: de steen die er al lag, komt helemaal terug.)
+    const steenTerug = (b.gratis ? steenInhoud : (b.af ? Math.floor((b.steenNodig ?? 0) * instellingen.bouwen.afbreekTerug) : (b.steen ?? 0)) + steenInhoud) + (b.ombouw?.steen ?? 0);
     if (steenTerug > 0) this.legSteenBlokken(b.x, b.y, steenTerug);
     this.lichtVuil = true;
   }
@@ -2408,6 +2569,8 @@ export class Bouwwerken implements VerschijnVerbod {
     b.voorkant = undefined;
     b.drempel?.destroy();
     b.drempel = null;
+    b.ombouw?.beeld?.destroy();
+    if (b.ombouw) b.ombouw.beeld = null;
   }
 
   /** Alles weg (game over). Er komt geen hout terug. */
@@ -2625,10 +2788,20 @@ export class Bouwwerken implements VerschijnVerbod {
     b.scheur?.destroy();
     b.scheur = null;
     b.schadeTint = 0;
+    // Kapot terwijl hij van steen gemaakt werd (sinds 0.33.0): het wordt een lege tekening van een stenen stuk (zoals
+    // een nieuw stenen stuk: wat hout, een lap en de steen); de steen die er al lag, blijft erbij.
+    const o = b.ombouw;
+    if (o) {
+      o.beeld?.destroy();
+      b.ombouw = undefined;
+      this.maakSteen(b, instellingen.steen.muurSteen);
+      b.nodig = instellingen.steen.muurHout;
+      b.max = instellingen.steen.muurLeven;
+    }
     b.af = false;
     b.hout = 0;
     b.lappen = 0;
-    if (b.stenen) b.steen = 0;
+    if (b.stenen) b.steen = o ? Math.min(b.steenNodig ?? 0, o.steen) : 0;
     b.gratis = false;
     b.leven = b.max;
     this.toonVoortgang(b);

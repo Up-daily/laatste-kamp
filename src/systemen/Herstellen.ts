@@ -58,7 +58,8 @@ export class Herstellen {
   /** Zoveel stammen kost het om helemaal te herstellen (zoveel als bouwen). */
   stammenVoorVol(d: HerstelDoel): number {
     if (this.isProviand(d)) return d.herstelStammen;
-    if (this.isTent(d)) return instellingen.herstel.tentStammen;
+    // Een houten hut (sinds 0.33.0) kost zoveel als hij nieuw kost.
+    if (this.isTent(d)) return d.hut ? Math.max(1, Math.ceil(instellingen.hut.hout / instellingen.dragen.houtPerStam)) : instellingen.herstel.tentStammen;
     return Math.max(1, Math.ceil(d.nodig / instellingen.dragen.houtPerStam));
   }
 
