@@ -1,28 +1,35 @@
 // ============================================================================
 //  ZOMBIESOORTEN, als kaartjes met eigenschappen.
-//  Een nieuwe soort is later alleen een extra regel in deze lijst.
-//  Hoeveel er per nacht komen en hoe sterk ze dan zijn, staat in instellingen.ts (onder "nachten").
-//  De naam die de speler ziet, staat in src/teksten/nl.ts (onder "zombies").
+//  Sinds 0.37.0 (deel E) staan alle getallen per soort (leven, snelheid, schade, ...) op één plek: in
+//  src/config/instellingen.ts onder "zombieSoorten", één regel per soort. Hier staan alleen de namen en wat bij het
+//  uiterlijk hoort (de kleur van het lichaam op de grond). Het geschilderde uiterlijk staat in src/uiterlijk/zombieVerf.ts,
+//  de naam die de speler ziet in src/teksten/nl.ts en en.ts (onder "zombies").
 // ============================================================================
 
 import { palet, type Kleur } from '../stijl/palet';
+import { instellingen, type ZombieWaarden } from './instellingen';
 
-export interface ZombieSoort {
-  /** Leven en snelheid in nacht 1. Per nacht kan de golf andere waarden geven. */
-  leven: number;
-  snelheid: number;
-  /** Schade per klap, aan de held en het vuur. */
-  schade: number;
-  klappenPerSeconde: number;
-  /** Munten bij dood (gemiddeld; per nacht kan de golf een andere waarde geven). */
-  munten: number;
+/** Alle soorten, in de volgorde van de verzameling. */
+export const ZOMBIE_NAMEN = ['loper', 'renner', 'kolos', 'baas'] as const;
+
+export type ZombieNaam = (typeof ZOMBIE_NAMEN)[number];
+
+export interface ZombieSoort extends ZombieWaarden {
+  /** De kleur van zijn huid (ook van zijn lichaam op de grond). */
   kleur: Kleur;
-  /** Dom (sinds 0.19.0, verborgen): loopt naar licht in de buurt (een fakkel) in plaats van naar het vuur. */
-  lichtLokt: boolean;
 }
 
-export const zombieSoorten = {
-  loper: { leven: 20, snelheid: 55, schade: 10, klappenPerSeconde: 1, munten: 1, kleur: palet.zombiegroen, lichtLokt: true },
-} as const satisfies Record<string, ZombieSoort>;
+const kleuren: Record<ZombieNaam, Kleur> = {
+  loper: palet.zombiegroen,
+  renner: palet.bot,
+  kolos: palet.aarde,
+  baas: palet.beton,
+};
 
-export type ZombieNaam = keyof typeof zombieSoorten;
+/** Per soort de waarden uit de instellingen, met zijn kleur erbij. */
+export const zombieSoorten = Object.fromEntries(ZOMBIE_NAMEN.map((naam) => [naam, { ...instellingen.zombieSoorten[naam], kleur: kleuren[naam] }])) as Record<ZombieNaam, ZombieSoort>;
+
+/** Is dit de naam van een soort (bijvoorbeeld uit een opgeslagen spel)? */
+export function isZombieNaam(x: unknown): x is ZombieNaam {
+  return typeof x === 'string' && (ZOMBIE_NAMEN as readonly string[]).includes(x);
+}

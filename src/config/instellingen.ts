@@ -2,7 +2,7 @@
 //  ALLE SPELWAARDEN VAN LAATSTE KAMP
 //  Pas hier gerust getallen aan. Verander alleen de getallen, niet de namen.
 //  De nachten staan in een lijst: de eerste regel is nacht 1.
-//  Wapens staan in src/config/wapens.ts, zombiesoorten in src/config/zombies.ts.
+//  Wapens staan in src/config/wapens.ts. De zombiesoorten staan hieronder bij "zombieSoorten" (sinds 0.37.0).
 //
 //  Nog niet alles wordt al gebruikt (muren, torens en upgrades komen later).
 //  Die waarden staan er al, zodat alles vanaf het begin op één plek staat.
@@ -20,6 +20,25 @@ export interface GolfDeel {
   leven: number;
   snelheid: number;
   munten: number;
+}
+
+/**
+ * De eigenschappen van een zombiesoort (sinds 0.37.0, deel E): één regel per soort in instellingen.zombieSoorten.
+ * Leven en snelheid zijn een factor op de loper van die nacht (zie "nachten"); de rest geldt in elke nacht.
+ */
+export interface ZombieWaarden {
+  leven: number;
+  snelheid: number;
+  schade: number;
+  muurSchade: number;
+  klappenPerSeconde: number;
+  munten: number;
+  maat: number;
+  lichtLokt: boolean;
+  vanafNacht: number;
+  deel: number;
+  groei: number;
+  maxDeel: number;
 }
 
 /** Eén nacht. */
@@ -635,8 +654,9 @@ export const instellingen = {
 
   /**
    * De nachten 1 tot en met 10 (hoofdstuk 5 van het plan). Na nacht 10 blijft nacht 10 terugkomen.
-   * Per nacht: de duur, het aantal zombies, en de golf: welke soorten (src/config/zombies.ts),
-   * in welke verhouding ("deel"), en hoe sterk ze die nacht zijn.
+   * Per nacht: de duur, het aantal zombies, en de golf: welke soorten, in welke verhouding ("deel"), en hoe sterk ze die
+   * nacht zijn. Sinds 0.37.0 komen daar vanaf latere nachten renners en kolossen bij (zie "zombieSoorten"): die nemen
+   * een deel van de golf over, en zijn zo sterk als de loper van die nacht keer hun eigen factor.
    * munten 1.25 betekent: meestal 1, één op de vier keer 2.
    */
   nachten: [
@@ -715,9 +735,9 @@ export const instellingen = {
     zuinigHonger: 0.8, //        specialiteit Zuinig: de hongerbalk van iedereen zakt zoveel keer zo snel (langzamer)
   },
 
-  /** Wat voor alle zombies geldt. Per soort staan de eigenschappen in src/config/zombies.ts. */
+  /** Wat voor alle zombies geldt. Per soort staan de eigenschappen hieronder bij "zombieSoorten". */
   zombies: {
-    straal: 12, //              hoe groot een zombie is bij botsen
+    straal: 12, //              hoe groot een loper is bij botsen (een andere soort: keer zijn maat)
     maxTegelijk: 80, //         nooit meer zombies tegelijk op de kaart (voor oude telefoons)
     duwKracht: 0.5, //          hoe hard zombies elkaar opzij duwen (0 = niet, 1 = meteen helemaal)
     zichtSeconden: 0.25, //     zo vaak kijkt een zombie of er een muur tussen hem en de held staat (sinds 0.16.0)
@@ -731,6 +751,40 @@ export const instellingen = {
     verschijnBuitenGrens: 500,
     verschijnBosDiepte: 600,
     vluchtSnelheid: 1.8, //     bij zonsopgang vluchten ze zoveel keer zo snel als ze lopen naar de rand, en verdwijnen
+  },
+
+  /**
+   * De zombiesoorten (sinds 0.37.0, deel E): één regel per soort, alle waarden op één plek. Per soort:
+   * - leven, snelheid: zoveel keer die van een loper in dezelfde nacht (de lopers per nacht staan bij "nachten");
+   * - schade: per klap aan de held, een overlevende of het vuur; muurSchade: per klap aan een muur, poort, toren of fakkel
+   *   (een stuk houten muur heeft 120 leven);
+   * - klappenPerSeconde; munten: zoveel keer de munten van een loper (die vind je bij het looten);
+   * - maat: zoveel keer zo groot als een loper, ook bij botsen;
+   * - lichtLokt: dom, loopt naar een fakkel in de buurt (verborgen);
+   * - vanafNacht, deel, groei, maxDeel: vanaf die nacht is "deel" van de golf van deze soort, elke nacht "groei" meer, tot
+   *   hooguit "maxDeel". De lopers vullen de rest. vanafNacht 0 = niet in de golf (de loper zit er altijd in; de baas komt
+   *   apart, zie "bazenronde").
+   * Een nieuwe soort: een regel hier, de naam in src/config/zombies.ts, teksten in nl.ts en en.ts, en een uiterlijk in
+   * src/uiterlijk/zombieVerf.ts.
+   */
+  zombieSoorten: {
+    loper: { leven: 1, snelheid: 1, schade: 10, muurSchade: 10, klappenPerSeconde: 1, munten: 1, maat: 1, lichtLokt: true, vanafNacht: 0, deel: 0, groei: 0, maxDeel: 0 },
+    renner: { leven: 0.5, snelheid: 1.6, schade: 6, muurSchade: 4, klappenPerSeconde: 1.6, munten: 1, maat: 0.9, lichtLokt: true, vanafNacht: 5, deel: 0.1, groei: 0.03, maxDeel: 0.3 },
+    kolos: { leven: 4, snelheid: 0.6, schade: 25, muurSchade: 60, klappenPerSeconde: 0.7, munten: 3, maat: 1.4, lichtLokt: true, vanafNacht: 7, deel: 0.05, groei: 0.02, maxDeel: 0.15 },
+    baas: { leven: 20, snelheid: 0.45, schade: 40, muurSchade: 300, klappenPerSeconde: 0.8, munten: 15, maat: 2.4, lichtLokt: false, vanafNacht: 0, deel: 0, groei: 0, maxDeel: 0 },
+  } satisfies Record<ZombieNaam, ZombieWaarden>,
+
+  /**
+   * De bazenronde (sinds 0.37.0, deel E): elke zoveelste nacht komt er één enorme zombie, de baas (zijn eigenschappen
+   * staan bij "zombieSoorten"). Hij walst door muren heen: hij loopt recht op het vuur af (alleen om rivier en bergen heen)
+   * en slaat elke muur op zijn weg snel kapot. Bij het verschijnen: een melding, een brul en een groene pijl naar hem.
+   */
+  bazenronde: {
+    elkeNacht: 10, //        nacht 10, 20, 30, ...
+    moment: 0.3, //          hij verschijnt na dit deel van de nacht (0.3 = na 30%)
+    groeiPerBaas: 0.25, //   elke volgende baas heeft zoveel meer leven (0.25 = een kwart meer dan de vorige)
+    schudSeconden: 0.7, //   het beeld schudt even als hij verschijnt ...
+    schudKracht: 0.006, //   ... zo hard
   },
 
   /** Munten. Sinds K1 laten zombies 's nachts geen munten meer vallen; munten vind je door te looten (K3). */
@@ -991,6 +1045,7 @@ export const instellingen = {
       looten: ['looten-1', 'looten-2', 'looten-3'], // sinds 0.14.0: zacht geritsel van stof (het gemaakte was te lomp)
       vuur: ['vuur'],
       mes: ['mes-1', 'mes-2'],
+      brul: ['kreun-16', 'kreun-21'], // sinds 0.37.0: de baas (dezelfde opnames als het gekreun, veel lager; zie "toon")
     } as Partial<Record<GeluidNaam, readonly string[]>>,
     vuurOverloop: 0.5, //     het eind van de vuuropname loopt in zoveel seconden zacht over in het begin (naadloze lus)
     /** Muziek: overdag een rustig stuk, 's nachts geen muziek (alleen vuur en zombies). Pas geladen als de muziek aan staat. */
@@ -1006,6 +1061,8 @@ export const instellingen = {
       hakken: { volume: 0.6, maxTegelijk: 2, variatie: 0.06, luidheid: 250 },
       boomValt: { volume: 0.7, maxTegelijk: 2, variatie: 0.04, luidheid: 400 },
       kreun: { volume: 0.5, maxTegelijk: 1, variatie: 0.08, luidheid: 0 },
+      // De brul van de baas (sinds 0.37.0): overal te horen, een kreun op 0,55 keer de toonhoogte (diep en langzaam).
+      brul: { volume: 1, maxTegelijk: 1, variatie: 0, luidheid: 0, toon: 0.55 },
       geraakt: { volume: 0.45, maxTegelijk: 4, variatie: 0.12, luidheid: 0 },
       dood: { volume: 0.45, maxTegelijk: 2, variatie: 0.08, luidheid: 0 },
       vuur: { volume: 1, maxTegelijk: 1, variatie: 0, luidheid: 0 },
@@ -1025,7 +1082,7 @@ export const instellingen = {
       sirene: { volume: 0.45, maxTegelijk: 1, variatie: 0, luidheid: 2000 },
       nacht: { volume: 0.6, maxTegelijk: 1, variatie: 0, luidheid: 0 },
       dag: { volume: 0.55, maxTegelijk: 1, variatie: 0, luidheid: 0 },
-    } satisfies Record<GeluidNaam, { volume: number; maxTegelijk: number; variatie: number; luidheid: number }>,
+    } satisfies Record<GeluidNaam, { volume: number; maxTegelijk: number; variatie: number; luidheid: number; toon?: number }>,
   },
 } as const;
 

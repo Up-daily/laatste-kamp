@@ -1067,6 +1067,10 @@ export function gebouwBeeld(scene: Phaser.Scene, soort: GeschilderdSoort, hoek: 
   return scene.add.image(0, 0, p.sleutel).setOrigin(p.ox, p.oy).setScale(1 / VERF);
 }
 
+/** De penselen, ook voor de geschilderde zombies (sinds 0.37.0, src/uiterlijk/zombieVerf.ts). */
+export { toeval, ovaal, bibber, vul, binnen, lijn, omlijn, streken, korrel, mix, css };
+export type { Doek, P, Tint };
+
 /** Een bundel opgevouwen lappen (in de opslag), één keer geschilderd. */
 export function lapBundelTextuur(scene: Phaser.Scene): string {
   const sleutel = 'gebouw-lapbundel';

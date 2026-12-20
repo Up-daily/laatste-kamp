@@ -1,7 +1,7 @@
 // Fase 1: alles als simpele vormen, in de kleuren van het palet.
 
 import Phaser from 'phaser';
-import { palet, doorzichtig, meng, mengGetal, type Kleur } from '../stijl/palet';
+import { palet, doorzichtig, meng, mengGetal } from '../stijl/palet';
 import { icoon as maakIcoon, icoonTextuur } from './iconen';
 import { flakker } from '../stijl/gevoel';
 import { instellingen } from '../config/instellingen';
@@ -11,6 +11,8 @@ import type { Landschap } from '../systemen/landschap';
 import { isHuis, isTaak, type HuisSoort } from '../systemen/taaksoort';
 import { gebakkenLandschap } from './landschapVerf';
 import { gebouwBeeld, lapBundelTextuur, VERF } from './gebouwVerf';
+import { zombieTextuur, ZOMBIE_FIJN, ZOMBIE_MAAT, ZOMBIE_MIDDEN } from './zombieVerf';
+import type { ZombieNaam } from '../config/zombies';
 import { maatVan } from '../systemen/gebouwMaat';
 
 const GLOED = 'vormen-gloed';
@@ -143,52 +145,6 @@ function herhaald(scene: Phaser.Scene, breedte: number, hoogte: number, sleutel:
     .setTileScale((texelMaat * b) / breedte, (texelMaat * h) / hoogte);
 }
 
-/**
- * Eenmalig een plaatje van een zombie in deze kleur (één per zombiesoort). Een vast plaatje tekent veel sneller
- * dan een getekende vorm die elk beeld opnieuw wordt opgebouwd: zo blijven 80 zombies in beeld soepel.
- * Het midden van de zombie ligt op (ZOMBIE_MIDDEN, ZOMBIE_MIDDEN) in het plaatje.
- */
-const ZOMBIE_MAAT = 38;
-const ZOMBIE_MIDDEN = 17;
-function zombieTextuur(scene: Phaser.Scene, kleur: Kleur): string {
-  const sleutel = `vormen-zombie-${kleur.hex}`;
-  if (scene.textures.exists(sleutel)) return sleutel;
-  const doek = scene.textures.createCanvas(sleutel, ZOMBIE_MAAT * FIJN, ZOMBIE_MAAT * FIJN);
-  if (!doek) return sleutel;
-  const ctx = doek.getContext();
-  ctx.scale(FIJN, FIJN);
-  ctx.translate(ZOMBIE_MIDDEN, ZOMBIE_MIDDEN);
-  const rondje = (x: number, y: number, r: number, vul: string, rand?: { kleur: string; dikte: number }) => {
-    ctx.beginPath();
-    ctx.arc(x, y, r, 0, Math.PI * 2);
-    ctx.fillStyle = vul;
-    ctx.fill();
-    if (rand) {
-      ctx.strokeStyle = rand.kleur;
-      ctx.lineWidth = rand.dikte;
-      ctx.stroke();
-    }
-  };
-  const blok = (x: number, y: number, b: number, h: number) => {
-    ctx.fillStyle = kleur.hex;
-    ctx.fillRect(x, y, b, h);
-    ctx.strokeStyle = palet.mosgrauw.hex;
-    ctx.lineWidth = 1.5;
-    ctx.strokeRect(x, y, b, h);
-  };
-  // Schaduw.
-  rondje(3, 3, 12, doorzichtig(palet.nachtzwart, 0.45));
-  // Armen naar voren gestoken.
-  blok(4, -10, 13, 5);
-  blok(4, 5, 13, 5);
-  // Lijf.
-  rondje(0, 0, 12, kleur.hex, { kleur: palet.mosgrauw.hex, dikte: 2 });
-  // Hoofd (van boven gezien) en een wond.
-  rondje(2, 0, 5.5, palet.mosgrauw.hex);
-  rondje(-6, 5, 2.5, doorzichtig(palet.roest, 0.9));
-  doek.refresh();
-  return sleutel;
-}
 
 /**
  * Eenmalig een plaatje van een bouwwerk. 'hout' is het echte bouwwerk; 'plan' de doorschijnende blauwe tekening;
@@ -1541,14 +1497,16 @@ export const vormen: Uiterlijk = {
     };
   },
 
-  zombie(scene, kleur: Kleur) {
-    // Schaduw, armen naar voren, lijf, hoofd en een wond: één vast plaatje per kleur (snel).
+  zombie(scene, soort: ZombieNaam) {
+    // Sinds 0.37.0 geschilderd, per soort een eigen silhouet (src/uiterlijk/zombieVerf.ts): één vast plaatje per soort
+    // (een vast plaatje tekent veel sneller dan een vorm die elk beeld opnieuw wordt opgebouwd).
+    const maat = instellingen.zombieSoorten[soort].maat;
     const g = scene.add
-      .image(0, 0, zombieTextuur(scene, kleur))
+      .image(0, 0, zombieTextuur(scene, soort))
       .setOrigin(ZOMBIE_MIDDEN / ZOMBIE_MAAT)
-      .setScale(1 / FIJN);
+      .setScale(1 / ZOMBIE_FIJN);
     // Licht kort op bij een treffer: de lichtste kleur uit het palet.
-    const oplicht = scene.add.circle(0, 0, 13, palet.oudPapier.getal).setAlpha(0).setVisible(false);
+    const oplicht = scene.add.circle(0, 0, 13 * maat, palet.oudPapier.getal).setAlpha(0).setVisible(false);
     return { beeld: scene.add.container(0, 0, [g, oplicht]), oplicht };
   },
 

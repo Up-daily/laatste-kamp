@@ -1,9 +1,20 @@
 // Het echte spel starten zonder scherm, voor de tests (sinds 0.19.1). stap(n) speelt n beelden van 1/60 seconde.
 // Het spel draait met een nep-tekenvlak (zie opzet.ts): alle spelregels werken, alleen zie je niets.
 import Phaser from 'phaser';
-import { SpelScene } from '../src/scenes/SpelScene';
+import { SpelScene, nachtVan } from '../src/scenes/SpelScene';
+import { losDeel } from '../src/systemen/zombiesoorten';
 import { HudScene } from '../src/scenes/HudScene';
 import { wisTekenGeschiedenis } from './opzet';
+
+/**
+ * Maak van zombie `z` een loper van deze nacht, op dezelfde plek (sinds 0.37.0). Vanaf nacht 5 kan een extra zombie ook
+ * een renner zijn (half zoveel leven, kleiner), vanaf nacht 7 een kolos. Een test die op een loper rekent, zet hem zo vast.
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function alsLoper(s: any, z: any): any {
+  z.wekOp(z.x, z.y, losDeel(nachtVan(s.nacht), 'loper'));
+  return z;
+}
 
 export interface TestSpel {
   game: Phaser.Game;

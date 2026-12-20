@@ -122,6 +122,8 @@ export const teksten = {
     kop: 'Verzameling',
     teller: (gevonden: number, totaal: number) => `${gevonden} / ${totaal}`,
     terug: 'Terug',
+    /** Sinds 0.37.0: de rij met de kaarten van de zombiesoorten. */
+    zombies: 'Zombies',
   },
   /** Aan het eind van de dag (sinds 0.30.0): wat de overlevenden vonden. */
   dagVondst: 'Dit is er vandaag gevonden',
@@ -157,7 +159,29 @@ export const teksten = {
   },
   zombies: {
     loper: 'Loper',
+    // Sinds 0.37.0 (deel E).
+    renner: 'Renner',
+    kolos: 'Kolos',
+    baas: 'Baas',
   },
+  /** De kaart van een zombiesoort in de verzameling (sinds 0.37.0): sterk en zwak, en hoe hij zich verhoudt tot een loper. */
+  zombieKaart: {
+    sterk: 'Sterk',
+    zwak: 'Zwak',
+    leven: 'Leven',
+    snelheid: 'Snelheid',
+    muren: 'Muurschade',
+    punten: {
+      loper: { sterk: 'komt met velen tegelijk', zwak: 'traag, en volgt elk licht' },
+      renner: { sterk: 'snel: haalt je bijna in', zwak: 'weinig leven, zwak tegen muren' },
+      kolos: { sterk: 'veel leven, slaat muren snel kapot', zwak: 'langzaam: schiet hem van ver af' },
+      baas: { sterk: 'walst door muren, enorm veel leven', zwak: 'heel langzaam: houd afstand en schiet samen' },
+    },
+  },
+  /** De bazenronde (sinds 0.37.0): de melding als de baas verschijnt. */
+  baasKomt: 'Een enorme zombie komt eraan!',
+  /** De eerste keer dat je een zombiesoort verslaat (sinds 0.37.0). */
+  nieuweZombieKaart: (naam: string) => `Nieuwe kaart: ${naam}`,
   testLabel: 'TEST',
   /** Bouwen (K9 en K10). Prijzen handgeschreven op het bord. */
   bouwen: {
@@ -378,6 +402,10 @@ export const teksten = {
     meldVerkenners: 'Verkenners melden',
     geenGroep: 'Geen grote groep gezien',
     maakCommandeur: 'Maak commandeur',
+    // Sinds 0.37.0 (deel E).
+    stuurRenner: 'Stuur een renner',
+    stuurKolos: 'Stuur een kolos',
+    stuurBaas: 'Stuur de baas',
     testmodusUit: 'Testmodus uit',
     sluiten: 'Sluiten',
   },

@@ -15,7 +15,7 @@ De muziek is met ffmpeg omgezet naar mono mp3 van 56 kbit/s (van 1,9 MB naar 0,6
 | `kreun-16.kgl` | Zombie kreunt | `zombie-16.wav` uit `zombies.zip` | OpenGameArt: https://opengameart.org/content/zombies-sound-pack | artisticdude | CC0 |
 | `kreun-17.kgl` | Zombie kreunt | `zombie-17.wav` uit `zombies.zip` | OpenGameArt: https://opengameart.org/content/zombies-sound-pack | artisticdude | CC0 |
 | `kreun-18.kgl` | Zombie kreunt | `zombie-18.wav` uit `zombies.zip` | OpenGameArt: https://opengameart.org/content/zombies-sound-pack | artisticdude | CC0 |
-| `kreun-21.kgl` | Zombie kreunt | `zombie-21.wav` uit `zombies.zip` | OpenGameArt: https://opengameart.org/content/zombies-sound-pack | artisticdude | CC0 |
+| `kreun-21.kgl` | Zombie kreunt (sinds 0.37.0 ook, samen met `kreun-16.kgl`, de brul van de baas: dezelfde opname veel lager afgespeeld; geen nieuw bestand) | `zombie-21.wav` uit `zombies.zip` | OpenGameArt: https://opengameart.org/content/zombies-sound-pack | artisticdude | CC0 |
 | `dood-5.kgl` | Zombie sterft (doodskreet) | `zombie-5.wav` uit `zombies.zip` | OpenGameArt: https://opengameart.org/content/zombies-sound-pack | artisticdude | CC0 |
 | `dood-11.kgl` | Zombie sterft (doodskreet) | `zombie-11.wav` uit `zombies.zip` | OpenGameArt: https://opengameart.org/content/zombies-sound-pack | artisticdude | CC0 |
 | `dood-24.kgl` | Zombie sterft (doodskreet) | `zombie-24.wav` uit `zombies.zip` | OpenGameArt: https://opengameart.org/content/zombies-sound-pack | artisticdude | CC0 |

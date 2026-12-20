@@ -668,6 +668,17 @@ Hier is alleen gelezen; er is niets gerepareerd. De volledige uitleg staat in he
   - **Opslag:** wie commandeur is (en een wissel die nog komt), zijn specialiteit en de instructies. Een spel uit 0.35.x laadt gewoon (geen commandeur, gewone instructies).
   - **Testmenu** (tweede bladzijde): "Maak commandeur" (zo nodig eerst een barak, twee bewakers met een pistool en overlevenden met een tent; dan meteen een commandeur).
   - **Tests:** `tests/commandeur-036.test.ts`.
+- Versie 0.37.0: zombiesoorten en de bazenronde (deel E van de nachtopdracht van 20 december 2026). De regels staan in `src/systemen/zombiesoorten.ts` (zonder Phaser); alle getallen op één plek: `instellingen.zombieSoorten` (per soort één regel) en `instellingen.bazenronde`.
+  - **Soorten als lijst:** elke soort heeft leven, snelheid, schade, muurschade, klappen per seconde, munten, maat, of licht hem lokt, en vanaf welke nacht hij komt (met zijn deel van de golf, de groei per nacht en een maximum). Leven, snelheid en munten zijn keer die van de loper van die nacht (de lopers per nacht blijven in `instellingen.nachten`); schade en muurschade zijn vaste getallen. Een nieuwe soort is één regel in de instellingen, een kleur in `src/config/zombies.ts` en een schildering in `src/uiterlijk/zombieVerf.ts`.
+  - **Renner** (vanaf nacht 5): 1,6 keer zo snel, half zoveel leven, doet minder schade en is zwak tegen muren. Eerst 10% van de golf, elke nacht 3% meer, hooguit 30%.
+  - **Kolos** (vanaf nacht 7): 0,6 keer zo snel, 4 keer zoveel leven, 25 schade, en 60 schade per klap op een muur (een loper 10): een stuk muur (120) is in een paar seconden kapot. Eerst 5% van de golf, elke nacht 2% meer, hooguit 15%. 3 keer zoveel munten.
+  - **Baas** (de bazenronde): elke 10e nacht (10, 20, 30, ...) één baas, op 30% van de nacht (`moment`). 20 keer zoveel leven als de loper van die nacht (nacht 10: 1120), elke volgende baas 25% meer. Heel langzaam (0,45). Hij walst door muren: hij loopt recht op het vuur af (alleen om rivier en bergen heen) en slaat 300 per klap (één klap per stuk muur, ook een poort). Licht lokt hem niet. Aangekondigd met de melding "Een enorme zombie komt eraan!", een diepe brul en een schuddend beeld, en hij is gemeld (een groene pijl aan de rand en een tekentje erboven), zodat je hem altijd vindt. Hij komt ook boven het maximum aantal zombies tegelijk.
+  - **Uiterlijk:** elke soort is geschilderd in de stijl van het landschap en de gebouwen (licht van linksboven, donkere omlijning, één vast plaatje per soort, bij het opstarten gemaakt). Ook de loper is opnieuw geschilderd, met hetzelfde silhouet. De maat bepaalt ook hoe groot hij is bij botsen, kogels en het mes (een grote zombie raak je aan zijn rand), en hoe groot zijn lichaam op de grond is.
+  - **Kaarten:** in de verzameling (pauzebord) een rij "Zombies" met een kaart per soort, vrij de eerste keer dat je er een verslaat (de held of een overlevende), met de melding "Nieuwe kaart: ...". Tik op een kaart: naam, plaatje, leven, snelheid en muurschade (keer die van een loper, uit de instellingen) en een sterk en zwak punt. De kaarten blijven, ook na game over (de verzameling telt nu 21 kaarten).
+  - **Opslag:** zombies worden niet bewaard (zoals eerst), lichamen wel, met hun soort. Een oud spel laadt gewoon.
+  - **Testmenu** (tweede bladzijde): "Stuur een renner", "Stuur een kolos" en "Stuur de baas" (zo sterk als in deze nacht; overdag begint eerst de nacht, zoals bij "Stuur een afleiding"; ze zijn gemeld). "Spring naar nacht 10" bestond al.
+  - **Tests:** `tests/zombiesoorten-037.test.ts`.
+  - **Nog niet:** de balans-simulatie (`scripts/balans-simulatie.mjs`) kent de nieuwe soorten nog niet.
 - Versie 0.19.1 (deel E): Engelse vertaling. Alle teksten staan nu ook in `src/teksten/en.ts` (lappen = Rags); de code haalt ze uit `src/teksten/taal.ts`. Op het pauzebord de knop "Taal: Nederlands / Language: English", onthouden op het toestel, Nederlands is standaard. Wisselen kan midden in het spel: niets begint opnieuw, alles wat op het scherm staat wordt meteen omgezet. Een nieuwe tekst zet je in beide bestanden.
 - Versie 0.19.1 (deel D): zuiniger tekenen. De held (lijf, mes, bijl, vuurflits, zwaaispoor), de lichamen, het hongerteken en de levens- en lootbalkjes zijn vaste plaatjes (één keer gemaakt) in plaats van Graphics die elk beeld opnieuw werden opgebouwd. Balkjes werken alleen bij als ze zichtbaar veranderen. Er ziet niets anders uit.
 - Versie 0.19.1 (deel C): automatische tests (`npm run test`, Vitest, het echte spel zonder scherm, map `tests/`).
@@ -1178,7 +1189,7 @@ Munten vind je als buit. Wat je ermee doet, besluiten we later. Een idee: af en 
 
 - **Muurtorens:** een houten toren voor 1 persoon, een stenen voor 2, groter te maken. Klein zicht; ze spotten zombies.
 - **Overlevenden op de muur** met een geloot wapen (bijvoorbeeld een sniper: veel schade, lange herlaadtijd). Per persoon stel je in op welke zombies hij schiet: de sterkste, de snelste of die met het minste leven. (Sinds 0.36.0 kan dat voor alle bewakers samen, op het bord van de commandeur; per persoon komt later.)
-- **Zombiesoorten** en een **bazenronde** met een enorme zombie.
+- **Zombiesoorten** en een **bazenronde** met een enorme zombie. (**Gebouwd in 0.37.0**: renner, kolos en elke 10e nacht een baas.)
 - **Seizoenen en winter** (in de winter geen bessen).
 - **Het spel ook in het Engels**: gebouwd in 0.19.1 (`src/teksten/en.ts`, taalknop op het pauzebord).
 - **Slaaphut:** een tent upgraden naar een houten hut, of met hout direct een hut plaatsen (**gebouwd in 0.33.0**). Gebouwen passen zich aan de omgeving aan.
@@ -1196,7 +1207,7 @@ Munten vind je als buit. Wat je ermee doet, besluiten we later. Een idee: af en 
 - **Radio (besloten):** overdag hoor je via de radio uit welke richting de horde komt (zie besluit 11).
 - **Obstakels:** er staan obstakels in het terrein, en je kunt zelf obstakels bouwen om de routes van zombies te sturen.
 - **Padzoeken:** zombies lopen om obstakels heen.
-- **Zombiesoorten met eigen krachten:** bijvoorbeeld snel en zwak, of langzaam met veel leven.
+- **Zombiesoorten met eigen krachten:** bijvoorbeeld snel en zwak, of langzaam met veel leven. (**Gebouwd in 0.37.0**: de renner en de kolos.)
 - **Wapens:**
   - elk wapen heeft een eigen vuursnelheid en schade;
   - je vindt ze bij het looten of koopt ze bij een handelaar, alleen met spelgeld;

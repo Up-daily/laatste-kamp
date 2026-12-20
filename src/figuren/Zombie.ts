@@ -1,5 +1,5 @@
 // Eén zombie. Wordt hergebruikt: na afloop gaat hij "slapen" en kan hij later weer opstaan.
-// Zijn eigenschappen komen van zijn soort (src/config/zombies.ts) en de golf van de nacht.
+// Zijn eigenschappen komen van zijn soort (instellingen.zombieSoorten, sinds 0.37.0) en de golf van de nacht.
 // Het lopen en duwen regelt systemen/Zombies.ts, omdat zombies elkaar daarvoor moeten kennen.
 
 import Phaser from 'phaser';
@@ -34,6 +34,10 @@ export class Zombie {
   /** Schade per klap en klappen per seconde (van zijn soort). */
   schade = 0;
   klappenPerSeconde = 1;
+  /** Schade per klap aan een muur, poort, toren of fakkel (sinds 0.37.0; een kolos en de baas slaan muren snel kapot). */
+  muurSchade = 0;
+  /** Hoe groot hij is bij botsen (sinds 0.37.0: per soort, een loper 12). */
+  straal: number = instellingen.zombies.straal;
   /** Munten bij dood (gemiddeld, 1.25 = meestal 1, soms 2). */
   munten = 0;
   hoek = 0;
@@ -87,7 +91,7 @@ export class Zombie {
     private readonly scene: Phaser.Scene,
     private readonly diepte: number,
   ) {
-    const delen = uiterlijk.zombie(scene, zombieSoorten[this.soort].kleur);
+    const delen = uiterlijk.zombie(scene, this.soort);
     this.beeld = delen.beeld.setVisible(false).setActive(false).setDepth(diepte);
     this.oplicht = delen.oplicht;
   }
@@ -97,9 +101,10 @@ export class Zombie {
     const soort = zombieSoorten[golf.soort];
     this.muur = null;
     if (golf.soort !== this.soort) {
-      // Andere soort: nieuw uiterlijk in de kleur van die soort.
+      // Andere soort: het uiterlijk van die soort.
+      this.scene.tweens.killTweensOf(this.oplicht);
       this.beeld.destroy();
-      const delen = uiterlijk.zombie(this.scene, soort.kleur);
+      const delen = uiterlijk.zombie(this.scene, golf.soort);
       this.beeld = delen.beeld.setDepth(this.diepte);
       this.oplicht = delen.oplicht;
       this.soort = golf.soort;
@@ -113,6 +118,8 @@ export class Zombie {
     this.munten = golf.munten;
     this.schade = soort.schade;
     this.klappenPerSeconde = soort.klappenPerSeconde;
+    this.muurSchade = soort.muurSchade;
+    this.straal = instellingen.zombies.straal * soort.maat;
     this.slaat = false;
     this.vluchtend = false;
     this.gemeld = false;

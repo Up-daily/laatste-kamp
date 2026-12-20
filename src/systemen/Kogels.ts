@@ -53,7 +53,8 @@ export class Kogels {
   /** Eén stap. Roept `geraakt` aan voor elke zombie die een kogel raakt (met de schade van die kogel). */
   update(dt: number, zombies: readonly Zombie[], geraakt: (zombie: Zombie, hoek: number, schade: number) => void): void {
     const { snelheid } = instellingen.kogels;
-    const raakAfstand = instellingen.zombies.straal + 3;
+    // Een kogel raakt een zombie binnen zijn straal plus een beetje (sinds 0.37.0 per zombie: een kolos is groter).
+    const marge = 3;
 
     for (const k of this.lijst) {
       if (!k.actief) continue;
@@ -71,6 +72,7 @@ export class Kogels {
         const langs = Phaser.Math.Clamp(rx * dx + ry * dy, 0, stap);
         const ax = rx - dx * langs;
         const ay = ry - dy * langs;
+        const raakAfstand = z.straal + marge;
         if (ax * ax + ay * ay <= raakAfstand * raakAfstand && langs < dichtst) {
           dichtst = langs;
           getroffen = z;

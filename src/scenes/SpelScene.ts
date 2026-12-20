@@ -54,6 +54,9 @@ import { Stroming, type StroomGebouwen } from '../systemen/stroming';
 import { hoekVan, kantVan, KANTEN, maakNachtPlan, VerdedigingsMeter, type Kant, type NachtPlan, type Verdediging } from '../systemen/nachtplan';
 import { vastToeval } from '../systemen/ruis';
 import { isBevelen, kiesSpecialiteit, mengToeval, naamGetal, standaardBevelen, telGespot, type DoelKeuze } from '../systemen/commandeur';
+import { baasVan, golfVan, losDeel } from '../systemen/zombiesoorten';
+import { ZOMBIE_NAMEN, type ZombieNaam } from '../config/zombies';
+import { zombieTextuur } from '../uiterlijk/zombieVerf';
 
 /** Een punt op de kaart. */
 interface Punt {
@@ -108,6 +111,10 @@ export const DAG_VONDST = 'dag-vondst';
 export const ALARM = 'alarm';
 /** Een verkenner meldt een grote groep die vannacht van zijn kant komt (sinds 0.35.0): de kant. */
 export const VERKENNER_MELDING = 'verkenner-melding';
+/** De bazenronde (sinds 0.37.0): de baas verschijnt (de zombie). */
+export const BAAS_KOMT = 'baas-komt';
+/** De eerste keer dat een zombiesoort verslagen is (sinds 0.37.0): zijn kaart in de verzameling is vrij (de soort). */
+export const NIEUWE_ZOMBIEKAART = 'nieuwe-zombiekaart';
 
 /** Een lege groep mensen (voor de poort, als de held dood is). */
 const GEEN_MENSEN: readonly { x: number; y: number }[] = [];
@@ -309,6 +316,9 @@ export class SpelScene extends Phaser.Scene {
     this.held.zetDiepte(DIEPTE.held, DIEPTE.snippers + 1, DIEPTE.heldBalk);
     this.held.bos = this.bos;
     this.zombies = new Zombies(this, DIEPTE.zombies);
+    // De plaatjes van alle zombiesoorten meteen schilderen (sinds 0.37.0; samen minder dan 1 MB). Anders gebeurt dat pas
+    // bij de eerste renner, kolos of baas, midden in de nacht: op de testcomputer 2 tot 7 ms, op een telefoon een hapering.
+    for (const naam of ZOMBIE_NAMEN) zombieTextuur(this, naam);
     this.zombies.bos = this.bos;
     this.zombies.kamp = this.kamp;
     this.zombies.verboden.push(this.kamp);
@@ -491,6 +501,13 @@ export class SpelScene extends Phaser.Scene {
     // Verkenners (sinds 0.35.0): hun uitgang aan hun kant, en een grote groep van hun kant is gemeld.
     ov.uitgang = (kant) => this.uitgangVan(kant);
     this.zombies.verkend = (kant) => ov.verkennerVan(kant) !== null;
+    // De bazenronde (sinds 0.37.0): de baas verschijnt met een brul, het beeld schudt even, en de HUD meldt het.
+    this.zombies.baasKomt = (z) => {
+      geluid.speel('brul');
+      const { schudSeconden, schudKracht } = instellingen.bazenronde;
+      this.cameras.main.shake(schudSeconden * 1000, schudKracht);
+      this.events.emit(BAAS_KOMT, z);
+    };
     // De commandeur (sinds 0.36.0): wat er gespot is (gemeld, of in zicht van een bewaker), zijn specialiteit (vast toeval
     // per spel, nacht en naam: hetzelfde spel geeft hetzelfde), en een wapenkamer met kogels.
     ov.gespot = (ogen, uit) => telGespot(this.zombies.lijst, ogen, instellingen.commandeur.zicht, this.vuur, uit);
@@ -1137,6 +1154,8 @@ export class SpelScene extends Phaser.Scene {
     lichaam.radio = this.nacht >= instellingen.radio.vanafNacht && Math.random() < instellingen.radio.kans;
     this.verslagen++;
     this.geefXp(instellingen.ervaring.perZombie, zombie.x, zombie.y);
+    // De eerste keer dat deze soort verslagen is (sinds 0.37.0): zijn kaart in de verzameling.
+    if (verzameling.voegZombieToe(zombie.soort)) this.events.emit(NIEUWE_ZOMBIEKAART, zombie.soort);
     zombie.slaap();
   }
 
@@ -2108,6 +2127,25 @@ export class SpelScene extends Phaser.Scene {
     return true;
   }
 
+  /**
+   * Testmenu (sinds 0.37.0, deel E): één renner, kolos of de baas erbij, zo sterk als in deze nacht. Overdag begint eerst
+   * de nacht (zoals bij "Stuur een afleiding"). Hij is gemeld (een groene pijl), zodat je hem snel vindt.
+   */
+  stuurSoort(naam: ZombieNaam): boolean {
+    if (this.fase === 'dag') this.startNacht();
+    if (this.fase !== 'nacht' || this.over) return false;
+    const deel = losDeel(nachtVan(this.nacht), naam);
+    if (naam === 'baas') {
+      this.zombies.laatBaasVerschijnen(deel);
+    } else {
+      const z = this.zombies.laatVerschijnen(Infinity, undefined, false, -1, deel);
+      if (!z) return false;
+      z.gemeld = true;
+    }
+    this.zombiesOver++;
+    return true;
+  }
+
   /** "Start de nacht" (of de dag is om): het wordt donker en de volgende golf komt. De held blijft waar hij is. */
   startNacht(): void {
     if (this.fase !== 'dag' || this.over) return;
@@ -2399,11 +2437,14 @@ export class SpelScene extends Phaser.Scene {
     const plan = this.zorgVoorPlan(nummer);
     this.verdedigingsMeter.wis();
     this.meetKlok = 1;
-    this.zombies.startNacht(nachtVan(nummer), plan);
+    // De golf met alle soorten (sinds 0.37.0: vanaf latere nachten ook renners en kolossen), en elke 10e nacht de baas.
+    const nacht = nachtVan(nummer);
+    const baas = baasVan(nacht, nummer);
+    this.zombies.startNacht({ ...nacht, golf: golfVan(nacht, nummer) }, plan, baas);
     // Het eten van deze nacht (verborgen, sinds 0.12.1): verdeeld over de zombies die komen.
     const { perPersoon, spreiding } = instellingen.eten;
     this.etenOver = Math.floor(this.mensen * perPersoon + Math.random() * spreiding);
-    this.zombiesOver = nachtVan(nummer).aantal;
+    this.zombiesOver = nacht.aantal + (baas ? 1 : 0);
     // Overlevenden (B7): wie nog wacht, gaat weg; wie vandaag niet at, heeft honger.
     const honger = this.overlevenden.nieuweNacht();
     this.events.emit(NACHT_BEGONNEN, nummer);

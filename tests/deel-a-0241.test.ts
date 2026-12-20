@@ -4,7 +4,7 @@
 import { describe, test, expect } from 'vitest';
 import { instellingen } from '../src/config/instellingen';
 import { nieuweVoortgang, volgVoortgang, stuurRichting } from '../src/systemen/vastzitten';
-import { startSpel, voorDeur, type TestSpel } from './spel';
+import { alsLoper, startSpel, voorDeur, type TestSpel } from './spel';
 
 function bouwMeteen(t: TestSpel, soort: string, dx: number, dy = 0) {
   return t.binnen.bouw.testGebouw(soort, { x: t.binnen.vuur.x + dx, y: t.binnen.vuur.y + dy });
@@ -99,6 +99,7 @@ describe('0.24.1: testnotities', () => {
     s.extraZombies(1, true);
     const z = s.zombies.lijst.find((x: { actief: boolean }) => x.actief);
     expect(z).toBeTruthy();
+    alsLoper(s, z);
     z.x = wk.draai.cx;
     z.y = wk.draai.cy - (wk.draai.lby - wk.draai.lay) / 2 - 14;
     const start = Math.hypot(z.x - s.vuur.x, z.y - s.vuur.y);
