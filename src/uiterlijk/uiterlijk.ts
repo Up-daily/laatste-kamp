@@ -165,7 +165,7 @@ export interface Uiterlijk {
    * Een bouwwerk (K9 en K10), met het midden in (0, 0). Een muur ligt horizontaal en is één vakje lang (plus een halve
    * paal aan elke kant): draai en rek hem langs het stuk muur. 'plan' = doorschijnende blauwe tekening, 'fout' = rood.
    */
-  bouwStuk(scene: Phaser.Scene, soort: 'muur' | 'opslag' | 'tent' | 'proviand' | HuisSoort | 'fakkel' | 'brug' | 'muurtoren' | 'uitkijktoren', stijl: 'hout' | 'plan' | 'fout'): Phaser.GameObjects.Image;
+  bouwStuk(scene: Phaser.Scene, soort: 'muur' | 'opslag' | 'tent' | 'hut' | 'proviand' | HuisSoort | 'fakkel' | 'brug' | 'muurtoren' | 'uitkijktoren', stijl: 'hout' | 'plan' | 'fout'): Phaser.GameObjects.Image;
   /** Een paal op een knooppunt van muren (sinds 0.12.0), van boven gezien, `maat` beeldpunten breed. Midden in (0, 0). */
   muurPaal(scene: Phaser.Scene, maat: number): Phaser.GameObjects.Image;
   muurNaad(scene: Phaser.Scene): Phaser.GameObjects.Image;
@@ -228,7 +228,7 @@ export interface Uiterlijk {
   /** Eén lap stof (B5), klein, bijvoorbeeld als hij naar een tent vliegt. Midden in (0, 0). */
   lap(scene: Phaser.Scene): Phaser.GameObjects.Image;
   /** Een tent van boven gezien (B3; sinds 0.28.0 geschilderd, 1 x 1 vakje), gedraaid over `hoek`. Midden in (0, 0). */
-  tent(scene: Phaser.Scene, hoek: number): TentBeeld;
+  tent(scene: Phaser.Scene, hoek: number, hut?: boolean): TentBeeld;
   /** De proviand (sinds 0.15.0): de kist of de hut, midden in (0, 0), ingang rechts, met de blikjes erin. */
   proviand(scene: Phaser.Scene, soort: 'kist' | 'hut', hoek: number): ProviandBeeld;
   /**

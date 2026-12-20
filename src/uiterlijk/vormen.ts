@@ -262,8 +262,10 @@ function brugTextuur(scene: Phaser.Scene, stijl: PoortStijl): string {
   return sleutel;
 }
 
-function bouwTextuur(scene: Phaser.Scene, soort: 'muur' | 'opslag' | 'tent' | 'proviand' | HuisSoort | 'poort' | 'fakkel' | 'brug' | 'muurtoren' | 'uitkijktoren', stijl: PoortStijl): string {
+function bouwTextuur(scene: Phaser.Scene, soort: 'muur' | 'opslag' | 'tent' | 'hut' | 'proviand' | HuisSoort | 'poort' | 'fakkel' | 'brug' | 'muurtoren' | 'uitkijktoren', stijl: PoortStijl): string {
   if (soort === 'brug') return brugTextuur(scene, stijl);
+  // Een hut (sinds 0.33.0) is zo groot als een tent, met dezelfde strook: dezelfde tekening.
+  if (soort === 'hut') return bouwTextuur(scene, 'tent', stijl);
   const sleutel = `${BOUW}-${soort}-${stijl}`;
   if (scene.textures.exists(sleutel)) return sleutel;
   const marge = 3;
@@ -1617,9 +1619,10 @@ export const vormen: Uiterlijk = {
     return { beeld: scene.add.container(0, 0, [icoon, getal]), icoon, getal };
   },
 
-  tent(scene, hoek): TentBeeld {
+  tent(scene, hoek, hut = false): TentBeeld {
     // Sinds 0.28.0 geschilderd (gebouwVerf.ts), 1 x 1 vakje; alleen om te slapen (eten gaat in de proviand).
-    return { beeld: scene.add.container(0, 0, [gebouwBeeld(scene, 'tent', hoek)]) };
+    // Sinds 0.33.0 kan het ook een houten hut zijn (even groot).
+    return { beeld: scene.add.container(0, 0, [gebouwBeeld(scene, hut ? 'hut' : 'tent', hoek)]) };
   },
 
   gebouw(scene, soort, hoek) {
