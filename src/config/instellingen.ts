@@ -48,7 +48,22 @@ export interface Nacht {
   golf: readonly GolfDeel[];
 }
 
+/**
+ * Balans voor testers (sinds 0.38.0): het spel is voor nu flink makkelijker, zodat testers plezier houden. De echte balans
+ * komt later; zet deze getallen dan terug (de waarden van 0.37.0 staan erachter).
+ */
+const balans = {
+  zombiesPerNacht: 0.6, //  zoveel keer het aantal zombies per nacht uit "nachten" (0.6 = 40% minder; was 1)
+  alarmZombies: 4, //       verborgen: zoveel zombies lokt de sirene van de omroepmast extra (was 10)
+  baasLeven: 10, //         de baas heeft zoveel keer het leven van een loper van die nacht (was 20)
+  rennersVanafNacht: 7, //  renners komen vanaf deze nacht (was 5)
+  kolossenVanafNacht: 9, // kolossen komen vanaf deze nacht (was 7)
+};
+
 export const instellingen = {
+  /** Balans voor testers: zie hierboven. Alles wat het spel makkelijker maakt, staat op deze ene plek. */
+  balans,
+
   /** De speelkaart. Afstanden zijn in beeldpunten. */
   kaart: {
     vakjeGrootte: 64, //  grootte van één vakje in het raster (voor muren en torens)
@@ -263,6 +278,7 @@ export const instellingen = {
     hout: 16, //       zoveel hout kost hij (een stuk muur: 8)
     leven: 300, //     zoveel schade kan hij hebben (een stuk muur: 120); herstellen zoals andere bouwwerken
     bereik: 1.35, //   wie erop staat, schiet zoveel verder (op een heuvel nog eens heuvelBereik erbij)
+    opTorenSchaal: 1.25, // sinds 0.38.0: wie erop staat, ziet er zoveel groter uit (op de muur: muur.opMuurSchaal)
     afstand: 100, //   zo ver (midden tot midden) moeten twee muurtorens uit elkaar staan
   },
   /**
@@ -292,6 +308,7 @@ export const instellingen = {
   radio: {
     kans: 0.012, //   kans op een radio per lichaam (zeldzamer dan een pistool: 0,04)
     vanafNacht: 3, // radio's zitten pas vanaf deze nacht in lichamen
+    heldDraagt: 1, // sinds 0.38.0: zoveel radio's neemt de held ook mee zonder plek in een wapenkamer (om aan een wachter te geven)
   },
   /**
    * Schroot (sinds 0.32.0, deel G): buit, zoals munten. Wat je hebt, staat in één teller (geen opslag, niet dragen).
@@ -312,8 +329,16 @@ export const instellingen = {
   omroepmast: {
     hout: 12, //          zoveel hout kost hij
     schroot: 5, //        en zoveel schroot (plus 1 radio)
-    extraZombies: 10, //  verborgen: zoveel zombies lokt de sirene extra (ze komen van de rand van de kaart)
+    extraZombies: balans.alarmZombies, // verborgen: zoveel zombies lokt de sirene extra (van de rand van de kaart; zie "balans")
     moeFactor: 0.6, //    verborgen: wie gewekt is, loopt en werkt de dag erna zoveel keer zo snel
+    // Sinds 0.38.0: wie bij het alarm geen pistool heeft, vecht van dichtbij: een houthakker met zijn bijl, de rest met een mes.
+    slaan: {
+      mesSchade: 12, //   schade per klap met een mes (het mes van de held: 20)
+      bijlSchade: 22, //  schade per klap met een bijl (de hakbijl van de held: 30)
+      perSeconde: 1.2, // zoveel klappen per seconde
+      bereik: 26, //      zo ver reikt hij (plus de rand van de zombie)
+      zoekAfstand: 170, // op zombies binnen deze afstand van zijn plek bij het vuur gaat hij af
+    },
   },
   taken: {
     werkplekken: 2, //      zoveel werkplekken heeft elk taakgebouw (later uit te bouwen)
@@ -331,6 +356,7 @@ export const instellingen = {
     draagStammen: 2, //     zoveel stammen draagt een houthakker of bouwer tegelijk (zoals de held aan het begin)
     legSeconden: 0.4, //    zo lang duurt één stam (of lap) neerleggen
     lootSeconden: 3, //     zo lang doorzoekt een looter een lichaam (zoals de held)
+    looterLichamen: 2, //   sinds 0.38.0: de buit van zoveel lichamen draagt een looter tegelijk voor hij afgeeft (was 1)
     zoekAfstand: 1400, //   een looter zoekt lichamen binnen deze afstand van de verzamelpost
     bereik: 34, //          zo dicht moet een werker bij iets staan om het te pakken of neer te leggen
     vastSeconden: 1.5, //   komt een werker zo lang niet verder, dan is hij er (binnen bijnaAfstand) of slaat hij dit doel over
@@ -584,6 +610,8 @@ export const instellingen = {
 
   /** Het landschap (sinds 0.26.0, stap K18): rivier, bergen en heuvels staan in src/config/kaart.ts. */
   landschap: {
+    bloemGroepjes: 20, //   sinds 0.38.0: zoveel groepjes bloemetjes op het herhaalde stuk gras (was 60)
+    heuvelSchaal: 1.08, //  sinds 0.38.0: op een heuvel ziet iedereen (held, overlevenden, zombies) er zoveel groter uit (hij staat hoger)
     heuvelBereik: 1.35, //  vanaf een heuvel schiet de held (en een bewaker) zoveel keer zo ver (verborgen regel)
     verschijnRand: 28, //   zo ver van rivier en berg verschijnen zombies minstens
     muurDiepte: 14, //      een muur die tegen een berg of rivier aan komt, loopt zo ver erin door (geen gat, sinds 0.26.0)
@@ -769,9 +797,9 @@ export const instellingen = {
    */
   zombieSoorten: {
     loper: { leven: 1, snelheid: 1, schade: 10, muurSchade: 10, klappenPerSeconde: 1, munten: 1, maat: 1, lichtLokt: true, vanafNacht: 0, deel: 0, groei: 0, maxDeel: 0 },
-    renner: { leven: 0.5, snelheid: 1.6, schade: 6, muurSchade: 4, klappenPerSeconde: 1.6, munten: 1, maat: 0.9, lichtLokt: true, vanafNacht: 5, deel: 0.1, groei: 0.03, maxDeel: 0.3 },
-    kolos: { leven: 4, snelheid: 0.6, schade: 25, muurSchade: 60, klappenPerSeconde: 0.7, munten: 3, maat: 1.4, lichtLokt: true, vanafNacht: 7, deel: 0.05, groei: 0.02, maxDeel: 0.15 },
-    baas: { leven: 20, snelheid: 0.45, schade: 40, muurSchade: 300, klappenPerSeconde: 0.8, munten: 15, maat: 2.4, lichtLokt: false, vanafNacht: 0, deel: 0, groei: 0, maxDeel: 0 },
+    renner: { leven: 0.5, snelheid: 1.6, schade: 6, muurSchade: 4, klappenPerSeconde: 1.6, munten: 1, maat: 0.9, lichtLokt: true, vanafNacht: balans.rennersVanafNacht, deel: 0.1, groei: 0.03, maxDeel: 0.3 },
+    kolos: { leven: 4, snelheid: 0.6, schade: 25, muurSchade: 60, klappenPerSeconde: 0.7, munten: 3, maat: 1.4, lichtLokt: true, vanafNacht: balans.kolossenVanafNacht, deel: 0.05, groei: 0.02, maxDeel: 0.15 },
+    baas: { leven: balans.baasLeven, snelheid: 0.45, schade: 40, muurSchade: 300, klappenPerSeconde: 0.8, munten: 15, maat: 2.4, lichtLokt: false, vanafNacht: 0, deel: 0, groei: 0, maxDeel: 0 },
   } satisfies Record<ZombieNaam, ZombieWaarden>,
 
   /**
@@ -857,10 +885,11 @@ export const instellingen = {
     marge: 14, //        afstand tot de schermrand
     maxAfstand: 900, //  zombies verder dan dit buiten beeld krijgen een vaag pijltje
     vuurAanvalSeconden: 1.2, // de rode pijl naar het vuur blijft zo lang na de laatste klap op het vuur
-    // Sinds 0.31.0: zet je dit op true, dan zie je alleen nog pijltjes naar zombies die een wachter met een radio meldde
-    // (het idee "pijltjes heroverwegen" in het plan). Nu nog uit: elke zombie buiten beeld heeft een pijltje, en een
-    // gemelde zombie een grotere groene pijl.
-    alleenGemeld: false,
+    // Sinds 0.38.0 standaard aan: alleen pijlen naar zombies die gemeld zijn (door een wachter met radio of een verkenner),
+    // en een klein pijltje naar een zombie die in de buurt komt van een stuk muur waar een bewaker staat. Op false zie je
+    // weer een pijltje naar elke zombie buiten beeld. (In het testmenu is er een schakelaar.)
+    alleenGemeld: true,
+    bijBewaker: 220, // zo dicht bij een bewaker op de muur krijgt een zombie een pijltje (alleen met alleenGemeld)
   },
 
   /**
@@ -917,6 +946,7 @@ export const instellingen = {
     // Sinds 0.26.4 altijd dicht; hij gaat open als de held of een overlevende erdoor wil.
     openAfstand: 30, // staat iemand (op de grond) zo dicht voor de poort (vanaf de muurrand), dan gaat de deur open
     sluitNa: 0.8, //    seconden nadat er niemand meer voor staat, gaat hij weer dicht
+    zwaaiSeconden: 0.28, // sinds 0.38.0: zo lang duurt het open- of dichtslaan van een deur (hij zwaait naar buiten)
   },
 
   /**

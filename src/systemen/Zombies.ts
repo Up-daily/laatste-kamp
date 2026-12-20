@@ -310,6 +310,8 @@ export class Zombies {
   }
 
   /** Eén stap. dt in seconden. Met `schadeAan` uit (testmenu) slaan zombies zonder schade te doen. */
+  private hoogTeller = 0;
+
   update(dt: number, held: Held, vuur: Kampvuur, schadeAan: boolean, zicht: Phaser.Geom.Rectangle): ZombieUitkomst {
     this.golf(dt);
     this.stroming?.kijkGebouwen();
@@ -338,6 +340,13 @@ export class Zombies {
     actief.length = 0;
     for (const z of this.lijst) if (z.actief) actief.push(z);
     const uitkomst: ZombieUitkomst = { vuurGedoofd: false, heldDood: false };
+    // Op een heuvel iets groter (sinds 0.38.0): elke zombie één keer per 8 beelden kijken (zuinig).
+    this.hoogTeller = (this.hoogTeller + 1) % 8;
+    const heuvelSchaal = instellingen.landschap.heuvelSchaal;
+    for (let i = this.hoogTeller; i < actief.length; i += 8) {
+      const z = actief[i];
+      z.zetHoog(landschap.heuvel(z.x, z.y) ? heuvelSchaal : 1);
+    }
 
     const bos = this.bos;
     // 1. Doel kiezen en er rechtdoor heen lopen (ook door het bos). Is het vuur uit, dan staat alles stil.

@@ -842,9 +842,9 @@ function schilderPlukjes(k: Kleuren): HTMLCanvasElement {
       ctx.stroke();
     });
   }
-  // Bloemetjes in kleine groepjes (gedempt).
+  // Bloemetjes in kleine groepjes (gedempt). Sinds 0.38.0 een derde van eerst (instellingen.landschap.bloemGroepjes).
   const bloemKleuren = [k.bloemWit, k.bloemGeel, k.bloemPaars];
-  for (let i = 0; i < 60; i++) {
+  for (let i = 0; i < instellingen.landschap.bloemGroepjes; i++) {
     const x = t() * M;
     const y = t() * M;
     const kleur = bloemKleuren[Math.floor(t() * bloemKleuren.length)];

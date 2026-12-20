@@ -490,7 +490,8 @@ export class Muurloop {
     if (toren) {
       this.opTrap = null;
       this.stukOnderHeld = toren;
-      h.zetHoogte(1);
+      // (Op de toren nog iets groter dan op de muur; sinds 0.38.0.)
+      h.zetHoogte((instellingen.muurtoren.opTorenSchaal - 1) / (instellingen.muur.opMuurSchaal - 1));
       return true;
     }
     const stuk = this.bouw.stukOnder(h, opMuur);

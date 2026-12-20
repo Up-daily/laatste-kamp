@@ -28,9 +28,10 @@ describe('geheugen: de grenzen van een iPhone', () => {
     expect(indeling.scherpte).toBe(instellingen.landschap.scherpte);
     expect(indeling.mb).toBeLessThanOrEqual(geheugen.landschapMB);
     for (const b of indeling.bundels) expect(pastOpIphone(b.breed, b.hoog)).toBe(true);
-    // Alle stukken hebben een plek.
+    // Alle stukken hebben een plek (sinds 0.38.0 kan er één plek over zijn: bij een priemgetal past geen rechthoek).
     const plekken = indeling.bundels.reduce((som, b) => som + (b.breed / indeling.cel) * (b.hoog / indeling.cel), 0);
-    expect(plekken).toBe(totaal);
+    expect(plekken).toBeGreaterThanOrEqual(totaal);
+    expect(plekken).toBeLessThanOrEqual(totaal + 2);
   });
 
   test('scherper of meer stukken: geen bundel te groot, en te veel geheugen maakt het landschap iets minder scherp', () => {

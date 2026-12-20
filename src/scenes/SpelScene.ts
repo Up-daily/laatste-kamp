@@ -144,8 +144,16 @@ function onthoudenZoom(): number {
 /** De instellingen van nacht `nummer`. Na de laatste nacht in de lijst blijft die terugkomen. */
 export function nachtVan(nummer: number): Nacht {
   const lijst = instellingen.nachten;
-  return lijst[Math.min(nummer, lijst.length) - 1];
+  const deel = instellingen.balans.zombiesPerNacht;
+  // Sinds 0.38.0: het aantal zombies maal de balans voor testers (één keer per nacht uitgerekend en bewaard).
+  if (bijgewerkt.length !== lijst.length || bijgewerktDeel !== deel) {
+    bijgewerktDeel = deel;
+    bijgewerkt = lijst.map((n) => ({ ...n, aantal: Math.max(1, Math.round(n.aantal * deel)) }));
+  }
+  return bijgewerkt[Math.min(nummer, lijst.length) - 1];
 }
+let bijgewerkt: Nacht[] = [];
+let bijgewerktDeel = 1;
 
 export class SpelScene extends Phaser.Scene {
   held!: Held;
@@ -520,6 +528,11 @@ export class SpelScene extends Phaser.Scene {
       this.kogels.vuur(o.x + Math.cos(hoek) * 12, o.y + Math.sin(hoek) * 12, hoek, o.opMuur, w.schade * ov.schadeFactor(o), w.bereik * this.bouw.reikFactor(o.x, o.y, o.opMuur));
       geluid.speel('schot', o, instellingen.overlevenden.schotVolume);
     };
+    // Het alarm zonder pistool (sinds 0.38.0): een klap met bijl of mes.
+    ov.slaan = (o, z, schade, bijl) => {
+      this.raakZombie(z, schade, Math.atan2(z.y - o.y, z.x - o.x));
+      geluid.speel(bijl ? 'bijl' : 'mes', o, instellingen.overlevenden.schotVolume);
+    };
     // Taken (sinds 0.21.0): dagwerk, gereedschap en wapens. Wie slaapt (in zijn tent), laten zombies met rust.
     const taken = new Taken({
       bos: this.bos,
@@ -554,7 +567,9 @@ export class SpelScene extends Phaser.Scene {
       return this.bouw.neemUitWapenkamers('radios', 1, undefined, wk) > 0;
     };
     ov.radioTerug = (o) => {
-      this.bouw.legInWapenkamers('radios', 1, o, undefined, true);
+      // (Zonder wapenkamer krijgt de held hem terug; sinds 0.38.0.)
+      if (this.bouw.wapenkamers.length === 0) this.held.radiosMee++;
+      else this.bouw.legInWapenkamers('radios', 1, o, undefined, true);
     };
     ov.torenDiepte = DIEPTE.bomen;
     // Een hakbijl die een houthakker niet meer nodig heeft: naar de wapenkamer, anders terug in zijn hut.
@@ -1179,7 +1194,7 @@ export class SpelScene extends Phaser.Scene {
       (l.pistool && (this.bouw.plekInWapenkamers('pistolen') > this.held.pistolenMee || beter(l.pistoolZeld, this.held.zeld.pistool))) ||
       (l.lantaarn !== null && beter(l.lantaarn, this.held.lantaarn)) ||
       // (Sinds 0.31.0 een radio, als hij hem mee kan nemen voor de wapenkamer.)
-      (l.radio && this.bouw.plekInWapenkamers('radios') > this.held.radiosMee);
+      (l.radio && this.heldRadioPlek());
     const lichaam = this.magLooten ? this.lichamen.dichtstbij(this.held.x, this.held.y, bereik, nogIets) : null;
     if (lichaam !== this.lootDoel) {
       this.lootDoel = lichaam;
@@ -1645,7 +1660,7 @@ export class SpelScene extends Phaser.Scene {
    */
   private vondRadio(lichaam: Lichaam, eersteKeer: boolean): void {
     const nieuw = verzameling.voegToe('radio', RADIO_ZELD);
-    if (this.bouw.plekInWapenkamers('radios') > this.held.radiosMee) {
+    if (this.heldRadioPlek()) {
       lichaam.radio = false;
       this.held.radiosMee++;
       this.events.emit(GEREEDSCHAP, 'radio', false, RADIO_ZELD, nieuw);
@@ -1795,6 +1810,24 @@ export class SpelScene extends Phaser.Scene {
       los--;
     }
     return plekken;
+  }
+
+  /**
+   * Kan de held nog een radio meenemen? Voor een wapenkamer met plek, of (sinds 0.38.0) hooguit `radio.heldDraagt` om
+   * direct aan een wachter te geven.
+   */
+  heldRadioPlek(): boolean {
+    return this.bouw.plekInWapenkamers('radios') > this.held.radiosMee || this.held.radiosMee < instellingen.radio.heldDraagt;
+  }
+
+  /** De held geeft een radio die hij bij zich heeft direct aan de wachter van deze uitkijktoren (sinds 0.38.0). */
+  geefRadioAan(toren: Bouwwerk): boolean {
+    const o = this.overlevenden.bezetting(toren)[0];
+    if (toren.soort !== 'uitkijktoren' || !o || o.radio || this.held.radiosMee <= 0) return false;
+    this.held.radiosMee--;
+    o.radio = true;
+    geluid.speel('houtLeggen', toren);
+    return true;
   }
 
   geefBijlAan(hut: Bouwwerk): boolean {

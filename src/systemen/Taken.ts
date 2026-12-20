@@ -60,10 +60,12 @@ export interface Buit {
   radios: number;
   /** Sinds 0.32.0: schroot (naar de teller, zoals munten). */
   schroot: number;
+  /** Sinds 0.38.0: uit zoveel lichamen heeft hij deze ronde buit (hij doorzoekt er `taken.looterLichamen` voor hij afgeeft). */
+  lichamen?: number;
 }
 
 export function legeBuit(): Buit {
-  return { eten: 0, kogels: 0, lappen: 0, munten: 0, bijlen: 0, pistolen: 0, radios: 0, schroot: 0 };
+  return { eten: 0, kogels: 0, lappen: 0, munten: 0, bijlen: 0, pistolen: 0, radios: 0, schroot: 0, lichamen: 0 };
 }
 
 /**
@@ -609,22 +611,45 @@ export class Taken {
   private kiesLooter(o: Overlevende, post: Bouwwerk): WerkStap | null {
     const b = o.buit;
     if (b) {
+      // Sinds 0.38.0: eerst nog een lichaam doorzoeken als hij nog plek heeft (hij draagt de buit van
+      // `taken.looterLichamen` lichamen tegelijk, alles in één keer).
+      if ((b.lichamen ?? Infinity) < instellingen.taken.looterLichamen) {
+        const l = this.volgendLichaam(o, post);
+        if (l) return { soort: 'looten', lichaam: l, klok: 0 };
+      }
+      // Afgeven: de dichtstbijzijnde plek eerst (proviand, wapenkamer, verzamelpost).
+      const opties: { stap: WerkStap; x: number; y: number }[] = [];
       if (b.eten > 0) {
-        if (!o.overslaan.has(this.w.proviand)) return { soort: 'afgeven', naar: 'proviand', klok: 0 };
-        b.eten = 0; // kan hij niet kwijt: laten liggen
+        if (!o.overslaan.has(this.w.proviand)) opties.push({ stap: { soort: 'afgeven', naar: 'proviand', klok: 0 }, ...this.w.proviand.midden });
+        else b.eten = 0; // kan hij niet kwijt: laten liggen
       }
       if (b.kogels > 0 || b.bijlen > 0 || b.pistolen > 0 || b.radios > 0) {
         const wk = this.wapenkamerVoor(o);
-        if (wk) return { soort: 'afgeven', naar: 'wapenkamer', wk, klok: 0 };
-        this.laatVallen(o, 'wapenkamer');
+        if (wk) opties.push({ stap: { soort: 'afgeven', naar: 'wapenkamer', wk, klok: 0 }, x: wk.x, y: wk.y });
+        else this.laatVallen(o, 'wapenkamer');
       }
-      if (b.lappen > 0 || b.munten > 0 || b.schroot > 0) return { soort: 'afgeven', naar: 'post', klok: 0 };
+      if (b.lappen > 0 || b.munten > 0 || b.schroot > 0) opties.push({ stap: { soort: 'afgeven', naar: 'post', klok: 0 }, x: post.x, y: post.y });
+      let beste: WerkStap | null = null;
+      let afstand = Infinity;
+      for (const p of opties) {
+        const d = (p.x - o.x) ** 2 + (p.y - o.y) ** 2;
+        if (d < afstand) {
+          afstand = d;
+          beste = p.stap;
+        }
+      }
+      if (beste) return beste;
       o.buit = null;
     }
+    const l = this.volgendLichaam(o, post);
+    return l ? { soort: 'looten', lichaam: l, klok: 0 } : null;
+  }
+
+  /** Het dichtstbijzijnde lichaam bij de post dat nog niemand doorzoekt en waar iets in zit voor hem. */
+  private volgendLichaam(o: Overlevende, post: Bouwwerk): Lichaam | null {
     const bezet = new Set<Lichaam>();
     for (const m of this.mensen()) if (m !== o && m.werk?.soort === 'looten') bezet.add(m.werk.lichaam);
-    const l = this.w.lichamen.dichtstbij(post.x, post.y, instellingen.taken.zoekAfstand, (x) => !bezet.has(x) && !o.overslaan.has(x) && this.iets(x, o));
-    return l ? { soort: 'looten', lichaam: l, klok: 0 } : null;
+    return this.w.lichamen.dichtstbij(post.x, post.y, instellingen.taken.zoekAfstand, (x) => !bezet.has(x) && !o.overslaan.has(x) && this.iets(x, o));
   }
 
   /** Is er iets in dit lichaam dat deze looter mee kan nemen én kwijt kan? */
@@ -660,7 +685,7 @@ export class Taken {
       l.doorzocht = true;
     }
     if (this.proviandVoor(o)) {
-      const plek = Math.max(0, this.w.proviand.max - this.w.proviand.eten);
+      const plek = Math.max(0, this.w.proviand.max - this.w.proviand.eten - b.eten);
       const eten = Math.min(l.eten, plek);
       b.eten += eten;
       v.eten += eten;
@@ -695,6 +720,7 @@ export class Taken {
         verzameling.voegToe('radio', RADIO_ZELD);
       }
     }
+    b.lichamen = (b.lichamen ?? 0) + 1;
     o.buit = b;
     // Een lantaarn laat hij liggen: die is voor de held (sinds 0.30.0). Dan blijft het lichaam ook liggen.
     if (l.kogels <= 0 && l.eten <= 0 && !l.bijl && !l.pistool && !l.lantaarn && !l.radio) this.w.lichamen.weg(l);
