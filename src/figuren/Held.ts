@@ -575,8 +575,24 @@ export class Held {
 
   /** Hoe hoog hij staat (0 = op de grond, 1 = boven op de muur): boven ziet hij er iets groter uit (sinds 0.16.0). */
   zetHoogte(deel: number): void {
-    const schaal = 1 + (instellingen.muur.opMuurSchaal - 1) * deel;
-    if (this.beeld.scale !== schaal) this.beeld.setScale(schaal);
+    this.hoogteDeel = deel;
+  }
+
+  /** Hoe hoog hij staat (zie zetHoogte); op de muurtoren meer dan 1 (sinds 0.38.0). */
+  private hoogteDeel = 0;
+
+  /**
+   * Zijn grootte (sinds 0.38.0): op de muur of een muurtoren groter (zie zetHoogte), op de grond op een heuvel ook iets
+   * groter. Zacht naar de nieuwe maat, zodat hij aan de rand van een heuvel niet verspringt.
+   */
+  private werkSchaalBij(): void {
+    const doel = this.hoogteDeel > 0
+      ? 1 + (instellingen.muur.opMuurSchaal - 1) * this.hoogteDeel
+      : landschap.heuvel(this.x, this.y) ? instellingen.landschap.heuvelSchaal : 1;
+    const nu = this.beeld.scale;
+    if (nu === doel) return;
+    const schaal = Math.abs(doel - nu) < 0.004 ? doel : nu + (doel - nu) * 0.25;
+    this.beeld.setScale(schaal);
   }
 
   /** Staat hij boven op een muur (of een trap)? */
@@ -585,6 +601,7 @@ export class Held {
   }
 
   private teken(): void {
+    this.werkSchaalBij();
     this.beeld.setPosition(this.x, this.y).setRotation(this.hoek);
     this.balk.beeld.setPosition(this.x, this.y - this.straal - 14);
     this.hongerBalk.beeld.setPosition(this.x, this.y - this.straal - 8);

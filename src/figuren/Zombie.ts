@@ -139,6 +139,7 @@ export class Zombie {
     this.waggel = Math.random() * Math.PI * 2;
     this.scene.tweens.killTweensOf(this.beeld);
     this.oplicht.setVisible(false).setAlpha(0);
+    this.hoog = 1;
     this.beeld.setPosition(x, y).setVisible(true).setActive(true).setAlpha(0).setScale(0.6);
     this.scene.tweens.add({
       targets: this.beeld,
@@ -199,7 +200,17 @@ export class Zombie {
 
   /** Een klap op zijn doel: even naar voren buigen. */
   klap(): void {
-    this.scene.tweens.add({ targets: this.beeld, scale: { from: 1.15, to: 1 }, duration: 160, ease: 'Quad.easeOut' });
+    this.scene.tweens.add({ targets: this.beeld, scale: { from: 1.15 * this.hoog, to: this.hoog }, duration: 160, ease: 'Quad.easeOut' });
+  }
+
+  /** Zijn grootte door hoe hoog hij staat: op een heuvel iets groter (sinds 0.38.0). */
+  hoog = 1;
+
+  /** Staat hij (niet) op een heuvel? Alleen een nieuwe maat als die verandert en er geen klap- of verschijnbeweging loopt. */
+  zetHoog(hoog: number): void {
+    if (hoog === this.hoog) return;
+    this.hoog = hoog;
+    if (!this.scene.tweens.isTweening(this.beeld)) this.beeld.setScale(hoog);
   }
 
   /**

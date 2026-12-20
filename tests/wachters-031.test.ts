@@ -254,19 +254,26 @@ describe('de radio', () => {
     expect(s.bouw.inWapenkamers('radios')).toBe(1);
   });
 
-  test('zonder wapenkamer blijft de radio in het lichaam liggen (en dat hoor je)', async () => {
+  test('zonder wapenkamer neemt de held er één mee (sinds 0.38.0, voor een wachter); een tweede blijft liggen', async () => {
     const t = await startSpel();
     t.dag(3);
     const s = t.binnen;
     const blijft: string[] = [];
     s.events.on(BIJL_BLIJFT, (naam: string) => blijft.push(naam));
     s.lichamen.leg(s.held.x + 10, s.held.y, 0, 'loper', 0, 0, 0);
+    const een = s.lichamen.lijst.at(-1);
+    een.radio = true;
+    s.gelootDoor(een);
+    expect(een.radio).toBe(false);
+    expect(s.held.radiosMee).toBe(instellingen.radio.heldDraagt);
+    expect(blijft).toEqual([]);
+    s.lichamen.leg(s.held.x + 10, s.held.y, 0, 'loper', 0, 0, 0);
     const l = s.lichamen.lijst.at(-1);
     l.radio = true;
     s.gelootDoor(l);
     expect(l.radio).toBe(true);
     expect(s.lichamen.lijst).toContain(l);
-    expect(s.held.radiosMee).toBe(0);
+    expect(s.held.radiosMee).toBe(instellingen.radio.heldDraagt);
     expect(blijft).toEqual(['radio']);
   });
 

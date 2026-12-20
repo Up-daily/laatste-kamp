@@ -10,6 +10,19 @@ export interface Nieuws {
 
 export const nieuws: readonly Nieuws[] = [
   {
+    versie: '0.38.0',
+    nl: [
+      'Voor nu makkelijker: minder zombies per nacht, de baas is minder sterk, en renners en kolossen komen later.',
+      'Bij het alarm vecht iedereen met wat hij heeft: een pistool, een bijl of een mes. Een radio geef je direct aan de wachter.',
+      'Pijlen alleen nog naar gemelde zombies en bij bewakers op de muur. De poort zwaait open, en fakkels op de muur zet je zelf aan of uit.',
+    ],
+    en: [
+      'Easier for now: fewer zombies per night, a weaker boss, and runners and brutes arrive later.',
+      'When the alarm sounds, everyone fights with what they have: a pistol, a hatchet or a knife. You can hand a radio straight to the lookout.',
+      'Arrows only point to reported zombies and to guards on the wall. The gate swings open, and you switch wall torches on or off yourself.',
+    ],
+  },
+  {
     versie: '0.37.0',
     nl: [
       'Nieuwe zombies: vanaf nacht 5 komen er renners (snel, maar weinig leven) en vanaf nacht 7 kolossen (langzaam, sterk, en ze slaan muren snel kapot).',

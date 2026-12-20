@@ -184,6 +184,8 @@ export interface Overlevende {
    * het vuur, tenzij de speler hem ergens anders heen stuurt).
    */
   alarm: boolean;
+  /** Zijn plek bij het vuur tijdens het alarm (sinds 0.38.0: wie zonder pistool vecht, gaat vanaf hier op zombies af). */
+  alarmPlek?: Punt;
   /** Door het alarm gewekt (hij sliep): de dag erna is hij moe en loopt en werkt hij langzamer (verborgen). */
   gewekt: boolean;
   moe: boolean;
@@ -250,6 +252,8 @@ export class Overlevenden {
   zoekZombie: (x: number, y: number, bereik: number, boven: boolean, keuze?: DoelKeuze) => Zombie | null = () => null;
   /** Hij schiet op zombie z (SpelScene vuurt de kogel af en laat het schot horen). */
   schiet: (o: Overlevende, z: Zombie) => void = () => {};
+  /** Hij slaat zombie z met zijn bijl of mes (sinds 0.38.0, het alarm; SpelScene doet de schade en het geluid). */
+  slaan: (o: Overlevende, z: Zombie, schade: number, bijl: boolean) => void = () => {};
   /** De wapenkamer (als hij af is), om kogels te halen (sinds 0.18.0). */
   wapenkamer: (bij?: Punt) => Bouwwerk | null = () => null;
   /** Kogels uit de wapenkamer pakken (hooguit `aantal`); geeft hoeveel hij kreeg. */
@@ -557,9 +561,9 @@ export class Overlevenden {
   /**
    * Het alarm van de omroepmast (sinds 0.32.0, deel G): iedereen in het kamp wordt wakker en vecht mee tot de ochtend,
    * bij het vuur. Wie sliep (dagwerkers en wie geen taak heeft), is gewekt: de dag erna werkt hij langzamer. Wachters
-   * komen uit hun toren naar het vuur. Bewakers blijven op hun post. Zonder wapenkamer krijgt wie nu gaat vechten zijn
-   * voorraadje kogels voor deze nacht (zoals een bewaker); met een wapenkamer vult hij daar aan als hij niets heeft.
-   * Geeft hoeveel er opstonden.
+   * komen uit hun toren naar het vuur. Bewakers blijven op hun post. Sinds 0.38.0: wie een pistool heeft, schiet (met
+   * kogels uit de wapenkamer, zoals een bewaker); een houthakker vecht met zijn bijl, ieder ander met een mes. Er zijn
+   * geen gratis kogels meer. Wachtenden (nog niet aangenomen) vechten niet mee. Geeft hoeveel er opstonden.
    */
   alarm(): number {
     // (Verkenners zijn buiten de kaart: die horen het niet; sinds 0.35.0.)
@@ -568,7 +572,6 @@ export class Overlevenden {
       const baan = this.baan(o);
       return o.stand !== 'wacht' && o.leven > 0 && !o.alarm && baan !== 'bewaker' && baan !== 'verkenner' && baan !== 'commandeur';
     });
-    const kogels = !this.wapenkamer();
     vechters.forEach((o, i) => {
       o.alarm = true;
       if (!isNachtBaan(this.baan(o))) o.gewekt = true;
@@ -587,7 +590,7 @@ export class Overlevenden {
       const p = this.vuurPost(i + 0.5, vechters.length);
       o.doel.x = p.x;
       o.doel.y = p.y;
-      if (kogels) o.kogels = Math.max(o.kogels, instellingen.overlevenden.kogelsDragen);
+      o.alarmPlek = { x: p.x, y: p.y };
     });
     return vechters.length;
   }
@@ -1390,6 +1393,20 @@ export class Overlevenden {
     if (o && this.neemRadio(null)) o.radio = true;
   }
 
+  private hoogTeller = 0;
+
+  /**
+   * Zijn grootte (sinds 0.38.0): boven in een uitkijktoren en op de muur groter, op een muurtoren nog iets groter, en op
+   * een heuvel ook iets groter (hij staat hoger).
+   */
+  private werkSchaalBij(o: Overlevende): void {
+    let schaal = 1;
+    if (o.inToren || (o.opMuur && !o.toren)) schaal = instellingen.muur.opMuurSchaal;
+    else if (o.opMuur && o.toren) schaal = Math.hypot(o.x - o.toren.x, o.y - o.toren.y) < 24 ? instellingen.muurtoren.opTorenSchaal : instellingen.muur.opMuurSchaal;
+    else if (landschap.heuvel(o.x, o.y)) schaal = instellingen.landschap.heuvelSchaal;
+    if (o.beeld.scale !== schaal) o.beeld.setScale(schaal);
+  }
+
   private zetOpMuur(o: Overlevende, boven: boolean): void {
     if (o.opMuur === boven) return;
     o.opMuur = boven;
@@ -1796,7 +1813,11 @@ export class Overlevenden {
     // De commandeur (sinds 0.36.0): met Leiding lopen bewakers 's nachts sneller, met Zuinig zakt de honger langzamer.
     const leiding = nacht && this.specialiteitActief('leiding') ? instellingen.commandeur.leidingSnelheid : 1;
     const hongerTempo = this.hongerTempo;
+    // Hoe hoog iemand staat (sinds 0.38.0): om de 8 beelden één op de 8 mensen bekijken (zuinig).
+    this.hoogTeller = (this.hoogTeller + 1) % 8;
+    let nr = 0;
     for (const o of this.lijst) {
+      if ((nr++ & 7) === this.hoogTeller) this.werkSchaalBij(o);
       if (o.stand !== 'wacht') {
         // Door zombies gedood (B8)?
         if (o.leven <= 0) {
@@ -1818,7 +1839,10 @@ export class Overlevenden {
         // Schieten (alleen 's nachts, op het doel dat hij koos): elk beeld de klok, maar alleen een afstand per schot.
         o.schietKlok = Math.max(0, o.schietKlok - dt);
         // (Sinds 0.21.0 alleen de bewakers; sinds 0.32.0 ook wie door het alarm opstond.)
-        if (nacht && this.vecht(o)) this.werkSchietenBij(o);
+        if (nacht && this.vecht(o)) {
+          if (o.alarm && !o.pistool && this.baan(o) !== 'bewaker') this.werkSlaanBij(o);
+          else this.werkSchietenBij(o);
+        }
       }
       // Wachtenden (nog niet gerekruteerd): naar het vuur lopen, zitten, of weggaan.
       if (o.stand === 'wacht') {
@@ -2001,6 +2025,41 @@ export class Overlevenden {
     this.nietDoorHetVuur(o, 1, 0);
   }
 
+  /**
+   * Het alarm zonder pistool (sinds 0.38.0): komt er een zombie binnen `slaan.zoekAfstand` van zijn plek bij het vuur,
+   * dan gaat hij erop af; anders terug naar zijn plek.
+   */
+  private beslisSlaan(o: Overlevende): void {
+    const plek = o.alarmPlek ?? { x: o.doel.x, y: o.doel.y };
+    const z = this.zoekZombie(plek.x, plek.y, instellingen.omroepmast.slaan.zoekAfstand, false);
+    o.doelZombie = z;
+    o.route = [];
+    o.doel.x = z ? z.x : plek.x;
+    o.doel.y = z ? z.y : plek.y;
+    if (Math.hypot(o.x - o.doel.x, o.y - o.doel.y) > 12) o.stand = 'loopt';
+  }
+
+  /** Slaat hij (het alarm zonder pistool)? Alleen als zijn doel binnen armlengte is en zijn klap klaar is. */
+  private werkSlaanBij(o: Overlevende): void {
+    const z = o.doelZombie;
+    if (!z) return;
+    if (!z.actief || z.vluchtend) {
+      o.doelZombie = null;
+      return;
+    }
+    const s = instellingen.omroepmast.slaan;
+    const bereik = s.bereik + z.straal;
+    if ((z.x - o.x) ** 2 + (z.y - o.y) ** 2 > bereik * bereik) return;
+    // Dichtbij genoeg: blijven staan en slaan.
+    o.doel.x = o.x;
+    o.doel.y = o.y;
+    if (o.schietKlok > 0) return;
+    o.schietKlok = 1 / s.perSeconde;
+    o.beeld.setRotation(Math.atan2(z.y - o.y, z.x - o.x));
+    const bijl = o.bijl && this.baan(o) === 'houthakker';
+    this.slaan(o, z, (bijl ? s.bijlSchade : s.mesSchade) * this.schadeFactor(o), bijl);
+  }
+
   /** Schiet hij? Alleen als zijn wapen klaar is, hij kogels heeft en zijn doel nog leeft en binnen bereik is. */
   private werkSchietenBij(o: Overlevende): void {
     const z = o.doelZombie;
@@ -2068,6 +2127,10 @@ export class Overlevenden {
       return;
     }
     // (Sinds 0.32.0 ook wie door het alarm van de omroepmast opstond: die vecht mee zoals een bewaker.)
+    if (!magEten && o.alarm && !o.pistool && baan !== 'bewaker') {
+      this.beslisSlaan(o);
+      return;
+    }
     if (!magEten && (baan === 'bewaker' || o.alarm)) {
       // 's Nachts: kogels op (of, met een commandeur, onder zijn grens terwijl het even rustig is)? Dan naar de
       // wapenkamer (eerst de muur af); zonder wapenkamer kan hij niet aanvullen en blijft hij op zijn plek. Anders een

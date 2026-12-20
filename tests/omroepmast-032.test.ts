@@ -220,7 +220,7 @@ describe('het alarm', () => {
       expect(o.slaapt).toBe(false);
       expect(o.gewekt).toBe(true);
       expect(o.taak).toBe('vuur');
-      expect(o.kogels).toBeGreaterThan(0);
+      expect(o.pistool).toBe(false); // (sinds 0.38.0 geen gratis kogels: zonder pistool vecht hij met een mes)
     }
     expect(ov.wakker.filter((o: Ding) => o.stand !== 'wacht').length).toBe(mensen.length);
     // Ze lopen naar het vuur en blijven daar (niet terug naar hun tent).

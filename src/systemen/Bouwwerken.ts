@@ -1591,14 +1591,64 @@ export class Bouwwerken implements VerschijnVerbod {
   }
 
   /** Het plaatje van een deur van de poort: open of dicht, en aan welke kant hij hangt. */
-  private toonPoort(b: Bouwwerk): void {
+  private toonPoort(b: Bouwwerk, zwaai = false): void {
     if (!b.poort) return;
     const { open, heel, scharnierB } = b.poort;
+    // Sinds 0.38.0: een deur die af is, zwaait zichtbaar naar buiten open (om zijn scharnier) en weer dicht.
+    if (!heel && b.af) {
+      this.zwaaiDeur(b, open, zwaai);
+      return;
+    }
     const stijl = heel ? (open ? 'open' : 'hout') : open ? 'vleugelOpen' : 'vleugel';
     b.echt.setTexture(uiterlijk.poortTextuur(this.scene, stijl));
     this.zetNeer(b.echt, b);
     b.echt.setFlipX(scharnierB);
     if (b.af || b.hout > 0) this.toonVoortgang(b);
+  }
+
+  /**
+   * Een deur van een poort open of dicht (sinds 0.38.0): het dichte plaatje draait om zijn scharnier naar buiten (de
+   * kant van de muur weg van het vuur). Met `zwaai` als korte beweging, anders meteen.
+   */
+  private zwaaiDeur(b: Bouwwerk, open: boolean, zwaai: boolean): void {
+    const deur = b.echt;
+    const scharnierB = b.poort?.scharnierB ?? false;
+    this.scene.tweens.killTweensOf(deur);
+    deur.setTexture(uiterlijk.poortTextuur(this.scene, 'vleugel')).setOrigin(0.5);
+    this.zetNeer(deur, b);
+    deur.setFlipX(scharnierB);
+    this.toonVoortgang(b);
+    const lengte = Math.hypot(b.bx - b.ax, b.by - b.ay) || 1;
+    const ux = (b.bx - b.ax) / lengte;
+    const uy = (b.by - b.ay) / lengte;
+    // Het plaatje is iets langer dan het stuk (de overlap): het scharnier zit aan het uiteinde van het plaatje.
+    const extra = Math.max(0, (deur.displayWidth - lengte) / 2);
+    const hx = scharnierB ? b.bx + ux * extra : b.ax - ux * extra;
+    const hy = scharnierB ? b.by + uy * extra : b.ay - uy * extra;
+    // Naar buiten: de normaal van het stuk die van het vuur af wijst.
+    const mx = (b.ax + b.bx) / 2 - this.vuur.x;
+    const my = (b.ay + b.by) / 2 - this.vuur.y;
+    const buiten = -uy * mx + ux * my >= 0 ? 1 : -1;
+    const dicht = deur.rotation;
+    const wijd = dicht + (scharnierB ? -1 : 1) * buiten * (Math.PI / 2);
+    const naarDicht = () => {
+      deur.setOrigin(0.5);
+      this.zetNeer(deur, b);
+    };
+    deur.setOrigin(scharnierB ? 1 : 0, 0.5).setPosition(hx, hy);
+    if (!zwaai) {
+      if (open) deur.setRotation(wijd);
+      else naarDicht();
+      return;
+    }
+    deur.setRotation(open ? dicht : wijd);
+    this.scene.tweens.add({
+      targets: deur,
+      rotation: open ? wijd : dicht,
+      duration: instellingen.poort.zwaaiSeconden * 1000,
+      ease: open ? 'Back.easeOut' : 'Quad.easeIn',
+      onComplete: open ? undefined : naarDicht,
+    });
   }
 
   /** Alle poorten dicht (bij het begin van de dag en de nacht, en na laden). Sinds 0.26.4 zijn ze altijd dicht. */
@@ -1645,13 +1695,13 @@ export class Bouwwerken implements VerschijnVerbod {
         p.klok = sluitNa;
         if (!p.open) {
           p.open = true;
-          this.toonPoort(b);
+          this.toonPoort(b, true);
         }
       } else if (p.open) {
         p.klok = (p.klok ?? 0) - dt;
         if (p.klok <= 0) {
           p.open = false;
-          this.toonPoort(b);
+          this.toonPoort(b, true);
         }
       }
     }
@@ -1855,8 +1905,27 @@ export class Bouwwerken implements VerschijnVerbod {
     const { hout, leven } = instellingen.muurtoren;
     const b = this.maak('muurtoren', this.torenDraai(stuk), hout, leven);
     b.drager = stuk;
+    // Een muurtoren heeft altijd een fakkel (sinds 0.38.0); de speler kan hem weghalen.
+    b.fakkel = { beeld: null };
     this.misschienMeteenAf(b);
     return b;
+  }
+
+  /** Kan op dit bouwwerk een fakkel (sinds 0.38.0): een stuk muur (geen poort) of een muurtoren. */
+  kanFakkel(b: Bouwwerk): boolean {
+    return (b.soort === 'muur' && !b.poort) || b.soort === 'muurtoren';
+  }
+
+  /** De fakkel op een stuk muur of een muurtoren aan of uit (sinds 0.38.0, gratis). Geeft true als er nu een staat. */
+  wisselFakkel(b: Bouwwerk): boolean {
+    if (!this.kanFakkel(b)) return false;
+    if (b.fakkel) {
+      b.fakkel.beeld?.destroy();
+      b.fakkel = undefined;
+    } else b.fakkel = { beeld: null };
+    this.toonVoortgang(b);
+    this.lichtVuil = true;
+    return !!b.fakkel;
   }
 
   /** Kan er nu hout naartoe? Een muurtoren pas als het stuk muur eronder af is (anders staat hij nergens op). */

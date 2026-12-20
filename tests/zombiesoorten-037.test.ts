@@ -1,6 +1,6 @@
 // Deel E van versie 0.37.0: zombiesoorten en de bazenronde. De soorten staan als lijst in de instellingen (een nieuwe
-// soort is één regel). Renners (snel, weinig leven) vanaf nacht 5, kolossen (langzaam, veel leven, hard voor muren) vanaf
-// nacht 7, langzaam meer. Elke 10e nacht komt er een baas die door muren heen walst, aangekondigd met een melding en een
+// soort is één regel). Renners (snel, weinig leven) vanaf nacht 7, kolossen (langzaam, veel leven, hard voor muren)
+// vanaf nacht 9 (sinds 0.38.0; eerst 5 en 7), langzaam meer. Elke 10e nacht komt er een baas die door muren heen walst, aangekondigd met een melding en een
 // brul. In de verzameling een kaart per soort, vrij de eerste keer dat je er een verslaat.
 import { describe, expect, it } from 'vitest';
 import { startSpel, type TestSpel } from './spel';
@@ -54,7 +54,7 @@ describe('zombiesoorten als lijst (0.37.0)', () => {
     expect(zs.baas.muurSchade).toBeGreaterThanOrEqual(instellingen.muur.leven); // één klap per stuk muur
   });
 
-  it('eerst alleen lopers; renners vanaf nacht 5, kolossen vanaf nacht 7, langzaam meer (nooit de baas in de golf)', () => {
+  it('eerst alleen lopers; renners vanaf nacht 7, kolossen vanaf nacht 9 (sinds 0.38.0), langzaam meer (nooit de baas in de golf)', () => {
     for (let n = 1; n <= 30; n++) {
       const golf = golfVan(nachtVan(n), n);
       expect(golf.reduce((som, g) => som + g.deel, 0)).toBeCloseTo(1, 6);
@@ -63,22 +63,22 @@ describe('zombiesoorten als lijst (0.37.0)', () => {
       expect(soorten.includes('kolos')).toBe(n >= zs.kolos.vanafNacht);
       expect(soorten.includes('baas')).toBe(false);
     }
-    expect(zs.renner.vanafNacht).toBe(5);
-    expect(zs.kolos.vanafNacht).toBe(7);
-    expect(deelVan('renner', 4)).toBe(0);
-    expect(deelVan('renner', 5)).toBeCloseTo(zs.renner.deel);
-    expect(deelVan('renner', 6)).toBeGreaterThan(deelVan('renner', 5));
+    expect(zs.renner.vanafNacht).toBe(7);
+    expect(zs.kolos.vanafNacht).toBe(9);
+    expect(deelVan('renner', 6)).toBe(0);
+    expect(deelVan('renner', 7)).toBeCloseTo(zs.renner.deel);
+    expect(deelVan('renner', 8)).toBeGreaterThan(deelVan('renner', 7));
     expect(deelVan('renner', 50)).toBeCloseTo(zs.renner.maxDeel);
-    expect(deelVan('kolos', 6)).toBe(0);
-    expect(deelVan('kolos', 8)).toBeGreaterThan(deelVan('kolos', 7));
+    expect(deelVan('kolos', 8)).toBe(0);
+    expect(deelVan('kolos', 10)).toBeGreaterThan(deelVan('kolos', 9));
     expect(deelVan('kolos', 50)).toBeCloseTo(zs.kolos.maxDeel);
     expect(deelVan('baas', 10)).toBe(0);
   });
 
   it('een soort is zo sterk als de loper van die nacht keer zijn factor', () => {
-    const nacht = nachtVan(8);
+    const nacht = nachtVan(10);
     const loper = nacht.golf[0];
-    const golf = golfVan(nacht, 8);
+    const golf = golfVan(nacht, 10);
     const renner = golf.find((g) => g.soort === 'renner')!;
     const kolos = golf.find((g) => g.soort === 'kolos')!;
     expect(renner.leven).toBe(Math.round(loper.leven * zs.renner.leven));
@@ -128,14 +128,14 @@ describe('zombiesoorten in het spel (0.37.0)', () => {
     expect(k.muurSchade).toBe(zs.loper.muurSchade);
   });
 
-  it('in nacht 4 alleen lopers; in nacht 8 komen er echt renners en kolossen', async () => {
+  it('in nacht 6 alleen lopers; in nacht 10 komen er echt renners en kolossen', async () => {
     const t = await startSpel();
     const s = t.binnen;
-    s.springNaarNacht(4);
+    s.springNaarNacht(6);
     expect(s.zombies.golfDelen.map((g: Ding) => g.soort)).toEqual(['loper']);
-    s.springNaarNacht(8);
+    s.springNaarNacht(10);
     s.zombies.ruimOp();
-    s.zombies.golfDelen = golfVan(nachtVan(8), 8);
+    s.zombies.golfDelen = golfVan(nachtVan(10), 10);
     const tel: Record<string, number> = {};
     for (let i = 0; i < 300; i++) {
       const z = s.zombies.laatVerschijnen(Infinity);

@@ -42,7 +42,7 @@ describe('Landschap met vloeiende vormen', () => {
 
   it('door de smalle doorgang in de bergwand kun je lopen (ook een zombie)', () => {
     // Het pad naar het westen loopt door de doorgang: overal langs dat pad is ruimte voor een zombie.
-    const pad = landschapVormen.paden[3];
+    const pad = landschapVormen.paden[landschapVormen.paden.length - 1];
     for (let i = 0; i < pad.length - 1; i++) {
       const [ax, ay] = pad[i];
       const [bx, by] = pad[i + 1];

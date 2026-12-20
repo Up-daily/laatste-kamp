@@ -34,6 +34,7 @@ import { geluid } from '../systemen/Geluid';
 import { meting, zetRust } from '../systemen/zuinig';
 import { meetGeheugen } from '../systemen/geheugen';
 import type { Bouwwerk, GebouwSoort, Vorm } from '../systemen/Bouwwerken';
+import type { Tent } from '../systemen/Tenten';
 import { isTaak, isWerkplek, TAAK_SOORTEN } from '../systemen/taaksoort';
 import { kanAlarm, kanMastBouwen } from '../systemen/omroep';
 import { scherm, isDwars, SCHERM_VERANDERD, zetToetsenbordOpen } from '../scherm';
@@ -155,6 +156,8 @@ export class HudScene extends Phaser.Scene {
    * naar zombies die gemeld zijn (een wachter met radio, of sinds 0.35.0 een verkenner). Begint zoals in de instellingen.
    */
   pijltjesAlleenGemeld: boolean = instellingen.pijltjes.alleenGemeld;
+  /** Bewakers op de muur (elk beeld opnieuw gevuld, voor de pijltjes; sinds 0.38.0). */
+  private readonly muurWachters: { x: number; y: number }[] = [];
   private overLaag!: Phaser.GameObjects.Rectangle;
   private overBord!: Phaser.GameObjects.Container;
   private zonLaag!: Phaser.GameObjects.Rectangle;
@@ -1160,20 +1163,23 @@ export class HudScene extends Phaser.Scene {
         this.toonMensBord(wie);
         return;
       }
-      // Een tent (sinds 0.33.0; niet je eigen tent): ombouwen tot houten hut. Grijs zonder hakbijl, of als er al een hut
-      // over getekend staat. (Alleen overdag: 's nachts bouw je niet.)
-      const tent = this.spel.fase === 'dag' ? this.spel.tenten.bij(plek, instellingen.taken.tikBereik / this.spel.zoom) : null;
-      if (tent && !tent.hut) {
-        const bijl = this.spel.held.heeft('bijl') || this.spel.bijlGehad;
-        this.openKeuzeBord(teksten.bouwen.tent, teksten.bouwen.maakHut, bijl && !this.spel.bouw.hutOver(tent), () => {
-          if (this.spel.tenten.lijst.includes(tent) && this.spel.bouw.ombouwTent(tent)) geluid.speel('houtLeggen');
-        });
-      }
+      // Een tent of hut (sinds 0.38.0): wie erin slapen en hoeveel plek er nog is; bij een tent (niet je eigen tent)
+      // ook ombouwen tot houten hut (sinds 0.33.0).
+      const tent = this.spel.tenten.bij(plek, instellingen.taken.tikBereik / this.spel.zoom);
+      if (tent) this.toonTentBord(tent);
       return;
     }
     if (wie) {
       ov.kies(ov.gekozen === wie ? null : wie);
       return;
+    }
+    // 's Nachts, als er niemand gekozen is: ook een tik op een tent of hut toont wie erin slapen (sinds 0.38.0).
+    if (!ov.gekozen) {
+      const tent = this.spel.tenten.bij(plek, instellingen.taken.tikBereik / this.spel.zoom);
+      if (tent) {
+        this.toonTentBord(tent);
+        return;
+      }
     }
     if (ov.gekozen) {
       this.spel.stuurMens(ov.gekozen, plek);
@@ -1607,7 +1613,7 @@ export class HudScene extends Phaser.Scene {
     const kolommen = 3;
     const kandidaatRijen = Math.ceil(kandidaten.length / kolommen);
     const breedte = 340;
-    const hoogte = 70 + (hut ? 58 : 0) + (barak ? 46 : 0) + (post || bevel ? 58 : 0) + plekken * 50 + 12 + kandidaatRijen * 46 + 10 + 46 + 22;
+    const hoogte = 70 + (hut || toren ? 58 : 0) + (barak ? 46 : 0) + (post || bevel ? 58 : 0) + plekken * 50 + 12 + kandidaatRijen * 46 + 10 + 46 + 22;
     const kop = this.tekst(teksten.bouwen[b.soort], letters.marker, 26, palet.gloed.hex).setShadow(1, 2, palet.nachtzwart.hex, 0, false, true);
     const bord = uiterlijk.bord(this, breedte, hoogte, kop);
     const boven = -hoogte / 2;
@@ -1625,6 +1631,20 @@ export class HudScene extends Phaser.Scene {
       }).setPosition(0, y + 23);
       this.metIcoon(geef, 'hakbijl', 240, 40);
       if (!spel.held.heeft('bijl') || bijlen.every((x) => x)) geef.setAlpha(0.35).disableInteractive();
+      delen.push(geef);
+      y += 58;
+    }
+    // Uitkijktoren (sinds 0.38.0): de radio die de held bij zich heeft, direct aan de wachter geven.
+    if (toren) {
+      const geef = this.knop(t.geefRadio, 240, 46, 18, () => {
+        if (!spel.heldBijGebouw(b)) {
+          this.toonMelding(t.loopNaarToren);
+          return;
+        }
+        if (spel.geefRadioAan(b)) this.toonAanstelBord(b);
+      }).setPosition(0, y + 23);
+      this.metIcoon(geef, 'radio', 240, 40);
+      if (spel.held.radiosMee <= 0 || !werkers[0] || werkers[0].radio) geef.setAlpha(0.35).disableInteractive();
       delen.push(geef);
       y += 58;
     }
@@ -2413,18 +2433,16 @@ export class HudScene extends Phaser.Scene {
         // Een korte tik op een bouwwerk: even zijn leven zien (sinds 0.24.0).
         const kijk = this.spel.herstellen.onder(this.opKaart(hier.x, hier.y), 26 / this.spel.zoom);
         if (kijk) this.spel.herstellen.toonLeven(kijk);
-        // Een korte tik op een houten muur (sinds 0.33.0): de keuze "Maak van steen" (de hele muur die in één keer
-        // getrokken is). Grijs zonder hakbijl (steen hak je met de bijl).
+        // Een korte tik op een stuk muur of een muurtoren: een bordje met de fakkel aan of uit (sinds 0.38.0) en, voor
+        // een houten muur (sinds 0.33.0), "Maak van steen" (de hele muur die in één keer getrokken is; grijs zonder
+        // hakbijl, want steen hak je met de bijl).
         const stuk = s.modus === 'muur' ? bouw.bij(this.opKaart(hier.x, hier.y), 26 / this.spel.zoom) : null;
-        if (stuk && bouw.kanOmbouwen(stuk)) {
+        if (stuk && (bouw.kanFakkel(stuk) || bouw.kanOmbouwen(stuk))) {
           s.stukken = [];
           s.spoor = [];
           bouw.verbergVoorbeeld();
           s.label.setVisible(false);
-          const bijl = this.spel.held.heeft('bijl') || this.spel.bijlGehad;
-          this.openKeuzeBord(teksten.bouwen.muur, teksten.bouwen.maakSteen, bijl, () => {
-            if (bouw.lijst.includes(stuk) && bouw.maakVanSteen(stuk) > 0) geluid.speel('houtLeggen');
-          });
+          this.openMuurBord(stuk);
           return;
         }
       }
@@ -2450,6 +2468,8 @@ export class HudScene extends Phaser.Scene {
       if (s.sleept || Math.hypot(hier.x - s.startScherm.x, hier.y - s.startScherm.y) > 16) return;
       const ding = bouw.bij(this.opKaart(hier.x, hier.y), 26 / this.spel.zoom);
       if (ding?.soort === 'muurtoren' && !ding.af) bouw.weg(ding);
+      // (Een tik op een toren die af is: zijn fakkel aan of uit; sinds 0.38.0.)
+      else if (ding?.soort === 'muurtoren') this.openMuurBord(ding);
       else if (ding && bouw.plaatsMuurtoren(ding)) geluid.speel('houtLeggen');
     } else if (s.modus === 'weg') {
       const hier = this.cameras.main.getWorldPoint(p.x, p.y);
@@ -2603,24 +2623,92 @@ export class HudScene extends Phaser.Scene {
   }
 
   /**
-   * Een klein bord met één keuze en "Terug" (sinds 0.33.0): een tent ombouwen tot houten hut, een houten muur van steen
-   * maken. Geen uitleg; kan het (nog) niet, dan is de knop grijs.
+   * Het bordje bij een tik op een stuk muur of een muurtoren (sinds 0.38.0): de fakkel erop of eraf (gratis), en voor een
+   * houten muur "Maak van steen" (grijs zonder hakbijl).
    */
-  private openKeuzeBord(kop: string, ja: string, kan: boolean, actie: () => void): void {
+  private openMuurBord(stuk: Bouwwerk): void {
     this.sluitAfbreekBord();
     this.joystick.loslaten();
     this.toonBouwLaag();
-    const titel = this.tekst(kop, letters.marker, 26, palet.gloed.hex).setShadow(1, 2, palet.nachtzwart.hex, 0, false, true);
-    const bord = uiterlijk.bord(this, 340, 140, titel);
-    titel.setY(-34);
-    const knop = this.knop(ja, 200, 46, 18, () => {
-      actie();
+    const bouw = this.spel.bouw;
+    const t = teksten.bouwen;
+    const steen = bouw.kanOmbouwen(stuk);
+    const hoogte = steen ? 250 : 190;
+    const titel = this.tekst(stuk.soort === 'muurtoren' ? t.muurtoren : t.muur, letters.marker, 26, palet.gloed.hex).setShadow(1, 2, palet.nachtzwart.hex, 0, false, true);
+    const bord = uiterlijk.bord(this, 320, hoogte, titel);
+    let y = -hoogte / 2 + 34;
+    titel.setY(y);
+    y += 56;
+    const delen: Phaser.GameObjects.GameObject[] = [bord];
+    const fakkel = this.knop(stuk.fakkel ? t.fakkelUit : t.fakkelAan, 240, 46, 18, () => {
+      if (bouw.lijst.includes(stuk)) {
+        bouw.wisselFakkel(stuk);
+        geluid.speel('houtLeggen');
+      }
       this.sluitAfbreekBord();
-    }).setPosition(-58, 28);
-    if (!kan) knop.setAlpha(0.35).disableInteractive();
-    const terug = this.knop(teksten.bouwen.terug, 100, 46, 18, () => this.sluitAfbreekBord()).setPosition(104, 28);
-    const { breedte, hoogte } = scherm;
-    this.afbreekBord = this.add.container(breedte / 2, hoogte / 2, [bord, knop, terug]).setDepth(99).setScale(this.bordSchaal());
+    }).setPosition(0, y);
+    this.metIcoon(fakkel, 'fakkel', 240, 40);
+    if (!bouw.kanFakkel(stuk)) fakkel.setAlpha(0.35).disableInteractive();
+    delen.push(fakkel);
+    y += 56;
+    if (steen) {
+      const bijl = this.spel.held.heeft('bijl') || this.spel.bijlGehad;
+      const knop = this.knop(t.maakSteen, 240, 46, 18, () => {
+        if (bouw.lijst.includes(stuk) && bouw.maakVanSteen(stuk) > 0) geluid.speel('houtLeggen');
+        this.sluitAfbreekBord();
+      }).setPosition(0, y);
+      if (!bijl) knop.setAlpha(0.35).disableInteractive();
+      delen.push(knop);
+      y += 56;
+    }
+    delen.push(this.knop(t.terug, 140, 46, 18, () => this.sluitAfbreekBord()).setPosition(0, y));
+    const { breedte, hoogte: h } = scherm;
+    this.afbreekBord = this.add.container(breedte / 2, h / 2, delen).setDepth(99).setScale(this.bordSchaal());
+  }
+
+  /**
+   * Het bordje van een tent of hut (sinds 0.38.0): per slaapplek wie er slaapt (of "vrij"). Bij een tent (niet je eigen
+   * tent) overdag ook "Maak een houten hut" (grijs zonder hakbijl, of als er al een hut over getekend staat).
+   */
+  private toonTentBord(tent: Tent): void {
+    this.sluitAfbreekBord();
+    this.joystick.loslaten();
+    this.toonBouwLaag();
+    const t = teksten.bouwen;
+    const slapers = this.spel.overlevenden.lijst.filter((o) => o.tent === tent && o.stand !== 'wacht').sort((a, b) => a.plek - b.plek);
+    const plekken = Math.max(tent.slaapplekken, slapers.length);
+    const ombouw = !tent.eigen && !tent.hut && this.spel.fase === 'dag';
+    const breedte = 320;
+    const hoogte = 70 + plekken * 50 + (ombouw ? 56 : 0) + 70;
+    const titel = this.tekst(tent.hut ? t.hut : t.tent, letters.marker, 26, palet.gloed.hex).setShadow(1, 2, palet.nachtzwart.hex, 0, false, true);
+    const bord = uiterlijk.bord(this, breedte, hoogte, titel);
+    let y = -hoogte / 2 + 34;
+    titel.setY(y);
+    y += 36;
+    const delen: Phaser.GameObjects.GameObject[] = [bord];
+    for (let i = 0; i < plekken; i++) {
+      const ry = y + 21;
+      delen.push(this.add.rectangle(0, ry, breedte - 60, 42, palet.nachtzwart.getal, 0.35).setStrokeStyle(2, palet.nachtzwart.getal, 0.6));
+      // (In je eigen tent slaap jij: de held.)
+      const naam = tent.eigen && i === 0 && slapers.length === 0 ? t.tentHeld : slapers[i]?.naam;
+      if (naam) delen.push(this.pasIn(this.tekst(naam, letters.stencil, 20, palet.oudPapier.hex).setOrigin(0.5).setPosition(0, ry), breedte - 90));
+      else delen.push(this.tekst(teksten.taken.vrij, letters.marker, 20, palet.oudPapier.hex).setAlpha(0.5).setOrigin(0.5).setPosition(0, ry));
+      y += 50;
+    }
+    y += 10;
+    if (ombouw) {
+      const bijl = this.spel.held.heeft('bijl') || this.spel.bijlGehad;
+      const knop = this.knop(t.maakHut, 240, 46, 18, () => {
+        if (this.spel.tenten.lijst.includes(tent) && this.spel.bouw.ombouwTent(tent)) geluid.speel('houtLeggen');
+        this.sluitAfbreekBord();
+      }).setPosition(0, y + 23);
+      if (!bijl || this.spel.bouw.hutOver(tent)) knop.setAlpha(0.35).disableInteractive();
+      delen.push(knop);
+      y += 56;
+    }
+    delen.push(this.knop(t.terug, 140, 46, 18, () => this.sluitAfbreekBord()).setPosition(0, y + 23));
+    const { breedte: sb, hoogte: sh } = scherm;
+    this.afbreekBord = this.add.container(sb / 2, sh / 2, delen).setDepth(99).setScale(this.bordSchaal());
   }
 
   /** Een af bouwwerk afbreken? Je krijgt een deel van het hout terug (als stammen op de grond). */
@@ -3886,9 +3974,14 @@ export class HudScene extends Phaser.Scene {
     let tekens = 0;
     const { maxTekens } = instellingen.wachter;
     const alleenGemeld = this.pijltjesAlleenGemeld;
+    // Sinds 0.38.0: met "alleen gemeld" ook een pijltje naar een zombie bij een bewaker op de muur.
+    const wachters = this.muurWachters;
+    wachters.length = 0;
+    if (alleenGemeld) for (const o of this.spel.overlevenden.lijst) if (o.opMuur && o.leven > 0 && !o.slaapt) wachters.push(o);
+    const bij2 = instellingen.pijltjes.bijBewaker ** 2;
 
     for (const z of this.spel.zombies.lijst) {
-      if (!z.actief || (alleenGemeld && !z.gemeld)) continue;
+      if (!z.actief || (alleenGemeld && !z.gemeld && !wachters.some((o) => (o.x - z.x) ** 2 + (o.y - z.y) ** 2 < bij2))) continue;
       // Op het scherm (rekening houdend met hoe ver de speler heeft gezoomd).
       const sx = (z.x - beeld.x) * this.spel.zoom;
       const sy = (z.y - beeld.y) * this.spel.zoom;
