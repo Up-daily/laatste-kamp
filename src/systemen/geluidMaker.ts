@@ -279,7 +279,7 @@ const recepten = {
 /** Geluiden die met code gemaakt worden. */
 export type CodeNaam = keyof typeof recepten;
 /** Geluiden die alleen uit een opname komen (zonder opname: stil). */
-export type OpnameNaam = 'kreun' | 'vuur';
+export type OpnameNaam = 'kreun' | 'vuur' | 'brul';
 export type GeluidNaam = CodeNaam | OpnameNaam;
 
 /** Hoe lang elk geluid duurt (seconden). */

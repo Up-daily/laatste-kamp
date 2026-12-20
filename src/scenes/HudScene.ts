@@ -65,11 +65,15 @@ import {
   OPNIEUW_BEGONNEN,
   ZON_OP,
   VERKENNER_MELDING,
+  BAAS_KOMT,
+  NIEUWE_ZOMBIEKAART,
   type NachtVerslag,
   type SpelScene,
 } from './SpelScene';
 import { KANTEN, type Kant } from '../systemen/nachtplan';
 import { AFWIJKEN, DOEL_KEUZES, KOGEL_GRENZEN, volgende } from '../systemen/commandeur';
+import { ZOMBIE_NAMEN, type ZombieNaam } from '../config/zombies';
+import { zombieTextuur } from '../uiterlijk/zombieVerf';
 
 /** Het feedbackbordje (sinds 0.22.0): maat zonder schalen. */
 const FEEDBACK_BREED = 300;
@@ -102,7 +106,9 @@ const VUUR_REGEL = 26;
 /** Breedte van de rij dagknoppen (Held, Bouwen, Start de nacht). */
 const DAG_RIJ = 380;
 /** De maat van het verzamelmenu (sinds 0.30.0). */
-const VERZAMEL_BORD = { breedte: 330, hoogte: 458 }; // (sinds 0.31.0 een rij hoger: de radio)
+const VERZAMEL_BORD = { breedte: 330, hoogte: 540 }; // (sinds 0.31.0 een rij hoger: de radio; sinds 0.37.0 de zombies)
+/** De kaart van een zombiesoort (sinds 0.37.0): maat zonder schalen. */
+const ZOMBIE_KAART = { breedte: 290, hoogte: 384 };
 /** Nooit meer munten tegelijk in de lucht naar de teller; de rest telt meteen. */
 const MAX_VLIEGENDE_MUNTEN = 60;
 /** De gewone breedte van het meldingbordje; een langere tekst maakt het breder. */
@@ -227,6 +233,8 @@ export class HudScene extends Phaser.Scene {
   private vorigeVakTik = -1e9;
   /** Het verzamelmenu (sinds 0.30.0), te openen vanaf het pauzebord. */
   private verzamelBord: Phaser.GameObjects.Container | null = null;
+  /** De kaart van een zombiesoort, boven het verzamelmenu (sinds 0.37.0). */
+  private zombieKaart: Phaser.GameObjects.Container | null = null;
   /** Het overzicht "Dit is er vandaag gevonden" (sinds 0.30.0), aan het eind van de dag. */
   private dagVondstBord: Phaser.GameObjects.Container | null = null;
   /** Een duim op het vakje: om een korte tik en vasthouden uit elkaar te houden. */
@@ -385,6 +393,8 @@ export class HudScene extends Phaser.Scene {
       [OVERLEVENDEN_WEG, this.overlevendenWeg],
       [OVERLEVENDE_GEVLUCHT, this.overlevendeGevlucht],
       [VERKENNER_MELDING, this.verkennerMeldt],
+      [BAAS_KOMT, this.baasKomt],
+      [NIEUWE_ZOMBIEKAART, this.nieuweZombieKaart],
     ];
     for (const [naam, actie] of seintjes) this.spel.events.on(naam, actie, this);
     this.schik();
@@ -1483,6 +1493,16 @@ export class HudScene extends Phaser.Scene {
   /** Een verkenner meldt een grote groep die vannacht van zijn kant komt (sinds 0.35.0): wat langer te zien. */
   private verkennerMeldt(kant: Kant): void {
     this.toonMelding(teksten.verkenner.melding(teksten.kanten.kort[kant], teksten.kanten.uit[kant]), instellingen.verkenner.meldSeconden);
+  }
+
+  /** De bazenronde (sinds 0.37.0): de baas verschijnt. Het spel laat hem brullen en het beeld schudden; hier de melding. */
+  private baasKomt(): void {
+    this.toonMelding(teksten.baasKomt, 3);
+  }
+
+  /** De eerste keer dat je een zombiesoort verslaat (sinds 0.37.0): zijn kaart staat nu in de verzameling. */
+  private nieuweZombieKaart(soort: ZombieNaam): void {
+    this.toonMelding(teksten.nieuweZombieKaart(teksten.zombies[soort]));
   }
 
   /**
@@ -2732,9 +2752,93 @@ export class HudScene extends Phaser.Scene {
         delen.push(gloed, vak.beeld);
       }
     });
+    // De zombiesoorten (sinds 0.37.0): een kaart per soort, vrij na de eerste keer dat je er een versloeg.
+    const zy = boven + 116 + VERZAMELING.length * 58;
+    delen.push(this.tekst(t.zombies, letters.marker, 18, palet.gloed.hex).setOrigin(0.5).setPosition(0, zy - 12));
+    const slot = 52;
+    ZOMBIE_NAMEN.forEach((soort, i) => {
+      const x = (i - (ZOMBIE_NAMEN.length - 1) / 2) * 72;
+      const y = zy + 30;
+      if (!verzameling.heeftZombie(soort)) {
+        delen.push(this.add.rectangle(x, y, slot, slot, palet.nachtzwart.getal, 0.45).setStrokeStyle(1.5, palet.beton.getal, 0.55));
+        return;
+      }
+      const vak = this.add.rectangle(x, y, slot, slot, palet.nachtzwart.getal, 0.35).setStrokeStyle(2, palet.hout.getal, 0.9);
+      const beeld = this.add.image(x, y, zombieTextuur(this, soort)).setRotation(-Math.PI / 2);
+      beeld.setScale((slot + 2) / beeld.width);
+      vak.setInteractive({ useHandCursor: true }).on(Phaser.Input.Events.GAMEOBJECT_POINTER_UP, () => this.toonZombieKaart(soort));
+      delen.push(vak, beeld);
+    });
     const terug = this.knop(t.terug, 150, 46, 18, () => this.sluitVerzameling()).setY(hoogte / 2 - 40);
     delen.push(terug);
     this.verzamelBord = this.add.container(scherm.breedte / 2, scherm.hoogte / 2, delen).setDepth(98).setScale(this.verzamelSchaal());
+  }
+
+  /**
+   * De kaart van een zombiesoort (sinds 0.37.0): zijn naam en plaatje, hoe hij zich verhoudt tot een loper (leven,
+   * snelheid, muurschade; uit de instellingen, dus altijd zoals het spel echt is), en zijn sterke en zwakke punt. Boven het
+   * verzamelmenu, met een donkere laag erachter; een tik en hij is weg.
+   */
+  private toonZombieKaart(soort: ZombieNaam): void {
+    this.zombieKaart?.destroy();
+    const t = teksten.zombieKaart;
+    const { breedte, hoogte } = ZOMBIE_KAART;
+    const boven = -hoogte / 2;
+    const links = -breedte / 2 + 24;
+    const kop = this.tekst(teksten.zombies[soort], letters.marker, 26, palet.gloed.hex).setShadow(1, 2, palet.nachtzwart.hex, 0, false, true);
+    const laag = this.add.rectangle(0, 0, 6000, 6000, palet.nachtzwart.getal, 0.6).setInteractive();
+    const bord = uiterlijk.bord(this, breedte, hoogte, kop);
+    kop.setY(boven + 34);
+    const delen: Phaser.GameObjects.GameObject[] = [laag, bord];
+    // Het plaatje in een donker vak (zoals de vakjes van de verzameling), los van de planken van het bord.
+    const vak = this.add.rectangle(0, boven + 110, 116, 112, palet.nachtzwart.getal, 0.5).setStrokeStyle(2, palet.hout.getal, 0.9);
+    const beeld = this.add.image(0, boven + 110, zombieTextuur(this, soort)).setRotation(-Math.PI / 2);
+    beeld.setScale(104 / beeld.width);
+    delen.push(vak, beeld);
+    // Zoveel keer een loper (met een komma in het Nederlands).
+    const s = instellingen.zombieSoorten[soort];
+    const l = instellingen.zombieSoorten.loper;
+    const keer = (getal: number) => {
+      const tekst = `x${Math.round(getal * 10) / 10}`;
+      return taal() === 'nl' ? tekst.replace('.', ',') : tekst;
+    };
+    (
+      [
+        [t.leven, s.leven / l.leven],
+        [t.snelheid, s.snelheid / l.snelheid],
+        [t.muren, s.muurSchade / l.muurSchade],
+      ] as const
+    ).forEach(([wat, getal], i) => {
+      const y = boven + 178 + i * 24;
+      delen.push(this.pasIn(this.tekst(wat, letters.typemachine, 15, palet.oudPapier.hex).setOrigin(0, 0.5).setPosition(links, y), 150));
+      delen.push(this.tekst(keer(getal), letters.stencil, 16, palet.gloed.hex).setOrigin(1, 0.5).setPosition(breedte / 2 - 24, y));
+    });
+    const punten = t.punten[soort];
+    (
+      [
+        [t.sterk, punten.sterk, boven + 254],
+        [t.zwak, punten.zwak, boven + 316],
+      ] as const
+    ).forEach(([wat, tekst, y]) => {
+      delen.push(this.tekst(wat, letters.marker, 17, palet.gloed.hex).setOrigin(0, 0.5).setPosition(links, y));
+      delen.push(
+        this.tekst(tekst, letters.typemachine, 15, palet.oudPapier.hex)
+          .setOrigin(0, 0)
+          .setAlign('left')
+          .setWordWrapWidth(breedte - 48)
+          .setPosition(links, y + 12),
+      );
+    });
+    const kaart = this.add.container(scherm.breedte / 2, scherm.hoogte / 2, delen).setDepth(99.5);
+    kaart.setScale(Math.min(1, (scherm.breedte - 16) / breedte, (scherm.hoogte - scherm.veiligBoven - scherm.veiligOnder - 24) / hoogte));
+    laag.setScale(1 / kaart.scale);
+    laag.on(Phaser.Input.Events.GAMEOBJECT_POINTER_DOWN, () => this.sluitZombieKaart());
+    this.zombieKaart = kaart;
+  }
+
+  private sluitZombieKaart(): void {
+    this.zombieKaart?.destroy();
+    this.zombieKaart = null;
   }
 
   private verzamelSchaal(): number {
@@ -2745,6 +2849,7 @@ export class HudScene extends Phaser.Scene {
   /** Terug naar het pauzebord. */
   private sluitVerzameling(): void {
     if (!this.verzamelBord) return;
+    this.sluitZombieKaart();
     this.verzamelBord.destroy();
     this.verzamelBord = null;
     this.vondst?.weg(true);
@@ -3623,6 +3728,14 @@ export class HudScene extends Phaser.Scene {
       enDicht(t.maakCommandeur, () => {
         if (!this.spel.maakCommandeur()) this.toonMelding(t.geenPlek);
       }),
+      // Sinds 0.37.0 (deel E, zombiesoorten en de baas).
+      ...(
+        [
+          ['renner', t.stuurRenner],
+          ['kolos', t.stuurKolos],
+          ['baas', t.stuurBaas],
+        ] as const
+      ).map(([soort, tekst]) => enDicht(tekst, () => this.spel.stuurSoort(soort))),
       k(t.terug, naar(1)),
       k(t.sluiten, () => this.sluitTestmenu()),
     ];
@@ -3759,7 +3872,6 @@ export class HudScene extends Phaser.Scene {
     const { breedte, hoogte } = scherm;
     const { marge, maxAfstand } = instellingen.pijltjes;
     const beeld = this.spel.cameras.main.worldView;
-    const rand = instellingen.zombies.straal;
     const links = marge;
     const rechts = breedte - marge;
     const boven = this.rijOnder + marge;
@@ -3780,10 +3892,12 @@ export class HudScene extends Phaser.Scene {
       // Op het scherm (rekening houdend met hoe ver de speler heeft gezoomd).
       const sx = (z.x - beeld.x) * this.spel.zoom;
       const sy = (z.y - beeld.y) * this.spel.zoom;
+      // (Sinds 0.37.0 met zijn eigen maat: van de baas zie je al een stuk als zijn midden nog buiten beeld is.)
+      const rand = z.straal * this.spel.zoom;
       if (sx > -rand && sx < breedte + rand && sy > -rand && sy < hoogte + rand) {
         if (z.gemeld && tekens < maxTekens && sy > this.rijOnder) {
           const teken = (this.meldTekens[tekens] ??= uiterlijk.meldTeken(this).setDepth(30));
-          teken.setPosition(sx, sy - (instellingen.zombies.straal + 6) * this.spel.zoom).setVisible(true);
+          teken.setPosition(sx, sy - (z.straal + 6) * this.spel.zoom).setVisible(true);
           tekens++;
         }
         continue;

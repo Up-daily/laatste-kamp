@@ -8,6 +8,7 @@
 import Phaser from 'phaser';
 import type { WapenNaam } from '../config/wapens';
 import type { Kleur } from '../stijl/palet';
+import type { ZombieNaam } from '../config/zombies';
 import type { HuisSoort } from '../systemen/taaksoort';
 import type { Landschap } from '../systemen/landschap';
 import { type PoortStijl, vormen } from './vormen';
@@ -208,7 +209,8 @@ export interface Uiterlijk {
   /** Het teken boven het hoofd bij honger (B4): een leeg blikje op een donker rondje met een roestrode rand. */
   hongerTeken(scene: Phaser.Scene): Phaser.GameObjects.Container;
   /** Een zombie in de kleur van zijn soort, kijkend naar rechts. */
-  zombie(scene: Phaser.Scene, kleur: Kleur): ZombieBeeld;
+  /** Een zombie van deze soort (sinds 0.37.0 per soort geschilderd). */
+  zombie(scene: Phaser.Scene, soort: ZombieNaam): ZombieBeeld;
   /** Eén munt (op de grond, of vliegend naar de teller). */
   munt(scene: Phaser.Scene): Phaser.GameObjects.Image;
   /** De muntenteller; `getal` is de tekst met het aantal. */

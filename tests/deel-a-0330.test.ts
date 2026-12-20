@@ -1,7 +1,7 @@
 // Deel A van versie 0.33.0: de pijltjes-schakelaar in het testmenu, een wachter ziet niets onder boomkruinen, een
 // houten muur van steen maken ("Maak van steen") en een tent ombouwen tot houten hut (of direct een hut bouwen).
 import { describe, expect, it } from 'vitest';
-import { startSpel, type TestSpel } from './spel';
+import { alsLoper, startSpel, type TestSpel } from './spel';
 import { instellingen } from '../src/config/instellingen';
 import { gezien } from '../src/systemen/uitkijk';
 import { ontleed, type Opgeslagen } from '../src/systemen/bewaren';
@@ -116,7 +116,8 @@ describe('Een wachter ziet niets in het bos', () => {
     s.zombieSchade = false;
     s.zombies.ruimOp();
     s.extraZombies(1, true);
-    const z = s.zombies.lijst.filter((x: Ding) => x.actief).at(-1);
+    // (Een loper: een renner zou de held al doodschieten voor de wachter hem ziet.)
+    const z = alsLoper(s, s.zombies.lijst.filter((x: Ding) => x.actief).at(-1));
     z.x = s.vuur.x + s.vuurLichtStraal() * 0.5;
     z.y = s.vuur.y;
     z.snelheid = 0;

@@ -10,6 +10,19 @@ export interface Nieuws {
 
 export const nieuws: readonly Nieuws[] = [
   {
+    versie: '0.37.0',
+    nl: [
+      'Nieuwe zombies: vanaf nacht 5 komen er renners (snel, maar weinig leven) en vanaf nacht 7 kolossen (langzaam, sterk, en ze slaan muren snel kapot).',
+      'Elke 10e nacht komt er een enorme zombie die door muren heen walst. Je hoort hem aankomen.',
+      'In de verzameling staat nu ook een kaart per zombiesoort, met zijn sterke en zwakke punten. Die krijg je de eerste keer dat je er een verslaat.',
+    ],
+    en: [
+      'New zombies: from night 5 runners appear (fast, but little health), and from night 7 brutes (slow, tough, and they smash walls fast).',
+      'Every 10th night a giant zombie comes that crushes through walls. You will hear it coming.',
+      'The collection now has a card for every kind of zombie, with its strong and weak points. You get it the first time you defeat one.',
+    ],
+  },
+  {
     versie: '0.36.0',
     nl: [
       'Nieuw: de commandeur. Tik op de barak en kies "Commandeur". \'s Nachts staat de commandeur bij het vuur en stuurt de bewakers naar de kant waar zombies gezien zijn.',

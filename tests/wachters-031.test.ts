@@ -9,7 +9,7 @@ import { gezien, inHetLicht } from '../src/systemen/uitkijk';
 import { verzameling } from '../src/systemen/verzameling';
 import { RADIO_ZELD, eigenschappen } from '../src/systemen/voorwerpen';
 import { BIJL_BLIJFT, DAG_VONDST } from '../src/scenes/SpelScene';
-import { startSpel, type TestSpel } from './spel';
+import { alsLoper, startSpel, type TestSpel } from './spel';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Ding = any;
@@ -45,7 +45,7 @@ async function kamp() {
 /** Een zombie die stil blijft staan op (x, y). */
 function zombieOp(s: Ding, x: number, y: number): Ding {
   s.extraZombies(1, true);
-  const z = s.zombies.lijst.filter((x2: Ding) => x2.actief).at(-1);
+  const z = alsLoper(s, s.zombies.lijst.filter((x2: Ding) => x2.actief).at(-1));
   z.x = x;
   z.y = y;
   z.snelheid = 0;

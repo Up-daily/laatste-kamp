@@ -1,16 +1,23 @@
 // Het verzamelmenu (sinds 0.30.0, stap K15): welke voorwerpkaarten je ooit gevonden hebt (de spullen waarmee de held
-// begint al vanaf het begin). Dit staat los van het
+// begint al vanaf het begin). Sinds 0.37.0 ook een kaart per zombiesoort: vrijgespeeld de eerste keer dat je er een
+// verslaat (de held of een overlevende). Dit staat los van het
 // opgeslagen kamp: het blijft na game over en na "Nieuw spel". Onthouden op dit toestel (lukt dat niet, dan geldt het
 // alleen zolang het spel open is).
 import type { Zeldzaamheid } from '../config/wapens';
 import { instellingen } from '../config/instellingen';
 import { kaartSleutel, VERZAMELING, type VoorwerpNaam } from './voorwerpen';
 import { bewaar, lees, vergeet } from './opslag';
+import { ZOMBIE_NAMEN, type ZombieNaam } from '../config/zombies';
 
 const SLEUTEL = 'verzameling';
 
-/** Alle kaarten die bestaan (om oude of kapotte regels uit de opslag te negeren). */
-const BESTAAT = new Set(VERZAMELING.flatMap((v) => v.zeldzaamheden.map((z) => kaartSleutel(v.naam, z))));
+/** De sleutel van de kaart van een zombiesoort (sinds 0.37.0). */
+function zombieSleutel(naam: ZombieNaam): string {
+  return `zombie:${naam}`;
+}
+
+/** Alle kaarten die bestaan (om oude of kapotte regels uit de opslag te negeren): voorwerpen en zombiesoorten. */
+const BESTAAT = new Set([...VERZAMELING.flatMap((v) => v.zeldzaamheden.map((z) => kaartSleutel(v.naam, z))), ...ZOMBIE_NAMEN.map(zombieSleutel)]);
 
 let gevonden: Set<string> | null = null;
 
@@ -29,6 +36,15 @@ function alle(): Set<string> {
   return gevonden;
 }
 
+/** Een kaart erbij (en bewaren). Geeft true als hij nieuw is. */
+function nieuw(sleutel: string): boolean {
+  const set = alle();
+  if (set.has(sleutel) || !BESTAAT.has(sleutel)) return false;
+  set.add(sleutel);
+  bewaar(SLEUTEL, JSON.stringify([...set]));
+  return true;
+}
+
 export const verzameling = {
   /** Heb je deze kaart al eens gevonden? */
   heeft(naam: VoorwerpNaam, z: Zeldzaamheid): boolean {
@@ -37,12 +53,17 @@ export const verzameling = {
 
   /** Een kaart gevonden. Geeft true als hij nieuw is. */
   voegToe(naam: VoorwerpNaam, z: Zeldzaamheid): boolean {
-    const sleutel = kaartSleutel(naam, z);
-    const set = alle();
-    if (set.has(sleutel) || !BESTAAT.has(sleutel)) return false;
-    set.add(sleutel);
-    bewaar(SLEUTEL, JSON.stringify([...set]));
-    return true;
+    return nieuw(kaartSleutel(naam, z));
+  },
+
+  /** Heb je deze zombiesoort al eens verslagen (sinds 0.37.0)? */
+  heeftZombie(naam: ZombieNaam): boolean {
+    return alle().has(zombieSleutel(naam));
+  },
+
+  /** Een zombie van deze soort verslagen. Geeft true als zijn kaart nieuw is (de eerste keer). */
+  voegZombieToe(naam: ZombieNaam): boolean {
+    return nieuw(zombieSleutel(naam));
   },
 
   /** Zoveel kaarten heb je, van zoveel. */

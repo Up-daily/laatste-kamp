@@ -56,6 +56,11 @@ export class Zombies {
   verkend: ((kant: Kant) => boolean) | null = null;
   /** Hoe lang deze nacht al duurt (seconden): voor de groepen. */
   private nachtKlok = 0;
+  /** De baas van deze nacht (sinds 0.37.0, de bazenronde), of null; en na hoeveel seconden hij komt. */
+  private baas: GolfDeel | null = null;
+  private baasMoment = 0;
+  /** De baas verschijnt (sinds 0.37.0): SpelScene laat het weten (een melding, een brul, het beeld schudt). */
+  baasKomt: ((z: Zombie) => void) | null = null;
   /**
    * De route van sluipers (sinds 0.34.0): dezelfde stromingskaart, maar een vakje in het zicht van een uitkijktoren kost
    * meer. Wordt alleen uitgerekend als er een sluiper om vraagt.
@@ -88,9 +93,12 @@ export class Zombies {
    * Begin met de golf van deze nacht: de losse zombies komen verspreid over het eerste deel van de nacht. Met een plan
    * (sinds 0.34.0) komen ze van de kanten uit het plan, en komen de groepen uit het plan op hun moment.
    */
-  startNacht(nacht: Nacht, plan: NachtPlan | null = null): void {
+  startNacht(nacht: Nacht, plan: NachtPlan | null = null, baas: GolfDeel | null = null): void {
     const { eersteZombieNaSeconden, verspreidOver } = instellingen.nacht;
     this.golfDelen = nacht.golf;
+    // De bazenronde (sinds 0.37.0): in deze nacht komt er ook een baas, op een vast moment.
+    this.baas = baas;
+    this.baasMoment = nacht.duurSeconden * instellingen.bazenronde.moment;
     this.plan = plan;
     this.nachtKlok = 0;
     this.groepen.length = 0;
@@ -134,6 +142,7 @@ export class Zombies {
   vlucht(): number {
     this.nogTeGaan = 0;
     this.groepen.length = 0;
+    this.baas = null;
     let aantal = 0;
     for (const z of this.lijst) {
       if (!z.actief) continue;
@@ -154,6 +163,7 @@ export class Zombies {
     for (const z of this.lijst) if (z.actief) z.slaap();
     this.nogTeGaan = 0;
     this.groepen.length = 0;
+    this.baas = null;
   }
 
   get aantalActief(): number {
@@ -168,7 +178,7 @@ export class Zombies {
     let besteAfstand = bereik * bereik;
     for (const z of this.lijst) {
       if (!z.actief || z.vluchtend) continue;
-      const afstand = (z.x - x) ** 2 + (z.y - y) ** 2;
+      const afstand = afstandTot(z, x, y);
       // Eerst de afstand, dan pas de (dure) controle of hij mag (zichtlijn langs muren en gebouwen; sinds 0.23.0).
       if (afstand <= besteAfstand && (!mag || mag(z))) {
         besteAfstand = afstand;
@@ -191,7 +201,7 @@ export class Zombies {
     const max = bereik * bereik;
     for (const z of this.lijst) {
       if (!z.actief || z.vluchtend) continue;
-      const afstand = (z.x - x) ** 2 + (z.y - y) ** 2;
+      const afstand = afstandTot(z, x, y);
       if (afstand > max) continue;
       const score = doelScore(keuze, z.snelheid, z.leven);
       if (score < besteScore || (score === besteScore && afstand >= besteAfstand)) continue;
@@ -207,9 +217,10 @@ export class Zombies {
    * Laat een zombie uit de golf verschijnen (liefst uit het bos, buiten de bouwgrens; met `kant` aan die kant van het
    * kamp, sinds 0.34.0). Geeft de zombie, of null als het maximum bereikt is.
    */
-  laatVerschijnen(max: number = instellingen.zombies.maxTegelijk, kant?: Kant, sluip = false, groepKant = -1): Zombie | null {
-    if (this.golfDelen.length === 0) return null;
-    const golf = kiesSoort(this.golfDelen);
+  laatVerschijnen(max: number = instellingen.zombies.maxTegelijk, kant?: Kant, sluip = false, groepKant = -1, deel?: GolfDeel): Zombie | null {
+    if (!deel && this.golfDelen.length === 0) return null;
+    // Een gegeven soort (sinds 0.37.0: de testknoppen "Stuur een renner", ...), anders een uit de golf.
+    const golf = deel ?? kiesSoort(this.golfDelen);
     // Liefst een slapende zombie van dezelfde soort hergebruiken.
     let zombie = this.lijst.find((z) => !z.actief && z.soort === golf.soort) ?? this.lijst.find((z) => !z.actief);
     if (!zombie) {
@@ -222,6 +233,41 @@ export class Zombies {
     zombie.sluip = sluip;
     zombie.groepKant = groepKant;
     return zombie;
+  }
+
+  /**
+   * De baas verschijnt (sinds 0.37.0, de bazenronde): bij voorkeur aan een kant van waar hij recht naar het kamp kan
+   * lopen (geen rivier of berg ertussen; muren slaat hij kapot), ook boven het maximum. Hij is meteen gemeld (een groene
+   * pijl naar hem), en SpelScene kondigt hem aan.
+   */
+  laatBaasVerschijnen(deel: GolfDeel): Zombie {
+    let zombie = this.lijst.find((z) => !z.actief && z.soort === deel.soort) ?? this.lijst.find((z) => !z.actief);
+    if (!zombie) {
+      zombie = new Zombie(this.scene, this.diepte);
+      this.lijst.push(zombie);
+    }
+    const { x, y } = this.baasPlek();
+    zombie.wekOp(x, y, deel);
+    zombie.gemeld = true;
+    this.baasKomt?.(zombie);
+    return zombie;
+  }
+
+  /** Waar de baas verschijnt: een plek aan een (willekeurige) kant met een rechte weg naar het kamp over land. */
+  private baasPlek(): Punt {
+    const doel = this.kamp ?? { x: kaartMaat.breedte / 2, y: kaartMaat.hoogte / 2 };
+    const kanten = [...KANTEN];
+    for (let i = kanten.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [kanten[i], kanten[j]] = [kanten[j], kanten[i]];
+    }
+    for (const kant of kanten) {
+      for (let poging = 0; poging < 3; poging++) {
+        const plek = this.plekAan(kant);
+        if (plek && !landschap.hardTussen(plek.x, plek.y, doel.x, doel.y)) return plek;
+      }
+    }
+    return this.verschijnPlek();
   }
 
   /** Mag hier een zombie verschijnen? Niet binnen de bouwgrens (plus extra), en later niet vlak naast een gebouw. */
@@ -269,22 +315,23 @@ export class Zombies {
     this.stroming?.kijkGebouwen();
     this.sluipStroming?.kijkGebouwen();
 
-    const { straal, duwKracht } = instellingen.zombies;
+    const { duwKracht } = instellingen.zombies;
     // Zombies horen het wapen van de held: binnen die afstand komen ze op hem af. Verborgen (sinds 0.30.0): een felle
     // lantaarn trekt ze van verder aan, en dan lopen ze sneller op hem af.
     const lok = held.lok;
     const jaagAfstand = lok ? Math.max(held.wapen.geluid, lok.afstand) : held.wapen.geluid;
     const lokSnel = lok ? lok.snelheid : 1;
-    const vuurRing = instellingen.kampvuur.botsStraal + straal;
-    const heldRing = held.straal + straal;
+    // Sinds 0.37.0 heeft elke zombie zijn eigen maat (z.straal): de ringen hieronder zijn zonder zijn straal.
+    const vuurBots = instellingen.kampvuur.botsStraal;
+    const heldStraal = held.straal;
     // Op de muur raken ze hem niet; ze slaan op het stuk onder hem. Op de grond zien ze hem niet door een muur.
     const heldBoven = held.opMuur;
     const onderHeld = heldBoven ? this.stukOnderHeld() : null;
     const { zichtSeconden } = instellingen.zombies;
     const mensen = this.mensen();
     const mensAfstand = instellingen.overlevenden.lokAfstand;
-    const mensRing = instellingen.overlevenden.straal + straal;
-    const fakkelRing = instellingen.fakkel.maat / 2 + straal;
+    const mensStraal = instellingen.overlevenden.straal;
+    const fakkelHalf = instellingen.fakkel.maat / 2;
     const { lokAfstand, vuurVoorrang, langsAfstand } = instellingen.fakkel;
     // Dezelfde lijst elk beeld hergebruiken (geen nieuw lijstje per beeld: dat geeft opruimpieken).
     const actief = this.actief;
@@ -331,8 +378,10 @@ export class Zombies {
         } else z.licht = null;
         // Kan hij recht naar het vuur (sinds 0.26.0)? Zo niet, dan volgt hij de stromingskaart. Een sluiper (sinds 0.34.0)
         // volgt zijn eigen route zodra er uitkijktorens zijn (recht lopen zou hem door hun zicht kunnen brengen).
+        // De baas (sinds 0.37.0) walst door muren: hij loopt recht op het vuur af, alleen om rivier en bergen heen.
         const kaart = z.sluip && this.sluipStroming ? this.sluipStroming : this.stroming;
-        z.vrijeWeg = !kaart || (!(z.sluip && kaart.extraKosten) && kaart.rechtVrij(z.x, z.y, vuur.x, vuur.y));
+        if (z.soort === 'baas') z.vrijeWeg = !landschap.hardTussen(z.x, z.y, vuur.x, vuur.y);
+        else z.vrijeWeg = !kaart || (!(z.sluip && kaart.extraKosten) && kaart.rechtVrij(z.x, z.y, vuur.x, vuur.y));
       }
       naarHeld = naarHeld && z.zietHeld;
       const prooi = !naarHeld && z.prooi && z.prooi.leven > 0 && !z.prooi.opMuur ? z.prooi : null;
@@ -340,7 +389,7 @@ export class Zombies {
       const licht = !naarHeld && !prooi && z.licht && (z.licht.los ?? z.licht.stuk)?.af ? z.licht : null;
       z.doel = naarHeld ? 'held' : prooi ? 'mens' : licht ? 'licht' : 'vuur';
       const doel: Punt = naarHeld ? held : prooi ?? licht ?? vuur;
-      const ring = naarHeld ? heldRing : prooi ? mensRing : licht ? (licht.los ? fakkelRing : 0) : vuurRing;
+      const ring = z.straal + (naarHeld ? heldStraal : prooi ? mensStraal : licht ? (licht.los ? fakkelHalf : -z.straal) : vuurBots);
       const dx = doel.x - z.x;
       const dy = doel.y - z.y;
       const afstand = Math.sqrt(dx * dx + dy * dy);
@@ -366,7 +415,7 @@ export class Zombies {
           if (z.routeGoed) naar = z.route;
         }
         // Staat er een tent in de weg, dan eerst naar een hoek ervan (om de tent heen).
-        const via = this.tenten ? this.tenten.omweg(z, naar, straal) : naar;
+        const via = this.tenten ? this.tenten.omweg(z, naar, z.straal) : naar;
         if (via !== doel || omweg) {
           const vx = via.x - z.x;
           const vy = via.y - z.y;
@@ -390,34 +439,42 @@ export class Zombies {
     // Gesorteerd van links naar rechts: dan hoeft elke zombie alleen de
     // buren rechts van hem te bekijken die minder dan twee keer de straal verder staan. Vroeger werden alle paren
     // bekeken; als 200 zombies samenklonterden gaf dat pieken.
-    const minimaal = straal * 2;
+    // Sinds 0.37.0 met elk zijn eigen maat: een kleine zombie wordt verder opzij geduwd dan een grote.
     const rij = this.opVolgorde;
     rij.length = 0;
-    for (const z of actief) rij.push(z);
+    let grootste = 0;
+    for (const z of actief) {
+      rij.push(z);
+      if (z.straal > grootste) grootste = z.straal;
+    }
     rij.sort(vanLinks);
     for (let i = 0; i < rij.length; i++) {
       const a = rij[i];
+      const verst = a.straal + grootste;
       for (let j = i + 1; j < rij.length; j++) {
         const b = rij[j];
         const dx = b.x - a.x;
-        if (dx >= minimaal) break;
+        if (dx >= verst) break;
+        const minimaal = a.straal + b.straal;
         const dy = b.y - a.y;
-        if (dy >= minimaal || dy <= -minimaal) continue;
+        if (dx >= minimaal || dy >= minimaal || dy <= -minimaal) continue;
         const afstand = Math.sqrt(dx * dx + dy * dy);
         if (afstand >= minimaal) continue;
         const nx = afstand > 0.001 ? dx / afstand : Math.cos(i);
         const ny = afstand > 0.001 ? dy / afstand : Math.sin(i);
-        const duw = ((minimaal - afstand) / 2) * duwKracht;
-        a.x -= nx * duw;
-        a.y -= ny * duw;
-        b.x += nx * duw;
-        b.y += ny * duw;
+        const duw = (minimaal - afstand) * duwKracht;
+        const deelA = b.straal / minimaal;
+        a.x -= nx * duw * deelA;
+        a.y -= ny * duw * deelA;
+        b.x += nx * duw * (1 - deelA);
+        b.y += ny * duw * (1 - deelA);
       }
     }
 
     // 3. Niet door de held heen (een neergevallen held ligt op de grond: daar lopen ze overheen).
     if (held.levend && !heldBoven) {
       for (const z of actief) {
+        const heldRing = heldStraal + z.straal;
         const dx = z.x - held.x;
         const dy = z.y - held.y;
         const afstand = Math.sqrt(dx * dx + dy * dy);
@@ -437,8 +494,10 @@ export class Zombies {
     }
 
     // 4. Een duwtje bij een stam, niet in het vuur en niet van de kaart. Daarna tekenen en slaan.
-    const rand = straal + 2;
     for (const z of actief) {
+      const straal = z.straal;
+      const rand = straal + 2;
+      const vuurRing = vuurBots + straal;
       bos?.duwWeg(z);
       this.tenten?.duwWeg(z, straal);
       // Niet door rivier of berg (sinds 0.26.0).
@@ -490,14 +549,15 @@ export class Zombies {
       z.klap();
       if (!schadeAan) continue;
       if (z.muur) {
-        this.muren?.raak(z.muur, z.schade);
+        // Op een muur (of poort, toren) slaat hij met zijn muurschade (sinds 0.37.0: een kolos en de baas veel harder).
+        this.muren?.raak(z.muur, z.muurSchade);
       } else if (z.doel === 'held') {
         if (!heldBoven && held.raak(z.schade)) uitkomst.heldDood = true;
       } else if (z.doel === 'mens' && z.prooi) {
         this.raakMens(z.prooi, z.schade, z);
       } else if (z.doel === 'licht') {
         // Een losse fakkel kapotslaan. Bij een muurfakkel staat hij tegen de muur (z.muur, hierboven).
-        if (z.licht?.los) this.muren?.raak(z.licht.los, z.schade);
+        if (z.licht?.los) this.muren?.raak(z.licht.los, z.muurSchade);
       } else if (vuur.raak(z.schade)) {
         uitkomst.vuurGedoofd = true;
       }
@@ -524,6 +584,11 @@ export class Zombies {
   /** De golf: één voor één een nieuwe zombie, en de groepen op hun moment (sinds 0.34.0). */
   private golf(dt: number): void {
     this.nachtKlok += dt;
+    if (this.baas && this.nachtKlok >= this.baasMoment) {
+      const deel = this.baas;
+      this.baas = null;
+      this.laatBaasVerschijnen(deel);
+    }
     for (let i = this.groepen.length - 1; i >= 0; i--) {
       const g = this.groepen[i];
       g.klok -= dt;
@@ -553,6 +618,18 @@ export class Zombies {
       this.golfKlok = 0.25; // maximum bereikt: straks nog eens proberen
     }
   }
+}
+
+/**
+ * De afstand (in het kwadraat) van (x, y) tot zombie z. Bij een grote zombie (sinds 0.37.0: kolos, baas) tot zijn rand
+ * in plaats van zijn midden, zodat je hem van even ver raakt als een loper; bij een loper precies als vroeger.
+ */
+function afstandTot(z: Zombie, x: number, y: number): number {
+  const kwadraat = (z.x - x) ** 2 + (z.y - y) ** 2;
+  const extra = z.straal - instellingen.zombies.straal;
+  if (extra <= 0) return kwadraat;
+  const d = Math.max(0, Math.sqrt(kwadraat) - extra);
+  return d * d;
 }
 
 /** Kies een soort uit de golf, naar verhouding van hun "deel". */

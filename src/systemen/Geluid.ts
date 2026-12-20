@@ -169,7 +169,9 @@ class Geluid {
     const bron = ctx.createBufferSource();
     bron.buffer = fragment;
     // Een klein beetje verschil in toonhoogte, zodat herhaalde geluiden (schoten, hakken) niet mechanisch klinken.
-    bron.playbackRate.value = 1 + (Math.random() * 2 - 1) * soort.variatie;
+    // Sinds 0.37.0 kan een soort ook een vaste andere toonhoogte hebben (de brul van de baas: een kreun, veel lager).
+    const toon = 'toon' in soort ? soort.toon : 1;
+    bron.playbackRate.value = toon * (1 + (Math.random() * 2 - 1) * soort.variatie);
     const sterkte = ctx.createGain();
     sterkte.gain.value = volume;
     bron.connect(sterkte);

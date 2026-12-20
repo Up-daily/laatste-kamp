@@ -90,14 +90,15 @@ export class Lichamen {
     lichaam.lantaarn = null;
     lichaam.radio = false;
     lichaam.doorzocht = false;
-    // Neervallen: even doorschuiven in de richting van de klap, en dan stil liggen.
-    lichaam.beeld.setPosition(x, y).setRotation(hoek).setVisible(true).setAlpha(0).setScale(1.15);
+    // Neervallen: even doorschuiven in de richting van de klap, en dan stil liggen. Zo groot als zijn soort (sinds 0.37.0).
+    const maat = zombieSoorten[soort].maat;
+    lichaam.beeld.setPosition(x, y).setRotation(hoek).setVisible(true).setAlpha(0).setScale(1.15 * maat);
     this.scene.tweens.add({
       targets: lichaam.beeld,
       x: x + Math.cos(hoek) * 6,
       y: y + Math.sin(hoek) * 6,
       alpha: 1,
-      scale: 1,
+      scale: maat,
       duration: 220,
       ease: 'Quad.easeOut',
     });
