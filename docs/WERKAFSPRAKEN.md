@@ -44,3 +44,10 @@ Een opdracht kan kort zijn: "Volg docs/WERKAFSPRAKEN.md". Dan gelden deze regels
     6. Handelingen als opdracht: een knop roept één functie aan met een korte opdracht, en die functie doet de regels.
     7. Niet uitgaan van één held: "de held die dit doet" is invoer, niet `spel.held`.
     8. Nooit vanuit spelregels het scherm lezen (geen camera, schermpunten of HUD).
+11. **Geheugen: denk aan de iPhone** (sinds 0.32.1, na de crash op de iPhone). Nieuwe grote plaatjes of canvassen controleer je altijd op de grenzen van een iPhone:
+    - één plaatje hooguit 4096 x 4096 beeldpunten (16,7 miljoen; `geheugen.maxZijde` en `geheugen.maxBeeldpunten`), anders blijft het op de iPhone leeg;
+    - alle plaatjes samen onder `geheugen.totaalMB`. Een plaatje kost breedte x hoogte x 4 bytes, en met de grafische chip vaak nog eens zoveel. De snelheidsmeter in testmodus toont het ("plaatjes ... MB") en `tests/geheugen-0321.test.ts` bewaakt het;
+    - let op verborgen doeken: een herhaald vlak (TileSprite), een tekst en een tekenvel maken elk een eigen doek zo groot als zijzelf;
+    - tijdelijke doeken meteen vrijgeven (breedte en hoogte op 0);
+    - meld het geheugen vóór en na in het verslag, gemeten met de scherpte van een iPhone (3 keer);
+    - is het krap, dan liever iets minder scherp dan een spel dat niet start.

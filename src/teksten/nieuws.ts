@@ -10,6 +10,11 @@ export interface Nieuws {
 
 export const nieuws: readonly Nieuws[] = [
   {
+    versie: '0.32.1',
+    nl: ['Het spel start weer op de iPhone: het gebruikt nu veel minder geheugen.'],
+    en: ['The game starts on iPhone again: it now uses much less memory.'],
+  },
+  {
     versie: '0.32.0',
     nl: [
       'Nieuw: schroot, buit die je soms in lichamen vindt (in de tweede rij vakjes bovenin).',

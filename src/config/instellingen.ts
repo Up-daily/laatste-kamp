@@ -103,6 +103,25 @@ export const instellingen = {
     rekenBudgetMs: 2.5,
   },
 
+  /**
+   * Geheugen (sinds 0.32.1, na de crash op de iPhone). Safari op de iPhone heeft harde grenzen:
+   * - één plaatje (canvas) mag hooguit 4096 x 4096 beeldpunten zijn (16,7 miljoen), anders blijft het leeg;
+   * - gebruikt de pagina te veel geheugen, dan stopt Safari hem ("Er heeft zich herhaaldelijk een probleem
+   *   voorgedaan"). Plaatjes kosten het meest: breedte x hoogte x 4 bytes, en met de grafische chip vaak nog eens
+   *   zoveel als kopie daar.
+   * Daarom blijft elk plaatje binnen maxZijde en maxBeeldpunten, het geschilderde landschap binnen landschapMB (anders
+   * wordt het iets minder scherp, nooit minder dan minLandschapScherpte), en alles samen binnen totaalMB. De
+   * snelheidsmeter in testmodus toont het geheugen (rood daarboven) en een test bewaakt het
+   * (tests/geheugen-0321.test.ts). Zie src/systemen/geheugen.ts.
+   */
+  geheugen: {
+    maxZijde: 4096, //              beeldpunten: zo breed of hoog mag één plaatje hooguit zijn
+    maxBeeldpunten: 16_777_216, //  zoveel beeldpunten mag één plaatje hooguit hebben (Safari op de iPhone)
+    landschapMB: 48, //             het geschilderde landschap samen hooguit zoveel MB (anders iets minder scherp)
+    minLandschapScherpte: 0.5, //   minder scherp dan dit wordt het landschap nooit
+    totaalMB: 120, //               alle plaatjes samen (werkgeheugen) hooguit zoveel MB; daarboven kleurt de meter rood
+  },
+
   /** De camera. */
   camera: {
     /** Hoe snel de camera de held bijhoudt: 1 = meteen, kleiner = meer na-ijlen. */

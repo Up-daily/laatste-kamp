@@ -276,8 +276,8 @@ export const teksten = {
         `Tekenen: ${s.t.toFixed(2)} ms`,
       ].join('\n'),
   },
-  /** Testmodus: de snelheidsmeter. ms = rekentijd per beeld (gemiddeld, hoogste). */
-  meter: (beelden: number, ms: string, hoogste: string) => `${beelden} b/s  ${ms} ms (max ${hoogste})`,
+  /** Testmodus: de snelheidsmeter. ms = rekentijd per beeld (gemiddeld, hoogste); mb = geheugen van de plaatjes. */
+  meter: (beelden: number, ms: string, hoogste: string, mb: number) => `${beelden} b/s  ${ms} ms (max ${hoogste})\nplaatjes ${mb} MB`,
   /** Meetblok op het pauzebord (alleen testmodus), voor het onderzoek naar de wazige bovenkant. */
   meten: {
     kop: 'METINGEN (testmodus)',

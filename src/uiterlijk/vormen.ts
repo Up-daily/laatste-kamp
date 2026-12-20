@@ -118,6 +118,32 @@ function grasTextuur(scene: Phaser.Scene): string {
 }
 
 /**
+ * Een herhaald plaatje over een groot vlak (het gras, de plukjes), zuinig met geheugen (sinds 0.32.1).
+ * Een herhaald vlak van Phaser (TileSprite) maakt een eigen doek zo groot als het vlak, en zet dat ook nog in de
+ * grafische chip. Over de hele kaart (4096 x 4096) is dat 64 MB per laag, en dat twee keer: samen met het geschilderde
+ * landschap te veel voor een iPhone (Safari stopte de pagina na het laadbalkje).
+ * Daarom een klein vlak dat we groot schalen; de herhaling schalen we evenveel terug, zodat het er precies hetzelfde
+ * uitziet. Met de grafische chip tekent die zelf de herhaling en is het eigen doek alleen nodig voor de maat
+ * (HERHAAL_DOEK.chip). Zonder grafische chip (reserve; de tests) wordt de herhaling wél in dat doek getekend: dan een
+ * groter doek (HERHAAL_DOEK.zonder), iets minder scherp maar binnen de grenzen van een iPhone.
+ * `texelMaat`: zoveel beeldpunten kaart beslaat één beeldpunt van het herhaalde plaatje.
+ */
+const HERHAAL_DOEK = { chip: 64, zonder: 2048 };
+
+function herhaald(scene: Phaser.Scene, breedte: number, hoogte: number, sleutel: string, texelMaat: number): Phaser.GameObjects.TileSprite {
+  const chip = scene.sys.game.renderer instanceof Phaser.Renderer.WebGL.WebGLRenderer;
+  const deel = Math.max(1, Math.max(breedte, hoogte) / (chip ? HERHAAL_DOEK.chip : HERHAAL_DOEK.zonder));
+  // Hele beeldpunten: anders maakt Phaser het doek elk beeld opnieuw (de breedte van een doek is altijd heel).
+  const b = Math.max(1, Math.round(breedte / deel));
+  const h = Math.max(1, Math.round(hoogte / deel));
+  return scene.add
+    .tileSprite(0, 0, b, h, sleutel)
+    .setOrigin(0)
+    .setScale(breedte / b, hoogte / h)
+    .setTileScale((texelMaat * b) / breedte, (texelMaat * h) / hoogte);
+}
+
+/**
  * Eenmalig een plaatje van een zombie in deze kleur (één per zombiesoort). Een vast plaatje tekent veel sneller
  * dan een getekende vorm die elk beeld opnieuw wordt opgebouwd: zo blijven 80 zombies in beeld soepel.
  * Het midden van de zombie ligt op (ZOMBIE_MIDDEN, ZOMBIE_MIDDEN) in het plaatje.
@@ -946,10 +972,7 @@ function tekenLandschap(scene: Phaser.Scene, land: Landschap): LandschapBeeld {
     return sleutel;
   };
   scene.add.image(0, 0, textuur('landschap-waas', gebakken.waas)).setOrigin(0).setScale(gebakken.waasSchaal);
-  scene.add
-    .tileSprite(0, 0, maat, maat, textuur('landschap-plukjes', gebakken.plukjes))
-    .setOrigin(0)
-    .setTileScale(gebakken.plukjesMaat / gebakken.plukjes.width);
+  herhaald(scene, maat, maat, textuur('landschap-plukjes', gebakken.plukjes), gebakken.plukjesMaat / gebakken.plukjes.width);
 
   // Per vak van één stuk: wat erin ligt (stukken en struiken), om alleen dat te tekenen wat in beeld is.
   const cel = gebakken.brokMaat;
@@ -1058,7 +1081,7 @@ function tekenLandschap(scene: Phaser.Scene, land: Landschap): LandschapBeeld {
 export const vormen: Uiterlijk = {
   grond(scene, breedte, hoogte, vakje) {
     // Gras over de hele kaart: één herhaald plaatje (snel, ook op oude telefoons).
-    scene.add.tileSprite(0, 0, breedte, hoogte, grasTextuur(scene)).setOrigin(0).setTileScale(1 / FIJN);
+    herhaald(scene, breedte, hoogte, grasTextuur(scene), 1 / FIJN);
     const g = scene.add.graphics();
 
     // Kampgrond rond het midden: een onregelmatige plek platgetrapte aarde (de open plek om te bouwen).

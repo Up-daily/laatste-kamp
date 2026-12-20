@@ -944,29 +944,61 @@ function kiesStruiken(land: Landschap): Struik[] {
   return uit;
 }
 
+/** Zo passen de geschilderde stukken in bundels (sinds 0.32.1: binnen de grenzen van een iPhone). */
+export interface BundelIndeling {
+  /** Zoveel beeldpunten plaatje per beeldpunt kaart (lager dan gevraagd als het geheugen anders te krap is). */
+  scherpte: number;
+  /** Zo breed en hoog is één cel in een bundel: een stuk met de rand eromheen (beeldpunten plaatje). */
+  cel: number;
+  /** Zoveel cellen naast elkaar (en hooguit zoveel rijen) in één bundel. */
+  perRij: number;
+  /** De maat van elke bundel (beeldpunten plaatje). */
+  bundels: { breed: number; hoog: number }[];
+  /** Alle bundels samen in het werkgeheugen (MB). */
+  mb: number;
+}
+
 /**
- * Het hele landschap één keer schilderen. `voortgang` krijgt een getal van 0 tot 1 (voor het laadbalkje). Werkt in
- * stukjes, zodat de browser tussendoor het balkje kan tekenen.
+ * De indeling van `stukken` stukken (elk `brok` beeldpunten kaart, met een rand van `rand`) in bundels, zo scherp
+ * als gevraagd maar binnen de grenzen van instellingen.geheugen: geen bundel breder of hoger dan maxZijde of met meer
+ * dan maxBeeldpunten, en alles samen hooguit landschapMB. Past dat niet, dan iets minder scherp (in stapjes van 0,05,
+ * nooit minder dan minLandschapScherpte): liever een iets zachter landschap dan een spel dat niet start.
  */
-export async function bakLandschap(voortgang: (deel: number) => void, land: Landschap = hetLandschap): Promise<void> {
-  performance.mark?.('landschap-begin');
-  const k = maakKleuren();
+export function bundelIndeling(stukken: number, brok: number, rand: number, scherpte: number): BundelIndeling {
+  const { maxZijde, maxBeeldpunten, landschapMB, minLandschapScherpte } = instellingen.geheugen;
+  const zijde = Math.min(maxZijde, Math.floor(Math.sqrt(maxBeeldpunten)));
+  const maak = (scherp: number): BundelIndeling => {
+    const cel = Math.round((brok + rand * 2) * scherp);
+    const perRij = Math.max(1, Math.min(PER_RIJ, Math.floor(zijde / cel)));
+    const perBundel = perRij * perRij;
+    const bundels: { breed: number; hoog: number }[] = [];
+    for (let b = 0; b * perBundel < stukken; b++) {
+      const inDeze = Math.min(perBundel, stukken - b * perBundel);
+      bundels.push({ breed: cel * Math.min(perRij, inDeze), hoog: cel * Math.ceil(inDeze / perRij) });
+    }
+    const mb = bundels.reduce((som, b) => som + b.breed * b.hoog * 4, 0) / (1024 * 1024);
+    return { scherpte: scherp, cel, perRij, bundels, mb };
+  };
+  let indeling = maak(scherpte);
+  while (indeling.mb > landschapMB && indeling.scherpte > minLandschapScherpte) {
+    // Het geheugen groeit met het kwadraat van de scherpte.
+    const lager = Math.floor(indeling.scherpte * Math.sqrt(landschapMB / indeling.mb) * 20) / 20;
+    indeling = maak(Math.max(minLandschapScherpte, lager));
+  }
+  return indeling;
+}
+
+/**
+ * Welke stukken geschilderd moeten worden: waar (vlak bij) een rand van een berg, de rivier, een heuvel, een pad, zand
+ * of versiering ligt. Midden op een plateau (alleen gras) en in het open gras niet: daar is het toch doorzichtig. Per
+ * stuk ook de versiering die erin ligt. Sinds 0.32.1 een eigen stap, zodat een test het geheugen kan narekenen.
+ */
+export function welkeStukken(land: Landschap = hetLandschap, k: Kleuren = maakKleuren()): { per: number; nodig: Uint8Array; bakjes: Versiering[][]; totaal: number } {
   const maat = land.breed * land.vak;
   const brok = instellingen.landschap.brok;
-  const scherp = instellingen.landschap.scherpte;
-  lichtBerg = vervaagd(land.berg, 3);
-  lichtHeuvel = vervaagd(land.heuvelVeld, 3);
-  voortgang(0.02);
-  await adem();
-
   // Waar staan bomen? Daar geen riet of struiken (die zouden onder een boom verdwijnen of er raar doorheen steken).
   const boomVak = (x: number, y: number) => (kaartRaster[Math.floor(y / land.vak)] ?? '')[Math.floor(x / land.vak)] === 'B';
   const versiering = maakVersiering(land, k, (x, y) => !boomVak(x, y));
-  voortgang(0.1);
-  await adem();
-
-  // Welke stukken zijn nodig? Waar (vlak bij) een rand van een berg, de rivier, een heuvel, een pad, zand of
-  // versiering ligt. Midden op een plateau (alleen gras) en in het open gras niet: daar is het toch doorzichtig.
   const per = Math.ceil(maat / brok);
   const nodig = new Uint8Array(per * per);
   const bakjes: Versiering[][] = Array.from({ length: per * per }, () => []);
@@ -999,30 +1031,51 @@ export async function bakLandschap(voortgang: (deel: number) => void, land: Land
       }
     }
   }
+  return { per, nodig, bakjes, totaal: nodig.reduce((som, x) => som + x, 0) };
+}
 
-  // De stukken schilderen, gebundeld in grote plaatjes (8 bij 8 stukken, met een rand van 1 beeldpunt).
-  const totaal = nodig.reduce((s, x) => s + x, 0);
-  const cel = Math.round((brok + RAND * 2) * scherp);
-  const perBundel = PER_RIJ * PER_RIJ;
-  const bundels: HTMLCanvasElement[] = [];
-  for (let b = 0; b * perBundel < totaal; b++) {
+/**
+ * Het hele landschap één keer schilderen. `voortgang` krijgt een getal van 0 tot 1 (voor het laadbalkje). Werkt in
+ * stukjes, zodat de browser tussendoor het balkje kan tekenen.
+ */
+export async function bakLandschap(voortgang: (deel: number) => void, land: Landschap = hetLandschap): Promise<void> {
+  performance.mark?.('landschap-begin');
+  const k = maakKleuren();
+  const maat = land.breed * land.vak;
+  const brok = instellingen.landschap.brok;
+  lichtBerg = vervaagd(land.berg, 3);
+  lichtHeuvel = vervaagd(land.heuvelVeld, 3);
+  voortgang(0.02);
+  await adem();
+
+  const { per, nodig, bakjes, totaal } = welkeStukken(land, k);
+  voortgang(0.1);
+  await adem();
+
+  // De stukken schilderen, gebundeld in grote plaatjes (hooguit 8 bij 8 stukken, met een rand van 1 beeldpunt).
+  // Sinds 0.32.1 binnen de grenzen van een iPhone: elke bundel hooguit instellingen.geheugen.maxZijde breed en hoog,
+  // en alles samen hooguit landschapMB (anders iets minder scherp, zie bundelIndeling).
+  const indeling = bundelIndeling(totaal, brok, RAND, instellingen.landschap.scherpte);
+  const scherp = indeling.scherpte;
+  const { cel, perRij } = indeling;
+  const perBundel = perRij * perRij;
+  const bundels = indeling.bundels.map(({ breed, hoog }) => {
     const doek = document.createElement('canvas');
-    const inDeze = Math.min(perBundel, totaal - b * perBundel);
-    doek.width = cel * Math.min(PER_RIJ, inDeze);
-    doek.height = cel * Math.ceil(inDeze / PER_RIJ);
-    bundels.push(doek);
-  }
+    doek.width = breed;
+    doek.height = hoog;
+    return doek;
+  });
   const brokken: Brok[] = [];
   let klaar = 0;
   let begin = performance.now();
-  const n = Math.round((brok + RAND * 2) * scherp);
+  const n = cel;
   for (let j = 0; j < per; j++) {
     for (let i = 0; i < per; i++) {
       if (!nodig[j * per + i]) continue;
       const bundel = Math.floor(klaar / perBundel);
       const plek = klaar % perBundel;
-      const cx = (plek % PER_RIJ) * cel;
-      const cy = Math.floor(plek / PER_RIJ) * cel;
+      const cx = (plek % perRij) * cel;
+      const cy = Math.floor(plek / perRij) * cel;
       const ctx = bundels[bundel].getContext('2d');
       klaar++;
       if (!ctx) continue;
