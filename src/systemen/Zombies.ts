@@ -16,6 +16,7 @@ import { volgVoortgang, stuurRichting } from './vastzitten';
 import { landschap } from './landschap';
 import type { Stroming } from './stroming';
 import { gewogen, hoekVan, kantVan, KANTEN, losAantal, type Groep, type Kant, type NachtPlan } from './nachtplan';
+import { doelScore, type DoelKeuze } from './commandeur';
 
 interface Punt {
   x: number;
@@ -173,6 +174,31 @@ export class Zombies {
         besteAfstand = afstand;
         beste = z;
       }
+    }
+    return beste;
+  }
+
+  /**
+   * De beste zombie om op te schieten binnen `bereik` (sinds 0.36.0, een instructie van de commandeur): de snelste, de
+   * sterkste of die met het minste leven; bij gelijk de dichtstbijzijnde. `mag` (de dure zichtlijn) alleen voor wie
+   * de beste zou worden.
+   */
+  besteDoel(x: number, y: number, bereik: number, keuze: DoelKeuze, mag?: (z: Zombie) => boolean): Zombie | null {
+    if (keuze === 'dichtst') return this.dichtstbij(x, y, bereik, mag);
+    let beste: Zombie | null = null;
+    let besteScore = -Infinity;
+    let besteAfstand = Infinity;
+    const max = bereik * bereik;
+    for (const z of this.lijst) {
+      if (!z.actief || z.vluchtend) continue;
+      const afstand = (z.x - x) ** 2 + (z.y - y) ** 2;
+      if (afstand > max) continue;
+      const score = doelScore(keuze, z.snelheid, z.leven);
+      if (score < besteScore || (score === besteScore && afstand >= besteAfstand)) continue;
+      if (mag && !mag(z)) continue;
+      beste = z;
+      besteScore = score;
+      besteAfstand = afstand;
     }
     return beste;
   }

@@ -233,10 +233,23 @@ export const teksten = {
     verkenners: 'Verkenners',
     verkenner: (kant: string) => `Verkenner ${kant}`,
     terug: 'Terug',
+    // Sinds 0.36.0: de commandeur (te promoveren bij de barak).
+    commandeur: 'Commandeur',
   },
   /** Verkenners (sinds 0.35.0): hun melding overdag. */
   verkenner: {
     melding: (kant: string, uit: string) => `Verkenner ${kant}:\neen grote groep komt vannacht uit ${uit}`,
+  },
+  /** De commandeur (sinds 0.36.0): zijn specialiteit en de instructies voor alle bewakers op zijn bord. */
+  commandeur: {
+    specialiteit: { leiding: 'Leiding', training: 'Training', zuinig: 'Zuinig' },
+    effect: { leiding: 'bewakers sneller op hun plek', training: 'bewakers doen meer schade', zuinig: 'iedereen minder honger' },
+    doel: 'Eerst op',
+    doelen: { dichtst: 'Dichtstbij', snelst: 'Snelste', sterkst: 'Sterkste', zwakst: 'Minste leven' },
+    afwijken: 'Afwijken',
+    afstanden: { klein: 'Klein', midden: 'Midden', groot: 'Groot' },
+    kogels: 'Kogels halen',
+    kogelGrens: (procent: number) => (procent <= 0 ? 'als ze op zijn' : `onder ${procent}%`),
   },
   /** Namen van overlevenden (sinds 0.21.0), om ze op het aanstel-bord uit elkaar te houden. */
   namen: ['Ada', 'Bram', 'Cor', 'Dina', 'Eef', 'Frits', 'Gijs', 'Hanna', 'Ivo', 'Joke', 'Kees', 'Lot', 'Mats', 'Noor', 'Otto', 'Pien', 'Rik', 'Sem', 'Tess', 'Wim'],
@@ -364,6 +377,7 @@ export const teksten = {
     maakVerkenners: 'Maak verkenners',
     meldVerkenners: 'Verkenners melden',
     geenGroep: 'Geen grote groep gezien',
+    maakCommandeur: 'Maak commandeur',
     testmodusUit: 'Testmodus uit',
     sluiten: 'Sluiten',
   },

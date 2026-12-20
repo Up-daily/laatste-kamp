@@ -10,6 +10,17 @@ export interface Nieuws {
 
 export const nieuws: readonly Nieuws[] = [
   {
+    versie: '0.36.0',
+    nl: [
+      'Nieuw: de commandeur. Tik op de barak en kies "Commandeur". \'s Nachts staat de commandeur bij het vuur en stuurt de bewakers naar de kant waar zombies gezien zijn.',
+      'Op het bord van de commandeur kies je op welke zombies de bewakers eerst schieten, hoe ver ze van hun post gaan en wanneer ze kogels halen. Elke commandeur heeft een eigen specialiteit.',
+    ],
+    en: [
+      'New: the commander. Tap the barracks and choose "Commander". At night the commander stands by the fire and sends the guards to the side where zombies were spotted.',
+      'On the commander\'s board you choose which zombies the guards shoot first, how far they leave their post and when they fetch ammo. Every commander has a specialty.',
+    ],
+  },
+  {
     versie: '0.35.0',
     nl: [
       'Nieuw: verkenners. Tik op de verzamelpost en kies "Verkenners". Per kant (noord, oost, zuid, west) één verkenner.',
