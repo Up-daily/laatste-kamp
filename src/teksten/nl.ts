@@ -344,7 +344,20 @@ export const teksten = {
     overlevendenErbij: '+2 overlevenden',
     geenPlek: 'Geen plek meer',
     alleenOverdag: 'Alleen overdag',
+    // Sinds 0.34.0: een tweede bladzijde voor de nieuwe knoppen.
+    meer: 'Meer',
+    terug: 'Terug',
+    afleiding: 'Stuur een afleiding',
+    toonNachtplan: 'Toon nachtplan',
+    /** Het plan van de nachtplanner (alleen in het testmenu: in het spel wordt niets uitgelegd). */
+    nachtplan: (nacht: number, kant: string, groep: number) => `Nacht ${nacht}: vooral uit ${kant}, groep van ${groep}`,
+    nachtplanAfleiding: (aantal: number, kant: string) => `Afleiding: ${aantal} sluipers uit ${kant}`,
     testmodusUit: 'Testmodus uit',
     sluiten: 'Sluiten',
+  },
+  /** De kanten van het kamp (sinds 0.34.0): kort (noord) en met "uit" ervoor (uit het noorden). */
+  kanten: {
+    kort: ['noord', 'oost', 'zuid', 'west'],
+    uit: ['het noorden', 'het oosten', 'het zuiden', 'het westen'],
   },
 } as const;

@@ -637,6 +637,17 @@ Hier is alleen gelezen; er is niets gerepareerd. De volledige uitleg staat in he
   - **Bouwbord:** de hut staat onder de tent; de omroepmast staat nu links, "Weghalen" en "Sluiten" samen onderaan.
   - **Opslag:** hutten, een hut-tekening over een tent, en muren die van steen worden (met de steen die er al ligt) worden bewaard. Een spel uit 0.32.x laadt gewoon.
   - **Tests:** `tests/deel-a-0330.test.ts`.
+- Versie 0.34.0: slimme zombies, de nachtplanner (deel B van de nachtopdracht van 20 december 2026). Verborgen: het spel legt niets uit (in "Wat is er nieuw" alleen "De zombies worden slimmer").
+  - **Kanten:** vier kanten rond het vuur: noord, oost, zuid en west (`src/systemen/nachtplan.ts`, zonder Phaser; ook voor de verkenners van deel C).
+  - **Meten:** 's nachts meet het spel elke 5 seconden (`nachtplan.meetSeconden`) de verdediging per kant: welk deel van die kant achter een muur ligt (6 lijnen vanaf het vuur tot net voorbij de bouwgrens, `muurStralen`) en hoeveel schutters er boven op de muur of een toren staan (de held en overlevenden; wachtenden bij het vuur tellen niet). Het gemiddelde over de nacht telt.
+  - **Het plan:** bij zonsopgang maakt het spel het plan voor de volgende nacht (zo kunnen verkenners er overdag over vertellen). Sterkte van een kant = muur x 1 + schutters x 0,5 (`muurGewicht`, `schutterGewicht`); zwakte = 1 / (1 + sterkte). De zwakste kant wordt de hoofdkant. De kant van de vorige nacht telt maar voor 60% mee (`herhaalStraf`), zodat ze graag van kant wisselen. Staat 60% of meer van alle verdediging aan één kant (`eenKantDeel`), dan komen ze daar niet vandaan. In 15% van de nachten (`willekeurigKans`) kiezen ze een willekeurige kant (nooit de kant waar alles staat). Een kant waar geen zombie kan verschijnen (de overkant van de rivier zonder brug) doet niet mee.
+  - **Hoe ze komen:** de helft van de losse zombies komt van de hoofdkant (`hoofdDeel`), de rest verdeeld over de andere kanten (meer van zwakkere kanten). Vanaf nacht 3 (`groepVanafNacht`; de eerste nachten zijn om te leren) komt een grote groep (40% van de zombies van die nacht, `groepDeel`) samen van de hoofdkant, op 30% van de nacht (`groepMoment`), binnen 6 seconden (`groepSeconden`). Het totaal per nacht blijft gelijk.
+  - **Afleiding:** vanaf nacht 6 (`afleidingVanafNacht`) in 40% van de nachten (`afleidingKans`): 20 seconden na de grote groep (`sluipNaSeconden`) komen 1 tot 5 sluipers (`sluipers`) van een andere kant (liefst een zwakke). Gekozen uitleg: de grote groep trekt de aandacht, de sluipers glippen ergens anders binnen.
+  - **Sluiproute:** sluipers volgen een eigen routekaart waarin elk stukje binnen het zicht van een afgebouwde uitkijktoren duurder is (`zichtKost` 30; een stap kost normaal 10 à 14). Ze lopen dus om de torens heen als dat niet veel verder is. Ze laten zich niet door licht (fakkels) lokken. Gewone zombies nemen de kortste weg, zoals altijd. Die tweede kaart wordt alleen uitgerekend als er een sluiper loopt en er iets aan muren, poorten, bruggen, gebouwen of torens veranderd is.
+  - **Toeval:** het toeval van de planner hangt aan een zaadje per spel (bewaard), zodat hetzelfde spel hetzelfde plan geeft (werkafspraak 10, voor multiplayer).
+  - **Opslag:** het plan en het zaadje worden bewaard. Een spel uit 0.33.x laadt gewoon en krijgt bij de volgende nacht een plan (zonder vorige nacht om van te leren).
+  - **Testmenu:** een tweede bladzijde ("Meer", terug met "Terug") met "Stuur een afleiding" (overdag begint eerst de nacht; meteen een grote groep van de hoofdkant en 20 seconden later 1 tot 5 sluipers van een andere kant) en "Toon nachtplan" (een korte melding: uit welke kant, hoe groot de groep, en of er een afleiding komt). "Toon verschijnplekken" volgt nu ook het plan.
+  - **Tests:** `tests/nachtplan-034.test.ts`.
 - Versie 0.19.1 (deel E): Engelse vertaling. Alle teksten staan nu ook in `src/teksten/en.ts` (lappen = Rags); de code haalt ze uit `src/teksten/taal.ts`. Op het pauzebord de knop "Taal: Nederlands / Language: English", onthouden op het toestel, Nederlands is standaard. Wisselen kan midden in het spel: niets begint opnieuw, alles wat op het scherm staat wordt meteen omgezet. Een nieuwe tekst zet je in beide bestanden.
 - Versie 0.19.1 (deel D): zuiniger tekenen. De held (lijf, mes, bijl, vuurflits, zwaaispoor), de lichamen, het hongerteken en de levens- en lootbalkjes zijn vaste plaatjes (één keer gemaakt) in plaats van Graphics die elk beeld opnieuw werden opgebouwd. Balkjes werken alleen bij als ze zichtbaar veranderen. Er ziet niets anders uit.
 - Versie 0.19.1 (deel C): automatische tests (`npm run test`, Vitest, het echte spel zonder scherm, map `tests/`).
@@ -1161,7 +1172,7 @@ Munten vind je als buit. Wat je ermee doet, besluiten we later. Een idee: af en 
 
 ### Fase 3: verdieping
 
-- **Wisselende aanvallen:** zombies komen elke nacht van andere kanten en met een andere aanpak.
+- **Wisselende aanvallen:** zombies komen elke nacht van andere kanten en met een andere aanpak. (**Gebouwd in 0.34.0:** de nachtplanner.)
 - **Radio (besloten):** overdag hoor je via de radio uit welke richting de horde komt (zie besluit 11).
 - **Obstakels:** er staan obstakels in het terrein, en je kunt zelf obstakels bouwen om de routes van zombies te sturen.
 - **Padzoeken:** zombies lopen om obstakels heen.

@@ -10,6 +10,11 @@ export interface Nieuws {
 
 export const nieuws: readonly Nieuws[] = [
   {
+    versie: '0.34.0',
+    nl: ['De zombies worden slimmer.'],
+    en: ['The zombies are getting smarter.'],
+  },
+  {
     versie: '0.33.0',
     nl: [
       'Nieuw: tik overdag op een tent en kies "Maak een houten hut". Een hut is sterker. Je kunt ook meteen een hut bouwen.',

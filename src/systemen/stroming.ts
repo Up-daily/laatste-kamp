@@ -49,6 +49,17 @@ export interface StroomGebouwen {
   kenmerk(): number;
 }
 
+/**
+ * Extra kosten op sommige vakjes (sinds 0.34.0): voor de route van sluipers kost een vakje in het zicht van een
+ * uitkijktoren meer. Zo'n vakje blijft gewoon begaanbaar; alleen de route gaat er liever omheen.
+ */
+export interface StroomExtra {
+  /** Roep `markeer(vx, vy, kost)` aan voor elk vakje met extra kosten (in tienden van een vakje, zoals de afstand). */
+  vakken(cel: number, markeer: (vx: number, vy: number, kost: number) => void): void;
+  /** Een getal dat verandert als de extra kosten veranderen (goedkoop, elk beeld gevraagd). */
+  kenmerk(): number;
+}
+
 const ONBEREIKBAAR = 0xffffffff;
 /** Buren: rechts, links, onder, boven, en schuin. */
 const DX = [1, -1, 0, 0, 1, 1, -1, -1];
@@ -76,17 +87,33 @@ export class Stroming {
   /** Hoe vaak er is uitgerekend (voor de tests). */
   keer = 0;
 
+  /** Per vakje de extra kosten (sinds 0.34.0; zonder `extra` overal 0, zodat het uitrekenen niets hoeft te vragen). */
+  private readonly extraKost: Uint16Array;
+  /** Heeft (na het laatste uitrekenen) minstens één vakje extra kosten? */
+  extraKosten = false;
+
   constructor(
     private readonly doel: Punt,
     private readonly land: StroomLand,
     private readonly muren: () => Iterable<StroomMuur>,
     private readonly gebouwen?: StroomGebouwen,
-  ) {}
+    private readonly extra?: StroomExtra,
+  ) {
+    this.extraKost = new Uint16Array(this.breed * this.hoog);
+  }
 
   private gebouwKenmerk = NaN;
+  private extraKenmerk = NaN;
 
-  /** Elk beeld: is er een gebouw bij gekomen of weggegaan? Dan bij de volgende vraag opnieuw uitrekenen. */
+  /** Elk beeld: is er een gebouw bij gekomen of weggegaan (of veranderden de extra kosten)? Dan bij de volgende vraag opnieuw uitrekenen. */
   kijkGebouwen(): void {
+    if (this.extra) {
+      const e = this.extra.kenmerk();
+      if (e !== this.extraKenmerk) {
+        this.extraKenmerk = e;
+        this.vuil = true;
+      }
+    }
     if (!this.gebouwen) return;
     const k = this.gebouwen.kenmerk();
     if (k !== this.gebouwKenmerk) {
@@ -222,7 +249,7 @@ export class Stroming {
     this.vuil = false;
     this.keer++;
     this.vulKosten();
-    const { breed, hoog, afstand, kost, hoop, hoopKost } = this;
+    const { breed, hoog, afstand, kost, hoop, hoopKost, extraKost } = this;
     afstand.fill(ONBEREIKBAAR);
     const start = this.vak(this.doel.x, this.doel.y);
     afstand[start] = 0;
@@ -272,7 +299,7 @@ export class Stroming {
         const kj = kost[j];
         if (kj === 1) continue;
         if (r >= 4 && !this.schuinMag(x, y, nx, ny)) continue;
-        const nieuw = k + (r >= 4 ? 14 : 10) + (kj >= 2 ? kj - 2 : 0) + this.naast[j] * instellingen.stroming.randKost;
+        const nieuw = k + (r >= 4 ? 14 : 10) + (kj >= 2 ? kj - 2 : 0) + this.naast[j] * instellingen.stroming.randKost + extraKost[j];
         if (nieuw < afstand[j] && grootte < hoop.length) {
           afstand[j] = nieuw;
           duw(j, nieuw);
@@ -322,6 +349,19 @@ export class Stroming {
           if (kost[i] === 0 || extra < kost[i]) kost[i] = extra;
         }
       }
+    }
+    // Extra kosten (sinds 0.34.0): alleen voor de route van sluipers.
+    const extraKost = this.extraKost;
+    if (this.extra) {
+      extraKost.fill(0);
+      let erZijn = false;
+      this.extra.vakken(cel, (vx, vy, k) => {
+        if (vx < 0 || vy < 0 || vx >= breed || vy >= hoog || k <= 0) return;
+        const i = vy * breed + vx;
+        if (k > extraKost[i]) extraKost[i] = Math.min(65535, k);
+        erZijn = true;
+      });
+      this.extraKosten = erZijn;
     }
     // De rand: vrije vakjes naast iets dat niet vrij is.
     const { naast } = this;

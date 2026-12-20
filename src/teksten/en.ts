@@ -309,7 +309,17 @@ export const teksten: Teksten = {
     overlevendenErbij: '+2 survivors',
     geenPlek: 'No room left',
     alleenOverdag: 'Daytime only',
+    meer: 'More',
+    terug: 'Back',
+    afleiding: 'Send a diversion',
+    toonNachtplan: 'Show night plan',
+    nachtplan: (nacht: number, kant: string, groep: number) => `Night ${nacht}: mostly from ${kant}, group of ${groep}`,
+    nachtplanAfleiding: (aantal: number, kant: string) => `Diversion: ${aantal} sneakers from ${kant}`,
     testmodusUit: 'Test mode off',
     sluiten: 'Close',
+  },
+  kanten: {
+    kort: ['north', 'east', 'south', 'west'],
+    uit: ['the north', 'the east', 'the south', 'the west'],
   },
 };

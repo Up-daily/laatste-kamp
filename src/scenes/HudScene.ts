@@ -3357,7 +3357,8 @@ export class HudScene extends Phaser.Scene {
     else this.openTestmenu();
   }
 
-  private openTestmenu(): void {
+  /** Het testmenu. Sinds 0.34.0 met een tweede bladzijde ("Meer") voor de knoppen van de nieuwe delen. */
+  private openTestmenu(bladzijde: 1 | 2 = 1): void {
     if (this.spel.isOver || !this.testAan) return;
     const { tijdVersnelling, extraZombies, vuurBijnaOpProcent, heldBijnaDoodProcent, springNacht, extraMunten, extraKogels, lichamen, extraXp } = instellingen.testmenu;
     const t = teksten.testmenu;
@@ -3384,7 +3385,19 @@ export class HudScene extends Phaser.Scene {
         this.sluitTestmenu();
       });
 
-    const knoppen = [
+    const naar = (b: 1 | 2) => () => {
+      this.sluitTestmenu();
+      this.openTestmenu(b);
+    };
+    // Alleen de knoppen van de bladzijde die open gaat maken (anders blijven de andere los in beeld staan).
+    const tweede = () => [
+      // Sinds 0.34.0 (deel B, de nachtplanner).
+      enDicht(t.afleiding, () => this.spel.stuurAfleiding()),
+      k(t.toonNachtplan, () => this.toonNachtplan()),
+      k(t.terug, naar(1)),
+      k(t.sluiten, () => this.sluitTestmenu()),
+    ];
+    const eerste = () => [
       wissel(
         () => (this.spel.tijdSchaal === 1 ? t.tijdSnel(tijdVersnelling) : t.tijdGewoon),
         () => (this.spel.tijdSchaal = this.spel.tijdSchaal === 1 ? tijdVersnelling : 1),
@@ -3456,9 +3469,11 @@ export class HudScene extends Phaser.Scene {
       enDicht(t.nachtKlaar, () => this.spel.nachtKlaar()),
       ...springNacht.map((nummer) => enDicht(t.springNaarNacht(nummer), () => this.spel.springNaarNacht(nummer))),
       enDicht(t.springNaarDag(instellingen.overlevenden.vanafDag), () => this.spel.springNaarDag(instellingen.overlevenden.vanafDag)),
+      k(t.meer, naar(2)),
       k(t.testmodusUit, () => this.testmodusUit()),
       k(t.sluiten, () => this.sluitTestmenu()),
     ];
+    const knoppen = bladzijde === 1 ? eerste() : tweede();
     const rijen = Math.ceil(knoppen.length / 2);
     const hoogte = 52 + tussen * rijen;
     const kop = this.tekst(t.kop, letters.stencil, 15, palet.oudPapier.hex);
@@ -3480,6 +3495,18 @@ export class HudScene extends Phaser.Scene {
   private sluitTestmenu(): void {
     this.testmenu?.destroy();
     this.testmenu = null;
+  }
+
+  /** Testmenu (sinds 0.34.0): het plan van de nachtplanner voor (de komende) nacht, als korte melding. */
+  private toonNachtplan(): void {
+    const s = this.spel;
+    const plan = s.zorgVoorPlan(s.fase === 'nacht' ? s.nacht : s.nacht + 1);
+    const t = teksten.testmenu;
+    const groot = plan.groepen.find((g) => !g.sluip);
+    const sluip = plan.groepen.find((g) => g.sluip);
+    let tekst = t.nachtplan(plan.nacht, teksten.kanten.uit[plan.hoofd], groot?.aantal ?? 0);
+    if (sluip) tekst += '\n' + t.nachtplanAfleiding(sluip.aantal, teksten.kanten.uit[sluip.kant]);
+    this.toonMelding(tekst);
   }
 
   /** "Testmodus uit": menu en TEST-knop weg, testinstellingen terug naar gewoon. */

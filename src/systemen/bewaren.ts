@@ -8,6 +8,7 @@
 
 import { lees, bewaar, vergeet } from './opslag';
 import { landschap } from './landschap';
+import type { NachtPlan } from './nachtplan';
 
 /**
  * Versie 2 (sinds 0.26.0): met de sleutel van de kaart. Een opslag van vóór het landschap (versie 1) past niet op de
@@ -146,6 +147,9 @@ export interface Opgeslagen {
   /** Sinds 0.32.0: schroot (buit, voor de omroepmast) en de nacht waarin het alarm al ging (ontbreken in oudere spellen). */
   schroot?: number;
   alarmNacht?: number;
+  /** Sinds 0.34.0: het plan van de nachtplanner voor de komende (of deze) nacht, en het zaadje van zijn toeval. */
+  nachtplan?: NachtPlan;
+  planZaad?: number;
   bijlGehad: boolean;
   eersteBijlNacht: number;
   tweedeBijl: boolean;

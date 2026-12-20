@@ -47,9 +47,12 @@ import type { Stam } from '../systemen/Stammen';
 import { besturing } from '../systemen/invoer';
 import { lijnDoorDelen, puntInDeel } from '../systemen/vastVlak';
 import { OPSLAG_VERSIE, heeftOpslag, schrijfOpslag, wisOpslag, type Opgeslagen } from '../systemen/bewaren';
+import { gewogen, isNachtPlan } from '../systemen/nachtplan';
 import { versie } from '../systemen/versie';
 import { landschap } from '../systemen/landschap';
-import { Stroming } from '../systemen/stroming';
+import { Stroming, type StroomGebouwen } from '../systemen/stroming';
+import { hoekVan, kantVan, KANTEN, maakNachtPlan, VerdedigingsMeter, type Kant, type NachtPlan, type Verdediging } from '../systemen/nachtplan';
+import { vastToeval } from '../systemen/ruis';
 
 /** Seintjes van de speelwereld naar de HUD. */
 export const GAME_OVER = 'game-over';
@@ -140,6 +143,18 @@ export class SpelScene extends Phaser.Scene {
   muurloop!: Muurloop;
   /** De stromingskaart (sinds 0.26.0): één routekaart voor alle zombies. */
   stroming!: Stroming;
+  /** De route van sluipers (sinds 0.34.0): buiten het zicht van uitkijktorens. */
+  sluipStroming!: Stroming;
+  /**
+   * De nachtplanner (sinds 0.34.0, deel B; verborgen): het plan voor de komende nacht (overdag) of deze nacht. Gemaakt
+   * bij zonsopgang, met de verdediging van de nacht ervoor.
+   */
+  nachtplan: NachtPlan | null = null;
+  /** Het zaadje voor het toeval van de planner (per spel; bewaard). */
+  planZaad = Math.floor(Math.random() * 1e9);
+  /** Meet 's nachts de verdediging aan elke kant. */
+  readonly verdedigingsMeter = new VerdedigingsMeter();
+  private meetKlok = 0;
   /** Hoe ver een uitkijktoren kijkt (sinds 0.29.0; even zichtbaar na een tik). */
   private zichtCirkel: Phaser.GameObjects.Graphics | null = null;
   bos!: Bos;
@@ -313,50 +328,70 @@ export class SpelScene extends Phaser.Scene {
       for (const delen of gebouwDelen()) for (const d of delen) k += d.ax * 3 + d.ay * 7 + d.bx * 11 + d.by * 13 + 1;
       return k;
     };
-    this.stroming = new Stroming(
-      this.vuur,
-      landschap,
-      function* () {
-        for (const b of bouw.lijst) if (b.soort === 'muur') yield b;
+    const murenVoorRoute = function* () {
+      for (const b of bouw.lijst) if (b.soort === 'muur') yield b;
+    };
+    const gebouwenVoorRoute: StroomGebouwen = {
+      vakken: (cel, markeer) => {
+        for (const delen of gebouwDelen()) {
+          for (const d of delen) {
+            const x0 = Math.floor(Math.min(d.ax, d.bx) / cel);
+            const x1 = Math.floor(Math.max(d.ax, d.bx) / cel);
+            const y0 = Math.floor(Math.min(d.ay, d.by) / cel);
+            const y1 = Math.floor(Math.max(d.ay, d.by) / cel);
+            for (let vy = y0; vy <= y1; vy++) {
+              for (let vx = x0; vx <= x1; vx++) if (puntInDeel(d, (vx + 0.5) * cel, (vy + 0.5) * cel)) markeer(vx, vy);
+            }
+          }
+        }
+        // De rotsen (sinds 0.28.0): ook daar lopen zombies omheen. Eerst liepen ze er recht op af; de rots duwde ze
+        // opzij, soms tegen een muur aan, en dan gingen ze die muur slaan. De rotsen liggen vast (geen kenmerk nodig).
+        const rs = instellingen.steen.rotsStraal;
+        for (const r of this.rotsen.lijst) {
+          markeer(Math.floor(r.x / cel), Math.floor(r.y / cel)); // altijd het vakje onder het midden
+          for (let vy = Math.floor((r.y - rs) / cel); vy <= Math.floor((r.y + rs) / cel); vy++) {
+            for (let vx = Math.floor((r.x - rs) / cel); vx <= Math.floor((r.x + rs) / cel); vx++) {
+              if (Math.hypot((vx + 0.5) * cel - r.x, (vy + 0.5) * cel - r.y) <= rs) markeer(vx, vy);
+            }
+          }
+        }
+        // De muurtorens (sinds 0.29.0): ze steken aan beide kanten uit de muur; daar lopen zombies omheen.
+        for (const d of bouw.torenDelen) {
+          for (let vy = Math.floor(d.ay / cel); vy <= Math.floor(d.by / cel); vy++) {
+            for (let vx = Math.floor(d.ax / cel); vx <= Math.floor(d.bx / cel); vx++) if (puntInDeel(d, (vx + 0.5) * cel, (vy + 0.5) * cel)) markeer(vx, vy);
+          }
+        }
       },
-      {
-        vakken: (cel, markeer) => {
-          for (const delen of gebouwDelen()) {
-            for (const d of delen) {
-              const x0 = Math.floor(Math.min(d.ax, d.bx) / cel);
-              const x1 = Math.floor(Math.max(d.ax, d.bx) / cel);
-              const y0 = Math.floor(Math.min(d.ay, d.by) / cel);
-              const y1 = Math.floor(Math.max(d.ay, d.by) / cel);
-              for (let vy = y0; vy <= y1; vy++) {
-                for (let vx = x0; vx <= x1; vx++) if (puntInDeel(d, (vx + 0.5) * cel, (vy + 0.5) * cel)) markeer(vx, vy);
-              }
-            }
-          }
-          // De rotsen (sinds 0.28.0): ook daar lopen zombies omheen. Eerst liepen ze er recht op af; de rots duwde ze
-          // opzij, soms tegen een muur aan, en dan gingen ze die muur slaan. De rotsen liggen vast (geen kenmerk nodig).
-          const rs = instellingen.steen.rotsStraal;
-          for (const r of this.rotsen.lijst) {
-            markeer(Math.floor(r.x / cel), Math.floor(r.y / cel)); // altijd het vakje onder het midden
-            for (let vy = Math.floor((r.y - rs) / cel); vy <= Math.floor((r.y + rs) / cel); vy++) {
-              for (let vx = Math.floor((r.x - rs) / cel); vx <= Math.floor((r.x + rs) / cel); vx++) {
-                if (Math.hypot((vx + 0.5) * cel - r.x, (vy + 0.5) * cel - r.y) <= rs) markeer(vx, vy);
-              }
-            }
-          }
-          // De muurtorens (sinds 0.29.0): ze steken aan beide kanten uit de muur; daar lopen zombies omheen.
-          for (const d of bouw.torenDelen) {
-            for (let vy = Math.floor(d.ay / cel); vy <= Math.floor(d.by / cel); vy++) {
-              for (let vx = Math.floor(d.ax / cel); vx <= Math.floor(d.bx / cel); vx++) if (puntInDeel(d, (vx + 0.5) * cel, (vy + 0.5) * cel)) markeer(vx, vy);
-            }
-          }
-        },
-        kenmerk: gebouwKenmerk,
-      },
-    );
+      kenmerk: gebouwKenmerk,
+    };
+    this.stroming = new Stroming(this.vuur, landschap, murenVoorRoute, gebouwenVoorRoute);
     this.zombies.stroming = this.stroming;
+    // De route van sluipers (sinds 0.34.0, verborgen): dezelfde kaart, maar in het zicht van een uitkijktoren is lopen
+    // duurder. Alleen uitgerekend als er een sluiper om vraagt.
+    const zichtKenmerk = () => {
+      let k = 0;
+      for (const d of bouw.lijst) if (d.soort === 'uitkijktoren' && d.af) k += 1 + d.x * 3 + d.y * 7;
+      return k;
+    };
+    this.sluipStroming = new Stroming(this.vuur, landschap, murenVoorRoute, gebouwenVoorRoute, {
+      vakken: (cel, markeer) => {
+        const kost = instellingen.nachtplan.zichtKost;
+        for (const d of bouw.lijst) {
+          if (d.soort !== 'uitkijktoren' || !d.af) continue;
+          const r = bouw.zichtVan(d);
+          for (let vy = Math.floor((d.y - r) / cel); vy <= Math.floor((d.y + r) / cel); vy++) {
+            for (let vx = Math.floor((d.x - r) / cel); vx <= Math.floor((d.x + r) / cel); vx++) {
+              if (Math.hypot((vx + 0.5) * cel - d.x, (vy + 0.5) * cel - d.y) <= r) markeer(vx, vy, kost);
+            }
+          }
+        }
+      },
+      kenmerk: zichtKenmerk,
+    });
+    this.zombies.sluipStroming = this.sluipStroming;
     this.bouw.poortVeranderd = () => {
       this.muurloop.grondVeranderd();
-      this.stroming.veranderd();
+      this.routesVeranderd();
       this.overlevenden?.poortVeranderd();
     };
     this.bouw.extraBezet = () => [...this.tenten.vlakken, this.proviand.draai];
@@ -380,16 +415,16 @@ export class SpelScene extends Phaser.Scene {
     this.held.klim = this.muurloop;
     // Een brug af, kapot of weg (sinds 0.26.0): routes, binnenkant van een ommuring en het looprooster opnieuw.
     this.bouw.bruggenVeranderd = () => {
-      this.stroming.veranderd();
+      this.routesVeranderd();
       this.muurloop.vormVeranderd();
     };
     this.bouw.muurVorm = () => {
       this.muurloop.vormVeranderd();
-      this.stroming.veranderd();
+      this.routesVeranderd();
     };
     this.bouw.muurStaat = (b, kapot) => {
       this.muurloop.stukStaat(b, kapot);
-      this.stroming.veranderd();
+      this.routesVeranderd();
       if (kapot) this.overlevenden.stukKapot(b);
     };
     this.zombies.stukOnderHeld = () => this.muurloop.stukOnderHeld;
@@ -628,6 +663,12 @@ export class SpelScene extends Phaser.Scene {
     // De nacht eindigt als de tijd om is, ook als er nog zombies leven (die vluchten dan weg).
     if (this.fase === 'nacht' && !this.over) {
       this.nachtKlok += dt;
+      // De verdediging meten (de nachtplanner, sinds 0.34.0): een paar keer per minuut, niet elk beeld.
+      this.meetKlok -= dt;
+      if (this.meetKlok <= 0) {
+        this.meetKlok += instellingen.nachtplan.meetSeconden;
+        this.verdedigingsMeter.meet(this.meetVerdediging());
+      }
       if (this.nachtKlok >= nachtVan(this.nacht).duurSeconden) this.zonOp();
     }
     // Het bord "De zon komt op" blijft even staan; daarna wordt het vanzelf dag.
@@ -1821,6 +1862,89 @@ export class SpelScene extends Phaser.Scene {
     this.bewaarNu();
   }
 
+  /** Muren, poorten of bruggen veranderden: de routes van de zombies (ook die van sluipers) opnieuw uitrekenen. */
+  private routesVeranderd(): void {
+    this.stroming.veranderd();
+    this.sluipStroming.veranderd();
+  }
+
+  // ---------------------------------------------------------------- de nachtplanner (sinds 0.34.0, deel B; verborgen)
+
+  /**
+   * De verdediging aan elke kant van het kamp, nu: welk deel van die kant achter een muur ligt (lijnen vanaf het vuur
+   * naar buiten), en hoeveel schutters (de held en overlevenden) er boven op de muur of een toren staan.
+   */
+  meetVerdediging(): Verdediging {
+    const v = this.vuur;
+    const { muurStralen } = instellingen.nachtplan;
+    const lengte = this.kamp.bouwgrens + instellingen.muur.dikte;
+    const muur = [0, 0, 0, 0];
+    if (this.bouw.erZijnMuren) {
+      for (const k of KANTEN) {
+        let raak = 0;
+        for (let i = 0; i < muurStralen; i++) {
+          const hoek = hoekVan(k) - Math.PI / 4 + ((i + 0.5) / muurStralen) * (Math.PI / 2);
+          if (this.bouw.muurTussen(v.x, v.y, v.x + Math.cos(hoek) * lengte, v.y + Math.sin(hoek) * lengte)) raak++;
+        }
+        muur[k] = raak / muurStralen;
+      }
+    }
+    const schutters = [0, 0, 0, 0];
+    if (this.held.levend && this.held.opMuur) schutters[kantVan(this.held.x - v.x, this.held.y - v.y)]++;
+    for (const o of this.overlevenden.lijst) if (o.leven > 0 && o.stand !== 'wacht' && o.opMuur) schutters[kantVan(o.x - v.x, o.y - v.y)]++;
+    return { muur, schutters };
+  }
+
+  /** Kan er aan deze kant van het kamp een zombie verschijnen (niet aan de overkant van de rivier zonder brug)? */
+  private bruikbareKanten(): boolean[] {
+    return KANTEN.map((k) => this.zombies.plekAan(k) !== null);
+  }
+
+  /** Het plan voor nacht `nacht`, met de verdediging `verdediging` (van de nacht ervoor) en de hoofdkant van toen. */
+  private maakPlan(nacht: number, verdediging: Verdediging | null, vorigeHoofd: Kant | null): NachtPlan {
+    const n = nachtVan(nacht);
+    return maakNachtPlan(
+      { nacht, aantal: n.aantal, duur: n.duurSeconden, verdediging, vorigeHoofd, kanten: this.bruikbareKanten() },
+      vastToeval(this.planZaad + nacht * 1009),
+    );
+  }
+
+  /** Er is een plan voor nacht `nacht` (anders komt er nu een, zonder vorige nacht om van te leren). */
+  zorgVoorPlan(nacht: number): NachtPlan {
+    if (this.nachtplan?.nacht !== nacht) this.nachtplan = this.maakPlan(nacht, null, null);
+    return this.nachtplan;
+  }
+
+  /** De zon komt op: het plan voor de volgende nacht, met wat deze nacht gemeten is. */
+  private planVolgendeNacht(): void {
+    const nu = this.nachtplan;
+    const vorigeHoofd = nu && nu.nacht === this.nacht ? nu.hoofd : null;
+    this.nachtplan = this.maakPlan(this.nacht + 1, this.verdedigingsMeter.uitslag(), vorigeHoofd);
+    this.verdedigingsMeter.wis();
+  }
+
+  /**
+   * Testmenu (deel B): een afleiding. Nu een grote groep van de hoofdkant van het plan, en kort daarna een paar sluipers
+   * van een andere kant. Overdag begint eerst de nacht. Geeft false als het niet kan.
+   */
+  stuurAfleiding(): boolean {
+    if (this.fase === 'dag') this.startNacht();
+    if (this.fase !== 'nacht' || this.over) return false;
+    const p = instellingen.nachtplan;
+    const plan = this.zorgVoorPlan(this.nacht);
+    const kanten = this.bruikbareKanten();
+    const anderen = KANTEN.filter((k) => k !== plan.hoofd && kanten[k]);
+    const nu = this.zombies.klok;
+    const groot = Math.max(10, Math.round(nachtVan(this.nacht).aantal * p.groepDeel));
+    this.zombies.voegGroepToe({ kant: plan.hoofd, aantal: groot, na: nu, sluip: false });
+    const [min, max] = p.sluipers;
+    const sluipers = min + Math.floor(Math.random() * (max - min + 1));
+    const kant = anderen.length > 0 ? anderen[Math.floor(Math.random() * anderen.length)] : plan.hoofd;
+    this.zombies.voegGroepToe({ kant, aantal: sluipers, na: nu + p.sluipNaSeconden, sluip: true });
+    this.zombiesOver += groot + sluipers;
+    return true;
+  }
+
   /** "Start de nacht" (of de dag is om): het wordt donker en de volgende golf komt. De held blijft waar hij is. */
   startNacht(): void {
     if (this.fase !== 'dag' || this.over) return;
@@ -1978,6 +2102,10 @@ export class SpelScene extends Phaser.Scene {
     this.muntenTotaal = instellingen.start.munten;
     this.schroot = 0;
     this.alarmNacht = 0;
+    // De nachtplanner (sinds 0.34.0): opnieuw beginnen, met een nieuw toeval.
+    this.nachtplan = null;
+    this.planZaad = Math.floor(Math.random() * 1e9);
+    this.verdedigingsMeter.wis();
     this.bijlGehad = false;
     this.eersteBijlNacht = 0;
     this.tweedeBijl = false;
@@ -2053,8 +2181,10 @@ export class SpelScene extends Phaser.Scene {
     const eigenZoom = this.zoom;
     this.zoom = verschijnplekkenZoom;
     this.schik();
+    // Volgens het plan van (de komende) nacht (sinds 0.34.0): vooral aan de hoofdkant.
+    const plan = this.zorgVoorPlan(this.fase === 'nacht' ? this.nacht : this.nacht + 1);
     for (let i = 0; i < verschijnplekken; i++) {
-      const { x, y } = this.zombies.verschijnPlek();
+      const { x, y } = this.zombies.verschijnPlek(gewogen(KANTEN, plan.verdeling, Math.random()));
       const teken = uiterlijk.verschijnplek(this).setPosition(x, y).setDepth(DIEPTE.heldBalk).setScale(0.5 / verschijnplekkenZoom);
       this.tweens.add({ targets: teken, alpha: 0, delay: verschijnplekkenSeconden * 1000, duration: 600, onComplete: () => teken.destroy() });
     }
@@ -2098,7 +2228,11 @@ export class SpelScene extends Phaser.Scene {
     this.schuifSfeer(1);
     // Alle poorten dicht (sinds 0.26.4 altijd; ze gaan even open voor wie erdoor wil).
     this.bouw.sluitPoorten();
-    this.zombies.startNacht(nachtVan(nummer));
+    // Het plan van deze nacht (de nachtplanner, sinds 0.34.0): gemaakt bij zonsopgang. Opnieuw meten vanaf nu.
+    const plan = this.zorgVoorPlan(nummer);
+    this.verdedigingsMeter.wis();
+    this.meetKlok = 1;
+    this.zombies.startNacht(nachtVan(nummer), plan);
     // Het eten van deze nacht (verborgen, sinds 0.12.1): verdeeld over de zombies die komen.
     const { perPersoon, spreiding } = instellingen.eten;
     this.etenOver = Math.floor(this.mensen * perPersoon + Math.random() * spreiding);
@@ -2143,6 +2277,8 @@ export class SpelScene extends Phaser.Scene {
       munten: this.muntenTotaal,
       schroot: this.schroot || undefined,
       alarmNacht: this.alarmNacht || undefined,
+      nachtplan: this.nachtplan ?? undefined,
+      planZaad: this.planZaad,
       bijlGehad: this.bijlGehad,
       eersteBijlNacht: this.eersteBijlNacht,
       tweedeBijl: this.tweedeBijl,
@@ -2207,6 +2343,10 @@ export class SpelScene extends Phaser.Scene {
     this.muntenTotaal = d.munten;
     this.schroot = typeof d.schroot === 'number' ? Math.max(0, d.schroot) : 0;
     this.alarmNacht = typeof d.alarmNacht === 'number' ? d.alarmNacht : 0;
+    // De nachtplanner (sinds 0.34.0): een spel uit 0.33.x heeft nog geen plan (dan komt er vanzelf een bij de nacht).
+    this.nachtplan = isNachtPlan(d.nachtplan) ? d.nachtplan : null;
+    if (typeof d.planZaad === 'number' && Number.isFinite(d.planZaad)) this.planZaad = d.planZaad;
+    this.verdedigingsMeter.wis();
     this.bijlGehad = d.bijlGehad;
     this.eersteBijlNacht = d.eersteBijlNacht;
     this.tweedeBijl = d.tweedeBijl;
@@ -2281,6 +2421,8 @@ export class SpelScene extends Phaser.Scene {
   private zonOp(): void {
     this.fase = 'ochtend';
     const gevlucht = this.zombies.vlucht();
+    // De nachtplanner (sinds 0.34.0): het plan voor de volgende nacht, met wat er deze nacht gemeten is.
+    this.planVolgendeNacht();
     this.ochtendKlok = 0;
     this.kogels.ruimOp();
     // Munten die nog liggen (van vroeger, of later van buit) gaan naar de teller.

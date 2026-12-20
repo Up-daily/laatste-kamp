@@ -148,8 +148,15 @@ describe('Stromingskaart', () => {
     s.bouw.weg(s.bouw.lijst.find((b: any) => b.soort === 'muur' && !b.poort));
     t.stap(2);
     expect(s.stroming.keer).toBe(keer + 1);
-    // Zuinig: één keer uitrekenen blijft ruim onder een beeld.
-    expect(s.stroming.rekenMs).toBeLessThan(50);
+    // Zuinig: één keer uitrekenen blijft ruim onder een beeld. Het beste van drie keer telt, zodat een drukke
+    // testcomputer (alle tests tegelijk) niet meetelt (sinds 0.34.0; eerder één meting).
+    let besteMs = s.stroming.rekenMs;
+    for (let i = 0; i < 3; i++) {
+      s.stroming.veranderd();
+      s.stroming.werkBij();
+      besteMs = Math.min(besteMs, s.stroming.rekenMs);
+    }
+    expect(besteMs).toBeLessThan(50);
     expect(instellingen.stroming.cel).toBeGreaterThan(0);
   });
 

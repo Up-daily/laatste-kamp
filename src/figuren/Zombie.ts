@@ -46,6 +46,13 @@ export class Zombie {
    * uitkijktoren. Je ziet een groene pijl naar hem (en een tekentje erboven), ook als hij daarna het donker in loopt.
    */
   gemeld = false;
+  /**
+   * Een sluiper (sinds 0.34.0, een afleiding; verborgen): hij neemt een route buiten het zicht van uitkijktorens en laat
+   * zich niet door licht lokken.
+   */
+  sluip = false;
+  /** Hoort hij bij een grote groep (sinds 0.34.0), en van welke kant kwam die (0 noord, 1 oost, 2 zuid, 3 west)? Anders -1. */
+  groepKant = -1;
   /** Het stuk muur waar hij tegenaan staat (en op slaat), of null. */
   muur: Bouwwerk | null = null;
   /** Waar hij heen gaat: het vuur, of de held als die dichtbij is. */
@@ -109,6 +116,8 @@ export class Zombie {
     this.slaat = false;
     this.vluchtend = false;
     this.gemeld = false;
+    this.sluip = false;
+    this.groepKant = -1;
     this.doel = 'vuur';
     this.licht = null;
     this.zietHeld = true;
