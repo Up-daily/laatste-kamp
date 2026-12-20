@@ -15,6 +15,7 @@ import type { Tenten } from './Tenten';
 import { volgVoortgang, stuurRichting } from './vastzitten';
 import { landschap } from './landschap';
 import type { Stroming } from './stroming';
+import { gewogen, hoekVan, kantVan, KANTEN, losAantal, type Groep, type Kant, type NachtPlan } from './nachtplan';
 
 interface Punt {
   x: number;
@@ -43,6 +44,17 @@ export class Zombies {
   private tussen = 1;
   /** De soorten in de golf van deze nacht. */
   private golfDelen: readonly GolfDeel[] = [];
+  /** Het plan van deze nacht (sinds 0.34.0, verborgen): van welke kanten de losse zombies komen, en de groepen. */
+  private plan: NachtPlan | null = null;
+  /** De groepen die nog (verder) moeten komen: hoeveel nog, over hoeveel seconden de volgende, en om de hoeveel seconden. */
+  private readonly groepen: { kant: Kant; over: number; klok: number; tussen: number; sluip: boolean }[] = [];
+  /** Hoe lang deze nacht al duurt (seconden): voor de groepen. */
+  private nachtKlok = 0;
+  /**
+   * De route van sluipers (sinds 0.34.0): dezelfde stromingskaart, maar een vakje in het zicht van een uitkijktoren kost
+   * meer. Wordt alleen uitgerekend als er een sluiper om vraagt.
+   */
+  sluipStroming: Stroming | null = null;
   /** De bomen (zombies lopen eronder door; alleen de stam geeft een klein duwtje). */
   bos: Bos | null = null;
   /** Het kamp: zombies verschijnen buiten zijn bouwgrens (plus een extra afstand). */
@@ -66,14 +78,47 @@ export class Zombies {
     private readonly diepte: number,
   ) {}
 
-  /** Begin met de golf van deze nacht: de zombies komen verspreid over het eerste deel van de nacht. */
-  startNacht(nacht: Nacht): void {
+  /**
+   * Begin met de golf van deze nacht: de losse zombies komen verspreid over het eerste deel van de nacht. Met een plan
+   * (sinds 0.34.0) komen ze van de kanten uit het plan, en komen de groepen uit het plan op hun moment.
+   */
+  startNacht(nacht: Nacht, plan: NachtPlan | null = null): void {
     const { eersteZombieNaSeconden, verspreidOver } = instellingen.nacht;
     this.golfDelen = nacht.golf;
-    this.nogTeGaan = nacht.aantal;
+    this.plan = plan;
+    this.nachtKlok = 0;
+    this.groepen.length = 0;
+    for (const g of plan?.groepen ?? []) this.voegGroepToe(g);
+    const los = plan ? losAantal(plan, nacht.aantal) : nacht.aantal;
+    this.nogTeGaan = los;
     this.golfKlok = eersteZombieNaSeconden;
     const ruimte = Math.max(0, nacht.duurSeconden * verspreidOver - eersteZombieNaSeconden);
-    this.tussen = nacht.aantal > 1 ? ruimte / (nacht.aantal - 1) : 0;
+    this.tussen = los > 1 ? ruimte / (los - 1) : 0;
+  }
+
+  /** Hoe lang deze nacht al duurt (seconden). */
+  get klok(): number {
+    return this.nachtKlok;
+  }
+
+  /** Een groep zombies die samen komt (uit het plan, of de testknop "Stuur een afleiding"). `na` telt vanaf het begin van de nacht. */
+  voegGroepToe(g: Groep): void {
+    if (g.aantal <= 0) return;
+    const { groepSeconden, sluipSeconden } = instellingen.nachtplan;
+    const duur = g.sluip ? sluipSeconden : groepSeconden;
+    this.groepen.push({ kant: g.kant, over: g.aantal, klok: g.na - this.nachtKlok, tussen: g.aantal > 1 ? duur / (g.aantal - 1) : 0, sluip: g.sluip });
+  }
+
+  /** Hoeveel zombies van de groepen nog moeten komen. */
+  get groepenOver(): number {
+    let n = 0;
+    for (const g of this.groepen) n += g.over;
+    return n;
+  }
+
+  /** Van welke kant komt de volgende losse zombie? Naar de verdeling van het plan (zonder plan: van overal). */
+  losseKant(): Kant | undefined {
+    return this.plan ? gewogen(KANTEN, this.plan.verdeling, Math.random()) : undefined;
   }
 
   /**
@@ -82,6 +127,7 @@ export class Zombies {
    */
   vlucht(): number {
     this.nogTeGaan = 0;
+    this.groepen.length = 0;
     let aantal = 0;
     for (const z of this.lijst) {
       if (!z.actief) continue;
@@ -101,6 +147,7 @@ export class Zombies {
   ruimOp(): void {
     for (const z of this.lijst) if (z.actief) z.slaap();
     this.nogTeGaan = 0;
+    this.groepen.length = 0;
   }
 
   get aantalActief(): number {
@@ -125,20 +172,25 @@ export class Zombies {
     return beste;
   }
 
-  /** Laat een zombie uit de golf verschijnen (liefst uit het bos, buiten de bouwgrens). Geeft false als het maximum bereikt is. */
-  laatVerschijnen(max: number = instellingen.zombies.maxTegelijk): boolean {
-    if (this.golfDelen.length === 0) return false;
+  /**
+   * Laat een zombie uit de golf verschijnen (liefst uit het bos, buiten de bouwgrens; met `kant` aan die kant van het
+   * kamp, sinds 0.34.0). Geeft de zombie, of null als het maximum bereikt is.
+   */
+  laatVerschijnen(max: number = instellingen.zombies.maxTegelijk, kant?: Kant, sluip = false, groepKant = -1): Zombie | null {
+    if (this.golfDelen.length === 0) return null;
     const golf = kiesSoort(this.golfDelen);
     // Liefst een slapende zombie van dezelfde soort hergebruiken.
     let zombie = this.lijst.find((z) => !z.actief && z.soort === golf.soort) ?? this.lijst.find((z) => !z.actief);
     if (!zombie) {
-      if (this.lijst.length >= max) return false;
+      if (this.lijst.length >= max) return null;
       zombie = new Zombie(this.scene, this.diepte);
       this.lijst.push(zombie);
     }
-    const { x, y } = this.verschijnPlek();
+    const { x, y } = this.verschijnPlek(kant);
     zombie.wekOp(x, y, golf);
-    return true;
+    zombie.sluip = sluip;
+    zombie.groepKant = groepKant;
+    return zombie;
   }
 
   /** Mag hier een zombie verschijnen? Niet binnen de bouwgrens (plus extra), en later niet vlak naast een gebouw. */
@@ -150,28 +202,41 @@ export class Zombies {
    * Waar verschijnt een nieuwe zombie? Bij voorkeur onder een boom, net buiten de grens voor zombies (zo komen ze
    * uit het bos). Is daar geen bos, dan vanaf de rand van de kaart. Nooit op een plek die verboden is.
    */
-  verschijnPlek(): Punt {
+  verschijnPlek(kant?: Kant): Punt {
+    // Lukt het aan die kant niet (sinds 0.34.0), dan ergens anders.
+    return (kant === undefined ? null : this.plekAan(kant)) ?? this.plekAan(undefined) ?? plekAanDeRand();
+  }
+
+  /**
+   * Een plek om te verschijnen: aan kant `kant` van het kamp (sinds 0.34.0), of overal (undefined). Geeft null als er aan
+   * die kant geen plek is (bijvoorbeeld aan de overkant van de rivier zonder brug).
+   */
+  plekAan(kant: Kant | undefined): Punt | null {
     const { breedte, hoogte } = kaartMaat;
     const midden = this.kamp ?? { x: breedte / 2, y: hoogte / 2 };
     const vanaf = this.kamp ? this.kamp.verschijnVanaf : 0;
+    const aanKant = kant === undefined ? undefined : (x: number, y: number) => kantVan(x - midden.x, y - midden.y) === kant;
     for (let poging = 0; poging < 8 && this.bos; poging++) {
-      const boom = this.bos.willekeurigeBoom(midden.x, midden.y, vanaf, vanaf + instellingen.zombies.verschijnBosDiepte);
+      const boom = this.bos.willekeurigeBoom(midden.x, midden.y, vanaf, vanaf + instellingen.zombies.verschijnBosDiepte, aanKant);
       if (!boom) break;
       // Ergens onder de kruin, niet precies op de stam.
       const hoek = Math.random() * Math.PI * 2;
       const afstand = boom.kruin * Phaser.Math.FloatBetween(0.2, 0.6);
       const plek = { x: boom.x + Math.cos(hoek) * afstand, y: boom.y + Math.sin(hoek) * afstand };
+      if (this.magVerschijnen(plek.x, plek.y) && (!aanKant || aanKant(plek.x, plek.y))) return plek;
+    }
+    for (let poging = 0; poging < 20; poging++) {
+      const plek = kant === undefined ? plekAanDeRand() : plekAanDeRandAan(kant, midden);
       if (this.magVerschijnen(plek.x, plek.y)) return plek;
     }
-    let plek = plekAanDeRand();
-    for (let poging = 0; poging < 20 && !this.magVerschijnen(plek.x, plek.y); poging++) plek = plekAanDeRand();
-    return plek;
+    return null;
   }
 
   /** Eén stap. dt in seconden. Met `schadeAan` uit (testmenu) slaan zombies zonder schade te doen. */
   update(dt: number, held: Held, vuur: Kampvuur, schadeAan: boolean, zicht: Phaser.Geom.Rectangle): ZombieUitkomst {
     this.golf(dt);
     this.stroming?.kijkGebouwen();
+    this.sluipStroming?.kijkGebouwen();
 
     const { straal, duwKracht } = instellingen.zombies;
     // Zombies horen het wapen van de held: binnen die afstand komen ze op hem af. Verborgen (sinds 0.30.0): een felle
@@ -228,12 +293,15 @@ export class Zombies {
         z.prooi = mensen.length > 0 ? this.zoekProoi(z, mensen, mensAfstand) : null;
         // Verborgen (sinds 0.19.0): een domme zombie loopt naar licht in de buurt (een fakkel), niet naar het vuur.
         // Sinds 0.26.4: is het kampvuur dichtbij, dan gaat dat voor; alleen een fakkel waar hij vlak langs loopt telt nog.
-        if (this.muren && zombieSoorten[z.soort].lichtLokt) {
+        // Een sluiper (sinds 0.34.0) laat zich niet door licht lokken: hij wil juist niet gezien worden.
+        if (this.muren && zombieSoorten[z.soort].lichtLokt && !z.sluip) {
           const vuurDichtbij = (vuur.x - z.x) ** 2 + (vuur.y - z.y) ** 2 < vuurVoorrang * vuurVoorrang;
           z.licht = this.muren.lichtBij(z.x, z.y, vuurDichtbij ? langsAfstand : lokAfstand);
         } else z.licht = null;
-        // Kan hij recht naar het vuur (sinds 0.26.0)? Zo niet, dan volgt hij de stromingskaart.
-        z.vrijeWeg = !this.stroming || this.stroming.rechtVrij(z.x, z.y, vuur.x, vuur.y);
+        // Kan hij recht naar het vuur (sinds 0.26.0)? Zo niet, dan volgt hij de stromingskaart. Een sluiper (sinds 0.34.0)
+        // volgt zijn eigen route zodra er uitkijktorens zijn (recht lopen zou hem door hun zicht kunnen brengen).
+        const kaart = z.sluip && this.sluipStroming ? this.sluipStroming : this.stroming;
+        z.vrijeWeg = !kaart || (!(z.sluip && kaart.extraKosten) && kaart.rechtVrij(z.x, z.y, vuur.x, vuur.y));
       }
       naarHeld = naarHeld && z.zietHeld;
       const prooi = !naarHeld && z.prooi && z.prooi.leven > 0 && !z.prooi.opMuur ? z.prooi : null;
@@ -255,7 +323,7 @@ export class Zombies {
         const snel = naarHeld ? z.snelheid * lokSnel : z.snelheid;
         // Kan hij niet recht naar het vuur, dan langs de stromingskaart (om rivier, bergen en muren heen; sinds 0.26.0).
         let naar: Punt = doel;
-        const st = this.stroming;
+        const st = z.sluip && this.sluipStroming ? this.sluipStroming : this.stroming;
         if (st && z.doel === 'vuur' && !z.vrijeWeg) {
           // Alleen opnieuw zoeken als hij in een ander vakje staat of de kaart opnieuw is uitgerekend.
           st.werkBij();
@@ -422,12 +490,27 @@ export class Zombies {
     return beste;
   }
 
-  /** De golf: één voor één een nieuwe zombie. */
+  /** De golf: één voor één een nieuwe zombie, en de groepen op hun moment (sinds 0.34.0). */
   private golf(dt: number): void {
+    this.nachtKlok += dt;
+    for (let i = this.groepen.length - 1; i >= 0; i--) {
+      const g = this.groepen[i];
+      g.klok -= dt;
+      // (Hooguit een paar per beeld: zo blijft het zuinig, ook bij een grote groep.)
+      for (let n = 0; n < 3 && g.klok <= 0 && g.over > 0; n++) {
+        if (!this.laatVerschijnen(undefined, g.kant, g.sluip, g.sluip ? -1 : g.kant)) {
+          g.klok = 0.25; // maximum bereikt: straks nog eens proberen
+          break;
+        }
+        g.over--;
+        g.klok += g.tussen;
+      }
+      if (g.over <= 0) this.groepen.splice(i, 1);
+    }
     if (this.nogTeGaan <= 0) return;
     this.golfKlok -= dt;
     if (this.golfKlok > 0) return;
-    if (this.laatVerschijnen()) {
+    if (this.laatVerschijnen(undefined, this.losseKant())) {
       this.nogTeGaan--;
       this.golfKlok += this.tussen;
     } else {
@@ -445,6 +528,25 @@ function kiesSoort(delen: readonly GolfDeel[]): GolfDeel {
     if (lot < 0) return d;
   }
   return delen[delen.length - 1];
+}
+
+/**
+ * Een willekeurige plek vlak binnen de rand van de kaart aan kant `kant` van `midden` (sinds 0.34.0): een lijn vanaf het
+ * midden, ergens binnen die kant, tot aan de rand.
+ */
+function plekAanDeRandAan(kant: Kant, midden: Punt): Punt {
+  const binnen = instellingen.zombies.straal + 8;
+  const { breedte, hoogte } = kaartMaat;
+  const hoek = hoekVan(kant) + (Math.random() - 0.5) * (Math.PI / 2) * 0.98;
+  const dx = Math.cos(hoek);
+  const dy = Math.sin(hoek);
+  let t = Infinity;
+  if (dx > 1e-6) t = Math.min(t, (breedte - binnen - midden.x) / dx);
+  if (dx < -1e-6) t = Math.min(t, (binnen - midden.x) / dx);
+  if (dy > 1e-6) t = Math.min(t, (hoogte - binnen - midden.y) / dy);
+  if (dy < -1e-6) t = Math.min(t, (binnen - midden.y) / dy);
+  if (!Number.isFinite(t) || t < 0) t = 0;
+  return { x: midden.x + dx * t, y: midden.y + dy * t };
 }
 
 /** Een willekeurige plek vlak binnen de rand van de kaart (als er geen bos is om uit te komen). */

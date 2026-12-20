@@ -659,6 +659,32 @@ export const instellingen = {
     verspreidOver: 0.85,
   },
 
+  /**
+   * De nachtplanner (sinds 0.34.0, deel B; verborgen). Tijdens de nacht meet het spel hoe sterk de verdediging aan elke
+   * kant van het kamp is (noord, oost, zuid, west): muren en schutters op de muur of een toren. Bij zonsopgang kiest het
+   * zo de kant voor de volgende nacht: vooral waar de verdediging zwak was. Zie src/systemen/nachtplan.ts.
+   */
+  nachtplan: {
+    meetSeconden: 5, //          zo vaak meet het spel 's nachts de verdediging aan elke kant
+    muurStralen: 6, //           per kant zoveel lijnen vanaf het vuur naar buiten: het deel dat een muur raakt, telt als "achter een muur"
+    muurGewicht: 1, //           een kant helemaal achter een muur telt zo zwaar ...
+    schutterGewicht: 0.5, //     ... en elke schutter op de muur of een toren (gemiddeld over de nacht) zo zwaar
+    eenKantDeel: 0.6, //         staat minstens dit deel van alle verdediging aan één kant, dan komen ze daar niet vandaan
+    herhaalStraf: 0.6, //        de kant van vorige nacht telt zoveel keer minder zwak (ze wisselen graag)
+    willekeurigKans: 0.15, //    zo vaak een willekeurige (minder logische) kant
+    groepVanafNacht: 3, //       pas vanaf deze nacht een grote groep (de eerste nachten zijn om te leren)
+    groepDeel: 0.4, //           zoveel van de zombies komt samen in één grote groep van de hoofdkant ...
+    groepMoment: 0.3, //         ... op dit deel van de nacht (0.3 = na 30% van de nacht) ...
+    groepSeconden: 6, //         ... kort na elkaar, binnen zoveel seconden
+    hoofdDeel: 0.5, //           van de losse zombies komt dit deel van de hoofdkant; de rest naar zwakte van de andere kanten
+    afleidingVanafNacht: 6, //   vanaf deze nacht soms een afleiding ...
+    afleidingKans: 0.4, //       ... zo vaak (per nacht)
+    sluipers: [1, 5] as const, // na de grote groep sluipen er zoveel binnen vanaf een andere kant (kleinste, grootste) ...
+    sluipNaSeconden: 20, //      ... zoveel seconden na de eerste van de grote groep ...
+    sluipSeconden: 2, //         ... kort na elkaar, binnen zoveel seconden
+    zichtKost: 30, //            voor een sluiper kost een vakje in het zicht van een uitkijktoren zoveel extra (een gewoon vakje kost 10)
+  },
+
   /** Wat voor alle zombies geldt. Per soort staan de eigenschappen in src/config/zombies.ts. */
   zombies: {
     straal: 12, //              hoe groot een zombie is bij botsen

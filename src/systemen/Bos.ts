@@ -226,15 +226,18 @@ export class Bos {
     return gevonden;
   }
 
-  /** Een willekeurige volgroeide boom tussen `dichtst` en `verst` van (x, y), of null als daar geen bos is. */
-  willekeurigeBoom(x: number, y: number, dichtst: number, verst: number): Boom | null {
+  /**
+   * Een willekeurige volgroeide boom tussen `dichtst` en `verst` van (x, y), of null als daar geen bos is. Met `mag`
+   * (sinds 0.34.0) alleen een boom waarvoor die vraag ja zegt (bijvoorbeeld: aan de noordkant van het kamp).
+   */
+  willekeurigeBoom(x: number, y: number, dichtst: number, verst: number, mag?: (bx: number, by: number) => boolean): Boom | null {
     const kandidaten: Boom[] = [];
     const min = dichtst * dichtst;
     const max = verst * verst;
     for (const boom of this.bomen) {
       if (boom.staat !== 'staat') continue;
       const d = (boom.x - x) ** 2 + (boom.y - y) ** 2;
-      if (d >= min && d <= max) kandidaten.push(boom);
+      if (d >= min && d <= max && (!mag || mag(boom.x, boom.y))) kandidaten.push(boom);
     }
     return kandidaten.length > 0 ? kandidaten[Math.floor(Math.random() * kandidaten.length)] : null;
   }
