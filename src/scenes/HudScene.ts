@@ -32,6 +32,7 @@ import { Knijpen } from '../menu/Knijpen';
 import { Voorraden, VOORRADEN_SCHIK } from '../menu/Voorraden';
 import { geluid } from '../systemen/Geluid';
 import { meting, zetRust } from '../systemen/zuinig';
+import { meetGeheugen } from '../systemen/geheugen';
 import type { Bouwwerk, GebouwSoort, Vorm } from '../systemen/Bouwwerken';
 import { isTaak, isWerkplek, TAAK_SOORTEN } from '../systemen/taaksoort';
 import { kanAlarm, kanMastBouwen } from '../systemen/omroep';
@@ -136,6 +137,9 @@ export class HudScene extends Phaser.Scene {
   /** Testmodus: de snelheidsmeter (beelden per seconde en rekentijd per beeld). */
   private meter: Phaser.GameObjects.Text | null = null;
   private meterKlok = 0;
+  /** Testmodus: het geheugen van de plaatjes (MB, sinds 0.32.1), om de paar seconden opnieuw geteld. */
+  private meterGeheugen = 0;
+  private meterGeheugenKlok = -Infinity;
   private overLaag!: Phaser.GameObjects.Rectangle;
   private overBord!: Phaser.GameObjects.Container;
   private zonLaag!: Phaser.GameObjects.Rectangle;
@@ -3184,10 +3188,15 @@ export class HudScene extends Phaser.Scene {
     const nu = this.time.now;
     if (nu - this.meterKlok < 500) return;
     this.meterKlok = nu;
-    const budget = instellingen.zuinig.rekenBudgetMs;
+    // Het geheugen tellen kost iets meer werk: om de paar seconden is genoeg.
+    if (nu - this.meterGeheugenKlok >= 3000) {
+      this.meterGeheugenKlok = nu;
+      this.meterGeheugen = meetGeheugen(this.game).werkMB;
+    }
+    const teVeel = meting.rekenMs > instellingen.zuinig.rekenBudgetMs || this.meterGeheugen > instellingen.geheugen.totaalMB;
     this.meter
-      .setText(teksten.meter(Math.round(meting.beeldenPerSeconde), meting.rekenMs.toFixed(1), meting.hoogsteMs.toFixed(1)))
-      .setColor(meting.rekenMs > budget ? palet.kampvuur.hex : palet.oudPapier.hex);
+      .setText(teksten.meter(Math.round(meting.beeldenPerSeconde), meting.rekenMs.toFixed(1), meting.hoogsteMs.toFixed(1), Math.round(this.meterGeheugen)))
+      .setColor(teVeel ? palet.kampvuur.hex : palet.oudPapier.hex);
   }
 
   /**

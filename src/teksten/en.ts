@@ -245,7 +245,7 @@ export const teksten: Teksten = {
         `Drawing: ${s.t.toFixed(2)} ms`,
       ].join('\n'),
   },
-  meter: (beelden: number, ms: string, hoogste: string) => `${beelden} fps  ${ms} ms (max ${hoogste})`,
+  meter: (beelden: number, ms: string, hoogste: string, mb: number) => `${beelden} fps  ${ms} ms (max ${hoogste})\nimages ${mb} MB`,
   meten: {
     kop: 'MEASUREMENTS (test mode)',
     scherpte: (ruw: string, spel: string) => `devicePixelRatio ${ruw} · game uses ${spel}`,

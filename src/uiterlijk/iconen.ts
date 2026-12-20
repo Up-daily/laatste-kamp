@@ -75,19 +75,31 @@ export function icoonTextuur(scene: Phaser.Scene, naam: IcoonNaam, beeldpunten: 
     let beeld = scene.textures.get(bron(naam)).getSourceImage() as HTMLImageElement | HTMLCanvasElement;
     let maat = beeld.width;
     // Halveren tot vlak boven de doelmaat: elke stap middelt netjes 2 x 2 pixels (geen kartels, geen flikkerende randjes).
+    // Tussenplaatjes meteen weer vrijgeven (sinds 0.32.1): Safari op de iPhone ruimt een doek anders pas laat op.
+    const vrij = (tussen: HTMLCanvasElement) => {
+      tussen.width = 0;
+      tussen.height = 0;
+    };
+    let tussen: HTMLCanvasElement | null = null;
     while (maat / 2 >= px) {
       const half = document.createElement('canvas');
       half.width = half.height = Math.round(maat / 2);
       const c = half.getContext('2d');
-      if (!c) break;
+      if (!c) {
+        vrij(half);
+        break;
+      }
       c.imageSmoothingQuality = 'high';
       c.drawImage(beeld, 0, 0, half.width, half.height);
+      if (tussen) vrij(tussen);
+      tussen = half;
       beeld = half;
       maat = half.width;
     }
     const ctx = doek.getContext();
     ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(beeld, 0, 0, px, px);
+    if (tussen) vrij(tussen);
   }
   doek.refresh();
   return sleutel;
