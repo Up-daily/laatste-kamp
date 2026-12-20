@@ -53,7 +53,7 @@ import { landschap } from '../systemen/landschap';
 import { Stroming, type StroomGebouwen } from '../systemen/stroming';
 import { hoekVan, kantVan, KANTEN, maakNachtPlan, VerdedigingsMeter, type Kant, type NachtPlan, type Verdediging } from '../systemen/nachtplan';
 import { vastToeval } from '../systemen/ruis';
-import { isBevelen, kiesSpecialiteit, naamGetal, standaardBevelen, telGespot, type DoelKeuze } from '../systemen/commandeur';
+import { isBevelen, kiesSpecialiteit, mengToeval, naamGetal, standaardBevelen, telGespot, type DoelKeuze } from '../systemen/commandeur';
 
 /** Een punt op de kaart. */
 interface Punt {
@@ -494,7 +494,7 @@ export class SpelScene extends Phaser.Scene {
     // De commandeur (sinds 0.36.0): wat er gespot is (gemeld, of in zicht van een bewaker), zijn specialiteit (vast toeval
     // per spel, nacht en naam: hetzelfde spel geeft hetzelfde), en een wapenkamer met kogels.
     ov.gespot = (ogen, uit) => telGespot(this.zombies.lijst, ogen, instellingen.commandeur.zicht, this.vuur, uit);
-    ov.kiesSpecialiteit = (o) => kiesSpecialiteit(vastToeval((this.planZaad + this.nacht * 7919 + naamGetal(o.naam)) >>> 0)());
+    ov.kiesSpecialiteit = (o) => kiesSpecialiteit(mengToeval(this.planZaad, this.nacht, naamGetal(o.naam)));
     ov.wapenkamerMetKogels = (bij) => this.bouw.wapenkamerMet('kogels', bij);
     ov.schiet = (o, z) => {
       const hoek = Math.atan2(z.y - o.y, z.x - o.x);
@@ -1994,7 +1994,9 @@ export class SpelScene extends Phaser.Scene {
     if (!barak) return null;
     const zonderTaak = () => ov.lijst.filter((o) => o.stand !== 'wacht' && o.leven > 0 && !o.werkGebouw && o.verkent === null && !ov.doelBevel(o));
     const bewakers = () => ov.lijst.filter((o) => o.stand !== 'wacht' && ov.baan(o) === 'bewaker').length;
-    for (let i = 0; i < 4 && zonderTaak().length < 3 - Math.min(2, bewakers()) - (ov.commandeurOfStraks() ? 1 : 0) + 1; i++) if (!this.overlevendenErbij()) break;
+    // Zoveel mensen zonder taak zijn nodig: tot twee bewakers, en een commandeur (als er nog geen is of komt).
+    const nodig = () => Math.max(0, 2 - bewakers()) + (ov.commandeurOfStraks() ? 0 : 1);
+    for (let i = 0; i < 3 && zonderTaak().length < nodig(); i++) if (!this.overlevendenErbij()) break;
     for (let i = bewakers(); i < 2; i++) {
       const o = zonderTaak()[0];
       if (!o) break;

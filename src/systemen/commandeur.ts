@@ -57,6 +57,21 @@ export function kiesSpecialiteit(r: number): Specialiteit {
   return SPECIALITEITEN[Math.min(SPECIALITEITEN.length - 1, Math.max(0, Math.floor(r * SPECIALITEITEN.length)))];
 }
 
+/**
+ * Een goed gemengd toevalsgetal (0 tot 1) uit een paar gehele getallen: dezelfde getallen geven altijd hetzelfde
+ * (werkafspraak 10), en getallen die maar een beetje verschillen, geven heel verschillende uitkomsten.
+ */
+export function mengToeval(...delen: number[]): number {
+  let h = 0x9e3779b9;
+  for (const d of delen) {
+    h = Math.imul(h ^ (d >>> 0), 0x85ebca6b);
+    h ^= h >>> 13;
+    h = Math.imul(h, 0xc2b2ae35);
+    h ^= h >>> 16;
+  }
+  return (h >>> 0) / 4294967296;
+}
+
 /** Een vast getal bij een naam (om het toeval van de specialiteit aan een persoon te koppelen). */
 export function naamGetal(naam: string): number {
   let h = 7;

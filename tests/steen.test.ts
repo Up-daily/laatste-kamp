@@ -56,6 +56,16 @@ describe('Steen', () => {
     h.x = r.x + instellingen.steen.rotsStraal + 14;
     h.y = r.y;
     t.stap(60 * 25);
+    // Een blok valt op een willekeurige plek rond de rots (sinds 0.26.0). Ligt er geen binnen zijn bereik, dan loopt hij
+    // naar een blok toe, zoals een speler doet (sinds 0.36.0; zonder dit was de test soms rood door toeval).
+    if (h.steen < 1) {
+      const blok = s.stammen.lijst.find((x: any) => x.steen);
+      expect(blok).toBeTruthy();
+      const d = Math.hypot(blok.x - r.x, blok.y - r.y) || 1;
+      h.x = blok.x + ((blok.x - r.x) / d) * 10;
+      h.y = blok.y + ((blok.y - r.y) / d) * 10;
+      t.stap(60 * 3);
+    }
     expect(h.steen).toBeGreaterThanOrEqual(1);
     expect(h.draagt).toBe(0);
     const o = opslag(t, -250, 150);

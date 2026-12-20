@@ -10,7 +10,8 @@ export default defineConfig({
     setupFiles: ['tests/opzet.ts'],
     include: ['tests/**/*.test.ts'],
     // Sinds 0.33.0 ruimer: met alle bestanden tegelijk kan een zware test op een drukke computer net boven 30 s komen.
-    testTimeout: 60000,
+    // Sinds 0.36.0 nog ruimer (36 bestanden tegelijk): een test die los een paar seconden duurt, liep zo tot boven 60 s.
+    testTimeout: 120000,
     pool: 'forks',
   },
 });

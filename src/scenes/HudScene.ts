@@ -1827,11 +1827,12 @@ export class HudScene extends Phaser.Scene {
     ];
     for (const [wat, stand, actie] of rijen) {
       const ky = y + 21;
-      delen.push(this.pasIn(this.tekst(wat, letters.marker, 17, palet.oudPapier.hex).setOrigin(0, 0.5).setPosition(-breedte / 2 + 34, ky), 120));
-      const knop = this.knop(stand, 160, 38, 16, () => {
+      // (Links tot x = -26, de knop begint bij x = -10: nooit over elkaar, ook niet bij een lange tekst.)
+      delen.push(this.pasIn(this.tekst(wat, letters.marker, 17, palet.oudPapier.hex).setOrigin(0, 0.5).setPosition(-breedte / 2 + 30, ky), 114));
+      const knop = this.knop(stand, 150, 38, 16, () => {
         actie();
         this.toonCommandeurBord(barak);
-      }).setPosition(breedte / 2 - 34 - 80, ky);
+      }).setPosition(breedte / 2 - 30 - 75, ky);
       if (!wie) knop.setAlpha(0.35).disableInteractive();
       delen.push(knop);
       y += 46;

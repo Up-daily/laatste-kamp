@@ -16,6 +16,7 @@ import {
   doelScore,
   isBevelen,
   kiesSpecialiteit,
+  mengToeval,
   nieuwGespot,
   standaardBevelen,
   telGespot,
@@ -106,6 +107,13 @@ describe('Commandeur: de regels (zonder het spel)', () => {
     expect(kiesSpecialiteit(0)).toBe('leiding');
     expect(kiesSpecialiteit(0.5)).toBe('training');
     expect(kiesSpecialiteit(0.999)).toBe('zuinig');
+    expect(mengToeval(1, 2, 3)).toBe(mengToeval(1, 2, 3));
+    expect(mengToeval(1, 2, 3)).not.toBe(mengToeval(1, 2, 4));
+    for (let i = 0; i < 50; i++) {
+      const r = mengToeval(i, 99);
+      expect(r).toBeGreaterThanOrEqual(0);
+      expect(r).toBeLessThan(1);
+    }
   });
 
   it('telt alleen wat gespot is: gemeld, of in zicht van een bewaker', () => {
@@ -175,16 +183,31 @@ describe('Commandeur: promoveren', () => {
   it('de specialiteit is vast toeval: hetzelfde spel geeft hetzelfde, en alle drie komen voor', async () => {
     const t = await startSpel();
     naarDag(t);
-    const ov = t.binnen.overlevenden;
-    const gezien = new Set<string>();
+    const s = t.binnen;
+    const ov = s.overlevenden;
     const mens = mensen(t, 1)[0];
-    for (const naam of ['Ada', 'Bram', 'Cor', 'Dina', 'Eef', 'Frits', 'Gijs', 'Hanna', 'Ivo', 'Joke', 'Kees', 'Lot']) {
-      mens.naam = naam;
-      const een = ov.kiesSpecialiteit(mens);
-      expect(ov.kiesSpecialiteit(mens)).toBe(een);
-      gezien.add(een);
+    const namen = ['Ada', 'Bram', 'Cor', 'Dina', 'Eef', 'Frits', 'Gijs', 'Hanna', 'Ivo', 'Joke', 'Kees', 'Lot', 'Mats', 'Noor', 'Otto', 'Pien', 'Rik', 'Sem', 'Tess', 'Wim'];
+    const telling = new Map<string, number>();
+    for (const zaad of [11, 4242, 987654]) {
+      s.planZaad = zaad;
+      for (const naam of namen) {
+        mens.naam = naam;
+        const een = ov.kiesSpecialiteit(mens);
+        expect(ov.kiesSpecialiteit(mens)).toBe(een);
+        telling.set(een, (telling.get(een) ?? 0) + 1);
+      }
     }
-    expect(gezien.size).toBe(3);
+    // Alle drie komen voor, en niet één veel vaker dan de rest (60 keer gekozen).
+    expect(telling.size).toBe(3);
+    for (const n of telling.values()) expect(n).toBeGreaterThan(8);
+    // Ander spel (ander zaadje), zelfde naam: niet altijd hetzelfde.
+    mens.naam = 'Ada';
+    const perZaad = new Set<string>();
+    for (let zaad = 1; zaad <= 12; zaad++) {
+      s.planZaad = zaad * 7777;
+      perZaad.add(ov.kiesSpecialiteit(mens));
+    }
+    expect(perZaad.size).toBeGreaterThan(1);
   });
 
   it('de laatste barak weg: geen commandeur meer', async () => {
