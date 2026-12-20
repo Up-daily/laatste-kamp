@@ -16,6 +16,7 @@ import { letters } from '../stijl/letters';
 import { teksten, taal, vasteParen, zetTaal } from '../teksten/taal';
 import { nieuws } from '../teksten/nieuws';
 import { leesOpslag, wisOpslag, type Opgeslagen } from '../systemen/bewaren';
+import { bewaar, lees } from '../systemen/opslag';
 import { uiterlijk, type KleineBalk, type Levensbalk, type MuntenTeller, type Teller, type Vakje } from '../uiterlijk/uiterlijk';
 import { tekenPistool } from '../uiterlijk/vormen';
 import { icoon, type IcoonNaam } from '../uiterlijk/iconen';
@@ -97,6 +98,17 @@ function isGebouw(modus: BouwModus): modus is GebouwSoort {
     modus === 'omroepmast' ||
     isTaak(modus)
   );
+}
+
+/** De groepen van het bouwbord (sinds 0.38.0), met een tabblad per groep. */
+const BOUW_GROEPEN = ['wonen', 'werk', 'verdediging', 'overig'] as const;
+type BouwGroep = (typeof BOUW_GROEPEN)[number];
+/** De groepen van het testmenu (sinds 0.38.0). */
+const TEST_GROEPEN = ['tijd', 'spullen', 'kamp', 'mensen', 'zombies', 'overig'] as const;
+type TestGroep = (typeof TEST_GROEPEN)[number];
+/** De onthouden groep, of de eerste als er niets (bruikbaars) onthouden is. */
+function kiesGroep<T extends string>(waarde: string | null, groepen: readonly T[]): T {
+  return groepen.find((g) => g === waarde) ?? groepen[0];
 }
 
 const BALK_BREEDTE = 250;
@@ -266,6 +278,10 @@ export class HudScene extends Phaser.Scene {
   /** Het bord "Bouwen" (K9) en het bordje "Afbreken?", met een donkere laag erachter. */
   private bouwLaag: Phaser.GameObjects.Rectangle | null = null;
   private bouwBord: Phaser.GameObjects.Container | null = null;
+  /** De groep die het bouwbord laat zien (sinds 0.38.0, onthouden op dit toestel). */
+  private bouwGroep: BouwGroep = kiesGroep(lees('bouwGroep'), BOUW_GROEPEN);
+  /** De groep die het testmenu laat zien (sinds 0.38.0, onthouden op dit toestel). */
+  private testGroep: TestGroep = kiesGroep(lees('testGroep'), TEST_GROEPEN);
   private afbreekBord: Phaser.GameObjects.Container | null = null;
   /** Het aanstel-bord van een taakgebouw (sinds 0.21.0). */
   private aanstelBord: Phaser.GameObjects.Container | null = null;
@@ -2175,63 +2191,118 @@ export class HudScene extends Phaser.Scene {
     const t = teksten.bouwen;
     const bouw = this.spel.bouw;
     const kop = this.tekst(t.kop, letters.marker, 30, palet.gloed.hex).setShadow(1, 2, palet.nachtzwart.hex, 0, false, true);
-    // Sinds 0.21.0 twee kolommen (met de vier taakgebouwen rechts): links het kamp, rechts de fakkel en de taakgebouwen.
-    // Sinds 0.26.0 een rij erbij (brug en stenen muur), sinds 0.29.0 nog een (de torens), sinds 0.33.0 nog een (de
-    // houten hut): iets hoger.
-    const BORD_HOOG = 688;
+    // Sinds 0.38.0 (deel B) in groepen met tabbladen bovenaan; het bord onthoudt de laatste groep. Per groep hooguit 6
+    // knoppen in twee kolommen, met de prijs eronder. Wat (nog) niet kan, is grijs (de prijs blijft leesbaar).
+    const BORD_HOOG = 454;
     const bord = uiterlijk.bord(this, 360, BORD_HOOG, kop);
-    kop.setY(-312);
+    const top = -BORD_HOOG / 2;
+    kop.setY(top + 40);
     const delen: Phaser.GameObjects.GameObject[] = [bord];
-    // Alleen knoppen (sinds 0.12.1): geen uitleg of prijzen. Wat (nog) niet kan, is grijs.
-    // Sinds 0.15.1 met het icoon van het gebouw links op de knop.
+    // De tabbladen: even breed als hun naam (de namen zijn niet even lang), samen de breedte van het bord.
+    const namen = t.groepen;
+    const tabMaten = namen.map((n) => Math.max(58, n.length * 7.2 + 18));
+    const schaal = Math.min(1, 336 / (tabMaten.reduce((a, b) => a + b, 0) + 4 * (namen.length - 1)));
+    let x = -(tabMaten.reduce((a, b) => a + b * schaal, 0) + 4 * (namen.length - 1)) / 2;
+    BOUW_GROEPEN.forEach((groep, i) => {
+      const w = tabMaten[i] * schaal;
+      const tab = this.knop(namen[i], w, 38, 14, () => {
+        this.bouwGroep = groep;
+        bewaar('bouwGroep', groep);
+        this.openBouwBord();
+      }).setPosition(x + w / 2, top + 92);
+      if (groep !== this.bouwGroep) tab.setAlpha(0.5);
+      delen.push(tab);
+      x += w + 4;
+    });
     const knopBreedte = 164;
-    const rij = (x: number, y: number, naam: string, kan: boolean, actie: () => void, plaatje?: IcoonNaam) => {
-      const knop = this.knop(naam, knopBreedte, 46, 17, actie).setPosition(x, y);
-      if (plaatje) this.metIcoon(knop, plaatje, knopBreedte, 34);
-      if (!kan) knop.setAlpha(0.35).disableInteractive();
-      delen.push(knop);
-    };
-    const links = -86;
-    const rechts = 86;
-    const y = (n: number) => -250 + n * 54;
+    const knoppen: { naam: string; kan: boolean; actie: () => void; plaatje?: IcoonNaam; prijs?: string }[] = [];
+    const rij = (naam: string, kan: boolean, actie: () => void, plaatje?: IcoonNaam, prijs?: string) => knoppen.push({ naam, kan, actie, plaatje, prijs });
     // B6: eerst de tent (van lappen). Wat van hout is: grijs tot je de hakbijl hebt (sinds 0.21.0: ooit had, want je
     // kunt hem afgeven aan een houthakkershut).
     const bijl = this.spel.held.heeft('bijl') || this.spel.bijlGehad;
-    rij(links, y(0), t.tent, true, () => this.startBouwstand('tent'), 'tent');
-    // De houten hut (0.33.0): een slaapplek van hout, sterker dan een tent.
-    rij(links, y(1), t.hut, bijl, () => this.startBouwstand('hut'), 'hut');
-    rij(links, y(2), t.opslag, bijl, () => this.startBouwstand('opslag'), 'opslag');
-    rij(links, y(3), t.muur, bijl, () => this.startBouwstand('muur'), 'muur');
-    // De poort (0.18.1): tik op een stuk muur (gepland of af) en het wordt een poort.
-    rij(links, y(4), t.poort, bijl && bouw.lijst.some((b) => b.soort === 'muur' && !b.poort), () => this.startBouwstand('poort'), 'poort');
-    // De proviandhut (0.15.0): de kist uitbouwen. Eén keer: grijs als hij er al is of al getekend staat.
-    rij(links, y(5), t.proviandhut, bijl && this.spel.proviand.soort === 'kist' && !bouw.proviandhutGepland, () => this.startBouwstand('proviand'), 'proviand');
-    // De wapenkamer (0.18.0), met de hakbijl. Sinds 0.23.0 mag je er meer bouwen.
-    rij(links, y(6), t.wapenkamer, bijl, () => this.startBouwstand('wapenkamer'), 'wapenkamer');
-    // De stenen muur (0.26.0, K20): trekken zoals een muur, maar van steen (met wat hout en een lap). Sterker.
-    rij(links, y(7), t.steenMuur, bijl, () => this.startBouwstand('muur', true), 'muur');
-    // De losse fakkel (0.19.0): 1 hout en 1 lap, dus pas met de hakbijl.
-    rij(rechts, y(0), t.fakkel, bijl, () => this.startBouwstand('fakkel'), 'fakkel');
-    // De taakgebouwen (0.21.0), van hout.
-    TAAK_SOORTEN.forEach((soort, i) => rij(rechts, y(1 + i), t[soort], bijl, () => this.startBouwstand(soort), soort));
-    // De brug (0.26.0), van hout. (Nog geen eigen icoon.)
-    rij(rechts, y(1 + TAAK_SOORTEN.length), t.brug, bijl, () => this.startBouwstand('brug'));
-    // De torens (0.29.0, K17): een muurtoren zet je met een tik op een stuk muur; een uitkijktoren sleep je los neer.
-    rij(rechts, y(6), t.muurtoren, bijl && bouw.lijst.some((b) => b.soort === 'muur' && !b.poort && !b.trap), () => this.startBouwstand('muurtoren'), 'muurtoren');
-    rij(rechts, y(7), t.uitkijktoren, bijl, () => this.startBouwstand('uitkijktoren'), 'uitkijktoren');
-    // De omroepmast (0.32.0, deel G): hout, een radio (bij je of in een wapenkamer) en schroot. Eén per kamp.
-    const mastKan = kanMastBouwen({
-      bijl,
-      mastStaat: !!bouw.omroepmast,
-      radios: this.spel.held.radiosMee + bouw.inWapenkamers('radios'),
-      schroot: this.spel.schroot,
-      direct: bouw.directBouwen,
+    const metMuur = bouw.lijst.some((b) => b.soort === 'muur' && !b.poort);
+    if (this.bouwGroep === 'wonen') {
+      rij(t.tent, true, () => this.startBouwstand('tent'), 'tent', this.prijsVan('tent'));
+      // De houten hut (0.33.0): een slaapplek van hout, sterker dan een tent.
+      rij(t.hut, bijl, () => this.startBouwstand('hut'), 'hut', this.prijsVan('hut'));
+      // De proviandhut (0.15.0): de kist uitbouwen. Eén keer: grijs als hij er al is of al getekend staat.
+      rij(t.proviandhut, bijl && this.spel.proviand.soort === 'kist' && !bouw.proviandhutGepland, () => this.startBouwstand('proviand'), 'proviand', this.prijsVan('proviand'));
+    } else if (this.bouwGroep === 'werk') {
+      rij(t.opslag, bijl, () => this.startBouwstand('opslag'), 'opslag', this.prijsVan('opslag'));
+      // De wapenkamer (0.18.0), met de hakbijl. Sinds 0.23.0 mag je er meer bouwen.
+      rij(t.wapenkamer, bijl, () => this.startBouwstand('wapenkamer'), 'wapenkamer', this.prijsVan('wapenkamer'));
+      // De taakgebouwen (0.21.0), van hout.
+      for (const soort of TAAK_SOORTEN) rij(t[soort], bijl, () => this.startBouwstand(soort), soort, this.prijsVan(soort));
+    } else if (this.bouwGroep === 'verdediging') {
+      rij(t.muur, bijl, () => this.startBouwstand('muur'), 'muur', this.prijsVan('muur'));
+      // De stenen muur (0.26.0, K20): trekken zoals een muur, maar van steen (met wat hout en een lap). Sterker.
+      rij(t.steenMuur, bijl, () => this.startBouwstand('muur', true), 'muur', this.prijsVan('muur', true));
+      // De poort (0.18.1): tik op een stuk muur (gepland of af) en het wordt een poort.
+      rij(t.poort, bijl && metMuur, () => this.startBouwstand('poort'), 'poort', this.prijsVan('poort'));
+      // De torens (0.29.0, K17): een muurtoren zet je met een tik op een stuk muur; een uitkijktoren sleep je los neer.
+      rij(t.muurtoren, bijl && bouw.lijst.some((b) => b.soort === 'muur' && !b.poort && !b.trap), () => this.startBouwstand('muurtoren'), 'muurtoren', this.prijsVan('muurtoren'));
+      rij(t.uitkijktoren, bijl, () => this.startBouwstand('uitkijktoren'), 'uitkijktoren', this.prijsVan('uitkijktoren'));
+      // De losse fakkel (0.19.0): 1 hout en 1 lap, dus pas met de hakbijl.
+      rij(t.fakkel, bijl, () => this.startBouwstand('fakkel'), 'fakkel', this.prijsVan('fakkel'));
+    } else {
+      // De brug (0.26.0), van hout. (Nog geen eigen icoon.)
+      rij(t.brug, bijl, () => this.startBouwstand('brug'), undefined, this.prijsVan('brug'));
+      // De omroepmast (0.32.0, deel G): hout, een radio (bij je of in een wapenkamer) en schroot. Eén per kamp.
+      const mastKan = kanMastBouwen({
+        bijl,
+        mastStaat: !!bouw.omroepmast,
+        radios: this.spel.held.radiosMee + bouw.inWapenkamers('radios'),
+        schroot: this.spel.schroot,
+        direct: bouw.directBouwen,
+      });
+      rij(t.omroepmast, mastKan, () => this.startBouwstand('omroepmast'), 'omroepmast', this.prijsVan('omroepmast'));
+      rij(t.weghalen, bouw.lijst.length > 0 || this.spel.tenten.lijst.some((x) => !x.eigen), () => this.startBouwstand('weg'));
+    }
+    knoppen.forEach((k, i) => {
+      const kx = (i % 2 === 0 ? -1 : 1) * 86;
+      const ky = top + 150 + Math.floor(i / 2) * 78;
+      const knop = this.knop(k.naam, knopBreedte, 46, 17, k.actie).setPosition(kx, ky);
+      if (k.plaatje) this.metIcoon(knop, k.plaatje, knopBreedte, 34);
+      if (!k.kan) knop.setAlpha(0.35).disableInteractive();
+      delen.push(knop);
+      if (k.prijs) {
+        const prijs = this.tekst(k.prijs, letters.marker, 12, palet.oudPapier.hex)
+          .setOrigin(0.5, 0)
+          .setPosition(kx, ky + 26)
+          .setAlpha(k.kan ? 1 : 0.6)
+          .setWordWrapWidth(knopBreedte, true)
+          .setAlign('center');
+        delen.push(prijs);
+      }
     });
-    rij(links, y(8), t.omroepmast, mastKan, () => this.startBouwstand('omroepmast'), 'omroepmast');
-    rij(links, y(8) + 86, t.weghalen, bouw.lijst.length > 0 || this.spel.tenten.lijst.some((x) => !x.eigen), () => this.startBouwstand('weg'));
-    delen.push(this.knop(t.sluiten, knopBreedte, 46, 17, () => this.sluitBouwBord()).setPosition(rechts, y(8) + 86));
+    delen.push(this.knop(t.sluiten, knopBreedte, 46, 17, () => this.sluitBouwBord()).setPosition(0, BORD_HOOG / 2 - 46));
     const { breedte, hoogte } = scherm;
     this.bouwBord = this.add.container(breedte / 2, hoogte / 2, delen).setDepth(99).setScale(Math.min(1, (breedte - 16) / 360, (hoogte - 16) / BORD_HOOG));
+  }
+
+  /** De prijs van iets op het bouwbord (sinds 0.38.0 ook op het bord zelf). Voor een muur: per stuk. */
+  private prijsVan(modus: BouwModus, steen = false): string {
+    const t = teksten.bouwen;
+    const m = instellingen.muur;
+    if (modus === 'muur') {
+      return t.perStuk(steen ? t.steenKosten(instellingen.steen.muurSteen, instellingen.steen.muurHout, m.lappenPerStuk) : t.houtEnLappen(m.houtPerStuk, m.lappenPerStuk));
+    }
+    if (modus === 'tent') return t.lappen(instellingen.lappen.perTent);
+    if (modus === 'fakkel') return t.houtEnLappen(instellingen.fakkel.hout, instellingen.fakkel.lappen);
+    if (modus === 'brug') return t.hout(instellingen.brug.hout);
+    if (modus === 'hut') return t.hout(instellingen.hut.hout);
+    if (modus === 'omroepmast') return t.mastKosten(instellingen.omroepmast.hout, instellingen.omroepmast.schroot);
+    if (modus === 'uitkijktoren') return t.hout(instellingen.uitkijktoren.hout);
+    if (modus === 'muurtoren') return t.hout(instellingen.muurtoren.hout);
+    // Een poort heeft twee deuren (poort.hout per deur).
+    if (modus === 'poort') return t.hout(2 * instellingen.poort.hout);
+    if (isTaak(modus)) {
+      const k = instellingen.taken.kosten[modus];
+      return k.lappen > 0 ? t.houtEnLappen(k.hout, k.lappen) : t.hout(k.hout);
+    }
+    if (modus === 'proviand') return t.hout(instellingen.proviand.hut.hout);
+    if (modus === 'wapenkamer') return t.hout(instellingen.wapenkamer.hout);
+    return t.hout(instellingen.opslag.hout);
   }
 
   private sluitBouwBord(): void {
@@ -2550,27 +2621,7 @@ export class HudScene extends Phaser.Scene {
     const v = bouw.gebouwVorm(s.modus, p.gx, p.gy, s.hoek);
     const boven = this.opScherm((v.ax + v.bx) / 2, v.ay);
     s.label
-      .setText(
-        s.modus === 'tent'
-          ? teksten.bouwen.lappen(instellingen.lappen.perTent)
-          : s.modus === 'fakkel'
-            ? teksten.bouwen.houtEnLappen(instellingen.fakkel.hout, instellingen.fakkel.lappen)
-          : s.modus === 'brug'
-            ? teksten.bouwen.hout(instellingen.brug.hout)
-          : s.modus === 'hut'
-            ? teksten.bouwen.hout(instellingen.hut.hout)
-          : s.modus === 'omroepmast'
-            ? teksten.bouwen.mastKosten(instellingen.omroepmast.hout, instellingen.omroepmast.schroot)
-          : s.modus === 'uitkijktoren'
-            ? teksten.bouwen.hout(instellingen.uitkijktoren.hout)
-            : isTaak(s.modus)
-              ? instellingen.taken.kosten[s.modus].lappen > 0
-                ? teksten.bouwen.houtEnLappen(instellingen.taken.kosten[s.modus].hout, instellingen.taken.kosten[s.modus].lappen)
-                : teksten.bouwen.hout(instellingen.taken.kosten[s.modus].hout)
-              : teksten.bouwen.hout(
-                s.modus === 'proviand' ? instellingen.proviand.hut.hout : s.modus === 'wapenkamer' ? instellingen.wapenkamer.hout : instellingen.opslag.hout,
-              ),
-      )
+      .setText(this.prijsVan(s.modus))
       .setColor(kan ? palet.gloed.hex : palet.roest.hex)
       // Altijd helemaal in beeld (sinds 0.32.0; een lang label, zoals dat van de omroepmast, viel aan de rand weg).
       .setPosition(Phaser.Math.Clamp(boven.x, s.label.displayWidth / 2 + 6, Math.max(s.label.displayWidth / 2 + 6, scherm.breedte - s.label.displayWidth / 2 - 6)), boven.y - 6)
@@ -3770,8 +3821,11 @@ export class HudScene extends Phaser.Scene {
     else this.openTestmenu();
   }
 
-  /** Het testmenu. Sinds 0.34.0 met een tweede bladzijde ("Meer") voor de knoppen van de nieuwe delen. */
-  private openTestmenu(bladzijde: 1 | 2 = 1): void {
+  /**
+   * Het testmenu. Sinds 0.38.0 in groepen met tabbladen bovenaan (Tijd, Spullen, Kamp, Mensen, Zombies, Overig); het
+   * menu onthoudt de laatste groep. (Van 0.34.0 tot 0.38.0 was er een tweede bladzijde.)
+   */
+  private openTestmenu(): void {
     if (this.spel.isOver || !this.testAan) return;
     const { tijdVersnelling, extraZombies, vuurBijnaOpProcent, heldBijnaDoodProcent, springNacht, extraMunten, extraKogels, lichamen, extraXp } = instellingen.testmenu;
     const t = teksten.testmenu;
@@ -3798,114 +3852,123 @@ export class HudScene extends Phaser.Scene {
         this.sluitTestmenu();
       });
 
-    const naar = (b: 1 | 2) => () => {
-      this.sluitTestmenu();
-      this.openTestmenu(b);
+    // Alleen de knoppen van de groep die open gaat maken (anders blijven de andere los in beeld staan).
+    const groepen: Record<TestGroep, () => Phaser.GameObjects.Container[]> = {
+      tijd: () => [
+        wissel(
+          () => (this.spel.tijdSchaal === 1 ? t.tijdSnel(tijdVersnelling) : t.tijdGewoon),
+          () => (this.spel.tijdSchaal = this.spel.tijdSchaal === 1 ? tijdVersnelling : 1),
+        ),
+        enDicht(t.nachtKlaar, () => this.spel.nachtKlaar()),
+        ...springNacht.map((nummer) => enDicht(t.springNaarNacht(nummer), () => this.spel.springNaarNacht(nummer))),
+        enDicht(t.springNaarDag(instellingen.overlevenden.vanafDag), () => this.spel.springNaarDag(instellingen.overlevenden.vanafDag)),
+        wissel(
+          () => (this.spel.bos.groeiKeer === 1 ? t.bomenSnelGroeien : t.bomenGewoonGroeien),
+          () => (this.spel.bos.groeiKeer = this.spel.bos.groeiKeer === 1 ? instellingen.testmenu.groeiKeer : 1),
+        ),
+      ],
+      spullen: () => [
+        k(t.muntenErbij(extraMunten), () => this.spel.muntenErbij(extraMunten)),
+        k(t.kogelsErbij(extraKogels), () => this.spel.kogelsErbij(extraKogels)),
+        k(t.houtErbij(instellingen.testmenu.extraHout), () => this.spel.houtErbij(instellingen.testmenu.extraHout)),
+        k(t.steenErbij(instellingen.testmenu.extraSteen), () => this.spel.steenErbij(instellingen.testmenu.extraSteen)),
+        k(t.lappenErbij(instellingen.testmenu.extraLappen), () => this.spel.lappenErbij(instellingen.testmenu.extraLappen)),
+        k(t.etenErbij(instellingen.testmenu.extraEten), () => this.spel.etenErbij(instellingen.testmenu.extraEten)),
+        k(t.etenWeg, () => this.spel.etenWeg()),
+        k(t.schrootErbij(instellingen.testmenu.extraSchroot), () => this.spel.geefSchroot()),
+        k(t.xpErbij(extraXp), () => this.spel.xpErbij(extraXp)),
+        enDicht(t.geefBijl, () => this.spel.geefBijl()),
+        enDicht(t.geefPistool, () => this.spel.geefPistool()),
+        enDicht(t.geefLantaarn, () => this.spel.geefLantaarn()),
+        enDicht(t.geefRadio, () => this.spel.geefRadio()),
+      ],
+      kamp: () => [
+        enDicht(t.ommuring, () => this.spel.ommuringRondVuur()),
+        enDicht(t.fakkelsErbij(instellingen.testmenu.fakkelsAantal), () => this.spel.fakkelsErbij()),
+        enDicht(t.bouwTaakgebouwen, () => this.spel.bouwTaakgebouwen()),
+        // Twee muurtorens (op een ommuring als er nog geen muur is) en een uitkijktoren.
+        enDicht(t.bouwTorens, () => this.spel.bouwTorens()),
+        enDicht(t.bouwMast, () => this.spel.bouwOmroepmast()),
+        // Alle bouwwerken op de helft van hun leven, om herstellen te testen.
+        enDicht(t.allesBeschadigen, () => this.spel.herstellen.allesBeschadigen()),
+        k(t.vuurBijnaOp, () => this.spel.vuurBijnaOp(vuurBijnaOpProcent)),
+        wissel(
+          () => (this.spel.bouw.directBouwen ? t.gewoonBouwen : t.directBouwen),
+          () => (this.spel.bouw.directBouwen = !this.spel.bouw.directBouwen),
+        ),
+        wissel(
+          () => (this.spel.bos.directHakken ? t.gewoonHakken : t.directHakken),
+          () => (this.spel.bos.directHakken = !this.spel.bos.directHakken),
+        ),
+      ],
+      mensen: () => [
+        k(t.overlevendenErbij, () => {
+          if (!this.spel.overlevendenErbij()) this.toonMelding(t.geenPlek);
+        }),
+        enDicht(t.maakVerkenners, () => this.spel.maakVerkenners()),
+        enDicht(t.meldVerkenners, () => {
+          if (this.spel.meldVerkenners() === 0) this.toonMelding(t.geenGroep);
+        }),
+        enDicht(t.maakCommandeur, () => {
+          if (!this.spel.maakCommandeur()) this.toonMelding(t.geenPlek);
+        }),
+        k(t.heldBijnaDood, () => this.spel.heldBijnaDood(heldBijnaDoodProcent)),
+        // De held naar de bocht van de rivier.
+        enDicht(t.naarRivier, () => this.spel.naarRivier()),
+      ],
+      zombies: () => [
+        k(t.zombiesErbij(extraZombies), () => this.spel.extraZombies(extraZombies)),
+        enDicht(t.zwareTest(instellingen.testmenu.zwareTest), () => this.spel.extraZombies(instellingen.testmenu.zwareTest, true)),
+        ...(
+          [
+            ['renner', t.stuurRenner],
+            ['kolos', t.stuurKolos],
+            ['baas', t.stuurBaas],
+          ] as const
+        ).map(([soort, tekst]) => enDicht(tekst, () => this.spel.stuurSoort(soort))),
+        enDicht(t.afleiding, () => this.spel.stuurAfleiding()),
+        k(t.toonNachtplan, () => this.toonNachtplan()),
+        enDicht(t.verschijnplekken, () => this.spel.toonVerschijnplekken()),
+        wissel(
+          () => (this.spel.zombieSchade ? t.zombieSchadeUit : t.zombieSchadeAan),
+          () => (this.spel.zombieSchade = !this.spel.zombieSchade),
+        ),
+        // Toont hoe het nu staat (zoals "Taal" op het pauzebord).
+        wissel(
+          () => (this.pijltjesAlleenGemeld ? t.pijltjesGemeld : t.pijltjesAlle),
+          () => (this.pijltjesAlleenGemeld = !this.pijltjesAlleenGemeld),
+        ),
+        enDicht(t.lichamen(lichamen), () => {
+          if (!this.spel.lichamenNeerleggen(lichamen)) this.toonMelding(t.alleenOverdag);
+        }),
+      ],
+      overig: () => [
+        enDicht(t.alleGloeden, () => this.toonAlleGloeden()),
+        enDicht(t.haalbaarheid, () => this.startHaalbaarheid()),
+        // Het opgeslagen spel weg (bij het volgende bewaren komt er weer een).
+        enDicht(t.opslagWissen, () => {
+          wisOpslag();
+          this.toonMelding(teksten.start.gewist);
+        }),
+        k(t.testmodusUit, () => this.testmodusUit()),
+      ],
     };
-    // Alleen de knoppen van de bladzijde die open gaat maken (anders blijven de andere los in beeld staan).
-    const tweede = () => [
-      // Sinds 0.34.0 (deel B, de nachtplanner).
-      enDicht(t.afleiding, () => this.spel.stuurAfleiding()),
-      k(t.toonNachtplan, () => this.toonNachtplan()),
-      // Sinds 0.35.0 (deel C, verkenners).
-      enDicht(t.maakVerkenners, () => this.spel.maakVerkenners()),
-      enDicht(t.meldVerkenners, () => {
-        if (this.spel.meldVerkenners() === 0) this.toonMelding(t.geenGroep);
-      }),
-      // Sinds 0.36.0 (deel D, de commandeur).
-      enDicht(t.maakCommandeur, () => {
-        if (!this.spel.maakCommandeur()) this.toonMelding(t.geenPlek);
-      }),
-      // Sinds 0.37.0 (deel E, zombiesoorten en de baas).
-      ...(
-        [
-          ['renner', t.stuurRenner],
-          ['kolos', t.stuurKolos],
-          ['baas', t.stuurBaas],
-        ] as const
-      ).map(([soort, tekst]) => enDicht(tekst, () => this.spel.stuurSoort(soort))),
-      k(t.terug, naar(1)),
-      k(t.sluiten, () => this.sluitTestmenu()),
-    ];
-    const eerste = () => [
-      wissel(
-        () => (this.spel.tijdSchaal === 1 ? t.tijdSnel(tijdVersnelling) : t.tijdGewoon),
-        () => (this.spel.tijdSchaal = this.spel.tijdSchaal === 1 ? tijdVersnelling : 1),
-      ),
-      k(t.zombiesErbij(extraZombies), () => this.spel.extraZombies(extraZombies)),
-      k(t.overlevendenErbij, () => {
-        if (!this.spel.overlevendenErbij()) this.toonMelding(t.geenPlek);
-      }),
-      enDicht(t.zwareTest(instellingen.testmenu.zwareTest), () => this.spel.extraZombies(instellingen.testmenu.zwareTest, true)),
-      enDicht(t.verschijnplekken, () => this.spel.toonVerschijnplekken()),
-      enDicht(t.ommuring, () => this.spel.ommuringRondVuur()),
-      enDicht(t.fakkelsErbij(instellingen.testmenu.fakkelsAantal), () => this.spel.fakkelsErbij()),
-      k(t.vuurBijnaOp, () => this.spel.vuurBijnaOp(vuurBijnaOpProcent)),
-      k(t.heldBijnaDood, () => this.spel.heldBijnaDood(heldBijnaDoodProcent)),
-      wissel(
-        () => (this.spel.zombieSchade ? t.zombieSchadeUit : t.zombieSchadeAan),
-        () => (this.spel.zombieSchade = !this.spel.zombieSchade),
-      ),
-      // Sinds 0.33.0: toont hoe het nu staat (zoals "Taal" op het pauzebord).
-      wissel(
-        () => (this.pijltjesAlleenGemeld ? t.pijltjesGemeld : t.pijltjesAlle),
-        () => (this.pijltjesAlleenGemeld = !this.pijltjesAlleenGemeld),
-      ),
-      k(t.muntenErbij(extraMunten), () => this.spel.muntenErbij(extraMunten)),
-      k(t.kogelsErbij(extraKogels), () => this.spel.kogelsErbij(extraKogels)),
-      k(t.houtErbij(instellingen.testmenu.extraHout), () => this.spel.houtErbij(instellingen.testmenu.extraHout)),
-      k(t.xpErbij(extraXp), () => this.spel.xpErbij(extraXp)),
-      enDicht(t.geefBijl, () => this.spel.geefBijl()),
-      // Sinds 0.21.0.
-      enDicht(t.geefPistool, () => this.spel.geefPistool()),
-      enDicht(t.bouwTaakgebouwen, () => this.spel.bouwTaakgebouwen()),
-      // Sinds 0.29.0: twee muurtorens (op een ommuring als er nog geen muur is) en een uitkijktoren.
-      enDicht(t.bouwTorens, () => this.spel.bouwTorens()),
-      enDicht(t.geefLantaarn, () => this.spel.geefLantaarn()),
-      enDicht(t.geefRadio, () => this.spel.geefRadio()),
-      // Sinds 0.32.0 (deel G): schroot, en een omroepmast die meteen af is.
-      k(t.schrootErbij(instellingen.testmenu.extraSchroot), () => this.spel.geefSchroot()),
-      enDicht(t.bouwMast, () => this.spel.bouwOmroepmast()),
-      // Sinds 0.24.0: alle bouwwerken op de helft van hun leven, om herstellen te testen.
-      enDicht(t.allesBeschadigen, () => this.spel.herstellen.allesBeschadigen()),
-      // Sinds 0.25.0: het opgeslagen spel weg (bij het volgende bewaren komt er weer een).
-      enDicht(t.opslagWissen, () => {
-        wisOpslag();
-        this.toonMelding(teksten.start.gewist);
-      }),
-      // Sinds 0.26.0: de held naar de bocht van de rivier.
-      enDicht(t.naarRivier, () => this.spel.naarRivier()),
-      k(t.steenErbij(instellingen.testmenu.extraSteen), () => this.spel.steenErbij(instellingen.testmenu.extraSteen)),
-      enDicht(t.haalbaarheid, () => this.startHaalbaarheid()),
-      k(t.etenErbij(instellingen.testmenu.extraEten), () => this.spel.etenErbij(instellingen.testmenu.extraEten)),
-      k(t.lappenErbij(instellingen.testmenu.extraLappen), () => this.spel.lappenErbij(instellingen.testmenu.extraLappen)),
-      k(t.etenWeg, () => this.spel.etenWeg()),
-      enDicht(t.alleGloeden, () => this.toonAlleGloeden()),
-      wissel(
-        () => (this.spel.bos.directHakken ? t.gewoonHakken : t.directHakken),
-        () => (this.spel.bos.directHakken = !this.spel.bos.directHakken),
-      ),
-      wissel(
-        () => (this.spel.bouw.directBouwen ? t.gewoonBouwen : t.directBouwen),
-        () => (this.spel.bouw.directBouwen = !this.spel.bouw.directBouwen),
-      ),
-      enDicht(t.lichamen(lichamen), () => {
-        if (!this.spel.lichamenNeerleggen(lichamen)) this.toonMelding(t.alleenOverdag);
-      }),
-      wissel(
-        () => (this.spel.bos.groeiKeer === 1 ? t.bomenSnelGroeien : t.bomenGewoonGroeien),
-        () => (this.spel.bos.groeiKeer = this.spel.bos.groeiKeer === 1 ? instellingen.testmenu.groeiKeer : 1),
-      ),
-      enDicht(t.nachtKlaar, () => this.spel.nachtKlaar()),
-      ...springNacht.map((nummer) => enDicht(t.springNaarNacht(nummer), () => this.spel.springNaarNacht(nummer))),
-      enDicht(t.springNaarDag(instellingen.overlevenden.vanafDag), () => this.spel.springNaarDag(instellingen.overlevenden.vanafDag)),
-      k(t.meer, naar(2)),
-      k(t.testmodusUit, () => this.testmodusUit()),
-      k(t.sluiten, () => this.sluitTestmenu()),
-    ];
-    const knoppen = bladzijde === 1 ? eerste() : tweede();
+    const knoppen = [...groepen[this.testGroep](), k(t.sluiten, () => this.sluitTestmenu())];
+    // De tabbladen bovenaan: zes even brede knopjes.
+    const tabBreedte = (breedte - 16 - 5 * 3) / 6;
+    const tabs = TEST_GROEPEN.map((groep, i) => {
+      const tab = this.knop(t.groepen[i], tabBreedte, 30, 13, () => {
+        this.testGroep = groep;
+        bewaar('testGroep', groep);
+        this.sluitTestmenu();
+        this.openTestmenu();
+      });
+      if (groep !== this.testGroep) tab.setAlpha(0.5);
+      return tab;
+    });
     const rijen = Math.ceil(knoppen.length / 2);
-    const hoogte = 52 + tussen * rijen;
+    const TABS = 38;
+    const hoogte = 52 + TABS + tussen * rijen;
     const kop = this.tekst(t.kop, letters.stencil, 15, palet.oudPapier.hex);
     const plank = uiterlijk.bord(this, breedte, hoogte, kop);
     const boven = -hoogte / 2;
@@ -3913,12 +3976,13 @@ export class HudScene extends Phaser.Scene {
     // Van boven naar beneden: eerst de linkerkolom vol, dan de rechter.
     knoppen.forEach((knop, i) => {
       const kolom = Math.floor(i / rijen);
-      knop.setPosition((kolom === 0 ? -1 : 1) * (knopBreedte + kolomTussen) / 2, boven + 64 + (i % rijen) * tussen);
+      knop.setPosition((kolom === 0 ? -1 : 1) * (knopBreedte + kolomTussen) / 2, boven + 64 + TABS + (i % rijen) * tussen);
     });
+    tabs.forEach((tab, i) => tab.setPosition(-breedte / 2 + 8 + tabBreedte / 2 + i * (tabBreedte + 3), boven + 58));
 
     this.testmenuHoogte = hoogte;
     this.testmenuBreedte = breedte;
-    this.testmenu = this.add.container(0, 0, [plank, ...knoppen]).setDepth(90);
+    this.testmenu = this.add.container(0, 0, [plank, ...tabs, ...knoppen]).setDepth(90);
     this.schik();
   }
 

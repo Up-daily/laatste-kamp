@@ -212,6 +212,9 @@ export const teksten = {
     mastKosten: (hout: number, schroot: number) => `${hout} hout, ${schroot} schroot, 1 radio`,
     steenKosten: (steen: number, hout: number, lappen: number) => `${steen} steen, ${hout} hout, ${lappen} ${lappen === 1 ? 'lap' : 'lappen'}`,
     steenMuur: 'Stenen muur',
+    // Sinds 0.38.0: de tabbladen van het bouwbord, en de prijs van een muur (per stuk).
+    groepen: ['Wonen', 'Opslag en werk', 'Verdediging', 'Overig'],
+    perStuk: (prijs: string) => `${prijs} per stuk`,
     fakkel: 'Fakkel',
     brug: 'Brug',
     // Sinds 0.29.0 (K17).
@@ -394,9 +397,8 @@ export const teksten = {
     overlevendenErbij: '+2 overlevenden',
     geenPlek: 'Geen plek meer',
     alleenOverdag: 'Alleen overdag',
-    // Sinds 0.34.0: een tweede bladzijde voor de nieuwe knoppen.
-    meer: 'Meer',
-    terug: 'Terug',
+    // Sinds 0.38.0: de tabbladen (de tweede bladzijde van 0.34.0 is weg).
+    groepen: ['Tijd', 'Spullen', 'Kamp', 'Mensen', 'Zombies', 'Overig'],
     afleiding: 'Stuur een afleiding',
     toonNachtplan: 'Toon nachtplan',
     /** Het plan van de nachtplanner (alleen in het testmenu: in het spel wordt niets uitgelegd). */
