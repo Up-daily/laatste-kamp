@@ -229,6 +229,14 @@ export const teksten = {
     sluiten: 'Sluiten',
     geenTaak: 'geen taak',
     naam: 'Naam',
+    // Sinds 0.35.0: verkenners (aan te stellen bij de verzamelpost).
+    verkenners: 'Verkenners',
+    verkenner: (kant: string) => `Verkenner ${kant}`,
+    terug: 'Terug',
+  },
+  /** Verkenners (sinds 0.35.0): hun melding overdag. */
+  verkenner: {
+    melding: (kant: string, uit: string) => `Verkenner ${kant}:\neen grote groep komt vannacht uit ${uit}`,
   },
   /** Namen van overlevenden (sinds 0.21.0), om ze op het aanstel-bord uit elkaar te houden. */
   namen: ['Ada', 'Bram', 'Cor', 'Dina', 'Eef', 'Frits', 'Gijs', 'Hanna', 'Ivo', 'Joke', 'Kees', 'Lot', 'Mats', 'Noor', 'Otto', 'Pien', 'Rik', 'Sem', 'Tess', 'Wim'],
@@ -352,6 +360,10 @@ export const teksten = {
     /** Het plan van de nachtplanner (alleen in het testmenu: in het spel wordt niets uitgelegd). */
     nachtplan: (nacht: number, kant: string, groep: number) => `Nacht ${nacht}: vooral uit ${kant}, groep van ${groep}`,
     nachtplanAfleiding: (aantal: number, kant: string) => `Afleiding: ${aantal} sluipers uit ${kant}`,
+    // Sinds 0.35.0 (deel C).
+    maakVerkenners: 'Maak verkenners',
+    meldVerkenners: 'Verkenners melden',
+    geenGroep: 'Geen grote groep gezien',
     testmodusUit: 'Testmodus uit',
     sluiten: 'Sluiten',
   },
@@ -359,5 +371,7 @@ export const teksten = {
   kanten: {
     kort: ['noord', 'oost', 'zuid', 'west'],
     uit: ['het noorden', 'het oosten', 'het zuiden', 'het westen'],
+    /** Met een hoofdletter (sinds 0.35.0, op het bord Verkenners). */
+    naam: ['Noord', 'Oost', 'Zuid', 'West'],
   },
 } as const;

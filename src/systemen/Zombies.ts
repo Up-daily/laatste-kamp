@@ -47,7 +47,12 @@ export class Zombies {
   /** Het plan van deze nacht (sinds 0.34.0, verborgen): van welke kanten de losse zombies komen, en de groepen. */
   private plan: NachtPlan | null = null;
   /** De groepen die nog (verder) moeten komen: hoeveel nog, over hoeveel seconden de volgende, en om de hoeveel seconden. */
-  private readonly groepen: { kant: Kant; over: number; klok: number; tussen: number; sluip: boolean }[] = [];
+  private readonly groepen: { kant: Kant; over: number; klok: number; tussen: number; sluip: boolean; totaal: number }[] = [];
+  /**
+   * Verkent iemand deze kant (sinds 0.35.0)? Dan is een grote groep van die kant gemeld (een groene pijl aan de rand).
+   * SpelScene vult het in.
+   */
+  verkend: ((kant: Kant) => boolean) | null = null;
   /** Hoe lang deze nacht al duurt (seconden): voor de groepen. */
   private nachtKlok = 0;
   /**
@@ -106,7 +111,7 @@ export class Zombies {
     if (g.aantal <= 0) return;
     const { groepSeconden, sluipSeconden } = instellingen.nachtplan;
     const duur = g.sluip ? sluipSeconden : groepSeconden;
-    this.groepen.push({ kant: g.kant, over: g.aantal, klok: g.na - this.nachtKlok, tussen: g.aantal > 1 ? duur / (g.aantal - 1) : 0, sluip: g.sluip });
+    this.groepen.push({ kant: g.kant, over: g.aantal, klok: g.na - this.nachtKlok, tussen: g.aantal > 1 ? duur / (g.aantal - 1) : 0, sluip: g.sluip, totaal: g.aantal });
   }
 
   /** Hoeveel zombies van de groepen nog moeten komen. */
@@ -497,11 +502,16 @@ export class Zombies {
       const g = this.groepen[i];
       g.klok -= dt;
       // (Hooguit een paar per beeld: zo blijft het zuinig, ook bij een grote groep.)
+      // Een grote groep (geen sluipers) van een kant met een verkenner is gemeld (sinds 0.35.0): hij ziet alleen groepen
+      // van minstens verkenner.zietVanaf.
+      const gezien = !g.sluip && g.totaal >= instellingen.verkenner.zietVanaf && !!this.verkend?.(g.kant);
       for (let n = 0; n < 3 && g.klok <= 0 && g.over > 0; n++) {
-        if (!this.laatVerschijnen(undefined, g.kant, g.sluip, g.sluip ? -1 : g.kant)) {
+        const z = this.laatVerschijnen(undefined, g.kant, g.sluip, g.sluip ? -1 : g.kant);
+        if (!z) {
           g.klok = 0.25; // maximum bereikt: straks nog eens proberen
           break;
         }
+        if (gezien) z.gemeld = true;
         g.over--;
         g.klok += g.tussen;
       }

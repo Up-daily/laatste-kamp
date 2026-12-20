@@ -199,6 +199,12 @@ export const teksten: Teksten = {
     sluiten: 'Close',
     geenTaak: 'no task',
     naam: 'Name',
+    verkenners: 'Scouts',
+    verkenner: (kant: string) => `Scout ${kant}`,
+    terug: 'Back',
+  },
+  verkenner: {
+    melding: (kant: string, uit: string) => `Scout ${kant}:\na large group is coming from ${uit} tonight`,
   },
   namen: ['Ada', 'Bram', 'Cor', 'Dina', 'Eef', 'Frits', 'Gijs', 'Hanna', 'Ivo', 'Joke', 'Kees', 'Lot', 'Mats', 'Noor', 'Otto', 'Pien', 'Rik', 'Sem', 'Tess', 'Wim'],
   haalbaarheid: {
@@ -315,11 +321,15 @@ export const teksten: Teksten = {
     toonNachtplan: 'Show night plan',
     nachtplan: (nacht: number, kant: string, groep: number) => `Night ${nacht}: mostly from ${kant}, group of ${groep}`,
     nachtplanAfleiding: (aantal: number, kant: string) => `Diversion: ${aantal} sneakers from ${kant}`,
+    maakVerkenners: 'Make scouts',
+    meldVerkenners: 'Scouts report',
+    geenGroep: 'No large group seen',
     testmodusUit: 'Test mode off',
     sluiten: 'Close',
   },
   kanten: {
     kort: ['north', 'east', 'south', 'west'],
     uit: ['the north', 'the east', 'the south', 'the west'],
+    naam: ['North', 'East', 'South', 'West'],
   },
 };

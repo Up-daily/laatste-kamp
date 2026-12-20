@@ -110,6 +110,13 @@ export interface BewaardeOverlevende {
   /** Gewekt door het alarm van de omroepmast (sinds 0.32.0): de dag erna werkt hij langzamer. */
   gewekt?: boolean;
   moe?: boolean;
+  /**
+   * Verkenner (sinds 0.35.0; ontbreekt in oudere spellen): de kant die hij verkent (0 noord, 1 oost, 2 zuid, 3 west), een
+   * geplande wissel (null: geen verkenner meer), en of hij buiten de kaart is.
+   */
+  verkent?: number;
+  geplandKant?: number | null;
+  buitenKaart?: boolean;
 }
 
 export interface BewaardLichaam {
@@ -150,6 +157,8 @@ export interface Opgeslagen {
   /** Sinds 0.34.0: het plan van de nachtplanner voor de komende (of deze) nacht, en het zaadje van zijn toeval. */
   nachtplan?: NachtPlan;
   planZaad?: number;
+  /** Sinds 0.35.0: de dag waarop de verkenners al gemeld hebben (het nummer van de nacht ervoor). */
+  verkenDag?: number;
   bijlGehad: boolean;
   eersteBijlNacht: number;
   tweedeBijl: boolean;

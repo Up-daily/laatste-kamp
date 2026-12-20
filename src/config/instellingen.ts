@@ -685,6 +685,19 @@ export const instellingen = {
     zichtKost: 30, //            voor een sluiper kost een vakje in het zicht van een uitkijktoren zoveel extra (een gewoon vakje kost 10)
   },
 
+  /**
+   * Verkenners (sinds 0.35.0, deel C): één per kant van het kamp, aan te stellen bij de verzamelpost. 's Nachts buiten
+   * de kaart; overdag melden ze een grote groep die vannacht van hun kant komt, en 's nachts krijgt die groep een
+   * groene pijl. Ze hebben altijd gelijk, maar zien alleen grote groepen.
+   */
+  verkenner: {
+    zietVanaf: 10, //            een verkenner ziet alleen een groep van minstens zoveel zombies
+    meldMoment: 0.55, //         in de tweede helft van de dag: na dit deel van de dag (0.55 = iets over de helft)
+    meldSeconden: 4, //          zo lang blijft zijn melding staan
+    meldTussen: 4.5, //          zoveel seconden tussen de meldingen van twee verkenners
+    uitgangAfstand: 1100, //     zijn uitgang: zo ver van het vuur aan zijn kant (of minder, als er water of een berg is)
+  },
+
   /** Wat voor alle zombies geldt. Per soort staan de eigenschappen in src/config/zombies.ts. */
   zombies: {
     straal: 12, //              hoe groot een zombie is bij botsen
