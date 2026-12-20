@@ -10,6 +10,11 @@ export interface Nieuws {
 
 export const nieuws: readonly Nieuws[] = [
   {
+    versie: '0.39.0',
+    nl: ['Het bouwbord is ingedeeld in groepen met tabbladen bovenaan: Wonen, Opslag en werk, Verdediging en Overig. Bij elk gebouw staat de prijs.'],
+    en: ['The build board is sorted into groups with tabs at the top: Living, Storage & work, Defence and Other. Every building shows its price.'],
+  },
+  {
     versie: '0.38.0',
     nl: [
       'Voor nu makkelijker: minder zombies per nacht, de baas is minder sterk, en renners en kolossen komen later.',
