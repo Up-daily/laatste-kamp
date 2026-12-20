@@ -13,9 +13,10 @@ export type HuisSoort = 'wapenkamer' | TaakSoort | 'omroepmast';
 
 /**
  * De taak die bij een taakgebouw hoort; de wachter (sinds 0.31.0) hoort bij de uitkijktoren. De verkenner (sinds 0.35.0)
- * werkt in geen gebouw: hij verkent één kant van de kaart (je stelt hem aan bij de verzamelpost).
+ * werkt in geen gebouw: hij verkent één kant van de kaart (je stelt hem aan bij de verzamelpost). De commandeur (sinds
+ * 0.36.0) ook niet: je promoveert hem bij de barak.
  */
-export type Baan = 'houthakker' | 'bouwer' | 'bewaker' | 'looter' | 'wachter' | 'verkenner';
+export type Baan = 'houthakker' | 'bouwer' | 'bewaker' | 'looter' | 'wachter' | 'verkenner' | 'commandeur';
 
 export const baanVan: Readonly<Record<TaakSoort, Baan>> = {
   houthakkershut: 'houthakker',
@@ -44,7 +45,10 @@ export function baanIn(soort: WerkSoort): Baan {
   return soort === 'uitkijktoren' ? 'wachter' : baanVan[soort];
 }
 
-/** Werkt deze taak 's nachts (en slaapt hij overdag)? De bewaker, (sinds 0.31.0) de wachter en (0.35.0) de verkenner. */
+/**
+ * Werkt deze taak 's nachts (en slaapt hij overdag)? De bewaker, (sinds 0.31.0) de wachter, (0.35.0) de verkenner en
+ * (0.36.0) de commandeur.
+ */
 export function isNachtBaan(baan: Baan | null): boolean {
-  return baan === 'bewaker' || baan === 'wachter' || baan === 'verkenner';
+  return baan === 'bewaker' || baan === 'wachter' || baan === 'verkenner' || baan === 'commandeur';
 }

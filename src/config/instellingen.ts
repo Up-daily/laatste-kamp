@@ -698,6 +698,23 @@ export const instellingen = {
     uitgangAfstand: 1100, //     zijn uitgang: zo ver van het vuur aan zijn kant (of minder, als er water of een berg is)
   },
 
+  /**
+   * De commandeur (sinds 0.36.0, deel D): één overlevende, gepromoveerd bij de barak. Hij vecht niet; 's nachts staat
+   * hij bij het vuur en verdeelt hij de bewakers over de kanten waar zombies gespot zijn (gemeld door een wachter met
+   * radio of een verkenner, of in zicht van een bewaker). Zie src/systemen/commandeur.ts.
+   */
+  commandeur: {
+    beslisSeconden: 2, //        zo vaak kijkt hij opnieuw waar de bewakers moeten staan
+    zicht: 260, //               een bewaker ziet (spot) een zombie binnen zoveel beeldpunten
+    afwijken: { klein: 0.5, midden: 1, groot: 2 }, // hoe ver van zijn post: keer overlevenden.muurMeeloop
+    rustSeconden: 6, //          "er even geen zombies": zo lang geen zombie in de buurt voordat een bewaker kogels haalt
+    rustBereik: 1.5, //          "in de buurt": binnen zoveel keer het bereik van zijn wapen
+    vuurAfstand: 34, //          zijn plek bij het vuur: zoveel voorbij de kring waar wachtenden zitten
+    leidingSnelheid: 1.3, //     specialiteit Leiding: bewakers lopen 's nachts zoveel keer zo snel
+    trainingSchade: 1.25, //     specialiteit Training: bewakers doen zoveel keer zoveel schade
+    zuinigHonger: 0.8, //        specialiteit Zuinig: de hongerbalk van iedereen zakt zoveel keer zo snel (langzamer)
+  },
+
   /** Wat voor alle zombies geldt. Per soort staan de eigenschappen in src/config/zombies.ts. */
   zombies: {
     straal: 12, //              hoe groot een zombie is bij botsen

@@ -53,6 +53,7 @@ import { landschap } from '../systemen/landschap';
 import { Stroming, type StroomGebouwen } from '../systemen/stroming';
 import { hoekVan, kantVan, KANTEN, maakNachtPlan, VerdedigingsMeter, type Kant, type NachtPlan, type Verdediging } from '../systemen/nachtplan';
 import { vastToeval } from '../systemen/ruis';
+import { isBevelen, kiesSpecialiteit, mengToeval, naamGetal, standaardBevelen, telGespot, type DoelKeuze } from '../systemen/commandeur';
 
 /** Een punt op de kaart. */
 interface Punt {
@@ -480,7 +481,7 @@ export class SpelScene extends Phaser.Scene {
     ov.muurloop = this.muurloop;
     ov.muren = this.bouw;
     ov.vuur = this.vuur;
-    ov.zoekZombie = (x, y, bereik, boven) => this.zombieInZicht(x, y, bereik, boven);
+    ov.zoekZombie = (x, y, bereik, boven, keuze) => this.zombieInZicht(x, y, bereik, boven, keuze);
     // Sinds 0.18.0 alleen uit de wapenkamer (nooit meer uit de voorraad van de held).
     // (Sinds 0.23.0 kunnen er meer wapenkamers zijn: ze halen het bij de dichtstbijzijnde met kogels.)
     ov.neemKogels = (aantal, bij) => this.bouw.neemUitWapenkamers('kogels', aantal, bij);
@@ -490,10 +491,16 @@ export class SpelScene extends Phaser.Scene {
     // Verkenners (sinds 0.35.0): hun uitgang aan hun kant, en een grote groep van hun kant is gemeld.
     ov.uitgang = (kant) => this.uitgangVan(kant);
     this.zombies.verkend = (kant) => ov.verkennerVan(kant) !== null;
+    // De commandeur (sinds 0.36.0): wat er gespot is (gemeld, of in zicht van een bewaker), zijn specialiteit (vast toeval
+    // per spel, nacht en naam: hetzelfde spel geeft hetzelfde), en een wapenkamer met kogels.
+    ov.gespot = (ogen, uit) => telGespot(this.zombies.lijst, ogen, instellingen.commandeur.zicht, this.vuur, uit);
+    ov.kiesSpecialiteit = (o) => kiesSpecialiteit(mengToeval(this.planZaad, this.nacht, naamGetal(o.naam)));
+    ov.wapenkamerMetKogels = (bij) => this.bouw.wapenkamerMet('kogels', bij);
     ov.schiet = (o, z) => {
       const hoek = Math.atan2(z.y - o.y, z.x - o.x);
       const w = instellingen.overlevenden.wapen;
-      this.kogels.vuur(o.x + Math.cos(hoek) * 12, o.y + Math.sin(hoek) * 12, hoek, o.opMuur, w.schade, w.bereik * this.bouw.reikFactor(o.x, o.y, o.opMuur));
+      // (Een bewaker met een commandeur met Training doet meer schade; sinds 0.36.0.)
+      this.kogels.vuur(o.x + Math.cos(hoek) * 12, o.y + Math.sin(hoek) * 12, hoek, o.opMuur, w.schade * ov.schadeFactor(o), w.bereik * this.bouw.reikFactor(o.x, o.y, o.opMuur));
       geluid.speel('schot', o, instellingen.overlevenden.schotVolume);
     };
     // Taken (sinds 0.21.0): dagwerk, gereedschap en wapens. Wie slaapt (in zijn tent), laten zombies met rust.
@@ -546,6 +553,8 @@ export class SpelScene extends Phaser.Scene {
       ov.gebouwWeg(b);
       // De laatste verzamelpost is weg (sinds 0.35.0): niemand is nog verkenner.
       if (b.soort === 'verzamelpost' && !this.bouw.lijst.some((x) => x !== b && x.soort === 'verzamelpost' && x.af)) ov.verkennersWeg();
+      // De laatste barak is weg (sinds 0.36.0): geen commandeur meer.
+      if (b.soort === 'barak' && !this.bouw.lijst.some((x) => x !== b && x.soort === 'barak' && x.af)) ov.commandeurWeg();
       // Bijlen en wapens die erin lagen, gaan naar een andere wapenkamer (als die er nog is). (De wapenkamer zelf is
       // dan al uit de lijst; past het nergens meer, dan toch in de eerste: niets verdwijnt.)
       if (this.bouw.wapenkamers.some((w) => w !== b)) {
@@ -1372,7 +1381,8 @@ export class SpelScene extends Phaser.Scene {
     const h = this.held;
     if (this.over) return;
     const hb = this.heldHonger;
-    const netLeeg = zakHonger(hb, dt);
+    // (Een zuinige commandeur laat de balk langzamer zakken; sinds 0.36.0.)
+    const netLeeg = zakHonger(hb, dt, this.overlevenden.hongerTempo);
     // Nog geen honger gehad maar de balk is net leeg en hij heeft eigen blikjes: dan eet hij er stil een op (hieronder).
     if (netLeeg && !(h.levend && h.eten > 0)) {
       h.zetHonger(true);
@@ -1967,6 +1977,41 @@ export class SpelScene extends Phaser.Scene {
     return KANTEN.filter((k) => ov.verkennerVoor(k)).length;
   }
 
+  /**
+   * Testmenu (deel D): een commandeur, meteen in functie. Is er nog geen barak, dan komt die er eerst (meteen af); zijn
+   * er nog geen twee bewakers, dan komen die erbij (met een pistool uit de wapenkamer; zo nodig met een tent). Geeft de
+   * commandeur, of null als het niet lukt.
+   */
+  maakCommandeur(): Overlevende | null {
+    const ov = this.overlevenden;
+    const v = this.vuur;
+    const r = instellingen.testmenu.taakgebouwenAfstand;
+    let barak = this.bouw.lijst.find((b) => b.soort === 'barak' && b.af) ?? null;
+    if (!barak) {
+      const hoek = Math.PI / 4 + (TAAK_SOORTEN.indexOf('barak') * Math.PI) / 2;
+      barak = this.bouw.testGebouw('barak', { x: v.x + Math.cos(hoek) * r, y: v.y + Math.sin(hoek) * r });
+    }
+    if (!barak) return null;
+    const zonderTaak = () => ov.lijst.filter((o) => o.stand !== 'wacht' && o.leven > 0 && !o.werkGebouw && o.verkent === null && !ov.doelBevel(o));
+    const bewakers = () => ov.lijst.filter((o) => o.stand !== 'wacht' && ov.baan(o) === 'bewaker').length;
+    // Zoveel mensen zonder taak zijn nodig: tot twee bewakers, en een commandeur (als er nog geen is of komt).
+    const nodig = () => Math.max(0, 2 - bewakers()) + (ov.commandeurOfStraks() ? 0 : 1);
+    for (let i = 0; i < 3 && zonderTaak().length < nodig(); i++) if (!this.overlevendenErbij()) break;
+    for (let i = bewakers(); i < 2; i++) {
+      const o = zonderTaak()[0];
+      if (!o) break;
+      this.geefPistool();
+      ov.stelAan(o, barak, true);
+    }
+    const al = ov.commandeurOfStraks();
+    if (al) {
+      ov.maakCommandeur(al, true);
+      return al;
+    }
+    const c = zonderTaak()[0];
+    return c && ov.maakCommandeur(c, true) ? c : null;
+  }
+
   /** Testmenu (deel C): de verkenners melden nu wat ze zien (geeft hoeveel meldingen er komen). */
   meldVerkenners(): number {
     const kanten = this.verkennerMeldingen();
@@ -2097,11 +2142,12 @@ export class SpelScene extends Phaser.Scene {
    * De gedeelde manier van doel kiezen voor overlevenden (B8): de dichtstbijzijnde zombie binnen bereik. Op de grond
    * niet over of door een muur (dezelfde regel als de held); op de muur wel.
    */
-  zombieInZicht(x: number, y: number, bereik: number, boven: boolean): Zombie | null {
+  zombieInZicht(x: number, y: number, bereik: number, boven: boolean, keuze: DoelKeuze = 'dichtst'): Zombie | null {
     // Vanaf een heuvel verder (verborgen, sinds 0.26.0), op een muurtoren ook (0.29.0); nooit door een berg.
     bereik *= this.bouw.reikFactor(x, y, boven);
-    if (boven || (!this.bouw.erZijnMuren && !this.erZijnGebouwen)) return this.zombies.dichtstbij(x, y, bereik, (z) => !landschap.bergTussen(x, y, z.x, z.y));
-    return this.zombies.dichtstbij(x, y, bereik, (z) => this.vrijeLijn(x, y, z.x, z.y));
+    const mag = boven || (!this.bouw.erZijnMuren && !this.erZijnGebouwen) ? (z: Zombie) => !landschap.bergTussen(x, y, z.x, z.y) : (z: Zombie) => this.vrijeLijn(x, y, z.x, z.y);
+    // (Welke eerst: een instructie van de commandeur, sinds 0.36.0; anders de dichtstbijzijnde.)
+    return this.zombies.besteDoel(x, y, bereik, keuze, mag);
   }
 
   /** Zijn er tenten of gebouwen waar kogels in blijven steken (sinds 0.23.0)? (De eigen tent en proviand zijn er altijd.) */
@@ -2224,6 +2270,7 @@ export class SpelScene extends Phaser.Scene {
     this.nachtplan = null;
     this.verkenDag = 0;
     this.verkenRij.length = 0;
+    this.overlevenden.bevelen = standaardBevelen();
     this.planZaad = Math.floor(Math.random() * 1e9);
     this.verdedigingsMeter.wis();
     this.bijlGehad = false;
@@ -2400,6 +2447,7 @@ export class SpelScene extends Phaser.Scene {
       nachtplan: this.nachtplan ?? undefined,
       planZaad: this.planZaad,
       verkenDag: this.verkenDag || undefined,
+      bevelen: this.overlevenden.bevelen,
       bijlGehad: this.bijlGehad,
       eersteBijlNacht: this.eersteBijlNacht,
       tweedeBijl: this.tweedeBijl,
@@ -2470,6 +2518,8 @@ export class SpelScene extends Phaser.Scene {
     this.verdedigingsMeter.wis();
     // Verkenners (sinds 0.35.0): op welke dag ze al gemeld hebben.
     this.verkenDag = typeof d.verkenDag === 'number' ? d.verkenDag : 0;
+    // De instructies van de commandeur (sinds 0.36.0).
+    this.overlevenden.bevelen = isBevelen(d.bevelen) ? { ...d.bevelen } : standaardBevelen();
     this.verkenRij.length = 0;
     this.bijlGehad = d.bijlGehad;
     this.eersteBijlNacht = d.eersteBijlNacht;

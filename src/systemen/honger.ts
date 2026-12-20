@@ -16,13 +16,16 @@ export function volleBalk(): Hongerbalk {
   return { balk: 1, leeg: -1 };
 }
 
-/** De balk zakt `dt` seconden. Geeft true op het moment dat hij leeg raakt (de honger begint). */
-export function zakHonger(h: Hongerbalk, dt: number): boolean {
+/**
+ * De balk zakt `dt` seconden. Geeft true op het moment dat hij leeg raakt (de honger begint). `tempo`: hoe snel hij
+ * zakt (sinds 0.36.0: een zuinige commandeur maakt het langzamer); de tijd tot de dood bij honger blijft gelijk.
+ */
+export function zakHonger(h: Hongerbalk, dt: number, tempo = 1): boolean {
   if (h.leeg >= 0) {
     h.leeg += dt;
     return false;
   }
-  h.balk = Math.max(0, h.balk - dt / instellingen.honger.balkSeconden);
+  h.balk = Math.max(0, h.balk - (dt * tempo) / instellingen.honger.balkSeconden);
   if (h.balk > 0) return false;
   h.leeg = 0;
   return true;

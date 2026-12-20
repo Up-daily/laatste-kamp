@@ -44,6 +44,8 @@ export const GELADEN = [
   'omroepmast', 'schroot',
   // Sinds 0.35.0: de verkenner (een kompas; bord Verkenners en het bordje van een overlevende).
   'taak-verkennen',
+  // Sinds 0.36.0: de verrekijker voor de commandeur.
+  'taak-bewaken',
 ] as const;
 
 /** Klaar voor later: ze staan in public/iconen/, maar worden nog niet geladen. */
@@ -51,7 +53,7 @@ export const LATER = [
   // Sinds 0.18.0 niet meer op de knoppen (alleen tekst): knop-held, knop-geluid, knop-muziek, knop-level.
   'knop-held', 'knop-geluid', 'knop-muziek', 'knop-level',
   'houweel', 'hamer', 'schep',
-  'taak-bewaken', 'taak-fakkels', 'taak-hakken', 'taak-looten',
+  'taak-fakkels', 'taak-hakken', 'taak-looten',
   'kogelriem', 'jas', 'laarzen', 'helm', 'verband',
 ] as const;
 

@@ -202,9 +202,20 @@ export const teksten: Teksten = {
     verkenners: 'Scouts',
     verkenner: (kant: string) => `Scout ${kant}`,
     terug: 'Back',
+    commandeur: 'Commander',
   },
   verkenner: {
     melding: (kant: string, uit: string) => `Scout ${kant}:\na large group is coming from ${uit} tonight`,
+  },
+  commandeur: {
+    specialiteit: { leiding: 'Leadership', training: 'Training', zuinig: 'Frugal' },
+    effect: { leiding: 'guards reach their posts faster', training: 'guards deal more damage', zuinig: 'everyone gets hungry slower' },
+    doel: 'Shoot first',
+    doelen: { dichtst: 'Nearest', snelst: 'Fastest', sterkst: 'Strongest', zwakst: 'Weakest' },
+    afwijken: 'Leave post',
+    afstanden: { klein: 'Short', midden: 'Medium', groot: 'Far' },
+    kogels: 'Get ammo',
+    kogelGrens: (procent: number) => (procent <= 0 ? 'when empty' : `below ${procent}%`),
   },
   namen: ['Ada', 'Bram', 'Cor', 'Dina', 'Eef', 'Frits', 'Gijs', 'Hanna', 'Ivo', 'Joke', 'Kees', 'Lot', 'Mats', 'Noor', 'Otto', 'Pien', 'Rik', 'Sem', 'Tess', 'Wim'],
   haalbaarheid: {
@@ -324,6 +335,7 @@ export const teksten: Teksten = {
     maakVerkenners: 'Make scouts',
     meldVerkenners: 'Scouts report',
     geenGroep: 'No large group seen',
+    maakCommandeur: 'Make commander',
     testmodusUit: 'Test mode off',
     sluiten: 'Close',
   },

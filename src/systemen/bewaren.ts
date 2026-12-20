@@ -9,6 +9,7 @@
 import { lees, bewaar, vergeet } from './opslag';
 import { landschap } from './landschap';
 import type { NachtPlan } from './nachtplan';
+import type { Bevelen } from './commandeur';
 
 /**
  * Versie 2 (sinds 0.26.0): met de sleutel van de kaart. Een opslag van vóór het landschap (versie 1) past niet op de
@@ -117,6 +118,10 @@ export interface BewaardeOverlevende {
   verkent?: number;
   geplandKant?: number | null;
   buitenKaart?: boolean;
+  /** Commandeur (sinds 0.36.0; ontbreekt in oudere spellen): is hij het, een geplande wissel, en zijn specialiteit. */
+  bevel?: boolean;
+  geplandBevel?: boolean;
+  specialiteit?: string;
 }
 
 export interface BewaardLichaam {
@@ -159,6 +164,8 @@ export interface Opgeslagen {
   planZaad?: number;
   /** Sinds 0.35.0: de dag waarop de verkenners al gemeld hebben (het nummer van de nacht ervoor). */
   verkenDag?: number;
+  /** Sinds 0.36.0: de instructies van de commandeur voor alle bewakers. */
+  bevelen?: Bevelen;
   bijlGehad: boolean;
   eersteBijlNacht: number;
   tweedeBijl: boolean;
