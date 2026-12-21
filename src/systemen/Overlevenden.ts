@@ -186,6 +186,8 @@ export interface Overlevende {
   alarm: boolean;
   /** Zijn plek bij het vuur tijdens het alarm (sinds 0.38.0: wie zonder pistool vecht, gaat vanaf hier op zombies af). */
   alarmPlek?: Punt;
+  /** Het pistool kreeg hij voor het alarm uit de wapenkamer (sinds 0.39.1); 's ochtends gaat het terug. */
+  alarmPistool?: boolean;
   /** Door het alarm gewekt (hij sliep): de dag erna is hij moe en loopt en werkt hij langzamer (verborgen). */
   gewekt: boolean;
   moe: boolean;
@@ -485,6 +487,11 @@ export class Overlevenden {
         o.wilEten = true;
         // Het alarm is voorbij (sinds 0.32.0); wie erdoor gewekt werd, is vandaag moe (verborgen).
         o.alarm = false;
+        // Een pistool dat hij voor het alarm pakte, gaat terug naar de wapenkamer (sinds 0.39.1).
+        if (o.alarmPistool) {
+          o.alarmPistool = false;
+          if (o.pistool && this.baan(o) !== 'bewaker') this.geefWapenTerug(o);
+        }
         o.moe = o.gewekt;
         o.gewekt = false;
         // Een nieuwe dag: wat gisteren onbereikbaar was, probeert hij opnieuw (sinds 0.23.0).
@@ -563,7 +570,10 @@ export class Overlevenden {
    * bij het vuur. Wie sliep (dagwerkers en wie geen taak heeft), is gewekt: de dag erna werkt hij langzamer. Wachters
    * komen uit hun toren naar het vuur. Bewakers blijven op hun post. Sinds 0.38.0: wie een pistool heeft, schiet (met
    * kogels uit de wapenkamer, zoals een bewaker); een houthakker vecht met zijn bijl, ieder ander met een mes. Er zijn
-   * geen gratis kogels meer. Wachtenden (nog niet aangenomen) vechten niet mee. Geeft hoeveel er opstonden.
+   * geen gratis kogels meer. Wachtenden (nog niet aangenomen) vechten niet mee. Sinds 0.39.1 (besluit Mike): wie geen
+   * pistool heeft, pakt er een uit de wapenkamer als daar pistolen én kogels liggen (ook een houthakker: een pistool
+   * gaat voor de bijl); zijn kogels haalt hij daar zoals een bewaker. 's Ochtends gaat het pistool terug. Geeft hoeveel
+   * er opstonden.
    */
   alarm(): number {
     // (Verkenners zijn buiten de kaart: die horen het niet; sinds 0.35.0.)
@@ -574,6 +584,10 @@ export class Overlevenden {
     });
     vechters.forEach((o, i) => {
       o.alarm = true;
+      if (!o.pistool && this.wapenVrij() && this.wapenkamerMetKogels(o) && this.neemWapen()) {
+        o.pistool = true;
+        o.alarmPistool = true;
+      }
       if (!isNachtBaan(this.baan(o))) o.gewekt = true;
       this.zetSlaap(o, false);
       this.uitToren(o);

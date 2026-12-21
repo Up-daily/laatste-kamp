@@ -83,6 +83,49 @@ describe('het alarm', () => {
   });
 });
 
+describe('het alarm met een wapenkamer (0.39.1)', () => {
+  test('zonder wapen pakt hij een pistool als er pistolen en kogels liggen; anders mes; \'s ochtends gaat het terug', async () => {
+    const { t, s, ov, mensen } = await kamp();
+    const wk = bouwMeteen(t, 'wapenkamer', 0, -320);
+    wk.pistolen = 1;
+    wk.inhoud = 0;
+    s.bouwOmroepmast();
+    s.startNacht();
+    s.zombieSchade = false;
+    s.zombies.ruimOp();
+    // Wel een pistool maar geen kogels: niemand pakt het.
+    expect(s.alarm()).toBe(true);
+    for (const o of mensen) expect(o.pistool).toBe(false);
+    expect(wk.pistolen).toBe(1);
+    // De volgende nacht, met kogels: één pistool, dus één pakt het; de ander vecht met een mes.
+    t.spel.nachtKlaar();
+    t.stap(5);
+    t.spel.naarDag();
+    t.stap(5);
+    wk.inhoud = 50;
+    s.startNacht();
+    s.zombies.ruimOp();
+    expect(s.alarm()).toBe(true);
+    const metPistool = mensen.filter((o: Ding) => o.pistool);
+    expect(metPistool.length).toBe(1);
+    expect(metPistool[0].alarmPistool).toBe(true);
+    expect(wk.pistolen).toBe(0);
+    // Zonder kogels haalt hij ze bij de wapenkamer (zoals een bewaker).
+    metPistool[0].kogels = 0;
+    for (let i = 0; i < 60 * 30 && metPistool[0].kogels === 0; i++) t.stap(1);
+    expect(metPistool[0].kogels).toBeGreaterThan(0);
+    expect(wk.inhoud).toBeLessThan(50);
+    // 's Ochtends gaat het pistool terug.
+    t.spel.nachtKlaar();
+    t.stap(5);
+    t.spel.naarDag();
+    t.stap(5);
+    expect(metPistool[0].pistool).toBe(false);
+    expect(wk.pistolen).toBe(1);
+    void ov;
+  });
+});
+
 describe('pijltjes', () => {
   test('standaard alleen gemeld; een zombie bij een bewaker op de muur krijgt er wel een', async () => {
     const t = await startSpel();
