@@ -10,6 +10,11 @@ export interface Nieuws {
 
 export const nieuws: readonly Nieuws[] = [
   {
+    versie: '0.39.1',
+    nl: ['Bij het alarm pakken mensen zonder wapen een pistool uit de wapenkamer, als daar pistolen en kogels liggen. \'s Ochtends brengen ze het terug.'],
+    en: ['When the alarm sounds, people without a weapon grab a pistol from the armory if there are pistols and bullets. They bring it back in the morning.'],
+  },
+  {
     versie: '0.39.0',
     nl: ['Het bouwbord is ingedeeld in groepen met tabbladen bovenaan: Wonen, Opslag en werk, Verdediging en Overig. Bij elk gebouw staat de prijs.'],
     en: ['The build board is sorted into groups with tabs at the top: Living, Storage & work, Defence and Other. Every building shows its price.'],
