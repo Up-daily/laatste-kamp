@@ -235,7 +235,7 @@ Elke stap past in één werksessie en is daarna speelbaar op de telefoon. De vol
 | K20 | **Steen.** Rotsen bij de bergen leveren steen. Stenen muren zijn sterker. **Klaar in 0.26.3:** 12 rotsen (vast, raken niet op); je hakt met de hakbijl (er is nog geen houweel), elke 5 slagen valt er een blok steen (1 steen). Blokken oppakken, dragen (telt mee met stammen) en in de opslag leggen gaat zoals hout; de opslag houdt 60 blokken naast het hout. Teller steen in de tweede rij vakjes. Stenen muur op het bouwbord: per stuk 6 steen, 2 hout en 1 lap, 300 leven (hout: 120). Bouwers halen steen uit de opslag; houthakkers laten steen liggen. Nog niet: een houweel, stenen gebouwen. Een houten muur ombouwen naar steen: **gebouwd in 0.33.0** ("Maak van steen"). | Bouw een stuk stenen muur. Houdt het langer stand? | Middel |
 | K21 | **Afwerking en balans.** Samen spelen we nachten 1 tot 10 en stellen we de waarden bij. | Speel 10 nachten. Is het spannend maar haalbaar? | Middel |
 | G1 | **(Klaar, 0.13.0)** **Geluid.** Basisgeluiden (schot, mes, bijl, hakken, vallende boom, kreunen, geraakt, sterven, knisperend vuur, looten, vondst per zeldzaamheid, bouwen, eten, "Level up!", dag en nacht), allemaal met code gemaakt. Knop "Geluid" op het pauzebord. | Zet het geluid aan, speel een dag en een nacht. Klopt de sfeer? | Zwaar |
-| K22 | **Tutorial.** De eerste 2 dagen worden een speelbare uitleg die stap voor stap laat zien wat je moet doen (bijvoorbeeld: hak een boom, bouw de opslag, loot een zombie). Details volgen later. | Begin een nieuw spel. Snap je zonder uitleg van buiten wat je moet doen? | Middel |
+| K22 | **Tutorial. Klaar in 0.45.0** (zie "Versie 0.45.0"). De eerste 2 dagen worden een speelbare uitleg die stap voor stap laat zien wat je moet doen (bijvoorbeeld: hak een boom, bouw de opslag, loot een zombie). Details volgen later. | Begin een nieuw spel. Snap je zonder uitleg van buiten wat je moet doen? | Middel |
 
 **Later (niet in fase 1):**
 - het landschap aanpassen, zoals een kanaal graven: fase 3;
@@ -475,7 +475,7 @@ Hier is alleen gelezen; er is niets gerepareerd. De volledige uitleg staat in he
     - Versie 0.3.0 had twee wielen (wapens en gereedschap, vegen om te draaien).
     - **Sinds versie 0.3.1: één vakje.** Het vakje toont wat de held vasthoudt (bij het pistool met de kogels). Duim op het vakje en vegen: erboven klapt een rij open met al zijn spullen. Sinds 0.4.0 kiest de RICHTING, niet de plek van je duim: naar links = het voorwerp links, naar rechts = het voorwerp rechts; verder vegen = meer plekken, nooit voorbij het eerste of laatste. Snel vegen en meteen loslaten werkt ook. Een korte tik pakt weer wat hij hiervoor vasthad. Zijn de kogels op, dan pakt hij vanzelf het mes. Bij veel spullen blijft het één rij: de vakjes worden kleiner en de rij schuift mee.
     - Meer wapens of gereedschap is later één regel extra in een wiel. Dubbel tikken kan later de voorwerpkaart tonen.
-15. **Tutorial:** de eerste 2 dagen worden later een speelbare uitleg (K22, de laatste stap van fase 1).
+15. **Tutorial:** de eerste dagen worden een speelbare uitleg (K22, de laatste stap van fase 1; gebouwd in 0.45.0).
     - Bij het bouwen houden we er rekening mee dat de tutorial makkelijk kan aanhaken: het spel geeft een seintje als de speler iets voor het eerst doet (bijvoorbeeld `eersteKeer('looten')`).
 
 ### 3.10 Versienummers
@@ -709,7 +709,7 @@ Hier is alleen gelezen; er is niets gerepareerd. De volledige uitleg staat in he
   - **2x snelheid:** een knopje "1x / 2x" links van de pauzeknop. "2x" is fel, "1x" gedimd. Alles gaat twee keer zo snel (ook de klok). Onthouden op dit toestel en in het opgeslagen spel (`snelheid`). De knop "Tijd" in het testmenu gaat terug naar de gekozen snelheid.
   - **Rekentijd:** de testcomputer was bij deze meting trager dan bij 0.39 (0.39.1 mat nu 4,3 ms 's nachts met 200 zombies, toen 2,4). Onder dezelfde omstandigheden: 0.40.0 op 1x 4,1 tot 4,5 ms (even zwaar), op 2x 5,1 ms (ongeveer 15% meer).
   - **Tests:** `tests/kleine-040.test.ts`.
-  - **Versies van deze nachtopdracht:** één versie per deel: A 0.40.0, B 0.41.0, C 0.42.0, D 0.43.0, E 0.44.0, F 0.45.0, G 0.46.0, H 0.47.0, I 0.48.0, J 0.49.0.
+  - **Versies van deze nachtopdracht:** één versie per deel: A 0.40.0, B 0.41.0, C 0.42.0, D 0.43.0, E 0.44.0. Daarna kwam eerst de tutorial (deel A van de extra nachtopdracht, 0.45.0, want er spelen nieuwe testers). Dan F 0.46.0, G 0.47.0, H 0.48.0, I 0.49.0, J (als er tijd over is), en de rest van de extra nachtopdracht (B graven, C verdediging, D zuiniger 's nachts) met de eerstvolgende nummers.
 - Versie 0.41.0: deel B (uitrusting en voorwerpen).
   - **Vaste vakjes voor de held:** 1 vuurwapen (pistool of sniper), demper, mes, hakbijl, hamer, lantaarn, rugtas, hardloopschoenen, bodyarmor. De regels staan los van het tekenen in `src/systemen/uitrusting.ts`.
   - **"Vol" bestaat niet meer:** alles wat de held vindt, gaat meteen naar de opslag (niet meer dragen naar de wapenkamer). Leeg vakje: meteen aan (behalve een demper). Beter: het bordje "Uitrusten" of "Naar de opslag" (het ligt al in de opslag; uitrusten wisselt, het oude gaat naar de opslag). Slechter, een radio of een schep: meteen naar de opslag.
@@ -760,6 +760,16 @@ Hier is alleen gelezen; er is niets gerepareerd. De volledige uitleg staat in he
   - **Opslaan:** de keuken (soort 'keuken'). Een spel opgeslagen in de avond: wie al at, eet na het laden niet nog eens. Oude spellen laden gewoon (de klok volgt uit de dagklok die al bewaard werd).
   - **Testmenu:** Tijd "Naar 18:00"; Kamp "Keuken erbij".
   - **Tests:** `tests/klok-044.test.ts`; `tests/wachters-031.test.ts` en `tests/verkenners-035.test.ts` aangepast (eten om 18:00, niet meer 's ochtends).
+- Versie 0.45.0: de tutorial (K22; deel A van de extra nachtopdracht van 23 december 2026). Gebouwd vóór de delen F tot en met J van de eerste nachtopdracht, omdat er nieuwe testers spelen.
+  - **Hoe het eruitziet:** een melding bovenin (onder de klok en de tellers, in de stijl van de andere meldingen) en een gele pijl naar waar je moet zijn of tikken: boven iets in beeld, aan de schermrand als het buiten beeld is. Om een knop een gloed (Bouwen, het wapenvakje; op het bouwbord het tabblad en de knop). Bij lopen een ring met een duim die heen en weer schuift. Een gewone melding schuift eronder. Achter een bord, in de bouwstand of met het testmenu open: geen pijl. Niet tijdens de titel, de zonsopgang, het dagoverzicht of de pauze. Het spel staat er nooit voor stil.
+  - **Stappen** (`src/systemen/tutorial.ts`, los van het tekenen): nacht 1 "Zombies komen op je vuur af. Houd het vuur brandend." en lopen met je duim (je held schiet vanzelf). Dag 1: de lichamen doorzoeken; bij de hakbijl eerst "Tik op je wapen rechtsonder" (als hij hem nog niet vasthoudt), dan een boom hakken en het hout oppakken; een opslag bouwen (bouwbord, plaatsen, hout erheen); hout in het vuur gooien (alleen als het vuur schade heeft). Dag 2: de proviand, de kist (of tik op je held) en een tent. Zodra er overlevenden zijn (vanaf dag 4): iemand aannemen, een houthakkershut en een houthakker met je bijl in de hut ("Je kunt maar 1 hakbijl dragen"). Dag 3: muur, poort en fakkels, en 's avonds "Ook in het donker kun je bouwen, en met een hamer herstellen". Dan "Je bent op jezelf aangewezen. Succes!".
+  - **Regels:** een stap is klaar zodra de speler het gedaan heeft (een stap die alleen iets vertelt: na een paar seconden in beeld). Wat de speler al gedaan heeft, valt weg. Een stap die nog niet kan, wacht. Een stap die 75 seconden blijft staan zonder dat het lukt (bijvoorbeeld te weinig lappen voor een tent), schuift op naar de volgende dag. Na nacht 8 is de tutorial hoe dan ook klaar. Verborgen regels (heuvels, bos, licht, fakkels als lokaas, slimme zombies) staan er bewust niet in.
+  - **Wanneer:** bij het eerste spel op een toestel. Na game over of "Nieuw spel" gaat hij verder waar hij was (wat je al deed, komt niet terug). Op het pauzebord de knop "Tutorial: aan / uit": uit = ook bij een nieuw spel uit; aan = opnieuw vanaf het begin. Helemaal doorlopen wordt onthouden op het toestel. Een ouder opgeslagen spel: de tutorial staat uit (aan te zetten op het pauzebord).
+  - **Wapenvakje:** een korte tik pakt nu het nieuwste voorwerp (een net gevonden hakbijl), niet meer het volgende in de rij (vaak het mes).
+  - **Opslaan:** `tutorial` in het opgeslagen spel (aan of uit, welke stappen gedaan).
+  - **Testmenu** (Overig): "Start tutorial" en "Tutorial: volgende" (de stap die er staat overslaan).
+  - **Zuinig:** de tutorial kijkt 4 keer per seconde, niet elk beeld. 's Nachts met 200 zombies geen meetbaar verschil (aan 1,6 ms, uit 1,8 ms: binnen de ruis). Eén klein plaatje erbij (de pijl). Plaatjes samen ongeveer 60 MB.
+  - **Tests:** `tests/tutorial-045.test.ts`.
 - Versie 0.19.1 (deel E): Engelse vertaling. Alle teksten staan nu ook in `src/teksten/en.ts` (lappen = Rags); de code haalt ze uit `src/teksten/taal.ts`. Op het pauzebord de knop "Taal: Nederlands / Language: English", onthouden op het toestel, Nederlands is standaard. Wisselen kan midden in het spel: niets begint opnieuw, alles wat op het scherm staat wordt meteen omgezet. Een nieuwe tekst zet je in beide bestanden.
 - Versie 0.19.1 (deel D): zuiniger tekenen. De held (lijf, mes, bijl, vuurflits, zwaaispoor), de lichamen, het hongerteken en de levens- en lootbalkjes zijn vaste plaatjes (één keer gemaakt) in plaats van Graphics die elk beeld opnieuw werden opgebouwd. Balkjes werken alleen bij als ze zichtbaar veranderen. Er ziet niets anders uit.
 - Versie 0.19.1 (deel C): automatische tests (`npm run test`, Vitest, het echte spel zonder scherm, map `tests/`).
@@ -1207,7 +1217,7 @@ Fase 1 is het speelbare begin: één held, één kampvuur, nachten, munten, mure
 
 ### Tutorial (fase 1, stap K22)
 
-De eerste 2 dagen worden een speelbare uitleg: het spel laat stap voor stap zien wat je moet doen, bijvoorbeeld een boom hakken, de opslag bouwen en een zombie looten. Details volgen later. In de code geeft het spel nu al een seintje als je iets voor het eerst doet, zodat de tutorial daar later op kan aanhaken.
+**Gebouwd in 0.45.0** (zie "Versie 0.45.0"). De eerste dagen zijn een speelbare uitleg: het spel laat stap voor stap zien wat je moet doen, bijvoorbeeld looten, een boom hakken en de opslag bouwen.
 
 ### Landschap en kamp (ideeën)
 
@@ -1259,7 +1269,7 @@ Munten vind je als buit. Wat je ermee doet, besluiten we later. Een idee: af en 
 
 ### Takensysteem deel 2 en verder (besluit 0.21.0, nog niet bouwen)
 
-- **Tutorial-stappen voor het takensysteem** (horen bij K22): hakbijl gevonden; bouw een houthakkershut; je kunt maar 1 bijl dragen; bouw een wapenkamer; leg je bijl in de hut.
+- **Tutorial-stappen voor het takensysteem** (horen bij K22, gebouwd in 0.45.0): hakbijl gevonden; bouw een houthakkershut; je kunt maar 1 bijl dragen; leg je bijl in de hut. (Voor voorwerpen wijst de tutorial naar de kist bij je tent, die er vanaf het begin staat; de wapenkamer is de grote versie.)
 - **Wachters in uitkijktorens** (gebouwd in 0.31.0): slapen overdag in de toren (eigen slaapplek), spotten 's nachts zombies (met een radio melden ze wat ze zien; zie "Wachttorens").
 - **Scouts:** slapen overdag buiten de kaart en zoeken spullen of overlevenden verder weg. (Sinds 0.35.0 zijn er verkenners die grote groepen melden; spullen of overlevenden zoeken komt later.)
 - **Omroepmast** (gebouwd in 0.32.0): zie hieronder (besluit 0.18.0).

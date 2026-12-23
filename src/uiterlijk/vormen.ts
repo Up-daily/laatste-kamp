@@ -31,6 +31,7 @@ const MELDTEKEN = 'vormen-meldteken';
 const VUURPIJL = 'vormen-vuurpijl';
 const OVERLEVENDE = 'vormen-overlevende';
 const MENSENPIJL = 'vormen-mensenpijl';
+const TUTORIALPIJL = 'vormen-tutorialpijl';
 const VERSCHIJNPLEK = 'vormen-verschijnplek';
 /** Bouwwerken: per soort (muur, opslag) en stijl (hout, tekening, fout) één plaatje. */
 const BOUW = 'vormen-bouw';
@@ -2183,6 +2184,19 @@ export const vormen: Uiterlijk = {
       g.destroy();
     }
     return scene.add.image(0, 0, MENSENPIJL).setOrigin(25 / 46, 0.5);
+  },
+
+  tutorialPijl(scene) {
+    if (!scene.textures.exists(TUTORIALPIJL)) {
+      // Zelfde vorm als de andere pijlen, in het geel van de meldingen: hier moet je zijn of tikken.
+      const g = scene.make.graphics({}, false);
+      g.fillStyle(palet.nachtzwart.getal, 0.75).fillTriangle(52, 22, 26, 1, 26, 43).fillRect(3, 14, 26, 16);
+      g.fillStyle(palet.gloed.getal, 1).fillTriangle(48, 22, 28, 5, 28, 39).fillRect(6, 17, 23, 10);
+      g.lineStyle(2, palet.nachtzwart.getal, 0.9).strokeTriangle(48, 22, 28, 5, 28, 39);
+      g.generateTexture(TUTORIALPIJL, 54, 44);
+      g.destroy();
+    }
+    return scene.add.image(0, 0, TUTORIALPIJL).setOrigin(50 / 54, 0.5);
   },
 
   vuurPijl(scene) {

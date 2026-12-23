@@ -458,6 +458,8 @@ export class Held {
   krijg(naam: WapenNaam): boolean {
     if (this.heeft(naam)) return false;
     this.spullen.push(naam);
+    // Een korte tik op het vakje pakt nu dit nieuwe voorwerp (sinds 0.45.0; eerst het volgende in de rij, vaak het mes).
+    if (this.gekozen !== naam) this.vorige = naam;
     return true;
   }
 
