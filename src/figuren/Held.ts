@@ -16,7 +16,8 @@
 import Phaser from 'phaser';
 import { instellingen, kaartMaat } from '../config/instellingen';
 import { wapens, type Wapen, type WapenNaam, type Zeldzaamheid } from '../config/wapens';
-import { lantaarnLicht, lantaarnLok, wapenVan } from '../systemen/voorwerpen';
+import { lantaarnLicht, lantaarnLok, wapenVan, type Voorwerp } from '../systemen/voorwerpen';
+import { pantserLeven, schoenenKeer, type Vak } from '../systemen/uitrusting';
 import { uiterlijk, type HeldBeeld, type KleineBalk } from '../uiterlijk/uiterlijk';
 import { besturing } from '../systemen/invoer';
 import { lichtOp } from '../stijl/gevoel';
@@ -39,7 +40,13 @@ export class Held {
    * De zeldzaamheid van wat hij draagt (sinds 0.30.0): een zeldzamer pistool of een zeldzamere hakbijl is sterker en
    * sneller (zie voorwerpen.ts). Het mes is altijd gewoon.
    */
-  readonly zeld: Record<WapenNaam, Zeldzaamheid> = { pistool: 'gewoon', mes: 'gewoon', bijl: 'gewoon' };
+  readonly zeld: Record<WapenNaam, Zeldzaamheid> = { pistool: 'gewoon', mes: 'gewoon', bijl: 'gewoon', sniper: 'gewoon' };
+  /**
+   * Sinds 0.41.0 (deel B): zijn vuurwapen is een pistool of een sniper (één vuurwapen; in de rij heet het vakje altijd
+   * 'pistool', de kleur staat in zeld.pistool), en de andere vaste vakjes (null = leeg).
+   */
+  vuurwapenNaam: 'pistool' | 'sniper' = 'pistool';
+  readonly uit: Record<'demper' | 'hamer' | 'rugtas' | 'schoenen' | 'pantser', Zeldzaamheid | null> = { demper: null, hamer: null, rugtas: null, schoenen: null, pantser: null };
   /** Zijn lantaarn aan de riem (sinds 0.30.0), of null. */
   private lantaarnZ: Zeldzaamheid | null = null;
 
@@ -48,9 +55,65 @@ export class Held {
     return this.wapenMet(instellingen.held.wapen);
   }
 
-  /** Wat dit wapen van hem kan (met zijn zeldzaamheid). */
+  /** Wat dit wapen van hem kan (met zijn zeldzaamheid; het vuurwapen is zijn pistool of sniper, met de demper). */
   wapenMet(naam: WapenNaam): Wapen {
+    if (naam === 'pistool' || naam === 'sniper') return wapenVan(this.vuurwapenNaam, this.zeld.pistool, this.uit.demper !== null);
     return wapenVan(naam, this.zeld[naam]);
+  }
+
+  /** Wat er in een vast vakje zit (sinds 0.41.0), of null. Het vuurwapen en het mes heeft hij altijd. */
+  voorwerpIn(vak: Vak): Voorwerp | null {
+    switch (vak) {
+      case 'vuurwapen':
+        return { naam: this.vuurwapenNaam, zeld: this.zeld.pistool };
+      case 'mes':
+        return { naam: 'mes', zeld: this.zeld.mes };
+      case 'bijl':
+        return this.heeft('bijl') ? { naam: 'bijl', zeld: this.zeld.bijl } : null;
+      case 'lantaarn':
+        return this.lantaarnZ ? { naam: 'lantaarn', zeld: this.lantaarnZ } : null;
+      default: {
+        const z = this.uit[vak];
+        return z ? { naam: vak, zeld: z } : null;
+      }
+    }
+  }
+
+  /**
+   * Iets in een vast vakje doen (of het vakje leegmaken met null). Het vuurwapen en het mes kun je niet leegmaken.
+   * Geeft false als het niet kan. Wie bodyarmor aantrekt, krijgt het extra leven er meteen bij.
+   */
+  zetVak(vak: Vak, v: Voorwerp | null): boolean {
+    switch (vak) {
+      case 'vuurwapen':
+        if (!v || (v.naam !== 'pistool' && v.naam !== 'sniper')) return false;
+        this.vuurwapenNaam = v.naam;
+        this.zeld.pistool = v.zeld;
+        return true;
+      case 'mes':
+        if (!v || v.naam !== 'mes') return false;
+        this.zeld.mes = v.zeld;
+        return true;
+      case 'bijl':
+        if (!v) return this.verlies('bijl');
+        this.krijg('bijl');
+        this.zeld.bijl = v.zeld;
+        return true;
+      case 'lantaarn':
+        this.zetLantaarn(v ? v.zeld : null);
+        return true;
+      default: {
+        if (v && v.naam !== vak) return false;
+        const voor = this.volMax;
+        this.uit[vak] = v ? v.zeld : null;
+        if (vak === 'pantser') {
+          const erbij = this.volMax - voor;
+          if (this.levend) this.zetLeven(this.leven + erbij);
+          else this.balk.zet(this.leven / this.volMax);
+        }
+        return true;
+      }
+    }
   }
 
   /** Zijn lantaarn (de zeldzaamheid), of null. */
@@ -169,7 +232,8 @@ export class Held {
 
   /** Zijn gewone hoogste leven (meer door ervaringspunten). */
   private get volMax(): number {
-    return instellingen.held.leven + this.extraLeven;
+    // (Sinds 0.41.0 met het extra leven van zijn bodyarmor.)
+    return instellingen.held.leven + this.extraLeven + pantserLeven(this.uit.pantser);
   }
 
   /**
@@ -384,7 +448,11 @@ export class Held {
     this.zeld.pistool = 'gewoon';
     this.zeld.mes = 'gewoon';
     this.zeld.bijl = 'gewoon';
+    this.zeld.sniper = 'gewoon';
     this.zetLantaarn(null);
+    // Sinds 0.41.0: weer een pistool en lege vakjes.
+    this.vuurwapenNaam = 'pistool';
+    for (const k of Object.keys(this.uit) as (keyof Held['uit'])[]) this.uit[k] = null;
     this.draagt = 0;
     this.steen = 0;
     this.eten = 0;
@@ -512,7 +580,8 @@ export class Held {
     }
 
     const { straal, draaiSnelheid, richtHoek } = instellingen.held;
-    const snelheid = instellingen.held.snelheid * this.snelheidKeer * (1 - (1 - instellingen.honger.heldSnelheid) * this.zwakte);
+    // (Sinds 0.41.0 sneller met hardloopschoenen.)
+    const snelheid = instellingen.held.snelheid * this.snelheidKeer * schoenenKeer(this.uit.schoenen) * (1 - (1 - instellingen.honger.heldSnelheid) * this.zwakte);
     const vx = besturing.x * snelheid;
     const vy = besturing.y * snelheid;
     this.x += vx * dt;

@@ -46,15 +46,17 @@ export const GELADEN = [
   'taak-verkennen',
   // Sinds 0.36.0: de verrekijker voor de commandeur.
   'taak-bewaken',
+  // Sinds 0.41.0 (deel B): hamer, schep en hardloopschoenen (de laarzen) als voorwerp.
+  'hamer', 'schep', 'laarzen',
 ] as const;
 
 /** Klaar voor later: ze staan in public/iconen/, maar worden nog niet geladen. */
 export const LATER = [
   // Sinds 0.18.0 niet meer op de knoppen (alleen tekst): knop-held, knop-geluid, knop-muziek, knop-level.
   'knop-held', 'knop-geluid', 'knop-muziek', 'knop-level',
-  'houweel', 'hamer', 'schep',
+  'houweel',
   'taak-fakkels', 'taak-hakken', 'taak-looten',
-  'kogelriem', 'jas', 'laarzen', 'helm', 'verband',
+  'kogelriem', 'jas', 'helm', 'verband',
 ] as const;
 
 export type IcoonNaam = (typeof GELADEN)[number] | (typeof LATER)[number];

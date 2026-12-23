@@ -21,27 +21,26 @@ function lichaamMetPistool(t: TestSpel) {
 }
 
 describe('wapens', () => {
-  test('zonder wapenkamer blijft een pistool in het lichaam liggen', async () => {
+  test('zonder wapenkamer gaat een pistool naar de kist bij de tent (sinds 0.41.0; eerst bleef het liggen)', async () => {
     const t = await startSpel();
     t.dag(2);
     const l = lichaamMetPistool(t);
     t.binnen.gelootDoor(l);
-    expect(l.pistool).toBe(true);
-    expect(t.binnen.lichamen.lijst).toContain(l);
+    expect(l.pistool).toBe(false);
+    expect(t.binnen.lichamen.lijst).not.toContain(l);
+    expect(t.binnen.kist.voorwerpen).toContainEqual({ naam: 'pistool', zeld: 'gewoon' });
     expect(t.binnen.held.pistolenMee).toBe(0);
   });
 
-  test('met een wapenkamer neemt de held een pistool mee en legt hij het daar neer', async () => {
+  test('met een wapenkamer gaat een pistool meteen in de wapenkamer', async () => {
     const t = await startSpel();
     t.dag(2);
     const wk = bouwMeteen(t, 'wapenkamer', 220);
     const l = lichaamMetPistool(t);
     t.binnen.gelootDoor(l);
-    expect(t.binnen.held.pistolenMee).toBe(1);
-    t.binnen.held.x = voorDeur(wk).x;
-    t.binnen.held.y = voorDeur(wk).y;
-    t.binnen.werkWapenkamerBij();
+    expect(t.binnen.held.pistolenMee).toBe(0);
     expect(wk.pistolen).toBe(1);
+    expect(voorDeur).toBeTruthy();
   });
 
   test('een bewaker kan alleen met een wapen uit de wapenkamer; weghalen geeft het wapen terug', async () => {
@@ -69,7 +68,7 @@ describe('wapens', () => {
     expect(wk.pistolen).toBe(1);
   });
 
-  test('een looter brengt een pistool naar de wapenkamer, maar laat het zonder wapenkamer liggen', async () => {
+  test('een looter neemt een pistool en een bijl mee naar de kist (sinds 0.41.0); kogels laat hij zonder wapenkamer liggen', async () => {
     const t = await startSpel();
     t.dag(4);
     t.spel.overlevendenErbij();
@@ -82,11 +81,12 @@ describe('wapens', () => {
     const l = s.lichamen.lijst.at(-1);
     l.pistool = true;
     l.bijl = true;
-    // Zonder wapenkamer: lappen mee, kogels, pistool en bijl blijven liggen.
+    // Zonder wapenkamer: lappen mee, pistool en bijl naar de kist, de kogels blijven liggen.
     const lappen = s.held.lappen;
     t.stap(60 * 20);
-    expect(l.pistool).toBe(true);
-    expect(l.bijl).toBe(true);
+    expect(l.pistool).toBe(false);
+    expect(l.bijl).toBe(false);
+    expect(s.kist.voorwerpen.map((v: { naam: string }) => v.naam).sort()).toEqual(['bijl', 'pistool']);
     expect(l.kogels).toBe(5);
     expect(s.held.lappen).toBe(lappen + 1);
   });

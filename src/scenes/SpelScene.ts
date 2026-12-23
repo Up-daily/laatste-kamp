@@ -27,7 +27,9 @@ import { Stammen } from '../systemen/Stammen';
 import { Rotsen, type Rots } from '../systemen/Rotsen';
 import { bewaar, lees } from '../systemen/opslag';
 import { wapens, zeldzaamheden, type WapenNaam, type Zeldzaamheid } from '../config/wapens';
-import { beter, kiesZeldzaamheid, RADIO_ZELD, trede } from '../systemen/voorwerpen';
+import { RADIO_ZELD, trede, VOORWERP_NAMEN, type Voorwerp } from '../systemen/voorwerpen';
+import { Kist } from '../systemen/Kist';
+import { haalVoorwerpen, heeftVoorwerp, legInVoorraad, neemPrecies, neemSlechtste, rolVondsten, stopInLichaam, tel, vakVan, vraagKeuze, type Bak, type Kleding, type Vak, type VoorraadPlek } from '../systemen/uitrusting';
 import { gezien, type Kijker, type Licht } from '../systemen/uitkijk';
 import { verzameling } from '../systemen/verzameling';
 import { leesZeld } from '../systemen/Lichamen';
@@ -105,6 +107,11 @@ export const OVERLEVENDE_GEVLUCHT = 'overlevende-gevlucht';
 export const GEREEDSCHAP = 'gereedschap';
 /** Een hakbijl of pistool die hij niet kan dragen, blijft in het lichaam liggen (sinds 0.21.0; met de naam erbij). */
 export const BIJL_BLIJFT = 'bijl-blijft';
+/**
+ * Sinds 0.41.0 (deel B): iets beters gevonden (het Voorwerp, en of de kaart nieuw is). Het ligt al in de opslag; de
+ * HUD vraagt "Uitrusten" of "Naar de opslag".
+ */
+export const KEUZE = 'keuze';
 /** Aan het eind van de dag (sinds 0.30.0): wat de overlevenden vandaag vonden (DagVondst), als het iets is. */
 export const DAG_VONDST = 'dag-vondst';
 /** Het alarm van de omroepmast ging (sinds 0.32.0): hoeveel overlevenden opstonden. */
@@ -203,6 +210,8 @@ export class SpelScene extends Phaser.Scene {
   tenten!: Tenten;
   /** De proviand (sinds 0.15.0): hier wordt het eten bewaard. */
   proviand!: Proviand;
+  /** De kist voor voorwerpen bij je tent (sinds 0.41.0, deel B). */
+  kist!: Kist;
   /** Herstellen (stap K11, sinds 0.24.0): wat er beschadigd is en het herstellen zelf. */
   herstellen!: Herstellen;
   /** De hongerbalk van de held (sinds 0.15.0). */
@@ -357,6 +366,7 @@ export class SpelScene extends Phaser.Scene {
     // De proviand (0.15.0): een kist bij het vuur. Hij is vast (zoals een tent) en je kunt er niet op bouwen.
     const pp = instellingen.proviand.plek;
     this.proviand = new Proviand(this, DIEPTE.bouw, this.vuur.x + pp.dx, this.vuur.y + pp.dy);
+    this.kist = new Kist(this, DIEPTE.bouw, this.tenten.lijst[0].draai);
     this.tenten.ook = () => this.proviand.vast;
     this.tenten.ookMeer = () => this.bouw.vast;
     // De stromingskaart (sinds 0.26.0): alleen de stukken muur tellen (af; een poort telt altijd als dicht).
@@ -557,36 +567,51 @@ export class SpelScene extends Phaser.Scene {
       geefMunten: (aantal) => (this.muntenTotaal += aantal),
       geefSchroot: (aantal) => (this.schroot += aantal),
       nacht: () => this.nacht,
+      // Sinds 0.41.0 (deel B): de voorraad voorwerpen (kist en wapenkamers); looters leggen hun vondsten erin.
+      bakken: () => this.voorraadPlekken,
+      bewaarVoorwerp: (v) => this.legInVoorraad(v),
     });
     taken.mensen = () => ov.lijst;
     ov.taken = taken;
-    ov.wapenVrij = () => this.bouw.inWapenkamers('pistolen') > 0;
-    ov.neemWapen = () => this.bouw.neemUitWapenkamers('pistolen', 1) > 0;
+    // Wapens (sinds 0.41.0 uit de kist of een wapenkamer: het slechtste vuurwapen, met zijn kleur; terug ook met zijn kleur).
+    const vuurwapens = ['pistool', 'sniper'] as const;
+    ov.wapenVrij = () => this.voorraadPlekken.some((b) => tel(b.voorwerpen, vuurwapens) > 0);
+    ov.neemWapen = (o) => {
+      const v = neemSlechtste(this.voorraadPlekken, vuurwapens);
+      if (!v) return false;
+      if (o) o.wapen = v;
+      return true;
+    };
     ov.wapenTerug = (o) => {
-      this.bouw.legInWapenkamers('pistolen', 1, o, undefined, true);
+      this.legInVoorraad(o.wapen ?? { naam: 'pistool', zeld: 'gewoon' });
+      o.wapen = null;
     };
-    // Radio's voor wachters (sinds 0.31.0): uit de wapenkamer waar hij staat, en terug als hij geen wachter meer is.
-    ov.wapenkamerMetRadio = (bij) => this.bouw.wapenkamerMet('radios', bij);
-    ov.neemRadio = (bij) => {
-      const wk = this.bouw.wapenkamerMet('radios', bij ?? undefined);
-      if (!wk || (bij && Math.hypot(bij.x - wk.x, bij.y - wk.y) > instellingen.wachter.pakAfstand)) return false;
-      return this.bouw.neemUitWapenkamers('radios', 1, undefined, wk) > 0;
-    };
-    ov.radioTerug = (o) => {
-      // (Zonder wapenkamer krijgt de held hem terug; sinds 0.38.0.)
-      if (this.bouw.wapenkamers.length === 0) this.held.radiosMee++;
-      else this.bouw.legInWapenkamers('radios', 1, o, undefined, true);
-    };
-    ov.torenDiepte = DIEPTE.bomen;
-    // Een hakbijl die een houthakker niet meer nodig heeft: naar de wapenkamer, anders terug in zijn hut.
-    ov.bijlTerug = (o) => {
-      if (this.bouw.wapenkamer) {
-        this.bouw.legInWapenkamers('bijlen', 1, o, undefined, true);
-        return;
+    ov.geefTerug = (v) => this.legInVoorraad(v);
+    // Radio's voor wachters (sinds 0.31.0): uit de wapenkamer (sinds 0.41.0 ook de kist) waar hij staat, en terug als
+    // hij geen wachter meer is.
+    const metRadio = (bij?: { x: number; y: number }) => {
+      let beste: VoorraadPlek | null = null;
+      let afstand = Infinity;
+      for (const b of this.voorraadPlekken) {
+        if (tel(b.voorwerpen, ['radio']) <= 0) continue;
+        const d = bij ? Math.hypot(bij.x - b.x, bij.y - b.y) : 0;
+        if (d < afstand) {
+          afstand = d;
+          beste = b;
+        }
       }
-      const naar = o.werkGebouw?.soort === 'houthakkershut' ? o.werkGebouw : this.bouw.taakgebouwen('houthakkershut')[0];
-      if (naar) naar.bijlen = (naar.bijlen ?? 0) + 1;
+      return beste;
     };
+    ov.wapenkamerMetRadio = (bij) => metRadio(bij);
+    ov.neemRadio = (bij) => {
+      const plek = metRadio(bij ?? undefined);
+      if (!plek || (bij && Math.hypot(bij.x - plek.x, bij.y - plek.y) > instellingen.wachter.pakAfstand)) return false;
+      return neemSlechtste([plek], ['radio']) !== null;
+    };
+    ov.radioTerug = () => this.legInVoorraad({ naam: 'radio', zeld: RADIO_ZELD });
+    ov.torenDiepte = DIEPTE.bomen;
+    // Een hakbijl die een houthakker niet meer nodig heeft: naar de voorraad (sinds 0.41.0 met zijn kleur).
+    ov.bijlTerug = (o) => this.legInVoorraad({ naam: 'bijl', zeld: o.bijlZeld });
     this.bouw.gebouwWeg = (b) => {
       ov.gebouwWeg(b);
       // De laatste verzamelpost is weg (sinds 0.35.0): niemand is nog verkenner.
@@ -595,25 +620,19 @@ export class SpelScene extends Phaser.Scene {
       if (b.soort === 'barak' && !this.bouw.lijst.some((x) => x !== b && x.soort === 'barak' && x.af)) ov.commandeurWeg();
       // Bijlen en wapens die erin lagen, gaan naar een andere wapenkamer (als die er nog is). (De wapenkamer zelf is
       // dan al uit de lijst; past het nergens meer, dan toch in de eerste: niets verdwijnt.)
-      if (this.bouw.wapenkamers.some((w) => w !== b)) {
-        if (b.soort === 'wapenkamer' && b.inhoud > 0) this.bouw.legInWapenkamers('kogels', b.inhoud, b, undefined, true);
-        if (b.bijlen) this.bouw.legInWapenkamers('bijlen', b.bijlen, b, undefined, true);
-        if (b.pistolen) this.bouw.legInWapenkamers('pistolen', b.pistolen, b, undefined, true);
-        if (b.radios) this.bouw.legInWapenkamers('radios', b.radios, b, undefined, true);
-      }
-      // De omroepmast (sinds 0.32.0): het schroot komt terug, en de radio gaat naar een wapenkamer (hierboven) of, als er
-      // geen is, naar de held.
-      if (b.soort === 'omroepmast') {
-        if (b.schroot) this.schroot += b.schroot;
-        if (b.radios && this.bouw.wapenkamers.length === 0) this.held.radiosMee += b.radios;
-      }
+      if (this.bouw.wapenkamers.some((w) => w !== b) && b.soort === 'wapenkamer' && b.inhoud > 0) this.bouw.legInWapenkamers('kogels', b.inhoud, b, undefined, true);
+      // Voorwerpen die erin lagen (een wapenkamer, de bijlen in een hut, de radio in de omroepmast) gaan naar de rest
+      // van de voorraad (sinds 0.41.0; de kist is er altijd, dus er verdwijnt niets).
+      for (const v of b.voorwerpen.splice(0)) this.legInVoorraad(v);
+      // De omroepmast (sinds 0.32.0): het schroot komt terug.
+      if (b.soort === 'omroepmast' && b.schroot) this.schroot += b.schroot;
     };
     // De omroepmast betalen (sinds 0.32.0): eerst de radio die de held bij zich heeft, anders een uit een wapenkamer.
     this.bouw.betaalMast = () => {
       const nodig = instellingen.omroepmast.schroot;
       if (this.schroot < nodig) return false;
       if (this.held.radiosMee > 0) this.held.radiosMee--;
-      else if (this.bouw.neemUitWapenkamers('radios', 1) <= 0) return false;
+      else if (!neemSlechtste(this.voorraadPlekken, ['radio'])) return false;
       this.schroot -= nodig;
       return true;
     };
@@ -1174,19 +1193,9 @@ export class SpelScene extends Phaser.Scene {
       vervagen: snippersVervaagSeconden,
     });
     const lichaam = this.lichamen.leg(zombie.x, zombie.y, hoek, zombie.soort, this.kogelsInLichaam(zombie.volLeven), this.etenVanNacht(), this.lappenInLichaam());
-    // Zeldzame buit (sinds 0.21.0): af en toe een hakbijl (vanaf de dag van de eerste bijl).
-    const l = instellingen.looten;
-    // (Pas na de dag van de eerste bijl, zodat die eerste echt op die dag komt.)
-    lichaam.bijl = this.nacht > instellingen.held.bijlOpDag && Math.random() < l.bijlKans;
-    // En af en toe een pistool (deel D), voor een bewaker in de barak.
-    lichaam.pistool = this.nacht >= l.pistoolVanafNacht && Math.random() < l.pistoolKans;
-    // Sinds 0.30.0 (K14, K16): hoe zeldzaam die zijn, en af en toe een lantaarn.
-    lichaam.bijlZeld = kiesZeldzaamheid(Math.random());
-    lichaam.pistoolZeld = kiesZeldzaamheid(Math.random());
-    const lt = instellingen.lantaarn;
-    lichaam.lantaarn = this.nacht >= lt.vanafNacht && Math.random() < lt.kans ? kiesZeldzaamheid(Math.random()) : null;
-    // Sinds 0.31.0 (deel F): heel af en toe een radio, voor een wachter in de uitkijktoren.
-    lichaam.radio = this.nacht >= instellingen.radio.vanafNacht && Math.random() < instellingen.radio.kans;
+    // Voorwerpen (sinds 0.41.0, deel B): één tabel met kansen per voorwerp en een kleur per vondst
+    // (instellingen.vondsten). Een kolos heeft meer kans, een baas heeft altijd iets (minstens blauw).
+    for (const v of rolVondsten(this.nacht, zombie.soort, Math.random)) stopInLichaam(lichaam, v);
     this.verslagen++;
     this.geefXp(instellingen.ervaring.perZombie, zombie.x, zombie.y);
     // De eerste keer dat deze soort verslagen is (sinds 0.37.0): zijn kaart in de verzameling.
@@ -1203,18 +1212,8 @@ export class SpelScene extends Phaser.Scene {
     // Een al doorzocht lichaam (met alleen nog kogels) doet pas weer mee als de held kogels kwijt is.
     // Net zo met eten: een lichaam met alleen nog eten doet weer mee als de held eten kwijt is.
     const kanKogels = !this.held.kogelsVol || (!!this.bouw.wapenkamer && this.held.kogelsMee < this.meeVoorWapenkamer);
-    // (Sinds 0.21.0 ook een hakbijl: als hij er geen draagt, of als hij hem mee kan nemen voor de wapenkamer.)
-    const kanBijl = !this.held.heeft('bijl') || this.bouw.plekInWapenkamers('bijlen') > this.held.bijlenMee;
-    // (Sinds 0.30.0 ook een lantaarn die beter is dan de zijne, of een beter pistool.)
-    const nogIets = (l: Lichaam) =>
-      !l.doorzocht ||
-      (l.kogels > 0 && kanKogels) ||
-      (l.eten > 0 && !this.held.etenVol) ||
-      (l.bijl && (kanBijl || beter(l.bijlZeld, this.held.zeld.bijl))) ||
-      (l.pistool && (this.bouw.plekInWapenkamers('pistolen') > this.held.pistolenMee || beter(l.pistoolZeld, this.held.zeld.pistool))) ||
-      (l.lantaarn !== null && beter(l.lantaarn, this.held.lantaarn)) ||
-      // (Sinds 0.31.0 een radio, als hij hem mee kan nemen voor de wapenkamer.)
-      (l.radio && this.heldRadioPlek());
+    // (Voorwerpen neemt hij sinds 0.41.0 altijd mee: alles wat je vindt, bewaar je.)
+    const nogIets = (l: Lichaam) => !l.doorzocht || (l.kogels > 0 && kanKogels) || (l.eten > 0 && !this.held.etenVol) || heeftVoorwerp(l);
     const lichaam = this.magLooten ? this.lichamen.dichtstbij(this.held.x, this.held.y, bereik, nogIets) : null;
     if (lichaam !== this.lootDoel) {
       this.lootDoel = lichaam;
@@ -1279,11 +1278,11 @@ export class SpelScene extends Phaser.Scene {
     // De zekere eerste lantaarn (sinds 0.30.0, K16): wit, in het eerste lichaam dat hij op dag lantaarn.zekerOpDag loot
     // (zat er al een lantaarn in, dan is dat zijn eerste).
     if (eersteDoorzoeking && this.fase !== 'nacht' && !this.lantaarnGehad && this.nacht >= instellingen.lantaarn.zekerOpDag && !lichaam.lantaarn) lichaam.lantaarn = 'gewoon';
-    if (lichaam.bijl) this.vondBijl(lichaam);
-    if (lichaam.pistool) this.vondPistool(lichaam, eersteDoorzoeking);
-    if (lichaam.lantaarn) this.vondLantaarn(lichaam);
-    if (lichaam.radio) this.vondRadio(lichaam, eersteDoorzoeking);
-    if (lichaam.kogels <= 0 && lichaam.eten <= 0 && !lichaam.bijl && !lichaam.pistool && !lichaam.lantaarn && !lichaam.radio) this.lichamen.weg(lichaam);
+    // De zekere eerste hamer (sinds 0.41.0): wit, in het eerste lichaam dat hij op dag vondsten.hamerOpDag loot.
+    if (eersteDoorzoeking && this.fase !== 'nacht' && !this.hamerGehad && this.nacht >= instellingen.vondsten.hamerOpDag) lichaam.extra.push({ naam: 'hamer', zeld: 'gewoon' });
+    // Alles wat erin zit, bewaart hij (sinds 0.41.0): aan, of naar de opslag (zie vondVoorwerp).
+    for (const v of haalVoorwerpen(lichaam)) this.vondVoorwerp(v);
+    if (lichaam.kogels <= 0 && lichaam.eten <= 0) this.lichamen.weg(lichaam);
     this.lootDoel = null;
     this.lootDeel = 0;
     this.lootBalk.beeld.setVisible(false);
@@ -1601,27 +1600,124 @@ export class SpelScene extends Phaser.Scene {
     this.events.emit(GEREEDSCHAP, 'bijl', true, z, verzameling.voegToe('bijl', z));
   }
 
+  /** Heeft de held de zekere eerste hamer al gevonden (sinds 0.41.0)? */
+  hamerGehad = false;
+
+  /** De voorraad voorwerpen (sinds 0.41.0, deel B): eerst de wapenkamers (de grote versie), dan de kist bij de tent. */
+  get voorraad(): { bak: Bak; max: number }[] {
+    const u = instellingen.uitrusting;
+    const lijst: { bak: Bak; max: number }[] = this.bouw.wapenkamers.map((b) => ({ bak: b, max: u.wapenkamerMax }));
+    lijst.push({ bak: this.kist, max: u.kistMax });
+    return lijst;
+  }
+
+  /** De plekken van de voorraad: de kist en de wapenkamers. */
+  get voorraadPlekken(): VoorraadPlek[] {
+    return [this.kist, ...this.bouw.wapenkamers];
+  }
+
+  /** Alles wat er in de voorraad ligt (kist en wapenkamers samen). */
+  get voorraadVoorwerpen(): Voorwerp[] {
+    return this.voorraadPlekken.flatMap((b) => b.voorwerpen);
+  }
+
+  /** Een voorwerp in de voorraad leggen (past het nergens, dan toch in de kist: er gaat niets verloren). */
+  legInVoorraad(v: Voorwerp): void {
+    legInVoorraad(this.voorraad, { naam: v.naam, zeld: v.zeld });
+  }
+
+  /**
+   * Iets gevonden (sinds 0.41.0, deel B): alles wat je vindt, bewaar je. Een leeg vakje: meteen aan (behalve een
+   * demper: die doet iets minder schade, dus dat kies je zelf). Beter dan wat hij heeft: het gaat naar de opslag en de
+   * HUD vraagt "Uitrusten" of "Naar de opslag". Slechter (en een radio of schep): meteen naar de opslag.
+   */
+  vondVoorwerp(v: Voorwerp): void {
+    const nieuw = verzameling.voegToe(v.naam, v.zeld);
+    if (v.naam === 'hamer') this.hamerGehad = true;
+    if (v.naam === 'lantaarn') this.lantaarnGehad = true;
+    if (v.naam === 'bijl') this.tweedeBijl ||= this.bijlGehad;
+    const vak = vakVan(v.naam);
+    const oud = vak ? this.held.voorwerpIn(vak) : null;
+    if (vak && !oud && v.naam !== 'demper') {
+      this.zetInVak(vak, v);
+      this.events.emit(GEREEDSCHAP, v.naam, true, v.zeld, nieuw);
+      return;
+    }
+    this.legInVoorraad(v);
+    if (vak && vraagKeuze(v, oud)) this.events.emit(KEUZE, v, nieuw);
+    else this.events.emit(GEREEDSCHAP, v.naam, false, v.zeld, nieuw);
+  }
+
+  /** Iets in een vakje van de held doen (een eerste hakbijl telt als "bijl gehad"). */
+  private zetInVak(vak: Vak, v: Voorwerp): void {
+    if (v.naam === 'bijl' && !this.held.heeft('bijl')) {
+      if (!this.bijlGehad) this.eersteBijlNacht = this.nacht;
+      this.bijlGehad = true;
+    }
+    this.held.zetVak(vak, v);
+  }
+
+  /**
+   * Uitrusten (sinds 0.41.0): dit voorwerp uit de voorraad pakken en aandoen; wat de held in dat vakje had, gaat naar de
+   * voorraad. Geeft false als het niet kan (het ligt er niet, of het hoort in geen vakje van de held).
+   */
+  rustUit(v: Voorwerp): boolean {
+    const vak = vakVan(v.naam);
+    if (!vak || this.over || !neemPrecies(this.voorraadPlekken, v)) return false;
+    const oud = this.held.voorwerpIn(vak);
+    this.zetInVak(vak, v);
+    if (oud) this.legInVoorraad(oud);
+    geluid.speel('looten', this.held);
+    return true;
+  }
+
+  /** Een vakje van de held leegmaken: het gaat naar de voorraad (het vuurwapen en het mes houdt hij altijd). */
+  legAf(vak: Vak): boolean {
+    if (vak === 'vuurwapen' || vak === 'mes' || this.over) return false;
+    const oud = this.held.voorwerpIn(vak);
+    if (!oud || !this.held.zetVak(vak, null)) return false;
+    this.legInVoorraad(oud);
+    geluid.speel('looten', this.held);
+    return true;
+  }
+
+  /**
+   * Kleding geven aan een overlevende (sinds 0.41.0): uit de voorraad; wat hij al droeg, gaat terug naar de voorraad.
+   * Geeft false als het niet kan.
+   */
+  geefKleding(o: Overlevende, v: Voorwerp): boolean {
+    const k = v.naam as Kleding;
+    if ((k !== 'rugtas' && k !== 'schoenen' && k !== 'pantser') || o.stand === 'wacht' || !neemPrecies(this.voorraadPlekken, v)) return false;
+    const oud = this.overlevenden.trekAan(o, k, v.zeld);
+    if (oud) this.legInVoorraad({ naam: k, zeld: oud });
+    return true;
+  }
+
+  /** Kleding terugnemen van een overlevende (naar de voorraad). */
+  neemKleding(o: Overlevende, k: Kleding): boolean {
+    const oud = this.overlevenden.trekAan(o, k, null);
+    if (!oud) return false;
+    this.legInVoorraad({ naam: k, zeld: oud });
+    return true;
+  }
+
+  /** Radio's die er zijn (sinds 0.41.0): die de held nog bij zich heeft, en die in de voorraad. */
+  get radiosBeschikbaar(): number {
+    return this.held.radiosMee + tel(this.voorraadVoorwerpen, ['radio']);
+  }
+
+  /** Testmenu (sinds 0.41.0): van elk voorwerp één in een willekeurige kleur in de voorraad (kist of wapenkamer). */
+  geefVoorwerpen(): void {
+    for (const naam of VOORWERP_NAMEN) {
+      const z = naam === 'radio' || naam === 'schep' ? 'gewoon' : zeldzaamheden[Math.floor(Math.random() * zeldzaamheden.length)];
+      verzameling.voegToe(naam, z);
+      this.legInVoorraad({ naam, zeld: z });
+    }
+  }
+
   /** Heeft de held de zekere eerste lantaarn al gevonden (sinds 0.30.0)? */
   private lantaarnGehad = false;
 
-  /**
-   * Een lantaarn in een lichaam (sinds 0.30.0, K16). Is hij beter dan de zijne (of heeft hij er nog geen), dan hangt hij
-   * hem aan zijn riem; zijn oude blijft in het lichaam liggen. Een slechtere laat hij liggen (die zie je alleen groot
-   * in beeld als het een nieuwe kaart is).
-   */
-  private vondLantaarn(lichaam: Lichaam): void {
-    const z = lichaam.lantaarn;
-    if (!z) return;
-    this.lantaarnGehad = true;
-    const nieuw = verzameling.voegToe('lantaarn', z);
-    if (beter(z, this.held.lantaarn)) {
-      lichaam.lantaarn = this.held.lantaarn;
-      this.held.zetLantaarn(z);
-      this.events.emit(GEREEDSCHAP, 'lantaarn', true, z, nieuw);
-    } else if (nieuw) {
-      this.events.emit(GEREEDSCHAP, 'lantaarn', false, z, nieuw);
-    }
-  }
 
   /** Wachters met een radio (sinds 0.31.0, deel F): af en toe rondkijken (niet elk beeld). */
   private kijkKlok = 0;
@@ -1673,22 +1769,6 @@ export class SpelScene extends Phaser.Scene {
     }
   }
 
-  /**
-   * Een radio in een lichaam (sinds 0.31.0, deel F): zeldzaam. Zelf kan de held er niets mee; hij neemt hem mee voor de
-   * wapenkamer, waar een wachter hem pakt. Zonder wapenkamer (of als die vol is) blijft hij liggen; dat hoor je alleen
-   * de eerste keer.
-   */
-  private vondRadio(lichaam: Lichaam, eersteKeer: boolean): void {
-    const nieuw = verzameling.voegToe('radio', RADIO_ZELD);
-    if (this.heldRadioPlek()) {
-      lichaam.radio = false;
-      this.held.radiosMee++;
-      this.events.emit(GEREEDSCHAP, 'radio', false, RADIO_ZELD, nieuw);
-    } else if (eersteKeer) {
-      this.events.emit(GEREEDSCHAP, 'radio', false, RADIO_ZELD, nieuw);
-      this.events.emit(BIJL_BLIJFT, 'radio');
-    }
-  }
 
   /**
    * Testmenu (sinds 0.31.0): een radio in de wapenkamer (eerst een wapenkamer als die er niet is). Om snel te testen
@@ -1743,66 +1823,7 @@ export class SpelScene extends Phaser.Scene {
   private eersteBijlNacht = 0;
   private tweedeBijl = false;
 
-  /**
-   * Een hakbijl in een lichaam (sinds 0.21.0). Draagt de held er geen, dan pakt hij hem. Draagt hij er al een: met
-   * een wapenkamer neemt hij hem mee daarheen, zonder blijft hij in het lichaam liggen (een looter of de held haalt
-   * hem later).
-   */
-  private vondBijl(lichaam: Lichaam): void {
-    this.tweedeBijl ||= this.bijlGehad;
-    const z = lichaam.bijlZeld;
-    const ruimte = this.bouw.plekInWapenkamers('bijlen') > this.held.bijlenMee;
-    if (!this.held.heeft('bijl')) {
-      lichaam.bijl = false;
-      this.geefBijl(z);
-      return;
-    }
-    const nieuw = verzameling.voegToe('bijl', z);
-    if (beter(z, this.held.zeld.bijl)) {
-      // Sinds 0.30.0: een betere hakbijl neemt hij zelf; zijn oude gaat mee voor de wapenkamer, of blijft liggen.
-      const oud = this.held.zeld.bijl;
-      this.held.zeld.bijl = z;
-      if (ruimte) {
-        lichaam.bijl = false;
-        this.held.bijlenMee++;
-      } else lichaam.bijlZeld = oud;
-      this.events.emit(GEREEDSCHAP, 'bijl', true, z, nieuw);
-    } else if (ruimte) {
-      lichaam.bijl = false;
-      this.held.bijlenMee++;
-      this.events.emit(GEREEDSCHAP, 'bijl', false, z, nieuw);
-    } else {
-      if (nieuw) this.events.emit(GEREEDSCHAP, 'bijl', false, z, nieuw);
-      this.events.emit(BIJL_BLIJFT, 'bijl');
-    }
-  }
 
-  /**
-   * Een pistool in een lichaam (sinds 0.21.0). De held heeft er al een: met een wapenkamer neemt hij het mee
-   * daarheen (voor een bewaker), zonder blijft het liggen. De melding komt alleen de eerste keer.
-   */
-  private vondPistool(lichaam: Lichaam, eersteKeer: boolean): void {
-    const z = lichaam.pistoolZeld;
-    const ruimte = this.bouw.plekInWapenkamers('pistolen') > this.held.pistolenMee;
-    const nieuw = verzameling.voegToe('pistool', z);
-    if (beter(z, this.held.zeld.pistool)) {
-      // Sinds 0.30.0: een beter pistool neemt hij zelf; zijn oude gaat mee voor de wapenkamer, of blijft liggen.
-      const oud = this.held.zeld.pistool;
-      this.held.zeld.pistool = z;
-      if (ruimte) {
-        lichaam.pistool = false;
-        this.held.pistolenMee++;
-      } else lichaam.pistoolZeld = oud;
-      this.events.emit(GEREEDSCHAP, 'pistool', true, z, nieuw);
-    } else if (ruimte) {
-      lichaam.pistool = false;
-      this.held.pistolenMee++;
-      this.events.emit(GEREEDSCHAP, 'pistool', false, z, nieuw);
-    } else if (eersteKeer) {
-      if (nieuw) this.events.emit(GEREEDSCHAP, 'pistool', false, z, nieuw);
-      this.events.emit(BIJL_BLIJFT, 'pistool');
-    }
-  }
 
   /**
    * Heeft de held ooit een hakbijl gehad (sinds 0.21.0)? Dan blijft het bouwen van hout open, ook als hij zijn bijl
@@ -1853,8 +1874,10 @@ export class SpelScene extends Phaser.Scene {
   geefBijlAan(hut: Bouwwerk): boolean {
     // Alle werkplekken hebben al een bijl: hij houdt de zijne.
     if (hut.soort !== 'houthakkershut' || this.hutBijlen(hut).every((b) => b)) return false;
+    const z = this.held.zeld.bijl;
     if (!this.held.verlies('bijl')) return false;
-    hut.bijlen = (hut.bijlen ?? 0) + 1;
+    // (Sinds 0.41.0 met zijn kleur.)
+    hut.voorwerpen.push({ naam: 'bijl', zeld: z });
     geluid.speel('houtLeggen', hut);
     return true;
   }
@@ -2397,6 +2420,7 @@ export class SpelScene extends Phaser.Scene {
     this.eersteBijlNacht = 0;
     this.tweedeBijl = false;
     this.lantaarnGehad = false;
+    this.hamerGehad = false;
     this.held.kogels = instellingen.start.kogels;
     this.held.beginOpnieuw();
     // Game over: ervaringspunten en verbeteringen voorlopig terug naar nul (besluit 10: alleen kaarten blijven).
@@ -2414,6 +2438,9 @@ export class SpelScene extends Phaser.Scene {
     this.overlevenden.ruimOp();
     this.tenten.ruimOp();
     this.proviand.ruimOp();
+    // De kist bij de tent blijft staan, leeg (sinds 0.41.0, zoals de proviandkist).
+    this.kist.ruimOp();
+    this.kist.zetBijTent(this.tenten.lijst[0].draai);
     this.herstellen.ruimOp();
     eet(this.heldHonger);
     this.held.zetHongerBalk(1);
@@ -2583,7 +2610,11 @@ export class SpelScene extends Phaser.Scene {
         draagt: h.draagt, eten: h.eten, etenMee: h.etenMee, kogelsMee: h.kogelsMee, bijlenMee: h.bijlenMee, pistolenMee: h.pistolenMee, radiosMee: h.radiosMee,
         lappen: h.lappen, lappenMee: h.lappenMee, steen: h.steen,
         zeld: { ...h.zeld }, lantaarn: h.lantaarn,
+        // Sinds 0.41.0: zijn vuurwapen (pistool of sniper) en de andere vakjes.
+        vuurwapen: h.vuurwapenNaam, uit: { ...h.uit },
       },
+      kist: this.kist.bewaar(),
+      hamerGehad: this.hamerGehad || undefined,
       honger: { balk: this.heldHonger.balk, leeg: this.heldHonger.leeg },
       ervaring: { xp: this.ervaring.xp, punten: this.ervaring.punten, niveau: { ...this.ervaring.niveau } },
       bomen: this.bos.bewaar(),
@@ -2672,8 +2703,14 @@ export class SpelScene extends Phaser.Scene {
     h.steen = d.held.steen ?? 0;
     // Sinds 0.30.0: de zeldzaamheid van zijn spullen en zijn lantaarn (een ouder spel: alles gewoon, geen lantaarn).
     for (const naam of Object.keys(h.zeld) as WapenNaam[]) h.zeld[naam] = leesZeld(d.held.zeld?.[naam]);
-    h.zeld.mes = 'gewoon';
+    // (Sinds 0.41.0 is het mes er ook in kleuren; ouder spel: wit.)
     h.zetLantaarn(d.held.lantaarn ? leesZeld(d.held.lantaarn) : null);
+    // Sinds 0.41.0: zijn vuurwapen en de andere vakjes, en de kist (ontbreken in oudere spellen).
+    h.vuurwapenNaam = d.held.vuurwapen === 'sniper' ? 'sniper' : 'pistool';
+    for (const k of Object.keys(h.uit) as (keyof typeof h.uit)[]) h.uit[k] = d.held.uit?.[k] ? leesZeld(d.held.uit[k]) : null;
+    this.kist.laad(d.kist);
+    this.kist.zetBijTent(this.tenten.lijst[0].draai);
+    this.hamerGehad = d.hamerGehad === true;
     this.ervaring.xp = d.ervaring.xp;
     this.ervaring.punten = d.ervaring.punten;
     for (const soort of Object.keys(this.ervaring.niveau) as Verbetering[]) this.ervaring.niveau[soort] = Math.max(0, Math.floor(d.ervaring.niveau[soort] ?? 0));

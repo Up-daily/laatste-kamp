@@ -8,6 +8,8 @@ import { uiterlijk } from '../uiterlijk/uiterlijk';
 import { zombieSoorten, type ZombieNaam } from '../config/zombies';
 import type { BewaardLichaam } from './bewaren';
 import { zeldzaamheden, type Zeldzaamheid } from '../config/wapens';
+import { VOORWERP_NAMEN, type Voorwerp } from './voorwerpen';
+import { leesVoorwerp } from './uitrusting';
 
 /** Een zeldzaamheid uit een opgeslagen spel (onbekend of ontbrekend: gewoon). */
 export function leesZeld(s: unknown): Zeldzaamheid {
@@ -35,6 +37,8 @@ export interface Lichaam {
   lantaarn: Zeldzaamheid | null;
   /** Sinds 0.31.0: een radio zit erin (zeldzame buit, voor een wachter). */
   radio: boolean;
+  /** Sinds 0.41.0 (deel B): andere voorwerpen die erin zitten (sniper, demper, mes, hamer, kleding, schep, en meer). */
+  extra: Voorwerp[];
   /** Al doorzocht (munten en voorwerpen zijn eruit; er zitten alleen nog kogels in, want de held was vol). */
   doorzocht: boolean;
   beeld: Phaser.GameObjects.Container;
@@ -76,7 +80,7 @@ export class Lichamen {
     const hergebruik = this.vrij.findIndex((l) => l.soort === soort);
     let lichaam = hergebruik >= 0 ? this.vrij.splice(hergebruik, 1)[0] : undefined;
     if (!lichaam) {
-      lichaam = { x, y, soort, kogels, eten, lappen, bijl: false, pistool: false, bijlZeld: 'gewoon', pistoolZeld: 'gewoon', lantaarn: null, radio: false, doorzocht: false, beeld: uiterlijk.lichaam(this.scene, zombieSoorten[soort].kleur).setDepth(this.diepte) };
+      lichaam = { x, y, soort, kogels, eten, lappen, bijl: false, pistool: false, bijlZeld: 'gewoon', pistoolZeld: 'gewoon', lantaarn: null, radio: false, extra: [], doorzocht: false, beeld: uiterlijk.lichaam(this.scene, zombieSoorten[soort].kleur).setDepth(this.diepte) };
     }
     lichaam.x = x;
     lichaam.y = y;
@@ -89,6 +93,7 @@ export class Lichamen {
     lichaam.pistoolZeld = 'gewoon';
     lichaam.lantaarn = null;
     lichaam.radio = false;
+    lichaam.extra = [];
     lichaam.doorzocht = false;
     // Neervallen: even doorschuiven in de richting van de klap, en dan stil liggen. Zo groot als zijn soort (sinds 0.37.0).
     const maat = zombieSoorten[soort].maat;
@@ -118,7 +123,7 @@ export class Lichamen {
 
   /** Opslaan (sinds 0.25.0): de lichamen die er nog liggen (overdag, om te looten). */
   bewaar(): BewaardLichaam[] {
-    return this.lijst.map((l) => ({ x: Math.round(l.x), y: Math.round(l.y), soort: l.soort, kogels: l.kogels, eten: l.eten, lappen: l.lappen, bijl: l.bijl, pistool: l.pistool, doorzocht: l.doorzocht, bijlZeld: l.bijlZeld, pistoolZeld: l.pistoolZeld, lantaarn: l.lantaarn, radio: l.radio || undefined }));
+    return this.lijst.map((l) => ({ x: Math.round(l.x), y: Math.round(l.y), soort: l.soort, kogels: l.kogels, eten: l.eten, lappen: l.lappen, bijl: l.bijl, pistool: l.pistool, doorzocht: l.doorzocht, bijlZeld: l.bijlZeld, pistoolZeld: l.pistoolZeld, lantaarn: l.lantaarn, radio: l.radio || undefined, extra: l.extra.length > 0 ? l.extra.map((v) => ({ naam: v.naam, zeld: v.zeld })) : undefined }));
   }
 
   /** Een opgeslagen spel: de lichamen weer neerleggen, met wat erin zat. */
@@ -133,6 +138,11 @@ export class Lichamen {
       l.pistoolZeld = leesZeld(s.pistoolZeld);
       l.lantaarn = s.lantaarn ? leesZeld(s.lantaarn) : null;
       l.radio = s.radio === true;
+      // (Sinds 0.41.0; ontbreekt in oudere spellen.)
+      if (Array.isArray(s.extra)) for (const x of s.extra) {
+        const v = leesVoorwerp(x, VOORWERP_NAMEN);
+        if (v) l.extra.push(v);
+      }
       l.doorzocht = s.doorzocht;
     }
   }

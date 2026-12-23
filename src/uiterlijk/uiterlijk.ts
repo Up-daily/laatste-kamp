@@ -6,7 +6,7 @@
 //         De spelregels veranderen daarbij niet.
 
 import Phaser from 'phaser';
-import type { WapenNaam } from '../config/wapens';
+import type { VoorwerpNaam } from '../systemen/voorwerpen';
 import type { Kleur } from '../stijl/palet';
 import type { ZombieNaam } from '../config/zombies';
 import type { HuisSoort } from '../systemen/taaksoort';
@@ -67,7 +67,7 @@ export interface HeldBeeld {
 }
 
 /** Wat de held kan vasthouden (en wat er in een vakje kan staan). Sinds 0.30.0 ook zijn lantaarn. */
-export type Voorwerp = WapenNaam | 'lantaarn' | 'radio';
+export type Voorwerp = VoorwerpNaam;
 
 /** Een vakje met een voorwerp: het vakje onderin (wat de held vasthoudt) en de vakjes in de rij erboven. */
 export interface Vakje {

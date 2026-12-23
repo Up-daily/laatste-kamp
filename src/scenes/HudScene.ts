@@ -22,7 +22,8 @@ import { tekenPistool } from '../uiterlijk/vormen';
 import { icoon, type IcoonNaam } from '../uiterlijk/iconen';
 import { isErEenNieuweVersie, laadNieuweVersie, versie, versieDatum } from '../systemen/versie';
 import { zeldzaamheden, type WapenNaam, type Zeldzaamheid } from '../config/wapens';
-import { eigenschappen, trede, VERZAMELING, type Eigenschap, type VoorwerpNaam } from '../systemen/voorwerpen';
+import { eigenschappen, trede, VERZAMELING, VOORWERP_NAMEN, type Eigenschap, type Voorwerp, type VoorwerpNaam } from '../systemen/voorwerpen';
+import { gesorteerd, KLEDING, vakVan, VAKKEN, type Kleding } from '../systemen/uitrusting';
 import { verzameling } from '../systemen/verzameling';
 import type { DagVondst } from '../systemen/Taken';
 import { verbeteringen, type Verbetering } from '../systemen/Ervaring';
@@ -57,6 +58,7 @@ import {
   OVERLEVENDEN_WEG,
   OVERLEVENDE_GEVLUCHT,
   GEREEDSCHAP,
+  KEUZE,
   BIJL_BLIJFT,
   DAG_VONDST,
   XP,
@@ -119,7 +121,10 @@ const VUUR_REGEL = 26;
 /** Breedte van de rij dagknoppen (Held, Bouwen, Start de nacht). */
 const DAG_RIJ = 380;
 /** De maat van het verzamelmenu (sinds 0.30.0). */
-const VERZAMEL_BORD = { breedte: 330, hoogte: 540 }; // (sinds 0.31.0 een rij hoger: de radio; sinds 0.37.0 de zombies)
+/** Het verzamelmenu: per voorwerp een rij (sinds 0.41.0 twaalf voorwerpen, dus kleinere rijen), dan de zombies. */
+const VERZAMEL_RIJ = 42;
+const VERZAMEL_VAK = 34;
+const VERZAMEL_BORD = { breedte: 330, hoogte: 116 + VERZAMELING.length * VERZAMEL_RIJ + 150 };
 /** De kaart van een zombiesoort (sinds 0.37.0): maat zonder schalen. */
 const ZOMBIE_KAART = { breedte: 290, hoogte: 384 };
 /** Nooit meer munten tegelijk in de lucht naar de teller; de rest telt meteen. */
@@ -245,7 +250,11 @@ export class HudScene extends Phaser.Scene {
   private vakje!: Vakje;
   private vakjeKogels: Phaser.GameObjects.Text | null = null;
   /** Wat het vakje nu laat zien (om alleen bij een verandering bij te werken). */
-  private vakjeGetoond: WapenNaam | null = null;
+  private vakjeGetoond: VoorwerpNaam | null = null;
+  /** Het bord "Uitrusting" en de keuze bij een betere vondst (sinds 0.41.0). */
+  private uitrustBord: Phaser.GameObjects.Container | null = null;
+  private uitrustPagina = 0;
+  private keuzeBord: Phaser.GameObjects.Container | null = null;
   /** De zeldzaamheid die het vakje nu laat zien (sinds 0.30.0: een streepje in die kleur). */
   private vakjeZeld: Zeldzaamheid | null = null;
   /** Het kleine vakje met de lantaarn, links van het grote (sinds 0.30.0; alleen als hij er een heeft). */
@@ -412,6 +421,7 @@ export class HudScene extends Phaser.Scene {
       [BUIT, this.toonBuit],
       [XP, this.toonXp],
       [GEREEDSCHAP, this.ietsGevonden],
+      [KEUZE, this.keuzeGevonden],
       [BIJL_BLIJFT, this.bijlBlijft],
       [DAG_VONDST, this.toonDagVondst],
       [ALARM, this.alarmGegaan],
@@ -479,7 +489,7 @@ export class HudScene extends Phaser.Scene {
     if (this.bouwStand && isGebouw(this.bouwStand.modus)) this.toonOpslag();
     if (this.bouwStand?.muurVuil) this.werkMuurBij();
     // Zuinig: staat het spel stil (pauze, een bord, game over), dan rustig aan (weinig beelden per seconde).
-    zetRust(this.gepauzeerd || this.heldBord !== null || this.bouwBord !== null || this.afbreekBord !== null || this.aanstelBord !== null || this.mensBord !== null || this.wapenkamerBord !== null || this.mastBord !== null || this.startBord !== null || this.spel.isOver);
+    zetRust(this.gepauzeerd || this.heldBord !== null || this.bouwBord !== null || this.afbreekBord !== null || this.aanstelBord !== null || this.mensBord !== null || this.uitrustBord !== null || this.wapenkamerBord !== null || this.mastBord !== null || this.startBord !== null || this.spel.isOver);
     this.werkAftellingBij();
 
     // De joystick werkt niet als de telefoon dwars is, bij game over, bij pauze,
@@ -757,7 +767,7 @@ export class HudScene extends Phaser.Scene {
       if (nu - this.vorigeVakTik <= instellingen.vakjes.dubbelTik) {
         this.vorigeVakTik = -1e9;
         const h = this.spel.held;
-        this.toonKaart(h.gekozen, h.zeld[h.gekozen]);
+        this.toonKaart(this.wapenPlaatje(h.gekozen), h.zeld[h.gekozen]);
       } else this.vorigeVakTik = nu;
       return;
     }
@@ -800,7 +810,7 @@ export class HudScene extends Phaser.Scene {
       const x = k * stap;
       const getal = naam === 'pistool' ? this.tekst(String(this.spel.held.kogels), letters.stencil, 12, this.spel.held.kogels > 0 ? palet.oudPapier.hex : palet.roest.hex).setShadow(1, 1, palet.nachtzwart.hex, 0, false, true) : null;
       const vakje = uiterlijk.vakje(this, maat, getal);
-      vakje.zetInhoud(naam, false);
+      vakje.zetInhoud(this.wapenPlaatje(naam), false);
       vakje.beeld.setPosition(x, 0);
       delen.push(vakje.beeld);
       return { naam, vakje, x };
@@ -858,10 +868,12 @@ export class HudScene extends Phaser.Scene {
       this.lantaarnVak.beeld.setVisible(lantaarn !== null);
       if (lantaarn) this.lantaarnVak.zetZeldKleur(zeldzaamheidKleur[lantaarn].getal);
     }
-    if (gekozen === this.vakjeGetoond) return;
+    // (Het pistoolvak toont sinds 0.41.0 een sniper als hij die heeft.)
+    const plaatje = this.wapenPlaatje(gekozen);
+    if (plaatje === this.vakjeGetoond) return;
     const eerste = this.vakjeGetoond === null;
-    this.vakjeGetoond = gekozen;
-    this.vakje.zetInhoud(gekozen, !eerste);
+    this.vakjeGetoond = plaatje;
+    this.vakje.zetInhoud(plaatje, !eerste);
   }
 
   /**
@@ -872,17 +884,19 @@ export class HudScene extends Phaser.Scene {
   private ietsGevonden(naam: VoorwerpNaam, inHanden = true, zeld: Zeldzaamheid = 'gewoon', nieuw = false): void {
     const toon = () => {
       if (naam === 'bijl' && inHanden) this.toonMelding(teksten.bijlGevonden);
-      const doel = !inHanden ? null : naam === 'lantaarn' ? this.lantaarnVak : this.vakje;
+      // (Sinds 0.41.0 vliegen alleen wapens naar het wapenvakje en de lantaarn naar zijn vakje; de rest vervaagt.)
+      const naarWapen = naam === 'pistool' || naam === 'sniper' || naam === 'mes' || naam === 'bijl';
+      const doel = !inHanden ? null : naam === 'lantaarn' ? this.lantaarnVak : naarWapen ? this.vakje : null;
       this.toonVondst(naam, zeld, doel, { nieuw });
     };
     // Staat er al een vondst groot in beeld, dan wacht deze tot die weg is (sinds 0.30.0).
-    if (this.vondst?.echt) this.vondstRij.push(toon);
+    if (this.vondst?.echt || this.keuzeBord) this.vondstRij.push(toon);
     else toon();
   }
 
   /** De volgende vondst uit de rij (als die er is). */
   private volgendeVondst(): void {
-    if (this.vondst?.echt) return;
+    if (this.vondst?.echt || this.keuzeBord) return;
     this.vondstRij.shift()?.();
   }
 
@@ -1142,6 +1156,11 @@ export class HudScene extends Phaser.Scene {
       if (!this.mastBord.getBounds().contains(w.x, w.y)) this.sluitMastBord();
       return;
     }
+    if (this.uitrustBord) {
+      const w = this.cameras.main.getWorldPoint(p.x, p.y);
+      if (!this.uitrustBord.getBounds().contains(w.x, w.y)) this.sluitUitrustBord();
+      return;
+    }
     if (this.mensBord) {
       // Tik naast het bordje: klaar met typen, of (als je niet typte) dicht.
       if (document.activeElement === this.mensNaam?.veld) this.mensNaam?.veld.blur();
@@ -1195,6 +1214,11 @@ export class HudScene extends Phaser.Scene {
         this.toonMensBord(wie);
         return;
       }
+      // De held of de kist bij de tent (sinds 0.41.0): het bord "Uitrusting".
+      if (this.bijHeldOfKist(plek)) {
+        this.toonUitrustBord();
+        return;
+      }
       // Een tent of hut (sinds 0.38.0): wie erin slapen en hoeveel plek er nog is; bij een tent (niet je eigen tent)
       // ook ombouwen tot houten hut (sinds 0.33.0).
       const tent = this.spel.tenten.bij(plek, instellingen.taken.tikBereik / this.spel.zoom);
@@ -1203,6 +1227,10 @@ export class HudScene extends Phaser.Scene {
     }
     if (wie) {
       ov.kies(ov.gekozen === wie ? null : wie);
+      return;
+    }
+    if (!ov.gekozen && this.bijHeldOfKist(plek)) {
+      this.toonUitrustBord();
       return;
     }
     // 's Nachts, als er niemand gekozen is: ook een tik op een tent of hut toont wie erin slapen (sinds 0.38.0).
@@ -1966,7 +1994,8 @@ export class HudScene extends Phaser.Scene {
     this.joystick.loslaten();
     this.toonBouwLaag();
     const breedte = 290;
-    const hoogte = 214;
+    // (Sinds 0.41.0 een rij hoger: zijn kleding.)
+    const hoogte = 284;
     const boven = -hoogte / 2;
     const leeg = this.tekst('', letters.marker, 10, palet.oudPapier.hex);
     const bord = uiterlijk.bord(this, breedte, hoogte, leeg);
@@ -1986,6 +2015,7 @@ export class HudScene extends Phaser.Scene {
     if ((o.gepland !== undefined || o.geplandKant !== undefined || o.geplandBevel !== undefined) && naar !== this.taakNaam(o, false)) {
       delen.push(this.pasIn(this.tekst(`${t.naSlapen}: ${naar}`, letters.marker, 16, palet.gloed.hex).setOrigin(0.5).setPosition(0, wy + 28), breedte - 40));
     }
+    delen.push(...this.kledingRij(o, boven + 176, breedte));
     delen.push(this.knop(t.sluiten, 140, 46, 18, () => this.sluitMensBord()).setY(boven + hoogte - 38));
     const { breedte: sb, hoogte: sh } = scherm;
     const schaal = Math.min(1, (sb - 16) / breedte, (sh - 40) / hoogte);
@@ -2004,6 +2034,198 @@ export class HudScene extends Phaser.Scene {
     const vb = (breedte - 50) * schaal;
     this.mensNaam.veld.placeholder = t.naam;
     this.mensNaam.toon({ x: sb / 2 - vb / 2, y: y + (boven + 26) * schaal, breedte: vb, hoogte: 44 * schaal }, o.naam);
+  }
+
+  /**
+   * Zijn kleding (sinds 0.41.0): rugtas, hardloopschoenen en bodyarmor. Een tik op iets wat hij draagt: terug naar de
+   * opslag. Een tik op een leeg vakje: hij krijgt het beste dat er in de opslag ligt (licht op als er iets ligt).
+   */
+  private kledingRij(o: Overlevende, y: number, breedte: number): Phaser.GameObjects.GameObject[] {
+    const spel = this.spel;
+    const delen: Phaser.GameObjects.GameObject[] = [];
+    delen.push(this.pasIn(this.tekst(teksten.uitrusting.kleding, letters.marker, 18, palet.oudPapier.hex).setOrigin(0, 0.5).setPosition(-breedte / 2 + 18, y), 86));
+    KLEDING.forEach((k: Kleding, i) => {
+      const z = o.kleding[k];
+      const beste = this.besteInOpslag(k);
+      const vak = this.vakjeMet(z ? { naam: k, zeld: z } : null, k, 46);
+      if (!z) vak.beeld.setAlpha(beste ? 0.55 : 0.2);
+      vak.beeld.setPosition(-breedte / 2 + 140 + i * 58, y).setInteractive({ useHandCursor: true });
+      vak.beeld.on(Phaser.Input.Events.GAMEOBJECT_POINTER_UP, () => {
+        const gelukt = z ? spel.neemKleding(o, k) : beste ? spel.geefKleding(o, beste) : false;
+        if (gelukt) this.toonMensBord(o);
+      });
+      delen.push(vak.beeld);
+    });
+    return delen;
+  }
+
+  /** Het beste voorwerp van deze soort in de opslag (kist en wapenkamers), of null. */
+  private besteInOpslag(naam: VoorwerpNaam): Voorwerp | null {
+    let beste: Voorwerp | null = null;
+    for (const v of this.spel.voorraadVoorwerpen) if (v.naam === naam && (!beste || trede(v.zeld) > trede(beste.zeld))) beste = v;
+    return beste;
+  }
+
+  /** Het plaatje voor een wapenvak: het pistoolvak toont een sniper als hij die heeft (sinds 0.41.0). */
+  private wapenPlaatje(naam: WapenNaam): VoorwerpNaam {
+    return naam === 'pistool' ? this.spel.held.vuurwapenNaam : naam;
+  }
+
+  /** Een vakje met een voorwerp (met de kleur als streepje), of leeg: dan het plaatje van de soort, vaag. */
+  private vakjeMet(v: Voorwerp | null, soort: VoorwerpNaam, maat: number): Vakje {
+    const vak = uiterlijk.vakje(this, maat, null, this.bordSchaal());
+    vak.zetInhoud(v ? v.naam : soort, false);
+    vak.zetGekozen(false);
+    if (v) vak.zetZeldKleur(zeldzaamheidKleur[v.zeld].getal);
+    vak.beeld.setAlpha(v ? 1 : 0.28);
+    return vak;
+  }
+
+  /** Is deze plek (in de wereld) bij de held of bij de kist bij de tent? */
+  private bijHeldOfKist(plek: { x: number; y: number }): boolean {
+    const r = instellingen.overlevenden.tikBereik / this.spel.zoom;
+    const { held, kist } = this.spel;
+    return Math.hypot(plek.x - held.x, plek.y - held.y) <= r || Math.hypot(plek.x - kist.x, plek.y - kist.y) <= r;
+  }
+
+  /**
+   * Het bord "Uitrusting" (sinds 0.41.0, deel B): bovenaan de vaste vakjes van de held, daaronder alles in de kist en de
+   * wapenkamers. Een tik op iets in de opslag: aandoen (wat hij had, gaat naar de opslag). Een tik op een vakje: uitdoen
+   * (het vuurwapen en het mes houdt hij altijd; daar zie je de kaart). Een radio of schep: de kaart.
+   */
+  toonUitrustBord(): void {
+    this.uitrustBord?.destroy();
+    this.uitrustBord = null;
+    const spel = this.spel;
+    const held = spel.held;
+    const t = teksten.uitrusting;
+    this.joystick.loslaten();
+    this.toonBouwLaag();
+    const breedte = 330;
+    const hoogte = 530;
+    const boven = -hoogte / 2;
+    const kop = this.tekst(t.kop, letters.marker, 28, palet.gloed.hex).setShadow(1, 2, palet.nachtzwart.hex, 0, false, true);
+    const bord = uiterlijk.bord(this, breedte, hoogte, kop);
+    kop.setY(boven + 34);
+    const delen: Phaser.GameObjects.GameObject[] = [bord];
+    const opnieuw = () => this.toonUitrustBord();
+    const OP = Phaser.Input.Events.GAMEOBJECT_POINTER_UP;
+    VAKKEN.forEach((vak, i) => {
+      const x = ((i % 3) - 1) * 96;
+      const y = boven + 92 + Math.floor(i / 3) * 70;
+      const v = held.voorwerpIn(vak);
+      const soort: VoorwerpNaam = vak === 'vuurwapen' ? 'pistool' : vak;
+      const vk = this.vakjeMet(v, soort, 50);
+      vk.beeld.setPosition(x, y).setInteractive({ useHandCursor: true });
+      vk.beeld.on(OP, () => {
+        if (!v) return;
+        if (vak === 'vuurwapen' || vak === 'mes') this.toonKaart(v.naam, v.zeld, 99.5);
+        else if (spel.legAf(vak)) opnieuw();
+      });
+      delen.push(vk.beeld);
+      delen.push(this.pasIn(this.tekst(teksten.wapens[v ? v.naam : soort], letters.typemachine, 12, palet.oudPapier.hex).setOrigin(0.5).setPosition(x, y + 34).setAlpha(v ? 1 : 0.5), 90));
+    });
+    // De opslag: per pagina 18 (6 breed, 3 hoog).
+    const lijst = gesorteerd(spel.voorraadVoorwerpen, VOORWERP_NAMEN);
+    const perPagina = 18;
+    const paginas = Math.max(1, Math.ceil(lijst.length / perPagina));
+    this.uitrustPagina = Math.min(this.uitrustPagina, paginas - 1);
+    const oy = boven + 92 + 3 * 70 + 6;
+    delen.push(this.pasIn(this.tekst(`${t.opslag} (${lijst.length})`, letters.marker, 18, palet.gloed.hex).setOrigin(0.5).setPosition(0, oy), breedte - 40));
+    if (lijst.length === 0) delen.push(this.tekst(t.leeg, letters.typemachine, 15, palet.oudPapier.hex).setOrigin(0.5).setPosition(0, oy + 60).setAlpha(0.6));
+    lijst.slice(this.uitrustPagina * perPagina, (this.uitrustPagina + 1) * perPagina).forEach((v, i) => {
+      const x = ((i % 6) - 2.5) * 48;
+      const y = oy + 38 + Math.floor(i / 6) * 48;
+      const vk = this.vakjeMet(v, v.naam, 40);
+      vk.beeld.setPosition(x, y).setInteractive({ useHandCursor: true });
+      vk.beeld.on(OP, () => {
+        if (vakVan(v.naam) && spel.rustUit(v)) opnieuw();
+        else this.toonKaart(v.naam, v.zeld, 99.5);
+      });
+      delen.push(vk.beeld);
+    });
+    const knopY = hoogte / 2 - 38;
+    delen.push(this.knop(t.sluiten, 130, 46, 18, () => this.sluitUitrustBord()).setY(knopY));
+    if (paginas > 1) {
+      const vorige = this.knop('<', 48, 46, 20, () => {
+        this.uitrustPagina = (this.uitrustPagina + paginas - 1) % paginas;
+        opnieuw();
+      }).setPosition(-118, knopY);
+      const volgende = this.knop('>', 48, 46, 20, () => {
+        this.uitrustPagina = (this.uitrustPagina + 1) % paginas;
+        opnieuw();
+      }).setPosition(118, knopY);
+      delen.push(vorige, volgende);
+    }
+    const { breedte: sb, hoogte: sh } = scherm;
+    const schaal = Math.min(1, (sb - 16) / breedte, (sh - scherm.veiligBoven - scherm.veiligOnder - 24) / hoogte);
+    this.uitrustBord = this.add.container(sb / 2, scherm.veiligBoven + 12 + (hoogte / 2) * schaal, delen).setDepth(99).setScale(schaal);
+  }
+
+  private sluitUitrustBord(): void {
+    if (!this.uitrustBord) return;
+    this.uitrustBord.destroy();
+    this.uitrustBord = null;
+    if (!this.bouwBord && !this.afbreekBord && !this.aanstelBord && !this.mensBord) this.bouwLaag?.setVisible(false);
+  }
+
+  /** Iets beters gevonden (sinds 0.41.0): de keuze "Uitrusten" of "Naar de opslag" (na de vondsten die al wachten). */
+  private keuzeGevonden(v: Voorwerp, nieuw = false): void {
+    const toon = () => this.toonKeuze(v, nieuw);
+    if (this.vondst?.echt || this.keuzeBord) this.vondstRij.push(toon);
+    else toon();
+  }
+
+  /**
+   * Het keuzebordje: het voorwerp met zijn gloed en kaart, wat de held nu heeft, en twee knoppen. Het ligt al in de
+   * opslag; "Uitrusten" doet het aan (het oude gaat naar de opslag), "Naar de opslag" laat het daar. Het spel loopt door.
+   */
+  private toonKeuze(v: Voorwerp, nieuw: boolean): void {
+    const vak = vakVan(v.naam);
+    if (!vak || this.spel.isOver) {
+      this.time.delayedCall(100, () => this.volgendeVondst());
+      return;
+    }
+    geluid.speel(`vondst_${v.zeld}`);
+    const t = teksten.uitrusting;
+    const breedte = 300;
+    const hoogte = 360;
+    const boven = -hoogte / 2;
+    const kop = this.tekst(teksten.wapens[v.naam], letters.marker, 26, palet.oudPapier.hex).setShadow(1, 2, palet.nachtzwart.hex, 0, false, true);
+    const bord = uiterlijk.bord(this, breedte, hoogte, kop);
+    kop.setY(boven + 34);
+    const kleur = zeldzaamheidKleur[v.zeld];
+    const gloed = uiterlijk.vondstGloed(this, kleur, 120).setPosition(0, boven + 106);
+    const groot = this.vakjeMet(v, v.naam, 70);
+    groot.beeld.setPosition(0, boven + 106);
+    const delen: Phaser.GameObjects.GameObject[] = [bord, gloed, groot.beeld];
+    if (nieuw) delen.push(this.tekst(teksten.kaart.nieuw, letters.stencil, 18, palet.gloed.hex).setOrigin(0.5).setPosition(56, boven + 70).setAngle(-14).setStroke(palet.nachtzwart.hex, 5));
+    delen.push(this.maakKaartRegels(v.naam, v.zeld).setY(boven + 150));
+    const oud = this.spel.held.voorwerpIn(vak);
+    if (oud) {
+      const ny = hoogte / 2 - 104;
+      delen.push(this.tekst(`${t.nu}:`, letters.marker, 18, palet.oudPapier.hex).setOrigin(1, 0.5).setPosition(-24, ny));
+      delen.push(this.vakjeMet(oud, oud.naam, 40).beeld.setPosition(6, ny));
+      delen.push(this.pasIn(this.tekst(teksten.wapens[oud.naam], letters.typemachine, 13, palet.oudPapier.hex).setOrigin(0, 0.5).setPosition(32, ny), 100));
+    }
+    const sluit = () => {
+      if (this.keuzeBord !== c) return;
+      c.destroy();
+      this.keuzeBord = null;
+      if (this.vondstRij.length > 0) this.time.delayedCall(250, () => this.volgendeVondst());
+    };
+    const knopY = hoogte / 2 - 40;
+    delen.push(
+      this.knop(t.uitrusten, 128, 46, 17, () => {
+        this.spel.rustUit(v);
+        sluit();
+      }).setPosition(-68, knopY),
+    );
+    delen.push(this.knop(t.naarOpslag, 128, 46, 15, sluit).setPosition(68, knopY));
+    const { breedte: sb, hoogte: sh } = scherm;
+    const schaal = Math.min(1, (sb - 16) / breedte, (sh - 40) / hoogte) * 0.92;
+    const c = this.add.container(sb / 2, scherm.veiligBoven + 12 + (hoogte / 2) * schaal, delen).setDepth(61).setScale(schaal);
+    this.keuzeBord = c;
   }
 
   /** De naam uit het tekstvak bewaren (leeg: hij houdt zijn oude naam). */
@@ -2285,7 +2507,7 @@ export class HudScene extends Phaser.Scene {
       const mastKan = kanMastBouwen({
         bijl,
         mastStaat: !!bouw.omroepmast,
-        radios: this.spel.held.radiosMee + bouw.inWapenkamers('radios'),
+        radios: this.spel.radiosBeschikbaar,
         schroot: this.spel.schroot,
         direct: bouw.directBouwen,
       });
@@ -2898,14 +3120,14 @@ export class HudScene extends Phaser.Scene {
     const { gevonden, totaal } = verzameling.aantal;
     const teller = this.tekst(t.teller(gevonden, totaal), letters.stencil, 16, palet.oudPapier.hex).setOrigin(0.5).setY(boven + 64);
     const delen: Phaser.GameObjects.GameObject[] = [bord, teller];
-    const maat = 40;
+    const maat = VERZAMEL_VAK;
     const stap = 46;
     const eersteX = -48;
     const kleuren = this.add.graphics();
     zeldzaamheden.forEach((z, k) => kleuren.fillStyle(zeldzaamheidKleur[z].getal, 0.95).fillRect(eersteX + k * stap - maat / 2 + 4, boven + 84, maat - 8, 4));
     delen.push(kleuren);
     VERZAMELING.forEach((rij, r) => {
-      const y = boven + 116 + r * 58;
+      const y = boven + 112 + r * VERZAMEL_RIJ;
       const naam = this.tekst(teksten.wapens[rij.naam], letters.typemachine, 15, palet.oudPapier.hex).setOrigin(0, 0.5).setPosition(-breedte / 2 + 16, y);
       delen.push(this.pasIn(naam, 72));
       for (const z of rij.zeldzaamheden) {
@@ -2926,7 +3148,7 @@ export class HudScene extends Phaser.Scene {
       }
     });
     // De zombiesoorten (sinds 0.37.0): een kaart per soort, vrij na de eerste keer dat je er een versloeg.
-    const zy = boven + 116 + VERZAMELING.length * 58;
+    const zy = boven + 116 + VERZAMELING.length * VERZAMEL_RIJ;
     delen.push(this.tekst(t.zombies, letters.marker, 18, palet.gloed.hex).setOrigin(0.5).setPosition(0, zy - 12));
     const slot = 52;
     ZOMBIE_NAMEN.forEach((soort, i) => {
@@ -3680,6 +3902,9 @@ export class HudScene extends Phaser.Scene {
     this.laatVakjeLos();
     this.sluitTestmenu();
     this.sluitHeldBord();
+    this.sluitUitrustBord();
+    this.keuzeBord?.destroy();
+    this.keuzeBord = null;
     this.sluitBouwen();
     this.verberg(this.dagKnoppen);
     this.joystick.loslaten();
@@ -3710,6 +3935,8 @@ export class HudScene extends Phaser.Scene {
     // Vondsten van het vorige spel niet meer tonen (sinds 0.30.0).
     this.vondstRij.length = 0;
     this.vondst?.weg(true, true);
+    this.keuzeBord?.destroy();
+    this.keuzeBord = null;
   }
 
   private bordSchaal(): number {
@@ -3917,6 +4144,11 @@ export class HudScene extends Phaser.Scene {
         enDicht(t.geefPistool, () => this.spel.geefPistool()),
         enDicht(t.geefLantaarn, () => this.spel.geefLantaarn()),
         enDicht(t.geefRadio, () => this.spel.geefRadio()),
+        // Sinds 0.41.0: van elk voorwerp één (willekeurige kleur) in kist of wapenkamer, en het bord "Uitrusting".
+        enDicht(t.geefVoorwerpen, () => {
+          this.spel.geefVoorwerpen();
+          this.toonUitrustBord();
+        }),
       ],
       kamp: () => [
         enDicht(t.ommuring, () => this.spel.ommuringRondVuur()),

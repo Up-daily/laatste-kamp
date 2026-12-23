@@ -10,6 +10,19 @@ export interface Nieuws {
 
 export const nieuws: readonly Nieuws[] = [
   {
+    versie: '0.41.0',
+    nl: [
+      'Nieuw: vaste vakjes voor je uitrusting. Tik op de held of op de kist bij je tent om te wisselen.',
+      'Alles wat je vindt, bewaar je: iets beters kun je meteen uitrusten, de rest gaat naar de kist of de wapenkamer.',
+      'Nieuwe voorwerpen: sniper, demper, hamer, rugtas, hardloopschoenen, bodyarmor en schep. Overlevenden pakken zelf gereedschap en kun je kleding geven.',
+    ],
+    en: [
+      'New: fixed slots for your gear. Tap the hero or the chest by your tent to swap.',
+      'You keep everything you find: equip something better right away, the rest goes to the chest or the armory.',
+      'New items: sniper, silencer, hammer, backpack, running shoes, body armor and shovel. Survivors fetch their own tools, and you can give them gear.',
+    ],
+  },
+  {
     versie: '0.40.0',
     nl: [
       'Nieuw: een knop voor 2x snelheid naast de pauzeknop, en "Laat vallen" om neer te leggen wat je draagt.',

@@ -79,6 +79,7 @@ describe('schroot in het spel', () => {
     s.lantaarnGehad = true;
     s.bijlGehad = true;
     s.tweedeBijl = true;
+    s.hamerGehad = true;
     const buit: Ding[] = [];
     s.events.on(BUIT, (...a: Ding[]) => buit.push(a));
     s.lichamen.leg(s.held.x + 10, s.held.y, 0, 'loper', 3, 0, 0);
@@ -159,7 +160,7 @@ describe('de omroepmast bouwen', () => {
     expect(s.bouw.inWapenkamers('radios')).toBe(1);
   });
 
-  test('weghalen zonder wapenkamer: de radio gaat naar de held', async () => {
+  test('weghalen zonder wapenkamer: de radio gaat naar de kist bij de tent (sinds 0.41.0; eerst naar de held)', async () => {
     const t = await startSpel();
     t.dag(4);
     const s = t.binnen;
@@ -167,7 +168,9 @@ describe('de omroepmast bouwen', () => {
     s.schroot = mast.schroot;
     const b = zetMast(t);
     s.bouw.weg(b);
-    expect(s.held.radiosMee).toBe(1);
+    expect(s.held.radiosMee).toBe(0);
+    expect(s.kist.voorwerpen).toEqual([{ naam: 'radio', zeld: 'gewoon' }]);
+    expect(s.radiosBeschikbaar).toBe(1);
     expect(s.schroot).toBe(mast.schroot);
   });
 
@@ -338,7 +341,7 @@ describe('opslaan', () => {
     expect(b2.schroot).toBe(mast.schroot);
     s2.bouw.weg(b2);
     expect(s2.schroot).toBe(mast.schroot);
-    expect(s2.held.radiosMee).toBe(1);
+    expect(s2.radiosBeschikbaar).toBe(1);
   });
 
   test('een oud spel (zonder schroot en alarm) laadt gewoon', async () => {

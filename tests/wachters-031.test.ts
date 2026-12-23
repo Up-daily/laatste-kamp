@@ -77,11 +77,16 @@ describe('de regels van het uitkijken (los van het spel)', () => {
     expect(gezien(0, 0, [], lichten)).toBe(false);
   });
 
-  test('de radio: zeldzaam, zonder getallen op de kaart, en een kaart in het verzamelmenu', () => {
-    expect(RADIO_ZELD).toBe('zeldzaam');
+  test('de radio: altijd wit (sinds 0.41.0; was blauw), zonder getallen op de kaart, en een kaart in het verzamelmenu', () => {
+    expect(RADIO_ZELD).toBe('gewoon');
     expect(eigenschappen('radio', RADIO_ZELD)).toEqual([]);
     expect(verzameling.heeft('radio', RADIO_ZELD)).toBe(false);
-    expect(instellingen.radio.kans).toBeLessThan(instellingen.looten.pistoolKans);
+    expect(instellingen.vondsten.kansen.radio[0]).toBeLessThan(instellingen.vondsten.kansen.pistool[0]);
+    // Een oude blauwe radiokaart wordt de witte.
+    verzameling.wisVoorTest();
+    window.localStorage.setItem('laatste-kamp.verzameling', JSON.stringify(['radio:zeldzaam']));
+    expect(verzameling.heeft('radio', 'gewoon')).toBe(true);
+    verzameling.wisVoorTest();
   });
 });
 
@@ -222,13 +227,13 @@ describe('uitkijken en melden', () => {
 });
 
 describe('de radio', () => {
-  test('zeldzame buit vanaf nacht 3; de held neemt hem mee voor de wapenkamer', async () => {
+  test('buit vanaf nacht 3; gevonden gaat hij meteen in de wapenkamer (sinds 0.41.0)', async () => {
     const t = await startSpel();
     t.dag(3);
     const s = t.binnen;
     s.extraZombies(1, true);
     const z = s.zombies.lijst.find((x: Ding) => x.actief);
-    const kans = vi.spyOn(Math, 'random').mockReturnValue(instellingen.radio.kans / 2);
+    const kans = vi.spyOn(Math, 'random').mockReturnValue(instellingen.vondsten.kansen.radio[0] / 2);
     s.zombieDood(z, 0);
     kans.mockRestore();
     expect(s.lichamen.lijst.at(-1).radio).toBe(true);
@@ -244,17 +249,14 @@ describe('de radio', () => {
     s.gelootDoor(l);
     expect(l.radio).toBe(false);
     expect(s.lichamen.lijst).not.toContain(l);
-    expect(s.held.radiosMee).toBe(1);
+    expect(s.held.radiosMee).toBe(0);
     expect(vondsten[0]).toEqual(['radio', false, RADIO_ZELD, true]);
     expect(verzameling.heeft('radio', RADIO_ZELD)).toBe(true);
-    s.held.x = wk.x;
-    s.held.y = wk.y + 90;
-    t.stap(5);
-    expect(s.held.radiosMee).toBe(0);
+    expect(wk.radios).toBe(1);
     expect(s.bouw.inWapenkamers('radios')).toBe(1);
   });
 
-  test('zonder wapenkamer neemt de held er één mee (sinds 0.38.0, voor een wachter); een tweede blijft liggen', async () => {
+  test('zonder wapenkamer gaan radio\'s naar de kist bij de tent (sinds 0.41.0); er blijft niets liggen', async () => {
     const t = await startSpel();
     t.dag(3);
     const s = t.binnen;
@@ -265,16 +267,18 @@ describe('de radio', () => {
     een.radio = true;
     s.gelootDoor(een);
     expect(een.radio).toBe(false);
-    expect(s.held.radiosMee).toBe(instellingen.radio.heldDraagt);
-    expect(blijft).toEqual([]);
     s.lichamen.leg(s.held.x + 10, s.held.y, 0, 'loper', 0, 0, 0);
     const l = s.lichamen.lijst.at(-1);
     l.radio = true;
     s.gelootDoor(l);
-    expect(l.radio).toBe(true);
-    expect(s.lichamen.lijst).toContain(l);
-    expect(s.held.radiosMee).toBe(instellingen.radio.heldDraagt);
-    expect(blijft).toEqual(['radio']);
+    expect(l.radio).toBe(false);
+    expect(s.lichamen.lijst).not.toContain(l);
+    expect(s.kist.voorwerpen).toEqual([
+      { naam: 'radio', zeld: 'gewoon' },
+      { naam: 'radio', zeld: 'gewoon' },
+    ]);
+    expect(s.radiosBeschikbaar).toBe(2);
+    expect(blijft).toEqual([]);
   });
 
   test('een looter brengt een radio naar de wapenkamer, en hij staat in het dagoverzicht', async () => {

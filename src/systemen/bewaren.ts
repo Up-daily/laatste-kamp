@@ -58,6 +58,8 @@ export interface BewaardStuk {
   pistolen?: number;
   /** Radio's in een wapenkamer (sinds 0.31.0); in de omroepmast de radio die erin zit (sinds 0.32.0). */
   radios?: number;
+  /** Sinds 0.41.0: de voorwerpen met hun kleur (dan zijn de tellers hierboven er niet). */
+  voorwerpen?: { naam: string; zeld: string }[];
   /** Het schroot in de omroepmast (sinds 0.32.0). */
   schroot?: number;
   lapVoorraad?: number;
@@ -108,6 +110,8 @@ export interface BewaardeOverlevende {
   steen?: number;
   /** Een wachter met een radio (sinds 0.31.0). */
   radio?: boolean;
+  /** Sinds 0.41.0: de kleur van zijn hakbijl, zijn vuurwapen, zijn hamer en zijn kleding. */
+  uit?: { bijl?: string; wapen?: { naam: string; zeld: string }; hamer?: string; rugtas?: string; schoenen?: string; pantser?: string };
   /** Gewekt door het alarm van de omroepmast (sinds 0.32.0): de dag erna werkt hij langzamer. */
   gewekt?: boolean;
   moe?: boolean;
@@ -140,6 +144,8 @@ export interface BewaardLichaam {
   lantaarn?: string | null;
   /** Sinds 0.31.0: een radio erin (ontbreekt in oudere spellen en als er geen in zit). */
   radio?: boolean;
+  /** Sinds 0.41.0: andere voorwerpen erin. */
+  extra?: { naam: string; zeld: string }[];
 }
 
 /** De hele spelstand. */
@@ -173,6 +179,9 @@ export interface Opgeslagen {
   tweedeBijl: boolean;
   /** Sinds 0.30.0: heeft de held de zekere eerste lantaarn al gevonden? */
   lantaarnGehad?: boolean;
+  /** Sinds 0.41.0: de voorwerpen in de kist bij de tent, en of de zekere eerste hamer al gevonden is. */
+  kist?: { naam: string; zeld: string }[];
+  hamerGehad?: boolean;
   /** Eenmalige meldingen die al getoond zijn. */
   gedaan: string[];
   vuur: number;
@@ -198,6 +207,9 @@ export interface Opgeslagen {
     /** Sinds 0.30.0: de zeldzaamheid van zijn spullen, en zijn lantaarn (ontbreekt in oudere spellen). */
     zeld?: Record<string, string>;
     lantaarn?: string | null;
+    /** Sinds 0.41.0: pistool of sniper, en de andere vakjes (demper, hamer, rugtas, schoenen, pantser). */
+    vuurwapen?: string;
+    uit?: Record<string, string | null>;
   };
   honger: { balk: number; leeg: number };
   ervaring: { xp: number; punten: number; niveau: Record<string, number> };

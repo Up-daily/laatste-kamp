@@ -306,8 +306,6 @@ export const instellingen = {
   },
   /** De radio (sinds 0.31.0): zeldzame buit. Hij gaat naar de wapenkamer; daar pakt een wachter hem. */
   radio: {
-    kans: 0.012, //   kans op een radio per lichaam (zeldzamer dan een pistool: 0,04)
-    vanafNacht: 3, // radio's zitten pas vanaf deze nacht in lichamen
     heldDraagt: 1, // sinds 0.38.0: zoveel radio's neemt de held ook mee zonder plek in een wapenkamer (om aan een wachter te geven)
   },
   /**
@@ -527,9 +525,6 @@ export const instellingen = {
     kogelSpreiding: 0.5,
     muntKans: 0.5, //               kans op munten per lichaam (munten vind je alleen nog door te looten)
     // Gereedschap en wapens als buit (sinds 0.21.0): af en toe zit er een hakbijl of een pistool in een lichaam.
-    bijlKans: 0.03, //              kans op een hakbijl per lichaam (pas vanaf de nacht van held.bijlOpDag)
-    pistoolKans: 0.04, //           kans op een pistool per lichaam
-    pistoolVanafNacht: 2, //        pistolen zitten pas vanaf deze nacht in lichamen
     munten: [1, 2] as const, //     zoveel munten (kleinste, grootste)
   },
 
@@ -547,14 +542,50 @@ export const instellingen = {
   },
 
   /**
+   * Uitrusting (sinds 0.41.0, deel B): wat de voorwerpen doen, per kleur (wit, groen, blauw, paars, oranje), en hoeveel
+   * er in de kist en een wapenkamer past. Vol bestaat niet meer: past het nergens, dan gaat het toch in de kist.
+   */
+  uitrusting: {
+    schoenen: [1.05, 1.08, 1.11, 1.15, 1.2] as const, // hardloopschoenen: zoveel keer zo snel lopen
+    pantser: [10, 15, 20, 30, 40] as const, //         bodyarmor: zoveel extra leven
+    rugtas: [1, 2, 3, 4, 6] as const, //              rugtas: zoveel extra draagplekken (deel C)
+    hamer: [10, 15, 20, 30, 40] as const, //          hamer: zoveel leven herstelt hij per stuk hout of steen (deel D)
+    demperGeluid: 0.2, //  verborgen: met een demper horen zombies het schot pas op dit deel van de afstand (heel dichtbij)
+    demperSchade: 0.9, //  en doet het schot iets minder schade
+    kistMax: 8, //         zoveel voorwerpen passen in de gratis kist bij je tent
+    wapenkamerMax: 24, //  en zoveel in een wapenkamer (de grote versie)
+    kistAfstand: 40, //    zo dicht bij de kist (of de held) tik je om het bord Uitrusting te openen (schermpunten)
+  },
+
+  /**
+   * Wat er in een lichaam zit (sinds 0.41.0, deel B; alles op één plek). Per voorwerp: de kans per lichaam (0.015 =
+   * 1,5%) en vanaf welke nacht. Lappen, munten, kogels, blikjes en schroot staan bij hun eigen onderdeel.
+   */
+  vondsten: {
+    kansen: {
+      pistool: [0.015, 1], bijl: [0.012, 1], mes: [0.01, 1], lantaarn: [0.01, 1], hamer: [0.012, 1],
+      rugtas: [0.01, 2], schoenen: [0.01, 2], pantser: [0.008, 3], radio: [0.012, 3],
+      sniper: [0.005, 5], demper: [0.005, 5],
+      schep: [0.008, 4], // (de schep doet pas iets als er vallen zijn, deel J)
+    },
+    // De kleur bij een vondst (gewichten: wit 55, groen 25, blauw 13, paars 6, oranje 1). Elke schuifNachten nachten
+    // schuift er schuif van wit naar de hogere kleuren (naar verhouding), maar wit blijft minstens minWit.
+    kleur: [55, 25, 13, 6, 1] as const,
+    schuifNachten: 10,
+    schuif: 5,
+    minWit: 15,
+    kolosKeer: 2, //       een kolos heeft zoveel keer zo veel kans op elk voorwerp
+    baasMinstens: 2, //    een baas heeft altijd één voorwerp, minstens deze kleur (2 = blauw)
+    hamerOpDag: 2, //      het eerste lichaam dat je op deze dag (of later) loot, heeft zeker een witte hamer
+  },
+
+  /**
    * De lantaarn (sinds 0.30.0, K16): buit, van wit tot oranje. De held draagt de beste die hij vond aan zijn riem; die
    * geeft 's nachts licht om hem heen. Een slechtere laat hij liggen.
    */
   lantaarn: {
     licht: [90, 110, 130, 180, 250] as const, // straal van het licht per zeldzaamheid (beeldpunten; het kampvuur is 300)
     zekerOpDag: 3, //    het eerste lichaam dat je op deze dag (of later) loot, heeft zeker een witte lantaarn
-    kans: 0.03, //       daarna: kans op een lantaarn per lichaam
-    vanafNacht: 3, //    lantaarns zitten pas vanaf deze nacht in lichamen
     // Verborgen (besluit 15): zombies komen op een held met een lantaarn af van licht x lokFactor beeldpunten (als dat
     // verder is dan het geluid van zijn wapen), en lopen dan zoveel keer sneller (beide per zeldzaamheid). Een witte
     // lantaarn lokt nauwelijks (108, minder dan het pistool hoort: 170); een oranje van heel ver (550).
