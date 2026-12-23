@@ -47,6 +47,8 @@ export interface LijnStuk {
 /** De vormen van het landschap in beeldpunten (voor het tekenen). */
 export interface LandschapLijnen {
   rivier: LijnStuk[];
+  /** De beken (sinds 0.46.0): smallere stromen. */
+  beken: LijnStuk[][];
   heuvels: LijnStuk[][];
   paden: LijnStuk[][];
   zand: { x: number; y: number; r: number }[];
@@ -257,8 +259,17 @@ function vulVlakken(w: Float32Array, welk: Uint8Array, n: number, vlakken: reado
   }
 }
 
-/** Een eilandje (ellips) uit het water halen: daar is het droog. */
-function haalEilandUit(w: Float32Array, n: number, e: { x: number; y: number; a: number; b: number; hoek: number }): void {
+/** Een ovaal (midden, halve lengte a, halve breedte b, draaihoek). */
+interface OvaalVorm {
+  x: number;
+  y: number;
+  a: number;
+  b: number;
+  hoek: number;
+}
+
+/** Ongeveer de afstand tot de rand van een ovaal (negatief erbinnen), voor elke knoop rond de ovaal. */
+function langsOvaal(n: number, e: OvaalVorm, doe: (k: number, d: number, i: number, j: number) => void): void {
   const c = Math.cos(e.hoek);
   const s = Math.sin(e.hoek);
   const r = Math.max(e.a, e.b);
@@ -276,12 +287,25 @@ function haalEilandUit(w: Float32Array, n: number, e: { x: number; y: number; a:
         const g = Math.hypot(u / (e.a * e.a * kk), v / (e.b * e.b * kk));
         d = (kk - 1) / Math.max(g, 1e-6);
       }
-      // Een grillige rand (geen gladde ovaal).
-      d += gelaagdeRuis(i * STAP, j * STAP, EILAND_RUIS, 131);
-      const k = j * n + i;
-      if (-d > w[k]) w[k] = -d;
+      doe(j * n + i, d, i, j);
     }
   }
+}
+
+/** Een eilandje (ellips) uit het water halen: daar is het droog. */
+function haalEilandUit(w: Float32Array, n: number, e: OvaalVorm): void {
+  langsOvaal(n, e, (k, d, i, j) => {
+    // Een grillige rand (geen gladde ovaal).
+    const dd = d + gelaagdeRuis(i * STAP, j * STAP, EILAND_RUIS, 131);
+    if (-dd > w[k]) w[k] = -dd;
+  });
+}
+
+/** Een meer (sinds 0.46.0): water in een ovaal. De grillige oever komt van de ruis over al het water (voegRuisToe). */
+function vulMeer(w: Float32Array, n: number, e: OvaalVorm): void {
+  langsOvaal(n, e, (k, d) => {
+    if (d < w[k]) w[k] = d;
+  });
 }
 
 /** Ruis erbij (een grillige rand) en dan begrenzen. `factor` per knoop (bijvoorbeeld een rustige doorgang). */
@@ -352,10 +376,13 @@ export class Landschap implements VerschijnVerbod {
     voegRuisToe(bw, n, vormen.ruis.berg, 11, (k) => vormen.plateaus[welk[k]]?.grillig ?? 1);
     this.berg = new Veld(n, STAP, bw);
 
-    // De rivier: een gladde lijn met een breedte, zonder de eilandjes.
+    // Het water: de rivier en de beken (gladde lijnen met een breedte) en de meren (sinds 0.46.0), zonder de eilandjes.
     const rivier = gladdeLijn(vormen.rivier, vak);
+    const beken = vormen.beken.map((b) => gladdeLijn(b, vak));
     const ww = new Float32Array(n * n).fill(GRENS);
     vulLijn(ww, n, rivier);
+    for (const beek of beken) vulLijn(ww, n, beek);
+    for (const [x, y, a, b, hoek] of vormen.meren) vulMeer(ww, n, { x: x * vak, y: y * vak, a: a * vak, b: b * vak, hoek: (hoek * Math.PI) / 180 });
     for (const [x, y, a, b, hoek] of vormen.eilandjes) haalEilandUit(ww, n, { x: x * vak, y: y * vak, a: a * vak, b: b * vak, hoek: (hoek * Math.PI) / 180 });
     voegRuisToe(ww, n, vormen.ruis.rivier, 23);
     this.water = new Veld(n, STAP, ww);
@@ -369,6 +396,7 @@ export class Landschap implements VerschijnVerbod {
 
     this.lijnen = {
       rivier,
+      beken,
       heuvels,
       paden: vormen.paden.map((p) => gladdeLijn(p, vak, 12)),
       zand: vormen.zand.map(([x, y, r]) => ({ x: x * vak, y: y * vak, r: r * vak })),

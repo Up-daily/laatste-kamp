@@ -4,11 +4,13 @@ import { startSpel, type TestSpel } from './spel';
 import { instellingen } from '../src/config/instellingen';
 import { landschap } from '../src/systemen/landschap';
 import { ontleed } from '../src/systemen/bewaren';
+import { KAART_RAND } from '../src/config/kaart';
 
-// De bocht van de rivier rechts van het vuur (kolommen 38 en 39): een brug van links naar rechts eroverheen.
-const GX = 39;
-const GY = 33;
-const OVERKANT = { x: 2800, y: 2112 };
+// De bocht van de rivier rechts van het vuur (kolommen 38 en 39 van de oude kaart, sinds 0.46.0 KAART_RAND vakjes
+// verder: de oude kaart ligt in het midden van de grote): een brug van links naar rechts eroverheen.
+const GX = 39 + KAART_RAND;
+const GY = 33 + KAART_RAND;
+const OVERKANT = { x: 2800 + KAART_RAND * 64, y: 2112 + KAART_RAND * 64 };
 
 function bouwBrug(t: TestSpel) {
   const b = t.binnen.bouw;

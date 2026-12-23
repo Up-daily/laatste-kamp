@@ -161,6 +161,26 @@ function nieuweTutTel(): { gelopen: number; gelooted: number; houtInVuur: number
 }
 
 /** De onthouden zoomstand, of de beginstand als er niets (geldigs) onthouden is. */
+/**
+ * De dichtstbijzijnde plek bij (x, y) waar iemand met straal `straal` kan staan: op land, niet tegen rivier of berg, en
+ * bereikbaar vanaf het kamp (sinds 0.46.0, voor het testmenu). Zoekt in ringen tot 640 ver; null als er niets is.
+ */
+function vrijePlekBij(x: number, y: number, straal: number): { x: number; y: number } | null {
+  const rand = 64;
+  const goed = (px: number, py: number) =>
+    px > rand && py > rand && px < kaartMaat.breedte - rand && py < kaartMaat.hoogte - rand && landschap.bereikbaar(px, py) && !landschap.raaktHard(px, py, straal);
+  if (goed(x, y)) return { x, y };
+  for (let r = 32; r <= 640; r += 32) {
+    for (let i = 0; i < 16; i++) {
+      const hoek = (i / 16) * Math.PI * 2;
+      const px = Math.round(x + Math.cos(hoek) * r);
+      const py = Math.round(y + Math.sin(hoek) * r);
+      if (goed(px, py)) return { x: px, y: py };
+    }
+  }
+  return null;
+}
+
 function onthoudenZoom(): number {
   const { start, kleinste, grootste } = instellingen.camera.zoom;
   const getal = Number.parseFloat(lees(ZOOM_SLEUTEL) ?? '');
@@ -1271,7 +1291,7 @@ export class SpelScene extends Phaser.Scene {
     if (!this.magBouwen || this.bouwt) return false;
     this.bouwt = true;
     this.zoomVoorBouwen = this.zoom;
-    this.zoom = instellingen.bouwen.zoom;
+    this.zoom = this.bouwZoom();
     this.schik();
     const camera = this.cameras.main;
     camera.stopFollow();
@@ -1283,6 +1303,17 @@ export class SpelScene extends Phaser.Scene {
     this.bouw.toonGrens(metGrens);
     this.eersteKeer('bouwstand');
     return true;
+  }
+
+  /**
+   * Zo ver uitgezoomd in de bouwstand: de hele bouwgrens in beeld (op de smalste kant van het scherm), maar niet verder
+   * dan bouwen.kleinsteZoom (sinds 0.46.0: de bouwgrens is groter; past hij dan niet, dan schuif je het beeld).
+   */
+  private bouwZoom(): number {
+    const { zoom, kleinsteZoom, zoomRand } = instellingen.bouwen;
+    const smal = Math.min(scherm.breedte, scherm.hoogte);
+    if (smal < 50) return zoom;
+    return Phaser.Math.Clamp(smal / (this.kamp.bouwgrens * 2 + zoomRand), kleinsteZoom, zoom);
   }
 
   /** De bouwstand uit: weer je eigen zoom, en de camera volgt de held. */
@@ -2819,6 +2850,31 @@ export class SpelScene extends Phaser.Scene {
     if (!wk) return;
     this.bouw.legInWapenkamers('pistolen', 1, undefined, wk, true);
     this.events.emit(GEREEDSCHAP, 'pistool', false);
+  }
+
+  /** Welke verre plek het testmenu de volgende keer kiest (sinds 0.46.0). */
+  private verPlek = 0;
+
+  /**
+   * Testmenu (sinds 0.46.0): de held naar een verre plek op de grote kaart (bij het meer, de vijver, de verre bossen),
+   * elke keer de volgende; de laatste is weer het vuur. Hij komt op de dichtstbijzijnde plek waar hij kan staan.
+   */
+  naarVerPlek(): void {
+    if (this.held.opMuur) return;
+    const vak = instellingen.kaart.vakjeGrootte;
+    const plekken: readonly (readonly [number, number])[] = [
+      [27, 100], // naast het meer (linksonder)
+      [37, 12], //  bij de vijver (boven)
+      [10, 12], //  het verre bos linksboven
+      [12, 108], // het verre bos linksonder
+      [60, 60], //  weer bij het vuur
+    ];
+    const [vx, vy] = plekken[this.verPlek % plekken.length];
+    this.verPlek++;
+    const doel = vrijePlekBij(vx * vak, vy * vak, this.held.straal + 8) ?? { x: this.vuur.x + 60, y: this.vuur.y };
+    this.held.x = doel.x;
+    this.held.y = doel.y;
+    this.cameras.main.centerOn(doel.x, doel.y);
   }
 
   /** Testmenu (sinds 0.26.0): de held naar de oever van de rivier, het dichtst bij het vuur. */

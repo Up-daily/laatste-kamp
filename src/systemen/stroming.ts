@@ -253,6 +253,15 @@ export class Stroming {
     afstand.fill(ONBEREIKBAAR);
     const start = this.vak(this.doel.x, this.doel.y);
     afstand[start] = 0;
+    // Alleen in een vierkant rond het vuur (sinds 0.46.0: de kaart is veel groter, en zombies verschijnen niet zo ver
+    // weg). Wie daarbuiten staat, loopt recht op het vuur af tot hij erin komt.
+    const v = Math.ceil(instellingen.stroming.venster / this.cel);
+    const sx = start % breed;
+    const sy = (start - sx) / breed;
+    const x0 = Math.max(0, sx - v);
+    const y0 = Math.max(0, sy - v);
+    const x1 = Math.min(breed - 1, sx + v);
+    const y1 = Math.min(hoog - 1, sy + v);
     let grootte = 0;
     const duw = (i: number, k: number) => {
       let p = grootte++;
@@ -294,7 +303,7 @@ export class Stroming {
       for (let r = 0; r < 8; r++) {
         const nx = x + DX[r];
         const ny = y + DY[r];
-        if (nx < 0 || ny < 0 || nx >= breed || ny >= hoog) continue;
+        if (nx < x0 || ny < y0 || nx > x1 || ny > y1) continue;
         const j = ny * breed + nx;
         const kj = kost[j];
         if (kj === 1) continue;

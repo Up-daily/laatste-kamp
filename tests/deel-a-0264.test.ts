@@ -6,6 +6,7 @@ import { begin as beginZuinig, inRust, zetRust } from '../src/systemen/zuinig';
 import { vastDeelVan, lijnTotRechthoek, afstandTussen } from '../src/systemen/draai';
 import { startSpel, type TestSpel } from './spel';
 import { maatVan } from '../src/systemen/gebouwMaat';
+import { KAART_RAND } from '../src/config/kaart';
 
 const vak = 64;
 
@@ -182,8 +183,8 @@ describe('deel A van 0.26.4', () => {
     s.overlevendenErbij();
     const o = s.overlevenden.lijst.at(-1);
     expect(o).toBeTruthy();
-    // De overkant van de rivier (zonder brug): er is geen weg.
-    const overkant = { x: 50.5 * vak, y: 32.5 * vak };
+    // De overkant van de rivier (zonder brug): er is geen weg. (Sinds 0.46.0 ligt de oude kaart in het midden.)
+    const overkant = { x: (50.5 + KAART_RAND) * vak, y: (32.5 + KAART_RAND) * vak };
     o.muurDoel = { x: 0, y: 0 };
     const stap = s.overlevenden.langsMuren(o, overkant, 1 / 60);
     expect(stap).toBe(o);

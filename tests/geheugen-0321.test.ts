@@ -2,16 +2,32 @@
 // (het gras en de plukjes) maakten elk een plaatje van 4096 x 4096 (64 MB, en nog eens zoveel in de grafische chip), en
 // daarbovenop kwam het geschilderde landschap. Safari op de iPhone kan één plaatje van hooguit 16,7 miljoen beeldpunten
 // maken, en stopt de pagina als alles samen te veel geheugen kost. Deze tests bewaken die grenzen.
+// Sinds 0.46.0 (de grote kaart) wordt het landschap in stukken rond de camera geschilderd, met hooguit
+// instellingen.landschap.vakken plaatjes tegelijk: ook dat bewaken deze tests.
 import Phaser from 'phaser';
 import { describe, test, expect } from 'vitest';
 import { instellingen } from '../src/config/instellingen';
 import { landschap } from '../src/systemen/landschap';
 import { meetGeheugen, pastOpIphone } from '../src/systemen/geheugen';
-import { bakLandschap, bundelIndeling, gebakkenLandschap, welkeStukken } from '../src/uiterlijk/landschapVerf';
+import { bakLandschap, gebakkenLandschap, LandschapSchilder, maakKleuren, type Vlak } from '../src/uiterlijk/landschapVerf';
 import { startSpel } from './spel';
 
 const { geheugen } = instellingen;
-const RAND = 1;
+
+/** Schilder alles wat in `zicht` nodig is (met ruim de tijd), en geef hoe vaak het nodig was. */
+function schilderTotKlaar(s: LandschapSchilder, houd: Vlak, zicht: Vlak): number {
+  for (let keer = 1; keer < 400; keer++) if (!s.werkBij(houd, zicht, 1000, 1000)) return keer;
+  return 400;
+}
+
+/** Alle stukken die `vlak` raakt. */
+function stukkenIn(s: LandschapSchilder, vlak: Vlak): [number, number][] {
+  const uit: [number, number][] = [];
+  for (let j = Math.floor(vlak.y0 / s.brokMaat); j <= Math.floor(vlak.y1 / s.brokMaat); j++) {
+    for (let i = Math.floor(vlak.x0 / s.brokMaat); i <= Math.floor(vlak.x1 / s.brokMaat); i++) uit.push([i, j]);
+  }
+  return uit;
+}
 
 describe('geheugen: de grenzen van een iPhone', () => {
   test('pastOpIphone: hooguit 4096 breed en hoog, en hooguit 16,7 miljoen beeldpunten', () => {
@@ -21,30 +37,62 @@ describe('geheugen: de grenzen van een iPhone', () => {
     expect(geheugen.maxBeeldpunten).toBeLessThanOrEqual(4096 * 4096);
   });
 
-  test('het geschilderde landschap van de echte kaart: zo scherp als ingesteld, onder zijn grens, elke bundel past', () => {
-    const { totaal } = welkeStukken(landschap);
-    expect(totaal).toBeGreaterThan(0);
-    const indeling = bundelIndeling(totaal, instellingen.landschap.brok, RAND, instellingen.landschap.scherpte);
-    expect(indeling.scherpte).toBe(instellingen.landschap.scherpte);
-    expect(indeling.mb).toBeLessThanOrEqual(geheugen.landschapMB);
-    for (const b of indeling.bundels) expect(pastOpIphone(b.breed, b.hoog)).toBe(true);
-    // Alle stukken hebben een plek (sinds 0.38.0 kan er één plek over zijn: bij een priemgetal past geen rechthoek).
-    const plekken = indeling.bundels.reduce((som, b) => som + (b.breed / indeling.cel) * (b.hoog / indeling.cel), 0);
-    expect(plekken).toBeGreaterThanOrEqual(totaal);
-    expect(plekken).toBeLessThanOrEqual(totaal + 2);
+  test('het geschilderde landschap (in stukken, sinds 0.46.0): hooguit zoveel plaatjes, samen onder de grens, elk past', () => {
+    const s = new LandschapSchilder(landschap, maakKleuren());
+    expect(s.maxVakken).toBe(instellingen.landschap.vakken);
+    expect(pastOpIphone(s.cel, s.cel)).toBe(true);
+    // Ook als alle plaatjes gemaakt zijn, onder de grens voor het landschap.
+    expect(s.maxMb).toBeLessThanOrEqual(geheugen.landschapMB);
+    // Genoeg plaatjes voor alles wat er in de bouwstand (zo ver uitgezoomd als het kan) op een groot scherm te zien is.
+    const breed = 1024 / instellingen.bouwen.kleinsteZoom;
+    const hoog = 1366 / instellingen.bouwen.kleinsteZoom;
+    const nodig = (Math.ceil(breed / s.brokMaat) + 1) * (Math.ceil(hoog / s.brokMaat) + 1);
+    expect(s.maxVakken).toBeGreaterThanOrEqual(Math.min(nodig, 96));
   });
 
-  test('scherper of meer stukken: geen bundel te groot, en te veel geheugen maakt het landschap iets minder scherp', () => {
-    for (const scherpte of [0.5, 1, 1.5, 2, 3]) {
-      for (const stukken of [1, 40, 152, 256, 1000]) {
-        const indeling = bundelIndeling(stukken, instellingen.landschap.brok, RAND, scherpte);
-        for (const b of indeling.bundels) expect(pastOpIphone(b.breed, b.hoog)).toBe(true);
-        expect(indeling.scherpte).toBeLessThanOrEqual(scherpte);
-        expect(indeling.scherpte).toBeGreaterThanOrEqual(Math.min(scherpte, geheugen.minLandschapScherpte));
-        // Onder de grens, tenzij het al zo zacht is als het mag worden.
-        if (indeling.scherpte > geheugen.minLandschapScherpte) expect(indeling.mb).toBeLessThanOrEqual(geheugen.landschapMB);
-      }
+  test('rond de camera: wat in beeld is wordt geschilderd, nooit meer plaatjes dan mag, ver weg komt weer vrij', () => {
+    const s = new LandschapSchilder(landschap, maakKleuren(), 6);
+    // Bij de rivier rechts van het vuur (daar is zeker iets te schilderen): een klein beeld (hooguit 2 x 2 stukken).
+    const b = s.brokMaat;
+    const midden = landschap.breed * landschap.vak * 0.5;
+    const rivierX = (Math.floor((midden + 6 * 64) / b) + 0.25) * b;
+    const zicht: Vlak = { x0: rivierX, y0: midden, x1: rivierX + b * 0.5, y1: midden + b * 0.5 };
+    expect(schilderTotKlaar(s, zicht, zicht)).toBeLessThan(400);
+    let geschilderd = 0;
+    for (const [i, j] of stukkenIn(s, zicht)) {
+      if (!s.heeftIets(i, j)) continue;
+      expect(s.vakVanStuk(i, j)).toBeGreaterThanOrEqual(0);
+      geschilderd++;
     }
+    expect(geschilderd).toBeGreaterThan(0);
+    // Nu ver weg (bij het meer): daar ook alles, en nog steeds hooguit 6 plaatjes.
+    const [mx, my] = [18.4 * 64, 100 * 64];
+    const ver: Vlak = { x0: mx, y0: my, x1: mx + b * 0.5, y1: my + b * 0.5 };
+    for (let rondje = 0; rondje < 3; rondje++) {
+      expect(schilderTotKlaar(s, ver, ver)).toBeLessThan(400);
+      expect(schilderTotKlaar(s, zicht, zicht)).toBeLessThan(400);
+    }
+    expect(schilderTotKlaar(s, ver, ver)).toBeLessThan(400);
+    expect(s.doeken.length).toBeLessThanOrEqual(6);
+    for (const [i, j] of stukkenIn(s, ver)) if (s.heeftIets(i, j)) expect(s.vakVanStuk(i, j)).toBeGreaterThanOrEqual(0);
+    // Elk plaatje heeft hooguit één stuk, en elk stuk hooguit één plaatje.
+    const stukken = s.stukVan.filter((x) => x >= 0);
+    expect(new Set(stukken).size).toBe(stukken.length);
+  });
+
+  test('bijschilderen blijft binnen zijn tijd (een paar ms per beeld), ook als er veel te doen is', () => {
+    const s = new LandschapSchilder(landschap, maakKleuren(), 20);
+    const midden = landschap.breed * landschap.vak * 0.5;
+    const zicht: Vlak = { x0: midden, y0: midden - 600, x1: midden + 700, y1: midden + 600 };
+    let max = 0;
+    for (let keer = 0; keer < 30; keer++) {
+      const begin = performance.now();
+      s.werkBij(zicht, zicht, 2, 7);
+      max = Math.max(max, performance.now() - begin);
+    }
+    // In de test is alles trager (geen echte browser): ruim, maar een heel stuk (vele ms) in één keer mag niet.
+    expect(max).toBeLessThan(40);
+    expect(s.geschilderd).toBeGreaterThan(0);
   });
 
   test('het hele spel met het geschilderde landschap: geen plaatje te groot, alles samen onder de grens', async () => {

@@ -3,21 +3,25 @@
 import { describe, expect, it } from 'vitest';
 import { startSpel } from './spel';
 import { landschap, RIVIER } from '../src/systemen/landschap';
-import { landschapVormen } from '../src/config/kaart';
+import { landschapVormen, KAART_RAND } from '../src/config/kaart';
 import { instellingen } from '../src/config/instellingen';
 
 const vak = 64;
+/** Sinds 0.46.0 ligt de oude kaart in het midden van de grote: alle plekken van de oude kaart zoveel verder. */
+const D = KAART_RAND * vak;
+/** Het vuur (het midden van de kaart). */
+const VUUR = 2048 + D;
 
 /** De linkeroever van de rivier op hoogte y: het eerste water vanaf het vuur naar rechts. */
 function linkerOever(y: number): number {
-  for (let x = 2048; x < 4000; x += 0.5) if (landschap.op(x, y) === RIVIER) return x;
+  for (let x = VUUR; x < 4000 + D; x += 0.5) if (landschap.op(x, y) === RIVIER) return x;
   return Number.NaN;
 }
 
 describe('Landschap met vloeiende vormen', () => {
   it('de randen volgen het raster niet: de oever ligt overal anders, niet op de lijnen tussen de vakjes', () => {
     const oevers: number[] = [];
-    for (let y = 600; y < 3500; y += 23) oevers.push(linkerOever(y));
+    for (let y = 600 + D; y < 3500 + D; y += 23) oevers.push(linkerOever(y));
     expect(oevers.every((x) => Number.isFinite(x))).toBe(true);
     // Veel verschillende plekken (geen rechte stukken van een vakje lang)...
     const verschillend = new Set(oevers.map((x) => Math.round(x / 2)));
@@ -28,8 +32,8 @@ describe('Landschap met vloeiende vormen', () => {
     // Ook een bergrand: langs een rij is de overgang van gras naar berg niet op een vakjesgrens.
     let bergRanden = 0;
     let opGrens = 0;
-    for (let y = 1700; y < 2300; y += 17) {
-      for (let x = 1100; x < 1700; x += 1) {
+    for (let y = 1700 + D; y < 2300 + D; y += 17) {
+      for (let x = 1100 + D; x < 1700 + D; x += 1) {
         if (landschap.berg.waarde(x, y) < 0 && landschap.berg.waarde(x - 1, y) >= 0) {
           bergRanden++;
           if (Math.min(x % vak, vak - (x % vak)) < 2) opGrens++;
@@ -55,8 +59,8 @@ describe('Landschap met vloeiende vormen', () => {
       }
     }
     // Aan beide kanten van de doorgang is het berg (het is echt een doorgang, geen open vlakte).
-    expect(landschap.hard(22 * vak, 36.2 * vak)).toBe(true);
-    expect(landschap.hard(22 * vak, 39.8 * vak)).toBe(true);
+    expect(landschap.hard((22 + KAART_RAND) * vak, (36.2 + KAART_RAND) * vak)).toBe(true);
+    expect(landschap.hard((22 + KAART_RAND) * vak, (39.8 + KAART_RAND) * vak)).toBe(true);
   });
 
   it('het eilandje in de rivier is droog, maar zonder brug niet te bereiken', () => {
@@ -77,13 +81,13 @@ describe('Landschap met vloeiende vormen', () => {
     const s: any = t.binnen;
     // Een open plek rond het vuur zonder berg of rivier (de rivier komt pas aan de rand van de bouwgrens, zodat je
     // een muur tegen het water kunt zetten).
-    for (let y = 2048 - 360; y <= 2048 + 360; y += 16) {
-      for (let x = 2048 - 360; x <= 2048 + 360; x += 16) {
-        if (Math.hypot(x - 2048, y - 2048) <= 360) expect(landschap.hard(x, y)).toBe(false);
+    for (let y = VUUR - 360; y <= VUUR + 360; y += 16) {
+      for (let x = VUUR - 360; x <= VUUR + 360; x += 16) {
+        if (Math.hypot(x - VUUR, y - VUUR) <= 360) expect(landschap.hard(x, y)).toBe(false);
       }
     }
     // Bos binnen een kleine 10 vakjes van het vuur.
-    const dichtst = Math.min(...s.bos.bomen.map((b: any) => Math.hypot(b.x - 2048, b.y - 2048)));
+    const dichtst = Math.min(...s.bos.bomen.map((b: any) => Math.hypot(b.x - VUUR, b.y - VUUR)));
     expect(dichtst).toBeLessThan(10 * vak);
     for (const b of s.bos.bomen) expect(landschap.raaktHard(b.x, b.y, b.kruin * 0.45)).toBe(false);
   });

@@ -3,10 +3,14 @@ import { describe, expect, it } from 'vitest';
 import { startSpel } from './spel';
 import { landschap, RIVIER, BERG, HEUVEL } from '../src/systemen/landschap';
 import { ontleed } from '../src/systemen/bewaren';
+import { KAART_RAND } from '../src/config/kaart';
 
 const vak = 64;
-/** Het midden van vakje (vx, vy). */
-const m = (vx: number, vy: number) => ({ x: (vx + 0.5) * vak, y: (vy + 0.5) * vak });
+/**
+ * Het midden van vakje (vx, vy) van de oude kaart (64 x 64). Sinds 0.46.0 ligt die in het midden van de grote kaart:
+ * KAART_RAND vakjes verder naar rechts en naar onder.
+ */
+const m = (vx: number, vy: number) => ({ x: (vx + KAART_RAND + 0.5) * vak, y: (vy + KAART_RAND + 0.5) * vak });
 // Vaste plekken op de kaart (src/config/kaart.ts): de rivier rechts van het vuur, de bergwand links, een heuvel.
 const RIVIER_VAK = m(38, 32);
 const BERG_VAK = m(23, 32);
@@ -35,7 +39,7 @@ describe('Landschap', () => {
       expect(water).toBe(true);
     }
     // Het vuur ligt op open grond en is bereikbaar; de overkant van de rivier niet (zonder brug).
-    expect(landschap.bereikbaar(2048, 2048)).toBe(true);
+    expect(landschap.bereikbaar(2048 + KAART_RAND * vak, 2048 + KAART_RAND * vak)).toBe(true);
     expect(landschap.bereikbaar(m(50, 32).x, m(50, 32).y)).toBe(false);
     // Er ligt bos binnen bereik van het vuur.
   });

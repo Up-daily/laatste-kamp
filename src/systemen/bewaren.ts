@@ -20,6 +20,9 @@ export const OPSLAG_VERSIE = 2;
 /** De oudste versie die nog geladen kan worden. */
 const OUDSTE_VERSIE = 2;
 const SLEUTEL = 'opslag';
+/** Hier blijft een opgeslagen spel van een oudere kaart (of een kapot spel) apart bewaard (sinds 0.46.0). */
+const RESERVE_KAART = 'opslag-oude-kaart';
+const RESERVE_KAPOT = 'opslag-kapot';
 
 /** Een punt met een draaiing (een gebouw). */
 export interface BewaardDraai {
@@ -259,6 +262,23 @@ export function schrijfOpslag(data: Opgeslagen): boolean {
 
 export function wisOpslag(): void {
   vergeet(SLEUTEL);
+}
+
+/**
+ * Een opgeslagen spel dat niet meer geladen kan worden (van een oudere kaart, of kapot) apart bewaren voordat er een
+ * nieuw spel begint (sinds 0.46.0): zo gaat het niet verloren en kan het later misschien nog omgezet worden. Een
+ * eerder apart bewaard spel van dezelfde soort wordt daarbij vervangen. Geeft false als het niet lukte (dan gaat het
+ * spel gewoon verder).
+ */
+export function bewaarOudeOpslag(soort: 'kaart' | 'kapot'): boolean {
+  const tekst = lees(SLEUTEL);
+  if (tekst === null) return false;
+  return bewaar(soort === 'kaart' ? RESERVE_KAART : RESERVE_KAPOT, tekst);
+}
+
+/** Het apart bewaarde spel van die soort (sinds 0.46.0), of null. */
+export function leesOudeOpslag(soort: 'kaart' | 'kapot'): string | null {
+  return lees(soort === 'kaart' ? RESERVE_KAART : RESERVE_KAPOT);
 }
 
 /** Lees de opslag, zet een oudere versie om, en kijk of de vorm klopt. Nooit een fout naar buiten: dan 'kapot'. */

@@ -3,6 +3,10 @@ import { describe, expect, it } from 'vitest';
 import { startSpel, type TestSpel } from './spel';
 import { instellingen } from '../src/config/instellingen';
 import { landschap } from '../src/systemen/landschap';
+import { KAART_RAND } from '../src/config/kaart';
+
+/** Sinds 0.46.0 ligt de oude kaart in het midden van de grote: alle plekken van de oude kaart zoveel verder. */
+const D = KAART_RAND * 64;
 
 /** Een muur van de rivier (boven het vuur) om het vuur heen terug naar de rivier (onder het vuur). */
 function muurTegenRivier(t: TestSpel) {
@@ -11,10 +15,10 @@ function muurTegenRivier(t: TestSpel) {
   const b = s.bouw;
   b.directBouwen = true;
   const hoeken = [
-    { x: 2420, y: 1900 },
-    { x: 1850, y: 1900 },
-    { x: 1850, y: 2350 },
-    { x: 2420, y: 2350 },
+    { x: 2420 + D, y: 1900 + D },
+    { x: 1850 + D, y: 1900 + D },
+    { x: 1850 + D, y: 2350 + D },
+    { x: 2420 + D, y: 2350 + D },
   ];
   const spoor = [];
   for (let i = 0; i < hoeken.length - 1; i++) {
@@ -72,8 +76,8 @@ describe('Muren tegen het landschap', () => {
     z.leven = 9999;
     z.snelheid = 120;
     // Buiten de muur, vlak bij het uiteinde aan de rivier.
-    z.x = 2380;
-    z.y = 1800;
+    z.x = 2380 + D;
+    z.y = 1800 + D;
     s.held.x = s.vuur.x - 100;
     s.held.y = s.vuur.y;
     let raak = false;
