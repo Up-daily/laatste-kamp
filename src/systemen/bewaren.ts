@@ -233,7 +233,8 @@ export interface Opgeslagen {
   bessen?: number[];
   lichamen: BewaardLichaam[];
   tenten: BewaardeTent[];
-  proviand: { soort: 'kist' | 'hut'; cx: number; cy: number; hoek: number; eten: number; leven: number };
+  /** (De keuken sinds 0.44.0.) */
+  proviand: { soort: 'kist' | 'hut' | 'keuken'; cx: number; cy: number; hoek: number; eten: number; leven: number };
   bouw: BewaardStuk[];
   overlevenden: BewaardeOverlevende[];
   naamTeller: number;

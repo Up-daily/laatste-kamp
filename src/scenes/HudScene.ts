@@ -22,6 +22,7 @@ import { tekenPistool } from '../uiterlijk/vormen';
 import { icoon, icoonTextuur, type IcoonNaam } from '../uiterlijk/iconen';
 import { VERBRUIK, type Verbruik } from '../systemen/verbruik';
 import { BOUW_MODI, LOOT_MODI } from '../systemen/werkModus';
+import { klokTekst, klokStap } from '../systemen/klok';
 import { isErEenNieuweVersie, laadNieuweVersie, versie, versieDatum } from '../systemen/versie';
 import { zeldzaamheden, type WapenNaam, type Zeldzaamheid } from '../config/wapens';
 import { eigenschappen, trede, VERZAMELING, VOORWERP_NAMEN, type Eigenschap, type Voorwerp, type VoorwerpNaam } from '../systemen/voorwerpen';
@@ -49,6 +50,7 @@ import { isTestmodus, kiesManifest, zetTestmodusAan, zetTestmodusUit } from '../
 import {
   ALARM,
   HAMER_NODIG,
+  AVOND_BEGONNEN,
   BUIT,
   ETEN_GELEGD,
   GEGETEN,
@@ -96,6 +98,7 @@ function isGebouw(modus: BouwModus): modus is GebouwSoort {
     modus === 'tent' ||
     modus === 'hut' ||
     modus === 'proviand' ||
+    modus === 'keuken' ||
     modus === 'wapenkamer' ||
     modus === 'fakkel' ||
     modus === 'brug' ||
@@ -443,6 +446,7 @@ export class HudScene extends Phaser.Scene {
       [NIEUWE_ZOMBIEKAART, this.nieuweZombieKaart],
       [VERBRUIK, this.toonVerbruik],
       [HAMER_NODIG, this.hamerNodig],
+      [AVOND_BEGONNEN, this.avondBegint],
     ];
     for (const [naam, actie] of seintjes) this.spel.events.on(naam, actie, this);
     this.schik();
@@ -1463,18 +1467,24 @@ export class HudScene extends Phaser.Scene {
     else if (etenBlijft) this.zweefTekst(x, y - 10, teksten.etenVol, palet.oudPapier.hex, 16);
   }
 
-  /** Overdag: hoe lang het nog licht is. */
+  /**
+   * De klok (sinds 0.44.0, deel E): "DAG 4 · 14:30" linksboven (eerst alleen het nummer, met eronder hoe lang het nog
+   * licht was). Alleen een nieuwe tekst als de klok een stapje verder is (instellingen.klok.stapMinuten).
+   */
   private werkKlokBij(): void {
-    const dag = this.spel.fase === 'dag';
-    this.klokTekst.setVisible(dag);
-    if (!dag) {
-      this.klokGetoond = -1;
-      return;
-    }
-    const over = this.spel.dagOver;
-    if (over === this.klokGetoond) return;
-    this.klokGetoond = over;
-    this.klokTekst.setText(teksten.nachtValt(over));
+    this.klokTekst.setVisible(false);
+    const s = this.spel;
+    const m = s.klokMinuut;
+    const dag = s.fase === 'dag';
+    const stap = klokStap(m) + (dag ? 0 : 1000) + s.nacht * 10000;
+    if (stap === this.klokGetoond) return;
+    this.klokGetoond = stap;
+    this.nachtTekst.setText(teksten.klok(dag ? teksten.dag(s.nacht) : teksten.nacht(s.nacht), klokTekst(m)));
+  }
+
+  /** 18:00 (sinds 0.44.0): de avond begint. */
+  private avondBegint(): void {
+    this.toonMelding(teksten.avond);
   }
 
   private stopVliegendeMunten(): void {
@@ -1507,6 +1517,8 @@ export class HudScene extends Phaser.Scene {
   /** Het nummer linksboven: "NACHT 2" of "DAG 1". Bij een nieuw nummer valt het even op. */
   private zetDagNummer(tekst: string): void {
     this.nachtTekst.setText(tekst);
+    // (De klok komt er meteen weer achter, sinds 0.44.0.)
+    this.klokGetoond = -1;
     // Nieuw nachtnummer: even opvallen.
     this.tweens.killTweensOf(this.nachtTekst);
     this.nachtTekst.setScale(1.35);
@@ -2612,6 +2624,8 @@ export class HudScene extends Phaser.Scene {
       rij(t.hut, bijl, () => this.startBouwstand('hut'), 'hut', this.prijsVan('hut'));
       // De proviandhut (0.15.0): de kist uitbouwen. Eén keer: grijs als hij er al is of al getekend staat.
       rij(t.proviandhut, bijl && this.spel.proviand.soort === 'kist' && !bouw.proviandhutGepland, () => this.startBouwstand('proviand'), 'proviand', this.prijsVan('proviand'));
+      // De keuken (0.44.0, deel E): de proviandhut uitbouwen, met tafels voor 8. Eén keer: pas als de hut er staat.
+      rij(t.keuken, bijl && this.spel.proviand.soort === 'hut' && !bouw.keukenGepland, () => this.startBouwstand('keuken'), 'proviand', this.prijsVan('keuken'));
     } else if (this.bouwGroep === 'werk') {
       rij(t.opslag, bijl, () => this.startBouwstand('opslag'), 'opslag', this.prijsVan('opslag'));
       // De wapenkamer (0.18.0), met de hakbijl. Sinds 0.23.0 mag je er meer bouwen.
@@ -2686,6 +2700,7 @@ export class HudScene extends Phaser.Scene {
       return k.lappen > 0 ? t.houtEnLappen(k.hout, k.lappen) : t.hout(k.hout);
     }
     if (modus === 'proviand') return t.hout(instellingen.proviand.hut.hout);
+    if (modus === 'keuken') return t.hout(instellingen.proviand.keuken.hout);
     if (modus === 'wapenkamer') return t.hout(instellingen.wapenkamer.hout);
     return t.hout(instellingen.opslag.hout);
   }
@@ -4254,6 +4269,8 @@ export class HudScene extends Phaser.Scene {
         enDicht(t.nachtKlaar, () => this.spel.nachtKlaar()),
         ...springNacht.map((nummer) => enDicht(t.springNaarNacht(nummer), () => this.spel.springNaarNacht(nummer))),
         enDicht(t.springNaarDag(instellingen.overlevenden.vanafDag), () => this.spel.springNaarDag(instellingen.overlevenden.vanafDag)),
+        // Sinds 0.44.0 (deel E): meteen naar 18:00 (de avond: eten en rond het vuur zitten).
+        enDicht(t.naarAvond, () => this.spel.naarAvond()),
         wissel(
           () => (this.spel.bos.groeiKeer === 1 ? t.bomenSnelGroeien : t.bomenGewoonGroeien),
           () => (this.spel.bos.groeiKeer = this.spel.bos.groeiKeer === 1 ? instellingen.testmenu.groeiKeer : 1),
@@ -4297,6 +4314,7 @@ export class HudScene extends Phaser.Scene {
         enDicht(t.allesBeschadigen, () => this.spel.herstellen.allesBeschadigen()),
         // Sinds 0.43.0: de bessenstruiken (alle weer vol; de held naar de dichtstbijzijnde).
         enDicht(t.struikenVol, () => this.spel.bessen.allesVol()),
+        enDicht(t.keukenErbij, () => this.spel.keukenErbij()),
         enDicht(t.naarStruik, () => this.spel.naarStruik()),
         k(t.vuurBijnaOp, () => this.spel.vuurBijnaOp(vuurBijnaOpProcent)),
         wissel(

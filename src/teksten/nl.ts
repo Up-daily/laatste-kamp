@@ -11,6 +11,9 @@ export const teksten = {
   vuur: 'VUUR',
   nacht: (nummer: number) => `NACHT ${nummer}`,
   dag: (nummer: number) => `DAG ${nummer}`,
+  /** De klok linksboven (sinds 0.44.0): "DAG 4 · 14:30". */
+  klok: (naam: string, tijd: string) => `${naam} · ${tijd}`,
+  avond: 'Avond: iedereen eet bij het vuur',
   startNacht: 'Start de nacht',
   // Sinds 0.40.0: wat de held draagt neerleggen waar hij staat.
   laatVallen: 'Laat vallen',
@@ -224,6 +227,7 @@ export const teksten = {
     opslag: 'Opslag',
     muur: 'Muur',
     proviandhut: 'Proviandhut',
+    keuken: 'Keuken',
     lappen: (lappen: number) => `${lappen} lappen`,
     weghalen: 'Weghalen',
     sluiten: 'Sluiten',
@@ -410,6 +414,8 @@ export const teksten = {
     hamer: (kleur: string) => `Hamer: ${kleur}`,
     geenHamer: 'geen',
     struikenVol: 'Alle struiken vol',
+    keukenErbij: 'Keuken erbij',
+    naarAvond: 'Naar 18:00',
     naarStruik: 'Naar een struik',
     allesBeschadigen: 'Alles beschadigen',
     opslagWissen: 'Opgeslagen spel wissen',

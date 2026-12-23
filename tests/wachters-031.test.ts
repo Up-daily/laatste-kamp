@@ -1,5 +1,5 @@
 // Wachters in de uitkijktoren (0.31.0, deel F): een nachttaak bij de uitkijktoren. De wachter slaapt overdag in de
-// toren, eet 's ochtends bij de proviand, staat 's nachts veilig boven (zombies lopen eronder door) en ziet zombies die in
+// toren, eet om 18:00 bij de proviand (sinds 0.44.0; eerst 's ochtends), staat 's nachts veilig boven (zombies lopen eronder door) en ziet zombies die in
 // het licht lopen. Met een radio (zeldzame buit, in de wapenkamer; de wachter haalt hem) worden die gemeld: een groene
 // pijl, ook als ze daarna het donker in lopen. Zonder radio meldt hij niets. Ook: opslaan en het testmenu.
 import { describe, test, expect, beforeEach, vi } from 'vitest';
@@ -120,28 +120,43 @@ describe('de wachter (nachttaak in de uitkijktoren)', () => {
     expect(o.beeld.depth).toBeGreaterThan(t.binnen.bouw.hoogDiepte);
   });
 
-  test('\'s ochtends komt hij naar beneden, eet bij de proviand en gaat weer in zijn toren slapen', async () => {
+  // Sinds 0.44.0 (deel E) eet iedereen om 18:00, niet meer 's ochtends.
+  test('\'s ochtends slaapt hij bij zijn toren; om 18:00 komt hij eten en zit bij het vuur; om 22:00 klimt hij er weer in', async () => {
     const { t, s, ov, mensen, toren } = await kamp();
     const o = mensen[0];
     ov.stelAan(o, toren);
+    s.proviand.leg(10);
+    // De held heeft zijn eigen blikjes (dan pakt hij niets uit de proviand): zo telt alleen wat de overlevenden eten.
+    s.held.eten = instellingen.eten.dragen;
     naarNacht(t, o);
     t.stap(60 * 5);
     s.nachtKlaar();
     t.stap(5);
     s.naarDag();
-    s.proviand.leg(5);
+    // (Er past maar weinig in de kist: weer vol voor het avondeten van iedereen.)
+    s.proviand.leg(10);
     const eten = s.proviand.eten;
+    for (let i = 0; i < 60 * 30 && !o.slaapt; i++) t.stap(1);
+    expect(o.slaapt).toBe(true);
+    expect(o.wilEten).toBe(false);
+    expect(s.proviand.eten).toBe(eten);
+    expect(Math.hypot(o.x - toren.x, o.y - toren.y)).toBeLessThan(13);
+    s.naarAvond();
+    t.stap(2);
+    expect(o.slaapt).toBe(false);
+    expect(o.inToren).toBe(false);
     expect(o.wilEten).toBe(true);
     let gegeten = false;
-    for (let i = 0; i < 60 * 60 && !(gegeten && o.slaapt); i++) {
+    for (let i = 0; i < 60 * 55 && !(gegeten && o.zit && o.stand === 'thuis'); i++) {
       t.stap(1);
       if (!o.wilEten) gegeten = true;
     }
     expect(gegeten).toBe(true);
-    expect(o.inToren).toBe(false);
     expect(s.proviand.eten).toBeLessThan(eten);
-    expect(o.slaapt).toBe(true);
-    expect(Math.hypot(o.x - toren.x, o.y - toren.y)).toBeLessThan(13);
+    expect(o.taak).toBe('avond');
+    s.startNacht();
+    for (let i = 0; i < 60 * 20 && !o.inToren; i++) t.stap(1);
+    expect(o.inToren).toBe(true);
   });
 
   test('in zijn toren is hij veilig: zombies vallen hem niet aan (ze lopen eronder door)', async () => {

@@ -10,6 +10,19 @@ export interface Nieuws {
 
 export const nieuws: readonly Nieuws[] = [
   {
+    versie: '0.44.0',
+    nl: [
+      'Er is een klok: linksboven zie je de dag en de tijd. Om 18:00 stoppen de werkers, iedereen eet en gaat bij het vuur zitten. Om 22:00 valt de nacht.',
+      'Bewakers en wachters worden om 18:00 wakker, eten mee en gaan om 22:00 naar hun post. Rond het vuur staan bankjes.',
+      'Nieuw: bouw je proviandhut uit tot keuken, met meer ruimte voor eten en tafels voor 8 mensen.',
+    ],
+    en: [
+      'There is a clock: top left shows the day and the time. At 18:00 workers stop, everyone eats and sits by the fire. Night falls at 22:00.',
+      'Guards and watchers wake up at 18:00, eat with the others and go to their post at 22:00. There are benches around the fire.',
+      'New: upgrade your pantry hut to a kitchen, with more room for food and tables for 8 people.',
+    ],
+  },
+  {
     versie: '0.43.0',
     nl: [
       'Herstellen kan alleen nog met een hamer: een betere hamer geeft meer leven per hout (of steen bij een stenen muur). Heb je niets bij je, dan komt het uit de opslag.',

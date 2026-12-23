@@ -88,6 +88,8 @@ export const gebouwLeven = {
   wapenkamer: 150,
   stenenMuur: 250,
   stenenToren: 300,
+  // Sinds 0.44.0 (deel E): de keuken (de uitgebouwde proviandhut). Niet in de lijst van Mike: zoals de werkgebouwen.
+  keuken: 100,
 } as const;
 
 export const instellingen = {
@@ -401,6 +403,7 @@ export const instellingen = {
     hut: { breed: 1, diep: 1 }, //           sinds 0.33.0: een houten slaaphut, zo groot als een tent
     kist: { breed: 1, diep: 1 }, //          de proviandkist
     proviand: { breed: 2, diep: 1 }, //      de proviandhut
+    keuken: { breed: 3, diep: 2 }, //        sinds 0.44.0: de keuken (de uitgebouwde proviandhut), met tafels
     uitkijktoren: { breed: 1, diep: 1 },
     omroepmast: { breed: 1, diep: 1 }, //    sinds 0.32.0
     opslag: { breed: 2, diep: 2 },
@@ -447,6 +450,9 @@ export const instellingen = {
     plek: { dx: 100, dy: -84 }, // waar de kist staat, gezien vanaf het kampvuur (sinds 0.28.0 iets dichterbij: hij is groter)
     kist: { eten: 6 }, //  zoveel eten past erin (de maat staat bij gebouwMaten)
     hut: { eten: 20, hout: 15 }, // de proviandhut: zoveel eten past erin, en wat hij kost (hout)
+    // Sinds 0.44.0 (deel E): de proviandhut uitbouwen tot keuken, met tafels en stoelen. Zoveel eten past erin, wat hij
+    // kost (hout), en hoeveel mensen er 's avonds aan tafel kunnen zitten.
+    keuken: { eten: 30, hout: 25, plekken: 8, opening: 36 }, // (opening: zo breed is de ingang in het voorste muurtje)
     ingangStrook: 18, //  zo breed is de vrije strook vóór de ingang (rechts)
     legBereik: 34, //     zo dicht bij de proviand legt de held vanzelf eten erin (en eet hij eruit)
     tikBereik: 30, //     zo dicht bij de proviand moet je tikken voor het overzicht (schermpunten)
@@ -459,11 +465,13 @@ export const instellingen = {
    * - De held sterft er niet aan (besluit 15), maar wordt zwak tot hij eet: minder leven, langzamer, en zijn leven
    *   herstelt niet vanzelf. Dat zakt geleidelijk, over heldZwakSeconden.
    * - Een overlevende wordt steeds zwakker en is na sterfSeconden dood (tenzij hij eerder eet).
-   * Wie elke ochtend eet, haalt de volgende ochtend net (de balk is dan bijna leeg). Wie een ochtend overslaat, heeft
-   * die dag honger; eten geven de ochtend erna kan hem nog redden (besluit 15).
+   * Wie elke avond eet (sinds 0.44.0 om 18:00, eerst 's ochtends), haalt de volgende avond net (de balk is dan bijna
+   * leeg). Wie een keer overslaat, heeft honger; eten geven de keer erna kan hem nog redden (besluit 15).
    */
   honger: {
-    balkSeconden: 420, //    zo lang duurt het van een volle balk tot honger (een dag is 300, een nacht 75 tot 120, plus de ochtend)
+    // Sinds 0.44.0 eet iedereen om 18:00: van 18:00 tot 18:00 is de avond (60) + de nacht (75 tot 120) + de ochtend (8)
+    // + de werktijd (240) = 383 tot 428 seconden. Iets meer, zodat de balk pas na 18:00 leeg is (eerst 420).
+    balkSeconden: 440, //    zo lang duurt het van een volle balk tot honger
     toonOnder: 0.5, //       het balkje boven het hoofd verschijnt onder dit deel
     heldZwakSeconden: 110, // zo lang na het begin van de honger is de held op zijn zwakst
     sterfSeconden: 450, //   zo lang na het begin van de honger is een overlevende dood (rond de volgende ochtend)
@@ -905,6 +913,32 @@ export const instellingen = {
     ochtendSeconden: 8, //     zo lang staat het bord "De zon komt op" er, als je niet zelf op "Naar de dag" drukt
   },
 
+  /**
+   * De klok (sinds 0.44.0, deel E). Een dag loopt van 06:00 tot 22:00 (dagNacht.dagSeconden, 5 minuten): eerst de
+   * werktijd tot 18:00, dan de avond. Om 18:00 stoppen de dagwerkers, eet iedereen en gaat rond het vuur zitten; om
+   * 22:00 begint de nacht (die loopt tot 06:00 en duurt zo lang als die nacht). Werk en avond samen = dagSeconden.
+   */
+  klok: {
+    werkSeconden: 240, //  06:00 tot 18:00 (4 minuten)
+    avondSeconden: 60, //  18:00 tot 22:00 (1 minuut)
+    stapMinuten: 10, //    de klok in beeld springt per zoveel minuten (zuinig: niet elke seconde een nieuwe tekst)
+  },
+
+  /**
+   * Bankjes rond het vuur (sinds 0.44.0, deel E): vanzelf, één per 2 mensen in het kamp (min tot max), om 's avonds op
+   * te zitten. Niet op een gebouw of muur. Wie geen plek heeft, gaat naar de keuken, anders in het gras bij het vuur.
+   */
+  bankjes: {
+    min: 4,
+    max: 6,
+    plekken: 2, //      zoveel mensen passen op een bankje
+    afstand: 62, //     zo ver van de rand van het vuur (iets verder dan de kring waar wachtenden zitten)
+    lengte: 30, //      zo lang is een bankje
+    vrij: 16, //        zoveel ruimte moet er rond een bankje vrij zijn (geen gebouw, tent of muur)
+    grasAfstand: 98, // in het gras: zo ver van de rand van het vuur (en tot 24 verder)
+    schuif: 0.3, //     staat er iets op de plek van een bankje: zo ver schuift het op (deel van de afstand tot het volgende)
+  },
+
   /** Een gevonden voorwerp groot in beeld, met een gloed in de kleur van de zeldzaamheid (B2). */
   vondst: {
     seconden: 2.6, //   zo lang blijft het plaatje groot staan (een tik kan eerder); daarna schuift het naar het vakje onderin
@@ -1063,6 +1097,7 @@ export const instellingen = {
     hutLeven: gebouwLeven.hut, //           zoveel leven heeft een houten hut (sinds 0.33.0)
     proviandLeven: gebouwLeven.proviand, // de proviandkist
     proviandHutLeven: gebouwLeven.hut, //   de proviandhut (een houten hut)
+    keukenLeven: gebouwLeven.keuken, //     de keuken (sinds 0.44.0)
     levenSeconden: 3, //   een tik op een bouwwerk overdag of in de bouwstand: zo lang blijft zijn leven zichtbaar
     flitsSeconden: 0.15, // zo lang licht een bouwwerk op als er hout of steen in gaat
     leegSeconden: 1.5, //  staat de held te herstellen zonder hout of steen: om de zoveel seconden een rode "-0"
