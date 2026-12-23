@@ -9,7 +9,7 @@ import { landschap } from '../src/systemen/landschap';
 import { beter, eigenschappen, kiesZeldzaamheid, lantaarnLicht, lantaarnLok, wapenVan } from '../src/systemen/voorwerpen';
 import { verzameling } from '../src/systemen/verzameling';
 import { heeftVondst, legeDagVondst } from '../src/systemen/Taken';
-import { DAG_VONDST } from '../src/scenes/SpelScene';
+import { DAG_VONDST, KEUZE } from '../src/scenes/SpelScene';
 import { startSpel, type TestSpel } from './spel';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -73,54 +73,66 @@ describe('zeldzaamheid (K14)', () => {
     expect(kiesZeldzaamheid(0.9999)).toBe('legendarisch');
   });
 
-  test('de held neemt een betere hakbijl en een beter pistool; zonder wapenkamer blijft zijn oude in het lichaam', async () => {
+  test('iets beters gaat naar de kist met de keuze "Uitrusten"; uitrusten wisselt (het oude naar de kist); slechter: meteen naar de kist (sinds 0.41.0)', async () => {
     const t = await startSpel();
     const s = t.binnen;
+    const keuzes: Ding[] = [];
+    s.events.on(KEUZE, (v: Ding) => keuzes.push(v));
     t.dag(instellingen.held.bijlOpDag);
     loot(t);
     expect(s.held.heeft('bijl')).toBe(true);
     expect(s.held.zeld.bijl).toBe('gewoon');
-    // Een zeldzame hakbijl: die neemt hij; zijn gewone blijft liggen.
+    // Een zeldzame hakbijl: naar de kist, en de vraag.
     const l = loot(t, (x) => {
       x.bijl = true;
       x.bijlZeld = 'zeldzaam';
     });
+    expect(s.held.zeld.bijl).toBe('gewoon');
+    expect(s.kist.voorwerpen).toEqual([{ naam: 'bijl', zeld: 'zeldzaam' }]);
+    expect(keuzes).toEqual([{ naam: 'bijl', zeld: 'zeldzaam' }]);
+    expect(s.lichamen.lijst).not.toContain(l);
+    // Uitrusten: de zeldzame aan, de gewone in de kist.
+    expect(s.rustUit({ naam: 'bijl', zeld: 'zeldzaam' })).toBe(true);
     expect(s.held.zeld.bijl).toBe('zeldzaam');
     expect(s.held.wapenMet('bijl').schade).toBe(wapenVan('bijl', 'zeldzaam').schade);
-    expect(l.bijl).toBe(true);
-    expect(l.bijlZeld).toBe('gewoon');
-    expect(s.lichamen.lijst).toContain(l);
-    // Een slechtere: hij houdt de zijne.
+    expect(s.kist.voorwerpen).toEqual([{ naam: 'bijl', zeld: 'gewoon' }]);
+    // Een slechtere: meteen naar de kist, zonder vraag.
     loot(t, (x) => {
       x.bijl = true;
       x.bijlZeld = 'ongewoon';
     });
     expect(s.held.zeld.bijl).toBe('zeldzaam');
-    // Een episch pistool.
-    const p = loot(t, (x) => {
+    expect(keuzes.length).toBe(1);
+    expect(s.kist.voorwerpen.length).toBe(2);
+    // Een episch pistool: ook de vraag; uitrusten.
+    loot(t, (x) => {
       x.pistool = true;
       x.pistoolZeld = 'episch';
     });
+    expect(keuzes.length).toBe(2);
+    expect(s.rustUit({ naam: 'pistool', zeld: 'episch' })).toBe(true);
     expect(s.held.zeld.pistool).toBe('episch');
     expect(s.held.vuurwapen.schade).toBe(wapenVan('pistool', 'episch').schade);
-    expect(p.pistoolZeld).toBe('gewoon');
     // Beide kaarten staan in het verzamelmenu.
     expect(verzameling.heeft('bijl', 'zeldzaam')).toBe(true);
     expect(verzameling.heeft('pistool', 'episch')).toBe(true);
   });
 
-  test('met een wapenkamer neemt hij zijn oude hakbijl mee voor de wapenkamer (het lichaam is dan leeg)', async () => {
+  test('met een wapenkamer gaat een vondst eerst daarin (de grote opslag); de kist is voor als die vol zit', async () => {
     const t = await startSpel();
     const s = t.binnen;
     t.dag(instellingen.held.bijlOpDag);
     loot(t);
-    bouwMeteen(t, 'wapenkamer', -260);
+    const wk = bouwMeteen(t, 'wapenkamer', -260);
     const l = loot(t, (x) => {
       x.bijl = true;
       x.bijlZeld = 'episch';
     });
+    expect(wk.voorwerpen).toEqual([{ naam: 'bijl', zeld: 'episch' }]);
+    expect(s.rustUit({ naam: 'bijl', zeld: 'episch' })).toBe(true);
     expect(s.held.zeld.bijl).toBe('episch');
-    expect(s.held.bijlenMee).toBe(1);
+    expect(wk.bijlen).toBe(1);
+    expect(s.held.bijlenMee).toBe(0);
     expect(s.lichamen.lijst).not.toContain(l);
   });
 });
@@ -143,23 +155,25 @@ describe('de lantaarn (K16)', () => {
     expect(tweede.lantaarn ?? null).toBe(null);
   });
 
-  test('een betere lantaarn hangt hij aan zijn riem (meer licht); zijn oude en een slechtere blijven in het lichaam', async () => {
+  test('een betere lantaarn: uitrusten geeft meer licht; de oude en een slechtere gaan naar de kist (sinds 0.41.0)', async () => {
     const t = await startSpel();
     const s = t.binnen;
     t.dag(3);
     loot(t);
     const l = loot(t, (x) => (x.lantaarn = 'episch'));
+    expect(s.held.lantaarn).toBe('gewoon');
+    expect(s.rustUit({ naam: 'lantaarn', zeld: 'episch' })).toBe(true);
     expect(s.held.lantaarn).toBe('episch');
     expect(s.held.licht).toBe(lantaarnLicht('episch'));
     expect(lantaarnLicht('episch')).toBeGreaterThan(lantaarnLicht('gewoon'));
-    expect(l.lantaarn).toBe('gewoon');
-    expect(s.lichamen.lijst).toContain(l);
-    const slechter = loot(t, (x) => (x.lantaarn = 'ongewoon'));
+    expect(l.lantaarn).toBe(null);
+    expect(s.lichamen.lijst).not.toContain(l);
+    loot(t, (x) => (x.lantaarn = 'ongewoon'));
     expect(s.held.lantaarn).toBe('episch');
-    expect(slechter.lantaarn).toBe('ongewoon');
+    expect(s.kist.voorwerpen.map((v: Ding) => v.zeld).sort()).toEqual(['gewoon', 'ongewoon']);
   });
 
-  test('een looter laat een lantaarn liggen (die is voor de held)', async () => {
+  test('een looter neemt een lantaarn mee naar de opslag (sinds 0.41.0; eerst liet hij hem liggen voor de held)', async () => {
     const t = await startSpel();
     t.dag(4);
     t.spel.overlevendenErbij();
@@ -173,8 +187,8 @@ describe('de lantaarn (K16)', () => {
     l.lantaarn = 'zeldzaam';
     t.stap(60 * 25);
     expect(l.doorzocht).toBe(true);
-    expect(l.lantaarn).toBe('zeldzaam');
-    expect(s.lichamen.lijst).toContain(l);
+    expect(l.lantaarn).toBe(null);
+    expect(s.kist.voorwerpen).toContainEqual({ naam: 'lantaarn', zeld: 'zeldzaam' });
   });
 
   test('verborgen: een felle lantaarn lokt zombies van verder en sneller; een witte nauwelijks', async () => {
@@ -224,7 +238,9 @@ describe('verzamelmenu en kaarten (K15)', () => {
     expect(verzameling.heeft('mes', 'gewoon')).toBe(true);
     expect(verzameling.heeft('pistool', 'gewoon')).toBe(true);
     expect(verzameling.aantal.gevonden).toBe(2);
-    expect(verzameling.aantal.totaal).toBe(21); // (sinds 0.31.0 met de radio, sinds 0.37.0 ook de 4 zombiesoorten)
+    // (Sinds 0.31.0 met de radio, sinds 0.37.0 ook de 4 zombiesoorten; sinds 0.41.0 twaalf voorwerpen: tien in vijf
+    // kleuren, de radio en de schep alleen wit.)
+    expect(verzameling.aantal.totaal).toBe(56);
     const t = await startSpel();
     const s = t.binnen;
     s.geefLantaarn();
@@ -348,8 +364,12 @@ describe('opslaan', () => {
       x.bijl = true;
       x.bijlZeld = 'episch';
     });
+    expect(s.rustUit({ naam: 'bijl', zeld: 'episch' })).toBe(true);
     s.held.zeld.pistool = 'zeldzaam';
     s.held.zetLantaarn('ongewoon');
+    // Sinds 0.41.0: een sniper, hardloopschoenen, en de kist (met de oude bijl).
+    s.held.zetVak('vuurwapen', { naam: 'sniper', zeld: 'zeldzaam' });
+    s.held.zetVak('schoenen', { naam: 'schoenen', zeld: 'episch' });
     s.lichamen.leg(s.vuur.x + 200, s.vuur.y - 200, 0, 'loper', 3, 0, 0);
     const lb = s.lichamen.lijst.at(-1);
     lb.doorzocht = true;
@@ -365,6 +385,9 @@ describe('opslaan', () => {
     expect(s2.held.zeld.pistool).toBe('zeldzaam');
     expect(s2.held.lantaarn).toBe('ongewoon');
     expect(s2.lantaarnGehad).toBe(s.lantaarnGehad);
+    expect(s2.held.vuurwapenNaam).toBe('sniper');
+    expect(s2.held.uit.schoenen).toBe('episch');
+    expect(s2.kist.voorwerpen).toEqual([{ naam: 'bijl', zeld: 'gewoon' }]);
     const terug = s2.lichamen.lijst.find((x: Ding) => x.actief !== false && x.lantaarn === 'legendarisch');
     expect(terug).toBeTruthy();
     expect(terug.pistoolZeld).toBe('ongewoon');
@@ -373,6 +396,9 @@ describe('opslaan', () => {
     delete oud.held.zeld;
     delete oud.held.lantaarn;
     delete oud.lantaarnGehad;
+    delete oud.held.vuurwapen;
+    delete oud.held.uit;
+    delete oud.kist;
     for (const x of oud.lichamen) {
       delete x.bijlZeld;
       delete x.pistoolZeld;
@@ -386,6 +412,9 @@ describe('opslaan', () => {
     expect(s3.held.zeld.bijl).toBe('gewoon');
     expect(s3.held.lantaarn).toBe(null);
     expect(s3.lantaarnGehad).toBe(false);
+    expect(s3.held.vuurwapenNaam).toBe('pistool');
+    expect(s3.held.uit.schoenen).toBe(null);
+    expect(s3.kist.voorwerpen).toEqual([]);
     expect(s3.lichamen.lijst.every((x: Ding) => x.lantaarn === null)).toBe(true);
   });
 });

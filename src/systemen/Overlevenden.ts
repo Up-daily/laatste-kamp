@@ -70,6 +70,9 @@ import { werkTempo } from './omroep';
 import { maatVan } from './gebouwMaat';
 import { teksten } from '../teksten/taal';
 import type { BewaardeOverlevende } from './bewaren';
+import type { Zeldzaamheid } from '../config/wapens';
+import { VOORWERP_NAMEN, type Voorwerp } from './voorwerpen';
+import { KLEDING, leesVoorwerp, overlevendeWapen, pantserLeven, schoenenKeer, type Kleding, type VoorraadPlek } from './uitrusting';
 import { hoekVan, isKant, KANTEN, kantVan, type Kant } from './nachtplan';
 import { isSpecialiteit, nieuwGespot, standaardBevelen, verdeelBewakers, type Bevelen, type DoelKeuze, type Gespot, type Specialiteit } from './commandeur';
 
@@ -177,6 +180,14 @@ export interface Overlevende {
   pistool: boolean;
   /** Een wachter met een radio (sinds 0.31.0): hij meldt de zombies die hij ziet. */
   radio: boolean;
+  /**
+   * Sinds 0.41.0 (deel B): de kleur van zijn hakbijl (als hij er een heeft), zijn vuurwapen (pistool of sniper, als hij
+   * er een heeft), zijn hamer (bouwer; null: geen), en de kleding die hij draagt (null: niets).
+   */
+  bijlZeld: Zeldzaamheid;
+  wapen: Voorwerp | null;
+  hamer: Zeldzaamheid | null;
+  kleding: Record<Kleding, Zeldzaamheid | null>;
   /** Een wachter die 's nachts boven in zijn uitkijktoren staat (sinds 0.31.0): veilig, zombies lopen eronder door. */
   inToren: boolean;
   /**
@@ -301,14 +312,19 @@ export class Overlevenden {
   /** Een gereedschap of wapen komt terug als iemand zijn taak verliest (SpelScene legt het in de wapenkamer of de hut). */
   bijlTerug: (o: Overlevende) => void = () => {};
   wapenTerug: (o: Overlevende) => void = () => {};
-  /** Kan iemand bewaker worden: ligt er een wapen in de wapenkamer? En hem dat wapen geven (sinds 0.21.0, deel D). */
+  /**
+   * Kan iemand bewaker worden: ligt er een wapen in de voorraad? En hem dat wapen geven (sinds 0.21.0, deel D; sinds
+   * 0.41.0 het slechtste vuurwapen uit de kist of een wapenkamer, met zijn kleur in o.wapen).
+   */
   wapenVrij: () => boolean = () => true;
-  neemWapen: () => boolean = () => true;
+  neemWapen: (o?: Overlevende) => boolean = () => true;
+  /** Sinds 0.41.0: een voorwerp dat hij niet meer gebruikt (hamer, kleding) terug naar de voorraad. */
+  geefTerug: (v: Voorwerp, o: Overlevende) => void = () => {};
   /**
    * Radio's voor wachters (sinds 0.31.0): de dichtstbijzijnde wapenkamer met een radio, er daar een pakken (true als het
    * lukte), en een radio terugleggen als hij geen wachter meer is (SpelScene vult ze in).
    */
-  wapenkamerMetRadio: (bij?: Punt) => Bouwwerk | null = () => null;
+  wapenkamerMetRadio: (bij?: Punt) => VoorraadPlek | null = () => null;
   /** Een radio pakken uit de wapenkamer waar hij bij staat (null: uit welke dan ook, voor het testmenu). */
   neemRadio: (bij: Punt | null) => boolean = () => false;
   radioTerug: (o: Overlevende) => void = () => {};
@@ -441,10 +457,31 @@ export class Overlevenden {
       x, y, stand: 'wacht', tent, plek, honger: volleBalk(), wilEten: false, naar: 'tent', denk: Math.random() * 0.5, doel: { x, y }, beeld, hongerTeken,
       leven, max: leven, levenBalk, kogels: kogelsDragen, schietKlok: 0, taak: 'thuis', post: null, route: [], opMuur: false, doelZombie: null,
       buiten: 'zit', wachtDagen: 0, handmatig: false, toren: null, omMuur: null, muurKlok: 0, muurDoel: { x: 0, y: 0 }, geenWeg: false,
-      naam: teksten.namen[this.naamTeller++ % teksten.namen.length], werkGebouw: null, gepland: undefined, verkent: null, geplandKant: undefined, bevel: false, geplandBevel: undefined, specialiteit: null, rustVanaf: 0, slaapt: false, bijl: false, pistool: false, radio: false, inToren: false, alarm: false, gewekt: false, moe: false,
+      naam: teksten.namen[this.naamTeller++ % teksten.namen.length], werkGebouw: null, gepland: undefined, verkent: null, geplandKant: undefined, bevel: false, geplandBevel: undefined, specialiteit: null, rustVanaf: 0, slaapt: false, bijl: false, pistool: false, radio: false, bijlZeld: 'gewoon', wapen: null, hamer: null, kleding: { rugtas: null, schoenen: null, pantser: null }, inToren: false, alarm: false, gewekt: false, moe: false,
       werk: null, voor: null, herstel: null, stammen: 0, steen: 0, lappen: 0, buit: null, drager: null, dragerStammen: 0, dragerBijl: null, vastKlok: 0, vastBest: Infinity, vastDoel: { x: 0, y: 0 }, overslaan: new Set(),
       voortgang: nieuweVoortgang(x, y), vlucht: null,
     };
+  }
+
+  /** Zijn hoogste leven (sinds 0.41.0 met het extra leven van zijn bodyarmor). */
+  private maxVan(o: Overlevende): number {
+    return instellingen.overlevenden.leven + pantserLeven(o.kleding.pantser);
+  }
+
+  /**
+   * Kleding geven (sinds 0.41.0): rugtas, hardloopschoenen of bodyarmor. Wat hij al droeg, komt terug (de oude kleur),
+   * of null. Bodyarmor geeft meteen extra leven.
+   */
+  trekAan(o: Overlevende, k: Kleding, z: Zeldzaamheid | null): Zeldzaamheid | null {
+    const oud = o.kleding[k];
+    o.kleding[k] = z;
+    if (k === 'pantser') {
+      const voor = o.max;
+      o.max = this.maxVan(o);
+      o.leven = Math.max(1, Math.min(o.max, o.leven + (o.max - voor)));
+      o.levenBalk.zet(o.leven / o.max);
+    }
+    return oud;
   }
 
   /** De dichtstbijzijnde wachtende overlevende binnen `bereik` van p, of null. */
@@ -584,7 +621,7 @@ export class Overlevenden {
     });
     vechters.forEach((o, i) => {
       o.alarm = true;
-      if (!o.pistool && this.wapenVrij() && this.wapenkamerMetKogels(o) && this.neemWapen()) {
+      if (!o.pistool && this.wapenVrij() && this.wapenkamerMetKogels(o) && this.neemWapen(o)) {
         o.pistool = true;
         o.alarmPistool = true;
       }
@@ -1077,7 +1114,7 @@ export class Overlevenden {
     if (o.stand === 'wacht' || !isWerkplek(b.soort)) return false;
     if (this.doelGebouw(o) !== b && this.bezetting(b).length >= this.werkplekken(b)) return false;
     if (b.soort === 'barak' && !o.pistool) {
-      if (!this.wapenVrij() || !this.neemWapen()) return false;
+      if (!this.wapenVrij() || !this.neemWapen(o)) return false;
       o.pistool = true;
     }
     // Een wapen dat hij voor een andere (geplande) barak kreeg, gaat meteen terug.
@@ -1128,6 +1165,11 @@ export class Overlevenden {
       this.bijlTerug(o);
     }
     if (o.pistool && baan !== 'bewaker') this.geefWapenTerug(o);
+    // Sinds 0.41.0: de hamer van een bouwer.
+    if (o.hamer && baan !== 'bouwer') {
+      this.geefTerug({ naam: 'hamer', zeld: o.hamer }, o);
+      o.hamer = null;
+    }
     if (baan !== 'wachter') {
       this.uitToren(o);
       if (o.radio) this.geefRadioTerug(o);
@@ -1310,9 +1352,10 @@ export class Overlevenden {
   }
 
   /** Zijn plek vóór de ingang van een wapenkamer. */
-  private voorWapenkamer(wk: Bouwwerk, o: Overlevende): Punt {
-    // Sinds 0.18.1 is de wapenkamer vast: ze staan in de strook vóór de ingang, naast elkaar.
-    if (!wk.draai) return { x: wk.x, y: wk.y };
+  private voorWapenkamer(wk: VoorraadPlek & { draai?: Bouwwerk['draai'] }, o: Overlevende): Punt {
+    // Sinds 0.18.1 is de wapenkamer vast: ze staan in de strook vóór de ingang, naast elkaar. (De kist, sinds 0.41.0,
+    // heeft geen ingang: ernaast.)
+    if (!wk.draai) return { x: wk.x + 16, y: wk.y + 10 };
     const half = maatVan('wapenkamer').diep / 2;
     const rij = (this.lijst.indexOf(o) % 5) - 2;
     // Aan de buitenkant van de strook: zo blijven ze vrij van het gebouw (en lopen ze er niet tegenaan).
@@ -1712,6 +1755,8 @@ export class Overlevenden {
         wachtDagen: o.wachtDagen, honger: { balk: o.honger.balk, leeg: o.honger.leeg }, wilEten: o.wilEten, leven: o.leven,
         kogels: o.kogels, werk: plekVan(o.werkGebouw), gepland: o.gepland === undefined ? -2 : plekVan(o.gepland),
         bijl: o.bijl, pistool: o.pistool, stammen: o.stammen, lappen: o.lappen, steen: o.steen, radio: o.radio || undefined,
+        // Sinds 0.41.0: de kleur van zijn gereedschap en wapen, zijn hamer en zijn kleding.
+        uit: { bijl: o.bijlZeld, wapen: o.wapen ? { naam: o.wapen.naam, zeld: o.wapen.zeld } : undefined, hamer: o.hamer ?? undefined, rugtas: o.kleding.rugtas ?? undefined, schoenen: o.kleding.schoenen ?? undefined, pantser: o.kleding.pantser ?? undefined },
         gewekt: o.gewekt || undefined, moe: o.moe || undefined,
         // Verkenner (sinds 0.35.0): zijn kant, een geplande wissel, en of hij buiten de kaart is.
         verkent: o.verkent ?? undefined, geplandKant: o.geplandKant, buitenKaart: this.isBuiten(o) || undefined,
@@ -1761,6 +1806,17 @@ export class Overlevenden {
         o.bijl = s.bijl;
         o.pistool = s.pistool;
         o.radio = s.radio === true;
+        // Sinds 0.41.0 (ontbreekt in oudere spellen: alles wit, geen hamer of kleding).
+        const u = s.uit;
+        const kleur = (x: unknown) => leesVoorwerp({ naam: 'mes', zeld: x }, VOORWERP_NAMEN)?.zeld ?? 'gewoon';
+        if (u) {
+          o.bijlZeld = kleur(u.bijl);
+          const w = u.wapen ? leesVoorwerp(u.wapen, VOORWERP_NAMEN) : null;
+          o.wapen = o.pistool ? (w && (w.naam === 'pistool' || w.naam === 'sniper') ? w : { naam: 'pistool', zeld: 'gewoon' }) : null;
+          o.hamer = u.hamer ? kleur(u.hamer) : null;
+          for (const k of KLEDING) o.kleding[k] = u[k] ? kleur(u[k]) : null;
+          o.max = this.maxVan(o);
+        } else if (o.pistool) o.wapen = { naam: 'pistool', zeld: 'gewoon' };
         o.gewekt = s.gewekt === true;
         o.moe = s.moe === true;
         o.stammen = s.stammen;
@@ -1798,9 +1854,18 @@ export class Overlevenden {
     if (spullenTerug && o.bijl) this.bijlTerug(o);
     if (spullenTerug && o.pistool) this.wapenTerug(o);
     if (spullenTerug && o.radio) this.radioTerug(o);
+    // Sinds 0.41.0: zijn hamer en kleding ook (niet bij game over).
+    if (spullenTerug && o.hamer) this.geefTerug({ naam: 'hamer', zeld: o.hamer }, o);
+    for (const k of KLEDING) {
+      const z = o.kleding[k];
+      if (spullenTerug && z) this.geefTerug({ naam: k, zeld: z }, o);
+      o.kleding[k] = null;
+    }
     o.bijl = false;
     o.pistool = false;
     o.radio = false;
+    o.hamer = null;
+    o.wapen = null;
     o.leven = 0; // zombies die op hem afgingen, laten hem los
     o.beeld.destroy();
     o.hongerTeken.destroy();
@@ -1872,7 +1937,8 @@ export class Overlevenden {
       // (Wie door het alarm gewekt werd, loopt en werkt de dag erna langzamer; sinds 0.32.0, verborgen.)
       const tempo = werkTempo(o.moe);
       const vlug = leiding !== 1 && this.baan(o) === 'bewaker' ? leiding : 1;
-      const aan = o.stand === 'loopt' && this.loop(o, dt, snelheid * tempo * vlug);
+      // (Sinds 0.41.0 sneller met hardloopschoenen.)
+      const aan = o.stand === 'loopt' && this.loop(o, dt, snelheid * tempo * vlug * schoenenKeer(o.kleding.schoenen));
       if (aan && o.taak === 'kogels') this.vulAan(o);
       if (aan && o.naar === 'radio') this.pakRadio(o);
       // Een wachter die 's nachts bij zijn toren aankomt, klimt er meteen in (sinds 0.31.0).
@@ -2078,9 +2144,11 @@ export class Overlevenden {
   private werkSchietenBij(o: Overlevende): void {
     const z = o.doelZombie;
     if (!z || o.schietKlok > 0 || o.kogels <= 0) return;
-    const { aanvallenPerSeconde } = instellingen.overlevenden.wapen;
+    // (Sinds 0.41.0 met zijn eigen vuurwapen: een groen pistool of een sniper is beter.)
+    const wapen = overlevendeWapen(o.wapen);
+    const { aanvallenPerSeconde } = wapen;
     // Vanaf een heuvel verder (verborgen, sinds 0.26.0), en op een muurtoren (0.29.0).
-    const bereik = instellingen.overlevenden.wapen.bereik * (this.muren ? this.muren.reikFactor(o.x, o.y, o.opMuur) : landschap.bereikFactor(o.x, o.y));
+    const bereik = wapen.bereik * (this.muren ? this.muren.reikFactor(o.x, o.y, o.opMuur) : landschap.bereikFactor(o.x, o.y));
     if (!z.actief || z.vluchtend || (z.x - o.x) ** 2 + (z.y - o.y) ** 2 > bereik * bereik) {
       o.doelZombie = null;
       return;
@@ -2158,7 +2226,7 @@ export class Overlevenden {
       } else if (o.taak === 'kogels' && o.stand === 'thuis') {
         this.vulAan(o);
       }
-      if (o.kogels > 0) o.doelZombie = this.zoekZombie(o.x, o.y, instellingen.overlevenden.wapen.bereik, o.opMuur, this.doelKeuze(o));
+      if (o.kogels > 0) o.doelZombie = this.zoekZombie(o.x, o.y, overlevendeWapen(o.wapen).bereik, o.opMuur, this.doelKeuze(o));
       // Rust bijhouden (sinds 0.36.0): een zombie op schootsafstand, of (alleen nodig onder zijn kogelgrens) in de buurt.
       if (o.doelZombie) o.rustVanaf = this.spelTijd;
       else if (o.kogels < this.kogelGrens(o) && this.zoekOnrust(o.x, o.y, instellingen.overlevenden.wapen.bereik * instellingen.commandeur.rustBereik)) o.rustVanaf = this.spelTijd;

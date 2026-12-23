@@ -33,6 +33,9 @@ export const wapens = {
   mes: { soort: 'slag', schade: 20, aanvallenPerSeconde: 2.5, bereik: 40, geluid: 60, zeldzaamheid: 'gewoon' },
   // De hakbijl (gereedschap, stap K5): harder dan het mes, trager, iets verder door de steel. Hakken komt in K7.
   bijl: { soort: 'slag', schade: 30, aanvallenPerSeconde: 1.5, bereik: 46, geluid: 70, zeldzaamheid: 'gewoon' },
+  // Sinds 0.41.0 (deel B): de sniper. Veel schade, groot bereik, lang herladen (een schot per twee seconden). Hij
+  // neemt de plek van het pistool in (één vuurwapen); bewakers op de muur of een toren kunnen hem ook gebruiken.
+  sniper: { soort: 'schiet', schade: 45, aanvallenPerSeconde: 0.5, bereik: 380, geluid: 260, zeldzaamheid: 'gewoon' },
 } as const satisfies Record<string, Wapen>;
 
 export type WapenNaam = keyof typeof wapens;

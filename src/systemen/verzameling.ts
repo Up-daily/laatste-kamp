@@ -26,7 +26,11 @@ function alle(): Set<string> {
     gevonden = new Set();
     try {
       const lijst = JSON.parse(lees(SLEUTEL) ?? '[]') as unknown;
-      if (Array.isArray(lijst)) for (const s of lijst) if (typeof s === 'string' && BESTAAT.has(s)) gevonden.add(s);
+      // (De radio was tot 0.41.0 blauw; nu altijd wit: een oude blauwe radiokaart wordt de witte.)
+      if (Array.isArray(lijst)) for (const s0 of lijst) {
+        const s = s0 === 'radio:zeldzaam' ? 'radio:gewoon' : s0;
+        if (typeof s === 'string' && BESTAAT.has(s)) gevonden.add(s);
+      }
     } catch {
       // Kapotte opslag: opnieuw beginnen (er gaat niets mis in het spel).
     }

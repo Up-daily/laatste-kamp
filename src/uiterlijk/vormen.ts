@@ -2,7 +2,7 @@
 
 import Phaser from 'phaser';
 import { palet, doorzichtig, meng, mengGetal } from '../stijl/palet';
-import { icoon as maakIcoon, icoonTextuur } from './iconen';
+import { icoon as maakIcoon, icoonTextuur, type IcoonNaam } from './iconen';
 import { flakker } from '../stijl/gevoel';
 import { instellingen } from '../config/instellingen';
 import { scherm } from '../scherm';
@@ -899,6 +899,75 @@ function maakTexturen(scene: Phaser.Scene): void {
     g.generateTexture(VONK, 3, 3);
     g.destroy();
   }
+}
+
+/**
+ * Getekende voorwerpen zonder eigen plaatje (sinds 0.41.0, deel B): sniper, demper, rugtas en bodyarmor. In dezelfde
+ * stijl als het pistool: platte vlakken met een donkere rand, rond (0, 0), ongeveer 28 breed.
+ */
+/**
+ * De kist voor voorwerpen bij je tent (sinds 0.41.0, deel B): een houten kist met ijzeren banden en een slot, van
+ * boven gezien, één keer getekend (fijn, zodat hij scherp blijft). Geeft de sleutel van het plaatje (24 x 18 groot).
+ */
+export function kistPlaatje(scene: Phaser.Scene): string {
+  const sleutel = 'kist-voorwerpen';
+  if (scene.textures.exists(sleutel)) return sleutel;
+  const f = 4;
+  const g = scene.make.graphics({}, false);
+  g.fillStyle(palet.nachtzwart.getal, 0.35).fillRoundedRect(2 * f, 3 * f, 24 * f, 18 * f, 3 * f);
+  g.fillStyle(palet.hout.getal, 1).fillRoundedRect(0, 0, 24 * f, 18 * f, 3 * f);
+  g.fillStyle(palet.aarde.getal, 1).fillRect(2 * f, 6 * f, 20 * f, 1.2 * f).fillRect(2 * f, 11 * f, 20 * f, 1.2 * f);
+  g.fillStyle(palet.beton.getal, 1).fillRect(5 * f, 0, 2.5 * f, 18 * f).fillRect(16.5 * f, 0, 2.5 * f, 18 * f);
+  g.fillStyle(palet.gloed.getal, 0.9).fillRect(10.5 * f, 7 * f, 3 * f, 4 * f);
+  g.lineStyle(1.2 * f, palet.nachtzwart.getal, 1).strokeRoundedRect(0.6 * f, 0.6 * f, 22.8 * f, 16.8 * f, 3 * f);
+  g.generateTexture(sleutel, 26 * f, 21 * f);
+  g.destroy();
+  return sleutel;
+}
+
+/** Voorwerpen met een plaatje van de eigenaar (de rest wordt getekend). Hardloopschoenen: de laarzen. */
+const FOTO: Partial<Record<Voorwerp, IcoonNaam>> = { mes: 'mes', bijl: 'hakbijl', lantaarn: 'lantaarn', radio: 'radio', hamer: 'hamer', schep: 'schep', schoenen: 'laarzen' };
+
+export function tekenSniper(g: Phaser.GameObjects.Graphics): Phaser.GameObjects.Graphics {
+  // Lange loop, kijker erop, houten kolf.
+  g.fillStyle(palet.beton.getal, 1).fillRect(-6, -3, 22, 4).fillRect(-2, -9, 11, 4);
+  g.fillStyle(palet.hout.getal, 1).fillTriangle(-17, -3, -6, -3, -17, 7).fillRect(-6, -3, 6, 6);
+  g.lineStyle(1.5, palet.nachtzwart.getal, 1).strokeRect(-6, -3, 22, 4).strokeRect(-2, -9, 11, 4).strokeTriangle(-17, -3, -6, -3, -17, 7);
+  g.lineBetween(1, -5, 1, -3).lineBetween(6, -5, 6, -3);
+  return g;
+}
+
+export function tekenDemper(g: Phaser.GameObjects.Graphics): Phaser.GameObjects.Graphics {
+  // Een dikke buis met ringen, schuin.
+  g.fillStyle(palet.beton.getal, 1).fillRoundedRect(-14, -5, 28, 10, 3);
+  g.fillStyle(palet.asfalt.getal, 1).fillRect(10, -3, 4, 6);
+  g.lineStyle(1.5, palet.nachtzwart.getal, 1).strokeRoundedRect(-14, -5, 28, 10, 3);
+  g.lineStyle(1, palet.nachtzwart.getal, 0.8).lineBetween(-6, -5, -6, 5).lineBetween(0, -5, 0, 5).lineBetween(6, -5, 6, 5);
+  g.setAngle(-30);
+  return g;
+}
+
+export function tekenRugtas(g: Phaser.GameObjects.Graphics): Phaser.GameObjects.Graphics {
+  // Leren tas met een klep, een vakje voorop en twee riemen.
+  g.fillStyle(palet.aarde.getal, 1).fillRoundedRect(-11, -10, 22, 24, 5);
+  g.fillStyle(palet.hout.getal, 1).fillRoundedRect(-11, -12, 22, 11, 4).fillRoundedRect(-7, 3, 14, 8, 2);
+  g.lineStyle(1.5, palet.nachtzwart.getal, 1).strokeRoundedRect(-11, -10, 22, 24, 5).strokeRoundedRect(-11, -12, 22, 11, 4).strokeRoundedRect(-7, 3, 14, 8, 2);
+  g.fillStyle(palet.gloed.getal, 0.9).fillRect(-1.5, -3, 3, 3);
+  g.lineStyle(2, palet.asfalt.getal, 1).lineBetween(-6, -14, -6, -12).lineBetween(6, -14, 6, -12);
+  return g;
+}
+
+export function tekenPantser(g: Phaser.GameObjects.Graphics): Phaser.GameObjects.Graphics {
+  // Een vest met twee platen en schouderbanden.
+  g.fillStyle(palet.mosgrauw.getal, 1).fillPoints([
+    { x: -12, y: -12 }, { x: -5, y: -12 }, { x: 0, y: -7 }, { x: 5, y: -12 }, { x: 12, y: -12 }, { x: 13, y: 13 }, { x: -13, y: 13 },
+  ], true);
+  g.fillStyle(palet.beton.getal, 1).fillRoundedRect(-10, -4, 9, 14, 2).fillRoundedRect(1, -4, 9, 14, 2);
+  g.lineStyle(1.5, palet.nachtzwart.getal, 1).strokePoints([
+    { x: -12, y: -12 }, { x: -5, y: -12 }, { x: 0, y: -7 }, { x: 5, y: -12 }, { x: 12, y: -12 }, { x: 13, y: 13 }, { x: -13, y: 13 },
+  ], true);
+  g.strokeRoundedRect(-10, -4, 9, 14, 2).strokeRoundedRect(1, -4, 9, 14, 2);
+  return g;
 }
 
 /** Het getekende pistool (in het vakje, en sinds 0.23.0 op het barakbord), rond (0, 0), ongeveer 26 breed. */
@@ -1857,11 +1926,19 @@ export const vormen: Uiterlijk = {
     const tekenPlaatje = (voorwerp: Voorwerp | null) => {
       plaatje.clear().setAngle(0);
       foto.setVisible(false);
-      if (voorwerp === 'mes' || voorwerp === 'bijl' || voorwerp === 'lantaarn' || voorwerp === 'radio') {
-        const naam = voorwerp === 'bijl' ? 'hakbijl' : voorwerp;
-        foto.setTexture(icoonTextuur(scene, naam, fotoMaat * vergroting * scherm.scherpte)).setDisplaySize(fotoMaat, fotoMaat).setVisible(true);
+      const foto_ = voorwerp ? FOTO[voorwerp] : undefined;
+      if (foto_) {
+        foto.setTexture(icoonTextuur(scene, foto_, fotoMaat * vergroting * scherm.scherpte)).setDisplaySize(fotoMaat, fotoMaat).setVisible(true);
       } else if (voorwerp === 'pistool') {
         tekenPistool(plaatje);
+      } else if (voorwerp === 'sniper') {
+        tekenSniper(plaatje);
+      } else if (voorwerp === 'demper') {
+        tekenDemper(plaatje);
+      } else if (voorwerp === 'rugtas') {
+        tekenRugtas(plaatje);
+      } else if (voorwerp === 'pantser') {
+        tekenPantser(plaatje);
       } else {
         // Leeg: twee dichtgetimmerde planken.
         plaatje.lineStyle(4, palet.hout.getal, 0.7).lineBetween(-14, -10, 14, 10).lineBetween(-14, 10, 14, -10);

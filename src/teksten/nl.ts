@@ -109,13 +109,35 @@ export const teksten = {
     lantaarn: 'Lantaarn',
     /** Sinds 0.31.0: voor een wachter in de uitkijktoren. */
     radio: 'Radio',
+    /** Sinds 0.41.0 (deel B): nieuwe voorwerpen. */
+    sniper: 'Sniper',
+    demper: 'Demper',
+    hamer: 'Hamer',
+    rugtas: 'Rugtas',
+    schoenen: 'Hardloopschoenen',
+    pantser: 'Bodyarmor',
+    schep: 'Schep',
   },
   /** De regels op een voorwerpkaart (sinds 0.30.0). */
+  /** Het bord "Uitrusting" en de keuze bij een betere vondst (sinds 0.41.0). */
+  uitrusting: {
+    kop: 'Uitrusting',
+    opslag: 'In kist en wapenkamer',
+    leeg: 'Niets in de opslag',
+    uitrusten: 'Uitrusten',
+    naarOpslag: 'Naar de opslag',
+    nu: 'Nu',
+    sluiten: 'Sluiten',
+    kleding: 'Kleding',
+  },
   kaart: {
     kracht: 'Kracht',
     snelheid: 'Snelheid',
     bereik: 'Bereik',
     licht: 'Licht',
+    leven: 'Leven',
+    plekken: 'Draagplekken',
+    herstel: 'Herstel',
     nieuw: 'Nieuw!',
   },
   /** Het verzamelmenu op het pauzebord (sinds 0.30.0). */
@@ -378,6 +400,7 @@ export const teksten = {
     bouwTorens: 'Bouw torens',
     geefLantaarn: 'Geef lantaarn',
     geefRadio: 'Geef radio',
+    geefVoorwerpen: 'Van elk voorwerp één',
     allesBeschadigen: 'Alles beschadigen',
     opslagWissen: 'Opgeslagen spel wissen',
     naarRivier: 'Spring naar de rivier',

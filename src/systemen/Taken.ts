@@ -14,9 +14,9 @@
 //   per seconde, buiten beeld minder vaak; zie Overlevenden). Elk beeld loopt alleen het klokje van de stap waar hij is.
 
 import { instellingen } from '../config/instellingen';
-import type { Zeldzaamheid } from '../config/wapens';
 import { verzameling } from './verzameling';
-import { RADIO_ZELD } from './voorwerpen';
+import { trede, wapenVan, type Voorwerp, type VoorwerpNaam } from './voorwerpen';
+import { haalVoorwerpen, heeftVoorwerp, slechtste, type VoorraadPlek } from './uitrusting';
 import type { Boom, Bos } from './Bos';
 import type { Stam, Stammen } from './Stammen';
 import { stofVan, type Bouwwerk, type Bouwwerken } from './Bouwwerken';
@@ -36,7 +36,8 @@ interface Punt {
 
 /** Wat een werker nu doet. `klok` telt de seconden op de plek zelf. */
 export type WerkStap =
-  | { soort: 'bijlHalen'; van: Bouwwerk }
+  | { soort: 'bijlHalen'; van: VoorraadPlek }
+  | { soort: 'hamerHalen'; van: VoorraadPlek }
   | { soort: 'hakken'; boom: Boom; klok: number }
   | { soort: 'oppakken'; stam: Stam; klok: number }
   | { soort: 'wegbrengen'; naar: Bouwwerk | null; klok: number }
@@ -79,7 +80,7 @@ export interface DagVondst {
   munten: number;
   /** Sinds 0.32.0. */
   schroot: number;
-  voorwerpen: { naam: 'bijl' | 'pistool' | 'radio'; zeld: Zeldzaamheid }[];
+  voorwerpen: Voorwerp[];
 }
 
 export function legeDagVondst(): DagVondst {
@@ -115,6 +116,12 @@ export interface TakenWereld {
   /** Schroot naar de teller (sinds 0.32.0), en de nacht van nu (schroot zit pas vanaf schroot.vanafNacht in lichamen). */
   geefSchroot?: (aantal: number) => void;
   nacht?: () => number;
+  /**
+   * Sinds 0.41.0 (deel B): de voorraad voorwerpen (de kist bij de tent en de wapenkamers), en een gevonden voorwerp
+   * daarin leggen.
+   */
+  bakken?: () => readonly VoorraadPlek[];
+  bewaarVoorwerp?: (v: Voorwerp) => void;
 }
 
 export class Taken {
@@ -164,6 +171,7 @@ export class Taken {
           o.overslaan.add(s.lichaam);
           break;
         case 'bijlHalen':
+        case 'hamerHalen':
         case 'halen':
           o.overslaan.add(s.van);
           break;
@@ -209,6 +217,8 @@ export class Taken {
       case 'herstellen':
         return this.w.herstellen.nodig(s.doel) > 0;
       case 'bijlHalen':
+      case 'hamerHalen':
+        return this.bakken().includes(s.van) || this.w.bouw.lijst.includes(s.van as Bouwwerk);
       case 'halen':
         return this.w.bouw.lijst.includes(s.van);
       case 'wegbrengen':
@@ -232,16 +242,25 @@ export class Taken {
     const t = instellingen.taken;
     switch (s.soort) {
       case 'bijlHalen': {
-        if ((s.van.bijlen ?? 0) > 0) {
-          s.van.bijlen = (s.van.bijlen ?? 0) - 1;
+        // (Sinds 0.41.0 de slechtste die er ligt, met zijn kleur: de held houdt de beste.)
+        const i = slechtste(s.van.voorwerpen, ['bijl']);
+        if (i >= 0) {
+          o.bijlZeld = s.van.voorwerpen.splice(i, 1)[0].zeld;
           o.bijl = true;
         }
+        return this.klaar(o);
+      }
+      case 'hamerHalen': {
+        // Een bouwer haalt een hamer (sinds 0.41.0): de slechtste die er ligt.
+        const i = slechtste(s.van.voorwerpen, ['hamer']);
+        if (i >= 0) o.hamer = s.van.voorwerpen.splice(i, 1)[0].zeld;
         return this.klaar(o);
       }
       case 'hakken': {
         s.klok += dt;
         o.beeld.setRotation(Math.atan2(s.boom.y - o.y, s.boom.x - o.x));
-        if (s.klok < t.hakSlagSeconden) return;
+        // (Met een betere hakbijl sneller, sinds 0.41.0: zoals de held.)
+        if (s.klok < t.hakSlagSeconden / (wapenVan('bijl', o.bijlZeld).aanvallenPerSeconde / wapenVan('bijl', 'gewoon').aanvallenPerSeconde)) return;
         s.klok = 0;
         this.w.hak(s.boom, o);
         this.w.zwaai(o);
@@ -347,8 +366,9 @@ export class Taken {
     const t = instellingen.taken;
     if (!o.bijl) {
       if ((hut.bijlen ?? 0) > 0 && !o.overslaan.has(hut)) return { soort: 'bijlHalen', van: hut };
-      const wk = this.w.bouw.wapenkamers.find((b) => (b.bijlen ?? 0) > 0 && !o.overslaan.has(b));
-      if (wk) return { soort: 'bijlHalen', van: wk };
+      // (Sinds 0.41.0 ook uit de kist; waar de slechtste ligt.)
+      const plek = this.bakMet(['bijl'], o);
+      if (plek) return { soort: 'bijlHalen', van: plek };
       return null;
     }
     const opslag = this.opslagMetPlek(hut, o);
@@ -446,6 +466,11 @@ export class Taken {
 
   private kiesBouwer(o: Overlevende, wp: Bouwwerk): WerkStap | null {
     const t = instellingen.taken;
+    // Sinds 0.41.0: eerst een hamer halen als er een ligt (de slechtste). Zonder hamer bouwt hij gewoon.
+    if (o.hamer === null && o.lappen + o.steen + o.stammen === 0) {
+      const plek = this.bakMet(['hamer'], o);
+      if (plek) return { soort: 'hamerHalen', van: plek };
+    }
     if (o.lappen > 0) {
       const plan = o.voor && this.heeftNodig(o.voor, 'lappen') > 0 ? o.voor : this.tekeningDie('lappen', o, o);
       if (plan) {
@@ -656,7 +681,9 @@ export class Taken {
   private iets(l: Lichaam, o: Overlevende): boolean {
     if (!l.doorzocht) return true;
     if (l.eten > 0 && this.proviandVoor(o)) return true;
-    return !!this.wapenkamerVoor(o) && (l.kogels > 0 || l.bijl || l.pistool || l.radio);
+    // (Voorwerpen neemt hij sinds 0.41.0 altijd mee: ze gaan meteen in de voorraad.)
+    if (heeftVoorwerp(l)) return true;
+    return !!this.wapenkamerVoor(o) && l.kogels > 0;
   }
 
   /**
@@ -698,32 +725,37 @@ export class Taken {
       b.kogels += kogels;
       v.kogels += kogels;
       l.kogels -= kogels;
-      // (In de wapenkamer telt de zeldzaamheid niet: een houthakker of bewaker gebruikt er een gewone van. De kaart
-      // komt wel in het verzamelmenu.)
-      if (l.bijl && bouw.plekInWapenkamers('bijlen') > b.bijlen) {
-        b.bijlen++;
-        l.bijl = false;
-        v.voorwerpen.push({ naam: 'bijl', zeld: l.bijlZeld });
-        verzameling.voegToe('bijl', l.bijlZeld);
-      }
-      if (l.pistool && bouw.plekInWapenkamers('pistolen') > b.pistolen) {
-        b.pistolen++;
-        l.pistool = false;
-        v.voorwerpen.push({ naam: 'pistool', zeld: l.pistoolZeld });
-        verzameling.voegToe('pistool', l.pistoolZeld);
-      }
-      // Een radio (sinds 0.31.0): voor een wachter.
-      if (l.radio && bouw.plekInWapenkamers('radios') > b.radios) {
-        b.radios++;
-        l.radio = false;
-        v.voorwerpen.push({ naam: 'radio', zeld: RADIO_ZELD });
-        verzameling.voegToe('radio', RADIO_ZELD);
-      }
+    }
+    // Voorwerpen (sinds 0.41.0, deel B): alles gaat mee, meteen in de voorraad (de kist of een wapenkamer), met zijn
+    // kleur. De kaart komt in het verzamelmenu, en het staat in het overzicht van vandaag.
+    for (const x of haalVoorwerpen(l)) {
+      v.voorwerpen.push(x);
+      verzameling.voegToe(x.naam, x.zeld);
+      this.w.bewaarVoorwerp?.(x);
     }
     b.lichamen = (b.lichamen ?? 0) + 1;
     o.buit = b;
-    // Een lantaarn laat hij liggen: die is voor de held (sinds 0.30.0). Dan blijft het lichaam ook liggen.
-    if (l.kogels <= 0 && l.eten <= 0 && !l.bijl && !l.pistool && !l.lantaarn && !l.radio) this.w.lichamen.weg(l);
+    if (l.kogels <= 0 && l.eten <= 0) this.w.lichamen.weg(l);
+  }
+
+  /** De voorraad voorwerpen (de kist en de wapenkamers; zonder SpelScene alleen de wapenkamers). */
+  private bakken(): readonly VoorraadPlek[] {
+    return this.w.bakken?.() ?? this.w.bouw.wapenkamers;
+  }
+
+  /** De plek in de voorraad waar de slechtste van deze soort ligt (die hij niet overslaat), of null. */
+  private bakMet(namen: readonly VoorwerpNaam[], o: Overlevende): VoorraadPlek | null {
+    let beste: VoorraadPlek | null = null;
+    let kleur = Infinity;
+    for (const b of this.bakken()) {
+      if (o.overslaan.has(b)) continue;
+      const i = slechtste(b.voorwerpen, namen);
+      if (i >= 0 && trede(b.voorwerpen[i].zeld) < kleur) {
+        kleur = trede(b.voorwerpen[i].zeld);
+        beste = b;
+      }
+    }
+    return beste;
   }
 
   /** Buit die hij niet kwijt kan (de plek is weg, vol of onbereikbaar): laten vallen, zodat hij verder kan. */
@@ -799,7 +831,8 @@ export class Taken {
     const nummer = this.mensen().indexOf(o);
     switch (s.soort) {
       case 'bijlHalen':
-        return this.voor(s.van, nummer);
+      case 'hamerHalen':
+        return 'soort' in s.van ? this.voor(s.van as Bouwwerk, nummer) : { x: s.van.x + 16, y: s.van.y + 10 };
       case 'hakken': {
         // Vlak naast de stam, aan zijn kant.
         const d = Math.hypot(o.x - s.boom.x, o.y - s.boom.y) || 1;

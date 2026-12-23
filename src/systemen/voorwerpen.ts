@@ -6,11 +6,33 @@
 import { instellingen } from '../config/instellingen';
 import { wapens, zeldzaamheden, type Wapen, type WapenNaam, type Zeldzaamheid } from '../config/wapens';
 
-/** Alles wat de held kan vinden en op een kaart staat. */
-export type VoorwerpNaam = WapenNaam | 'lantaarn' | 'radio';
+/**
+ * Alles wat de held kan vinden en op een kaart staat. Sinds 0.41.0 (deel B) ook de sniper, de demper, de hamer, de
+ * rugtas, hardloopschoenen, bodyarmor (pantser) en de schep.
+ */
+export type VoorwerpNaam = WapenNaam | 'lantaarn' | 'radio' | 'demper' | 'hamer' | 'rugtas' | 'schoenen' | 'pantser' | 'schep';
 
-/** Een radio (sinds 0.31.0) is altijd zeldzaam (blauwe gloed): er is maar één soort. */
-export const RADIO_ZELD: Zeldzaamheid = 'zeldzaam';
+/** Alle voorwerpen, in de volgorde van het verzamelmenu en het bord Uitrusting. */
+export const VOORWERP_NAMEN: readonly VoorwerpNaam[] = ['pistool', 'sniper', 'demper', 'mes', 'bijl', 'hamer', 'lantaarn', 'rugtas', 'schoenen', 'pantser', 'radio', 'schep'];
+
+/** Eén voorwerp: wat het is en hoe zeldzaam (de kleur). */
+export interface Voorwerp {
+  naam: VoorwerpNaam;
+  zeld: Zeldzaamheid;
+}
+
+/** Een radio is altijd wit (sinds 0.41.0; van 0.31.0 tot 0.40.0 was hij blauw): er is maar één soort. */
+export const RADIO_ZELD: Zeldzaamheid = 'gewoon';
+
+/** Voorwerpen die er maar in één kleur zijn (wit): de radio en de schep. */
+export function altijdWit(naam: VoorwerpNaam): boolean {
+  return naam === 'radio' || naam === 'schep';
+}
+
+/** Is dit een vuurwapen (pistool of sniper)? */
+export function isVuurwapen(naam: VoorwerpNaam): naam is 'pistool' | 'sniper' {
+  return naam === 'pistool' || naam === 'sniper';
+}
 
 /** De trede van een zeldzaamheid: 0 (gewoon) tot 4 (legendarisch). */
 export function trede(z: Zeldzaamheid): number {
@@ -23,8 +45,7 @@ export function beter(nieuw: Zeldzaamheid, oud: Zeldzaamheid | null): boolean {
 }
 
 /** Een zeldzaamheid trekken, met de kansen uit de instellingen (`kans` is een getal van 0 tot 1). */
-export function kiesZeldzaamheid(kans: number): Zeldzaamheid {
-  const gewichten = instellingen.voorwerpen.kansen;
+export function kiesZeldzaamheid(kans: number, gewichten: readonly number[] = instellingen.voorwerpen.kansen): Zeldzaamheid {
   const totaal = gewichten.reduce((a, b) => a + b, 0);
   let rest = kans * totaal;
   for (let i = 0; i < gewichten.length; i++) {
@@ -37,9 +58,12 @@ export function kiesZeldzaamheid(kans: number): Zeldzaamheid {
 /** Elk wapen per zeldzaamheid één keer uitgerekend (geen nieuw voorwerp per beeld). */
 const KLAAR = new Map<string, Wapen>();
 
-/** Wat dit wapen van deze zeldzaamheid kan: sterker en sneller per trede. Het bereik blijft gelijk. */
-export function wapenVan(naam: WapenNaam, z: Zeldzaamheid): Wapen {
-  const sleutel = `${naam}:${z}`;
+/**
+ * Wat dit wapen van deze zeldzaamheid kan: sterker en sneller per trede. Het bereik blijft gelijk. Met een demper (sinds
+ * 0.41.0, alleen op een vuurwapen): iets minder schade, en zombies horen het schot pas heel dichtbij (verborgen).
+ */
+export function wapenVan(naam: WapenNaam, z: Zeldzaamheid, demper = false): Wapen {
+  const sleutel = `${naam}:${z}:${demper ? 1 : 0}`;
   let w = KLAAR.get(sleutel);
   if (!w) {
     const basis: Wapen = wapens[naam];
@@ -51,6 +75,10 @@ export function wapenVan(naam: WapenNaam, z: Zeldzaamheid): Wapen {
       aanvallenPerSeconde: Math.round(basis.aanvallenPerSeconde * snelheid[t] * 100) / 100,
       zeldzaamheid: z,
     };
+    if (demper && basis.soort === 'schiet') {
+      const u = instellingen.uitrusting;
+      w = { ...w, schade: Math.max(1, Math.round(w.schade * u.demperSchade)), geluid: Math.round(w.geluid * u.demperGeluid) };
+    }
     KLAAR.set(sleutel, w);
   }
   return w;
@@ -73,15 +101,21 @@ export function lantaarnLok(z: Zeldzaamheid): { afstand: number; snelheid: numbe
 
 /** Eén regel op een voorwerpkaart. */
 export interface Eigenschap {
-  soort: 'kracht' | 'snelheid' | 'bereik' | 'licht';
+  soort: 'kracht' | 'snelheid' | 'bereik' | 'licht' | 'leven' | 'plekken' | 'herstel';
   waarde: number;
 }
 
 /** Wat er op de kaart staat (de verborgen regels niet). */
 export function eigenschappen(naam: VoorwerpNaam, z: Zeldzaamheid): Eigenschap[] {
   if (naam === 'lantaarn') return [{ soort: 'licht', waarde: lantaarnLicht(z) }];
-  // Een radio heeft geen getallen: hij laat een wachter melden wat hij ziet.
-  if (naam === 'radio') return [];
+  // Sinds 0.41.0: wat kleding en de hamer doen (de demper is verborgen; radio en schep hebben geen getallen).
+  const u = instellingen.uitrusting;
+  const t = trede(z);
+  if (naam === 'schoenen') return [{ soort: 'snelheid', waarde: u.schoenen[t] }];
+  if (naam === 'pantser') return [{ soort: 'leven', waarde: u.pantser[t] }];
+  if (naam === 'rugtas') return [{ soort: 'plekken', waarde: u.rugtas[t] }];
+  if (naam === 'hamer') return [{ soort: 'herstel', waarde: u.hamer[t] }];
+  if (naam === 'radio' || naam === 'schep' || naam === 'demper') return [];
   const w = wapenVan(naam, z);
   const lijst: Eigenschap[] = [
     { soort: 'kracht', waarde: w.schade },
@@ -96,13 +130,11 @@ export function eigenschappen(naam: VoorwerpNaam, z: Zeldzaamheid): Eigenschap[]
  * hakbijlen en lantaarns vind je in alle vijf (het gewone mes en pistool heb je vanaf het begin). De radio (sinds 0.31.0)
  * is er alleen zeldzaam.
  */
-export const VERZAMELING: readonly { naam: VoorwerpNaam; zeldzaamheden: readonly Zeldzaamheid[] }[] = [
-  { naam: 'mes', zeldzaamheden: ['gewoon'] },
-  { naam: 'pistool', zeldzaamheden: zeldzaamheden },
-  { naam: 'bijl', zeldzaamheden: zeldzaamheden },
-  { naam: 'lantaarn', zeldzaamheden: zeldzaamheden },
-  { naam: 'radio', zeldzaamheden: [RADIO_ZELD] },
-];
+export const VERZAMELING: readonly { naam: VoorwerpNaam; zeldzaamheden: readonly Zeldzaamheid[] }[] = VOORWERP_NAMEN.map((naam) => ({
+  naam,
+  // (Sinds 0.41.0 is het mes er ook in alle kleuren; radio en schep alleen wit.)
+  zeldzaamheden: altijdWit(naam) ? [RADIO_ZELD] : zeldzaamheden,
+}));
 
 /** De sleutel van een kaart (voor het verzamelmenu). */
 export function kaartSleutel(naam: VoorwerpNaam, z: Zeldzaamheid): string {

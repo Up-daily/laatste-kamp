@@ -41,19 +41,21 @@ describe('hakbijlen', () => {
     expect(tweede.bijl).toBe(false);
   });
 
-  test('de held draagt maar 1 hakbijl: zonder wapenkamer blijft de tweede in het lichaam', async () => {
+  test('de held draagt maar 1 hakbijl: zonder wapenkamer gaat de tweede naar de kist bij de tent (sinds 0.41.0)', async () => {
     const t = await startSpel();
     t.dag(bijlDag);
     loot(t);
     t.dag(bijlDag + 1);
     const l = loot(t); // de gegarandeerde tweede bijl
     expect(t.binnen.held.spullen.filter((n: string) => n === 'bijl').length).toBe(1);
-    expect(l.bijl).toBe(true);
-    expect(t.binnen.lichamen.lijst).toContain(l);
+    expect(l.bijl).toBe(false);
+    // ("Vol" bestaat niet meer: alles wat je vindt, bewaar je. Het lichaam is leeg en verdwijnt.)
+    expect(t.binnen.lichamen.lijst).not.toContain(l);
+    expect(t.binnen.kist.voorwerpen.filter((v: { naam: string }) => v.naam === 'bijl').length).toBe(1);
     expect(t.binnen.held.bijlenMee).toBe(0);
   });
 
-  test('met een wapenkamer neemt hij een tweede bijl mee en legt hij hem daar neer', async () => {
+  test('met een wapenkamer gaat een tweede bijl meteen in de wapenkamer (sinds 0.41.0; eerst droeg hij hem erheen)', async () => {
     const t = await startSpel();
     t.dag(bijlDag);
     loot(t);
@@ -61,29 +63,22 @@ describe('hakbijlen', () => {
     t.dag(bijlDag + 1);
     const l = loot(t);
     expect(l.bijl).toBe(false);
-    expect(t.binnen.held.bijlenMee).toBe(1);
-    // Langs de wapenkamer: de bijl gaat erin.
-    t.binnen.held.x = voorDeur(wk).x;
-    t.binnen.held.y = voorDeur(wk).y;
-    t.binnen.werkWapenkamerBij();
     expect(t.binnen.held.bijlenMee).toBe(0);
     expect(wk.bijlen).toBe(1);
+    expect(t.binnen.kist.voorwerpen.length).toBe(0);
   });
 
   test('de tweede bijl is gegarandeerd, maar maar één keer', async () => {
     const t = await startSpel();
     t.dag(bijlDag);
     loot(t);
-    wapenkamer(t);
+    const wk = wapenkamer(t);
     t.dag(bijlDag + 1);
     loot(t);
-    expect(t.binnen.held.bijlenMee).toBe(1);
-    // Het volgende lichaam heeft geen gegarandeerde bijl meer (de kans op een losse bijl zetten we op 0).
-    const kans = instellingen.looten.bijlKans;
-    (instellingen.looten as { bijlKans: number }).bijlKans = 0;
+    expect(wk.bijlen).toBe(1);
+    // Het volgende lichaam heeft geen gegarandeerde bijl meer (een lichaam van leg() heeft geen losse vondsten).
     loot(t);
-    expect(t.binnen.held.bijlenMee).toBe(1);
-    (instellingen.looten as { bijlKans: number }).bijlKans = kans;
+    expect(wk.bijlen).toBe(1);
   });
 
   test('heeft hij zijn bijl afgegeven aan een houthakkershut, dan pakt hij een nieuwe gewoon op', async () => {

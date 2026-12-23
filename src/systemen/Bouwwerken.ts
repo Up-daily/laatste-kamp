@@ -38,6 +38,8 @@ import { geluid } from './Geluid';
 import { icoon, type IcoonNaam } from '../uiterlijk/iconen';
 import type { Bos } from './Bos';
 import type { Kamp, VerschijnVerbod } from './Kamp';
+import { VOORWERP_NAMEN, type Voorwerp, type VoorwerpNaam } from './voorwerpen';
+import { leesVoorwerp, tel, zetAantal } from './uitrusting';
 import { type VastDeel, duwUitDeel } from './vastVlak';
 import { type Gedraaid, wereld, lokaal, omhulsel, midden, totGedraaid, totIngang, lijnLokaal, eigenVlak, raken, hoeken, vastDeelVan, afstandTussen, lijnTotRechthoek } from './draai';
 import { isHuis, isTaak, type HuisSoort, type TaakSoort } from './taaksoort';
@@ -45,6 +47,24 @@ import type { BewaardStuk } from './bewaren';
 import { landschap, BERG, RIVIER } from './landschap';
 import { maatVan } from './gebouwMaat';
 import type { GeschilderdSoort } from '../uiterlijk/gebouwVerf';
+
+/** De oude tellers (bijlen, pistolen, radios) kijken in de lijst voorwerpen (sinds 0.41.0). */
+const TELLERS: readonly [veld: 'bijlen' | 'pistolen' | 'radios', namen: readonly VoorwerpNaam[], wit: VoorwerpNaam][] = [
+  ['bijlen', ['bijl'], 'bijl'],
+  ['pistolen', ['pistool', 'sniper'], 'pistool'],
+  ['radios', ['radio'], 'radio'],
+];
+
+function koppelTellers(b: Bouwwerk): void {
+  for (const [veld, namen, wit] of TELLERS) {
+    Object.defineProperty(b, veld, {
+      get: () => tel(b.voorwerpen, namen),
+      set: (n: number | undefined) => zetAantal(b.voorwerpen, namen, wit, Math.max(0, Math.floor(n ?? 0))),
+      enumerable: true,
+      configurable: true,
+    });
+  }
+}
 
 export type BouwSoort = 'muur' | 'opslag' | 'tent' | 'hut' | 'proviand' | HuisSoort | 'fakkel' | 'brug' | 'muurtoren' | 'uitkijktoren';
 /**
@@ -173,6 +193,12 @@ export interface Bouwwerk extends Vorm {
   pistolen?: number;
   /** Radio's in een wapenkamer (sinds 0.31.0, voor wachters); in de omroepmast de radio die erin zit (sinds 0.32.0). */
   radios?: number;
+  /**
+   * Sinds 0.41.0 (deel B): alle voorwerpen die erin liggen, met hun kleur. De tellers hierboven (bijlen, pistolen,
+   * radios) kijken in deze lijst: pistolen telt de vuurwapens (pistool en sniper). Wordt een teller lager gezet, dan
+   * gaan de slechtste eruit; hoger: er komen witte bij.
+   */
+  voorwerpen: Voorwerp[];
   /** Het schroot dat in de omroepmast zit (sinds 0.32.0): het komt terug als je hem weghaalt. */
   schroot?: number;
   /** Opslag: de lappen die erin liggen (sinds 0.23.0; lappen zijn licht, er past altijd meer bij). */
@@ -1425,9 +1451,8 @@ export class Bouwwerken implements VerschijnVerbod {
       if (b.poort) s.poort = { scharnierB: b.poort.scharnierB, heel: b.poort.heel };
       if (b.fakkel) s.fakkel = true;
       if (b.gratis) s.gratis = true;
-      if (b.bijlen) s.bijlen = b.bijlen;
-      if (b.pistolen) s.pistolen = b.pistolen;
-      if (b.radios) s.radios = b.radios;
+      // (Sinds 0.41.0 de voorwerpen met hun kleur, in plaats van de tellers.)
+      if (b.voorwerpen.length > 0) s.voorwerpen = b.voorwerpen.map((x) => ({ naam: x.naam, zeld: x.zeld }));
       if (b.schroot) s.schroot = b.schroot;
       if (b.lapVoorraad) s.lapVoorraad = b.lapVoorraad;
       if (b.stenen) {
@@ -1471,9 +1496,17 @@ export class Bouwwerken implements VerschijnVerbod {
       b.inhoud = s.inhoud;
       if (s.vanB) b.vanB = true;
       if (s.gratis) b.gratis = true;
-      if (s.bijlen) b.bijlen = s.bijlen;
-      if (s.pistolen) b.pistolen = s.pistolen;
-      if (s.radios) b.radios = s.radios;
+      if (Array.isArray(s.voorwerpen)) {
+        for (const x of s.voorwerpen) {
+          const v = leesVoorwerp(x, VOORWERP_NAMEN);
+          if (v) b.voorwerpen.push(v);
+        }
+      } else {
+        // Een ouder spel (tot 0.40.0): alleen tellers, alles wit.
+        if (s.bijlen) b.bijlen = s.bijlen;
+        if (s.pistolen) b.pistolen = s.pistolen;
+        if (s.radios) b.radios = s.radios;
+      }
       if (s.schroot) b.schroot = s.schroot;
       if (s.lapVoorraad) b.lapVoorraad = s.lapVoorraad;
       if (s.stenen) {
@@ -2141,7 +2174,8 @@ export class Bouwwerken implements VerschijnVerbod {
     // Sinds 0.19.0 kosten een stuk muur en een losse fakkel ook lappen.
     // Een taakgebouw (sinds 0.21.0) kan ook lappen kosten.
     const lappenNodig = soort === 'muur' ? instellingen.muur.lappenPerStuk : soort === 'fakkel' ? instellingen.fakkel.lappen : isTaak(soort) ? instellingen.taken.kosten[soort].lappen : 0;
-    const b: Bouwwerk = { soort, ax: v.ax, ay: v.ay, bx: v.bx, by: v.by, x: m.x, y: m.y, nodig, hout: 0, lappenNodig, lappen: 0, af: false, leven, max: leven, inhoud: 0, plan, echt, draai };
+    const b = { soort, ax: v.ax, ay: v.ay, bx: v.bx, by: v.by, x: m.x, y: m.y, nodig, hout: 0, lappenNodig, lappen: 0, af: false, leven, max: leven, inhoud: 0, plan, echt, draai, voorwerpen: [] } as Bouwwerk;
+    koppelTellers(b);
     if (draai) {
       // Een gebouw: de plaatjes draaien mee. De tekening ligt op het midden van het hele vlak (bij een tent met de
       // strook), het doek van een tent op het midden van de tent zelf (het draaipunt).
