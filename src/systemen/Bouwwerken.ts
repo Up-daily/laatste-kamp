@@ -68,13 +68,13 @@ function koppelTellers(b: Bouwwerk): void {
   }
 }
 
-export type BouwSoort = 'muur' | 'opslag' | 'tent' | 'hut' | 'proviand' | HuisSoort | 'fakkel' | 'brug' | 'muurtoren' | 'uitkijktoren';
+export type BouwSoort = 'muur' | 'opslag' | 'tent' | 'hut' | 'proviand' | 'keuken' | HuisSoort | 'fakkel' | 'brug' | 'muurtoren' | 'uitkijktoren';
 /**
  * Een gebouw dat je als geheel neerzet (geen muur). 'proviand' is de proviandhut (sinds 0.15.0), 'wapenkamer' sinds
  * 0.18.0, 'fakkel' (een losse fakkel, klein) sinds 0.19.0, de taakgebouwen sinds 0.21.0, de uitkijktoren sinds 0.29.0.
  * (De muurtoren is geen gebouw dat je sleept: die zet je met een tik op een stuk muur, zie plaatsMuurtoren.)
  */
-export type GebouwSoort = 'opslag' | 'tent' | 'hut' | 'proviand' | HuisSoort | 'fakkel' | 'brug' | 'uitkijktoren';
+export type GebouwSoort = 'opslag' | 'tent' | 'hut' | 'proviand' | 'keuken' | HuisSoort | 'fakkel' | 'brug' | 'uitkijktoren';
 
 /**
  * Licht van een fakkel (sinds 0.19.0): een losse fakkel (`los`, die zombies kapotslaan) of een fakkel op een stuk
@@ -99,7 +99,7 @@ export type Wapenvoorraad = 'kogels' | 'pistolen' | 'bijlen' | 'radios';
 export function strookVan(soort: BouwSoort): number {
   // (Een houten hut, sinds 0.33.0, heeft dezelfde ingang als een tent.)
   if (soort === 'tent' || soort === 'hut') return instellingen.tent.ingangStrook;
-  if (soort === 'proviand') return instellingen.proviand.ingangStrook;
+  if (soort === 'proviand' || soort === 'keuken') return instellingen.proviand.ingangStrook;
   if (soort === 'wapenkamer') return instellingen.wapenkamer.ingangStrook;
   if (isTaak(soort)) return instellingen.taken.ingangStrook;
   return 0;
@@ -385,6 +385,10 @@ export class Bouwwerken implements VerschijnVerbod {
   hutAf: (x: number, y: number, hoek: number, overTent: boolean) => void = () => {};
   /** Mag er een proviandhut komen (is de proviand nog een kist)? SpelScene vult dit in. */
   magProviandhut: () => boolean = () => true;
+  /** Een keuken is af (sinds 0.44.0): SpelScene laat de proviand verhuizen (de hut wordt de keuken). */
+  keukenAf: (x: number, y: number, hoek: number) => void = () => {};
+  /** Mag er een keuken komen (is de proviand een hut)? SpelScene vult dit in. */
+  magKeuken: () => boolean = () => false;
   /** Lappen die terugkomen (een tent-tekening weghalen): terug in de handen van de held. */
   lappenTerug: (aantal: number) => void = () => {};
   /** Een bouwwerk dat af is, kreeg een klap (sinds 0.24.0): Herstellen toont de schade en onthoudt het. */
@@ -1201,7 +1205,7 @@ export class Bouwwerken implements VerschijnVerbod {
    * ingang)? Null als je er gewoon doorheen loopt (opslag, fakkel, brug): dan kan er geen smal gat ontstaan.
    */
   vastRechts(soort: GebouwSoort | BouwSoort): number | null {
-    if (soort === 'tent' || soort === 'hut' || soort === 'proviand' || isHuis(soort)) return maatVan(soort).diep / 2;
+    if (soort === 'tent' || soort === 'hut' || soort === 'proviand' || soort === 'keuken' || isHuis(soort)) return maatVan(soort).diep / 2;
     return null;
   }
 
@@ -1483,7 +1487,7 @@ export class Bouwwerken implements VerschijnVerbod {
    * verdwijnt niets); je kunt het zelf weghalen.
    */
   private metMaatVanNu(soort: BouwSoort, d: Gedraaid): Gedraaid {
-    if (soort === 'tent' || soort === 'hut' || soort === 'proviand' || soort === 'opslag' || soort === 'uitkijktoren' || isHuis(soort)) return this.gebouwDraai(soort, d.cx / this.vakje, d.cy / this.vakje, d.hoek);
+    if (soort === 'tent' || soort === 'hut' || soort === 'proviand' || soort === 'keuken' || soort === 'opslag' || soort === 'uitkijktoren' || isHuis(soort)) return this.gebouwDraai(soort, d.cx / this.vakje, d.cy / this.vakje, d.hoek);
     return { ...d };
   }
 
@@ -1763,13 +1767,14 @@ export class Bouwwerken implements VerschijnVerbod {
     b.lappen = b.lappenNodig;
     if (b.stenen) b.steen = b.steenNodig;
     b.gratis = true;
-    if (b.soort === 'tent' || b.soort === 'proviand' || b.soort === 'hut') {
+    if (b.soort === 'tent' || b.soort === 'proviand' || b.soort === 'hut' || b.soort === 'keuken') {
       this.lijst.splice(this.lijst.indexOf(b), 1);
       this.verwijderBeeld(b);
       const d = b.draai;
       if (!d) return;
       if (b.soort === 'tent') this.tentAf(d.cx, d.cy, d.hoek);
       else if (b.soort === 'hut') this.hutAf(d.cx, d.cy, d.hoek, !!b.tentOmbouw);
+      else if (b.soort === 'keuken') this.keukenAf(d.cx, d.cy, d.hoek);
       else this.proviandAf(d.cx, d.cy, d.hoek);
       return;
     }
@@ -1800,6 +1805,7 @@ export class Bouwwerken implements VerschijnVerbod {
     if (soort === 'brug') return this.plaatsBrug(gx, gy, hoek);
     if (soort === 'uitkijktoren') return this.plaatsUitkijktoren(gx, gy, hoek);
     if (soort === 'proviand') return this.plaatsProviandhut(gx, gy, hoek);
+    if (soort === 'keuken') return this.plaatsKeuken(gx, gy, hoek);
     if (soort === 'wapenkamer') return this.wapenkamerGepland ? null : this.plaatsOpslag(gx, gy, hoek, 'wapenkamer');
     if (soort === 'omroepmast') return this.plaatsOmroepmast(gx, gy, hoek);
     if (soort === 'hut') return this.plaatsHut(gx, gy, hoek);
@@ -2046,6 +2052,22 @@ export class Bouwwerken implements VerschijnVerbod {
     return b;
   }
 
+  /**
+   * De keuken als bouwtekening neerzetten (sinds 0.44.0, deel E: de proviandhut uitbouwen, van hout). Alleen als de
+   * proviand een hut is, en er kan er maar één zijn. Geeft hem, of null als het hier niet kan.
+   */
+  plaatsKeuken(gx: number, gy: number, hoek = 0): Bouwwerk | null {
+    if (this.keukenGepland || !this.magKeuken() || !this.kanGebouw('keuken', gx, gy, hoek)) return null;
+    const b = this.maak('keuken', this.gebouwDraai('keuken', gx, gy, hoek), instellingen.proviand.keuken.hout, levenVan({ soort: 'keuken' }));
+    this.misschienMeteenAf(b);
+    return b;
+  }
+
+  /** Staat er een tekening van een keuken? (Er kan er maar één zijn.) */
+  get keukenGepland(): boolean {
+    return this.lijst.some((b) => b.soort === 'keuken');
+  }
+
   /** Staat er een tekening van een proviandhut? (Er kan er maar één zijn.) */
   get proviandhutGepland(): boolean {
     return this.lijst.some((b) => b.soort === 'proviand');
@@ -2174,7 +2196,7 @@ export class Bouwwerken implements VerschijnVerbod {
     const plan = uiterlijk.bouwStuk(this.scene, soort, 'plan').setDepth(this.diepte + 0.2);
     // Sinds 0.28.0 zijn de gebouwen geschilderd (gebouwVerf.ts): het echte plaatje groeit mee met het hout (of de
     // lappen) en ligt met zijn draaipunt op het midden van het gebouw zelf (zonder de strook).
-    const geschilderd = draai && (soort === 'tent' || soort === 'hut' || soort === 'proviand' || soort === 'opslag' || soort === 'muurtoren' || soort === 'uitkijktoren' || isHuis(soort));
+    const geschilderd = draai && (soort === 'tent' || soort === 'hut' || soort === 'proviand' || soort === 'keuken' || soort === 'opslag' || soort === 'muurtoren' || soort === 'uitkijktoren' || isHuis(soort));
     const echt = (
       geschilderd && draai
         ? uiterlijk.gebouw(this.scene, soort as GeschilderdSoort, draai.hoek)
@@ -2221,7 +2243,8 @@ export class Bouwwerken implements VerschijnVerbod {
   private maakVoorkant(soort: GebouwSoort | BouwSoort, diepte: number): Voorkant {
     // Een brug heeft (nog) geen eigen icoon.
     if (soort === 'fakkel' || soort === 'muur' || soort === 'brug') return { teken: null, pijl: null };
-    const teken = icoon(this.scene, soort as IcoonNaam, 48).setAlpha(0.55).setDepth(diepte);
+    // (De keuken, sinds 0.44.0, heeft geen eigen icoon: die van de proviand.)
+    const teken = icoon(this.scene, (soort === 'keuken' ? 'proviand' : soort) as IcoonNaam, 48).setAlpha(0.55).setDepth(diepte);
     const pijl = strookVan(soort) > 0 ? uiterlijk.ingangPijl(this.scene).setDepth(diepte + 0.01) : null;
     return { teken, pijl };
   }
@@ -2474,7 +2497,7 @@ export class Bouwwerken implements VerschijnVerbod {
     this.vlieg(van, doel, () => {
       if (!this.lijst.includes(b)) return;
       geluid.speel('houtLeggen', doel);
-      if (b.hout >= b.nodig && !b.af && (b.soort === 'proviand' || b.soort === 'hut')) {
+      if (b.hout >= b.nodig && !b.af && (b.soort === 'proviand' || b.soort === 'hut' || b.soort === 'keuken')) {
         // Een proviandhut is af: de echte proviand verhuist erheen (de tekening verdwijnt). Een houten hut (sinds
         // 0.33.0) wordt een slaapplek, net als een tent.
         geluid.speel('stukAf', doel);
@@ -2482,6 +2505,7 @@ export class Bouwwerken implements VerschijnVerbod {
         this.verwijderBeeld(b);
         const d = b.draai;
         if (d && b.soort === 'hut') this.hutAf(d.cx, d.cy, d.hoek, !!b.tentOmbouw);
+        else if (d && b.soort === 'keuken') this.keukenAf(d.cx, d.cy, d.hoek);
         else if (d) this.proviandAf(d.cx, d.cy, d.hoek);
         return;
       }

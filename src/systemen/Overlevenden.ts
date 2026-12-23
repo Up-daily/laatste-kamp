@@ -8,7 +8,8 @@
 //   (zoals looten). Pas dan krijgt hij een slaapplek, en loopt hij zelf naar zijn tent (om andere tenten heen).
 // - In het kamp staat hij overdag (en voorlopig ook 's nachts) vóór de ingang van zijn tent. Werk en vechten komen later.
 // - Eten (sinds 0.15.0): elke ochtend loopt hij naar de proviand, eet daar, en loopt terug naar zijn tent. Is de
-//   proviand leeg, dan gaat hij terug en komt hij later die dag weer zodra er eten is. Zijn hongerbalk (honger.ts) zakt
+//   proviand leeg, dan gaat hij terug en komt hij later die dag weer zodra er eten is. Sinds 0.44.0 (deel E) eet
+//   iedereen om 18:00 (niet meer 's ochtends): zie "De avond" hieronder. Zijn hongerbalk (honger.ts) zakt
 //   in ongeveer een dag en een nacht leeg; leeg = honger: hij wordt bleker en na instellingen.honger.sterfSeconden is
 //   hij dood. Eten (ook de ochtend erna) redt hem (besluit 15).
 // - Het balkje boven zijn hoofd verschijnt pas als de balk onder de helft is.
@@ -38,12 +39,17 @@
 //   - Bewakers (barak) slapen overdag in hun tent en verdedigen 's nachts: op de muur als die er is (zoals in B8),
 //     anders bij het vuur. Alleen zij schieten.
 //   - Wie geen taak heeft, zit overdag vóór zijn tent en slaapt 's nachts. Hij vecht niet.
-//   - Iedereen eet 's ochtends bij de proviand (ook de bewakers, voor ze gaan slapen).
+//   - Iedereen eet om 18:00 bij de proviand (sinds 0.44.0, eerst 's ochtends; zie "De avond" hieronder).
 //   - Wie slaapt, is niet te zien (hij ligt in zijn tent) en zombies laten hem met rust.
+// - De avond (sinds 0.44.0, deel E): om 18:00 stoppen de dagwerkers. Iedereen in het kamp eet (ook de nachtwerkers, die
+//   dan wakker worden: een wachter komt uit zijn toren, een verkenner komt terug van buiten) en gaat daarna rond het vuur
+//   zitten: op een bankje (Bankjes.ts), anders aan tafel in de keuken (de uitgebouwde proviand), anders in het gras. Om
+//   22:00 gaan de nachtwerkers naar hun post (een verkenner gaat de kaart af) en de rest gaat slapen. Om 06:00 gaan de
+//   nachtwerkers slapen. "Start de nacht" eerder: wie nog niet at, eet meteen (avondMaalMeteen).
 // - Verkenners (sinds 0.35.0, deel C): één per kant van het kamp (noord, oost, zuid, west), aan te stellen bij de
-//   verzamelpost. Een nachttaak: 's nachts is hij buiten de kaart (niet te zien, veilig). 's Ochtends komt hij terug om
-//   te eten (vanaf zijn uitgang, het verste punt aan zijn kant waar hij kan komen) en daarna loopt hij weer naar buiten
-//   en slaapt daar (ook niet te zien). Overdag meldt hij een grote groep die vannacht van zijn kant komt (SpelScene), en
+//   verzamelpost. Een nachttaak: 's nachts is hij buiten de kaart (niet te zien, veilig) en overdag slaapt hij daar
+//   (bij zijn uitgang, het verste punt aan zijn kant waar hij kan komen). Om 18:00 komt hij terug om te eten en bij het
+//   vuur te zitten (sinds 0.44.0; eerst 's ochtends); om 22:00 gaat hij weer de kaart af. Overdag meldt hij een grote groep die vannacht van zijn kant komt (SpelScene), en
 //   's nachts krijgt zo'n groep een groene pijl.
 
 import { wereld } from './draai';
@@ -66,6 +72,7 @@ import type { HerstelDoel } from './Herstellen';
 import type { Zombie } from '../figuren/Zombie';
 import type { Buit, Taken, WerkStap } from './Taken';
 import { baanIn, isNachtBaan, isWerkplek, type Baan } from './taaksoort';
+import { kiesZit, plekkenOpBank, grasPlek, zitBestaat, zelfdeZit, type Bank, type Zit } from './zitplekken';
 import { landschap } from './landschap';
 import { werkTempo } from './omroep';
 import { maatVan } from './gebouwMaat';
@@ -104,7 +111,7 @@ export interface Overlevende {
   plek: number;
   /** De hongerbalk (sinds 0.15.0). */
   honger: Hongerbalk;
-  /** Wil hij (nog) eten? Elke ochtend, en als hij honger heeft. */
+  /** Wil hij (nog) eten? Om 18:00 (sinds 0.44.0; eerst elke ochtend), en als hij honger heeft. */
   wilEten: boolean;
   /**
    * Waar hij heen loopt: zijn slaapplek (zijn tent, of de uitkijktoren van een wachter), de proviand (om te eten), of
@@ -129,7 +136,10 @@ export interface Overlevende {
    * Wat hij 's nachts doet: bij zijn tent, op zijn post (de muur), kogels halen, of (sinds 0.21.0, een bewaker zonder
    * muur) bij het vuur.
    */
-  taak: 'thuis' | 'post' | 'kogels' | 'vuur';
+  taak: 'thuis' | 'post' | 'kogels' | 'vuur' | 'avond';
+  /** 's Avonds (sinds 0.44.0): zijn plek rond het vuur (bankje, keuken of gras), en of hij binnen aan tafel zit. */
+  zit: Zit | null;
+  inKeuken: boolean;
   /** Zijn post op de muur: via welke trap, en de weg van de trap naar zijn plek (boven). */
   post: { trap: TrapVorm; pad: Punt[]; stuk: Bouwwerk } | null;
   /** De punten waar hij nog langs moet (leeg = gewoon naar `doel`). */
@@ -300,6 +310,12 @@ export class Overlevenden {
   private ring: Phaser.GameObjects.Arc | null = null;
   /** Is het nu nacht (tussen nieuweNacht en nieuweDag)? */
   private isNacht = false;
+  /** Is het avond (18:00 tot 22:00, sinds 0.44.0)? */
+  private isAvond = false;
+  /** De bankjes rond het vuur (SpelScene, Bankjes.ts); null: die plek is bezet. */
+  banken: () => readonly (Bank | null)[] = () => [];
+  /** Staat er op (x, y) geen gebouw, tent of muur? Voor een plek in het gras. */
+  zitVrij: (x: number, y: number) => boolean = () => true;
   /** Het dagwerk (sinds 0.21.0); SpelScene maakt het. */
   taken: Taken | null = null;
   /**
@@ -470,7 +486,7 @@ export class Overlevenden {
       buiten: 'zit', wachtDagen: 0, handmatig: false, toren: null, omMuur: null, muurKlok: 0, muurDoel: { x: 0, y: 0 }, geenWeg: false,
       naam: teksten.namen[this.naamTeller++ % teksten.namen.length], werkGebouw: null, gepland: undefined, verkent: null, geplandKant: undefined, bevel: false, geplandBevel: undefined, specialiteit: null, rustVanaf: 0, slaapt: false, bijl: false, pistool: false, radio: false, bijlZeld: 'gewoon', wapen: null, hamer: null, kleding: { rugtas: null, schoenen: null, pantser: null }, inToren: false, alarm: false, gewekt: false, moe: false,
       werk: null, voor: null, herstel: null, bouwModus: 'beide', lootModus: 'zombies', stammen: 0, steen: 0, lappen: 0, buit: null, drager: null, dragerStammen: 0, dragerBijl: null, dragerBundel: null, vastKlok: 0, vastBest: Infinity, vastDoel: { x: 0, y: 0 }, overslaan: new Set(),
-      voortgang: nieuweVoortgang(x, y), vlucht: null,
+      voortgang: nieuweVoortgang(x, y), vlucht: null, zit: null, inKeuken: false,
     };
   }
 
@@ -525,14 +541,15 @@ export class Overlevenden {
   }
 
   /**
-   * Begin van de dag: iedereen in het kamp gaat eten bij de proviand. Wie al wachtDagen dagen bij het vuur wacht
-   * (zonder dat hij gerekruteerd is), vertrekt het bos in.
+   * Begin van de dag: de dagwerkers worden wakker (eten doen ze sinds 0.44.0 om 18:00). Wie al wachtDagen dagen bij het
+   * vuur wacht (zonder dat hij gerekruteerd is), vertrekt het bos in.
    */
   nieuweDag(): void {
     this.isNacht = false;
+    this.isAvond = false;
     for (const o of this.lijst) {
       if (o.stand !== 'wacht') {
-        o.wilEten = true;
+        // (Sinds 0.44.0 eet iedereen om 18:00, niet meer 's ochtends. Wie gisteravond niets kreeg, wil nog steeds eten.)
         // Het alarm is voorbij (sinds 0.32.0); wie erdoor gewekt werd, is vandaag moe (verborgen).
         o.alarm = false;
         // Een pistool dat hij voor het alarm pakte, gaat terug naar de wapenkamer (sinds 0.39.1).
@@ -557,6 +574,114 @@ export class Overlevenden {
     }
   }
 
+  /**
+   * 18:00 (sinds 0.44.0, deel E): de dagwerkers stoppen; iedereen in het kamp gaat eten en daarna rond het vuur zitten.
+   * Wie overdag sliep (bewakers, wachters, de commandeur, verkenners buiten de kaart) wordt wakker. `nieuw`: false bij
+   * een geladen spel (wie al at, eet niet nog eens).
+   */
+  nieuweAvond(nieuw: boolean): void {
+    this.isAvond = true;
+    for (const o of this.lijst) {
+      if (o.stand === 'wacht' || o.vlucht || o.leven <= 0) continue;
+      if (nieuw) o.wilEten = true;
+      o.werk = null;
+      o.voor = null;
+      o.doelZombie = null;
+      o.handmatig = false;
+      if (o.inToren) this.uitToren(o);
+      o.route = o.opMuur ? this.routeNaarBeneden(o, this.vuur) : [];
+      o.post = null;
+      o.toren = null;
+      this.zetSlaap(o, false);
+      o.taak = 'avond';
+      o.zit = null;
+      o.naar = 'tent';
+      o.stand = 'loopt';
+      o.denk = 0;
+    }
+  }
+
+  /**
+   * "Start de nacht" (sinds 0.44.0): de klok springt naar 22:00. Wie het avondeten nog niet had (ook als het nog geen
+   * 18:00 was), eet meteen uit de proviand, zolang er iets is. Geeft hoeveel er aten.
+   */
+  avondMaalMeteen(): number {
+    let n = 0;
+    for (const o of this.lijst) {
+      if (o.stand === 'wacht' || o.vlucht || o.leven <= 0) continue;
+      if (this.isAvond && !o.wilEten) continue;
+      if (this.proviand.pak()) {
+        eet(o.honger);
+        o.wilEten = false;
+        if (o.naar === 'proviand') o.naar = 'tent';
+        n++;
+      } else o.wilEten = true;
+    }
+    return n;
+  }
+
+  /** 's Avonds (na het eten): naar zijn plek rond het vuur, en daar zitten. */
+  private beslisAvond(o: Overlevende): void {
+    const plek = this.avondPlek(o);
+    if (o.zit?.soort === 'keuken') {
+      if (o.inKeuken) {
+        o.stand = 'thuis';
+        return;
+      }
+      // Eerst naar de ingang van de keuken, dan naar binnen, aan tafel.
+      const ingang = this.proviand.ingangPlek();
+      o.doel.x = ingang.x;
+      o.doel.y = ingang.y;
+      if (o.stand !== 'thuis') return;
+      if (Math.hypot(o.x - ingang.x, o.y - ingang.y) > 14) {
+        o.stand = 'loopt';
+        return;
+      }
+      o.inKeuken = true;
+      o.x = o.doel.x = plek.x;
+      o.y = o.doel.y = plek.y;
+      o.beeld.setRotation(plek.hoek);
+      this.zetBeeld(o);
+      return;
+    }
+    o.doel.x = plek.x;
+    o.doel.y = plek.y;
+    if (o.stand !== 'thuis') return;
+    if (Math.hypot(o.x - plek.x, o.y - plek.y) > 12) o.stand = 'loopt';
+    else o.beeld.setRotation(plek.hoek);
+  }
+
+  /** Zijn plek voor vanavond: gekozen als hij er nog geen heeft, of als zijn plek weg is (een gebouw op het bankje). */
+  private avondPlek(o: Overlevende): { x: number; y: number; hoek: number } {
+    const banken = this.banken();
+    const keuken = this.proviand.soort === 'keuken' ? instellingen.proviand.keuken.plekken : 0;
+    if (o.zit && !zitBestaat(o.zit, banken, keuken)) {
+      this.uitKeuken(o);
+      o.zit = null;
+    }
+    o.zit ??= kiesZit(o, banken, keuken, (z) => this.lijst.some((p) => p !== o && zelfdeZit(p.zit, z)));
+    const z = o.zit;
+    if (z.soort === 'bank') {
+      const per = instellingen.bankjes.plekken;
+      const bank = banken[Math.floor(z.i / per)] as Bank;
+      // Met zijn gezicht naar het vuur.
+      return { ...plekkenOpBank(bank)[z.i % per], hoek: bank.hoek + Math.PI };
+    }
+    if (z.soort === 'keuken') return this.proviand.zitPlek(z.i);
+    const p = grasPlek(this.vuur, z.i, this.zitVrij);
+    return { x: p.x, y: p.y, hoek: Math.atan2(this.vuur.y - p.y, this.vuur.x - p.x) };
+  }
+
+  /** Uit de keuken (sinds 0.44.0): hij staat weer bij de ingang. */
+  private uitKeuken(o: Overlevende): void {
+    if (!o.inKeuken) return;
+    o.inKeuken = false;
+    const p = this.proviand.ingangPlek();
+    o.x = o.doel.x = p.x;
+    o.y = o.doel.y = p.y;
+    this.zetBeeld(o);
+  }
+
   /** Een wachtende gaat weg (vertrekt of vlucht): hij loopt (of rent) het bos in en komt niet terug. */
   private laatGaan(o: Overlevende, hoe: 'vertrekt' | 'vlucht'): void {
     o.buiten = hoe;
@@ -573,6 +698,13 @@ export class Overlevenden {
    */
   nieuweNacht(): number {
     this.isNacht = true;
+    // De avond is voorbij (sinds 0.44.0): niemand zit meer; wie in de keuken zat, komt naar buiten.
+    this.isAvond = false;
+    for (const o of this.lijst) {
+      if (o.inKeuken) this.uitKeuken(o);
+      o.zit = null;
+      if (o.taak === 'avond') o.taak = 'thuis';
+    }
     // Bewakers sliepen overdag: hun slaap is om, een geplande taak gaat nu in (sinds 0.21.0). Dagwerkers stoppen en gaan
     // naar hun tent om te slapen.
     for (const o of this.lijst) {
@@ -2254,7 +2386,7 @@ export class Overlevenden {
       // Zonder muur bij het vuur (sinds 0.21.0): weggeduwd? Dan terug naar zijn plek.
       if (o.taak === 'vuur' && o.stand === 'thuis' && Math.hypot(o.x - o.doel.x, o.y - o.doel.y) > 12) o.stand = 'loopt';
       if (o.taak !== 'thuis') return;
-    } else if (magEten && (o.taak !== 'thuis' || o.opMuur || o.inToren)) {
+    } else if (magEten && ((o.taak !== 'thuis' && o.taak !== 'avond') || o.opMuur || o.inToren)) {
       // De dag begint: van zijn post (of van de wapenkamer, of het vuur) terug naar zijn tent. Een wachter (sinds 0.31.0)
       // komt uit zijn toren (eerst eten, dan gaat hij er weer slapen).
       o.taak = 'thuis';
@@ -2274,6 +2406,7 @@ export class Overlevenden {
     // Eten: wil hij eten, is het dag en ligt er iets in de proviand? Dan loopt hij erheen (ook wie sliep of werkte).
     if (o.naar === 'tent' && o.wilEten && magEten && this.proviand.eten > 0) {
       this.zetSlaap(o, false);
+      this.uitKeuken(o);
       o.werk = null;
       o.naar = 'proviand';
       o.stand = 'loopt';
@@ -2283,6 +2416,11 @@ export class Overlevenden {
       const plek = this.proviand.standPlek(this.lijst.indexOf(o));
       o.doel.x = plek.x;
       o.doel.y = plek.y;
+      return;
+    }
+    // De avond (sinds 0.44.0): na het eten rond het vuur zitten (niet werken).
+    if (magEten && o.taak === 'avond') {
+      this.beslisAvond(o);
       return;
     }
     // Een wachter zonder radio (sinds 0.31.0): ligt er een in een wapenkamer, dan haalt hij die overdag op (ook als hij

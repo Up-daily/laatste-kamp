@@ -21,7 +21,7 @@ describe('het bouwbord', () => {
     expect(nl.bouwen.groepen.length).toBe(4);
     expect(en.bouwen.groepen.length).toBe(4);
     const verwacht: Record<string, string[]> = {
-      wonen: [nl.bouwen.tent, nl.bouwen.hut, nl.bouwen.proviandhut],
+      wonen: [nl.bouwen.tent, nl.bouwen.hut, nl.bouwen.proviandhut, nl.bouwen.keuken],
       werk: [nl.bouwen.opslag, nl.bouwen.wapenkamer, nl.bouwen.houthakkershut, nl.bouwen.werkplaats, nl.bouwen.verzamelpost, nl.bouwen.barak],
       verdediging: [nl.bouwen.muur, nl.bouwen.steenMuur, nl.bouwen.poort, nl.bouwen.muurtoren, nl.bouwen.uitkijktoren, nl.bouwen.fakkel],
       overig: [nl.bouwen.brug, nl.bouwen.omroepmast, nl.bouwen.weghalen],

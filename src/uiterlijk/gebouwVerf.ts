@@ -21,6 +21,7 @@ export type GeschilderdSoort =
   | 'hut'
   | 'kist'
   | 'proviand'
+  | 'keuken'
   | 'uitkijktoren'
   | 'opslag'
   | 'houthakkershut'
@@ -531,6 +532,90 @@ function proviandhut(d: Doek, g: Vak): void {
   korrel(d, dak, 120);
 }
 
+/**
+ * De keuken (sinds 0.44.0, deel E): de uitgebouwde proviandhut. Een open eetplek met lage muurtjes van stammen, achterin
+ * een afdak over de kookhoek (met de schoorsteen van het fornuis) en een toonbank waar het eten staat, vooraan twee
+ * tafels met elk vier krukjes (de plekken van keukenZit in Proviand.ts). De ingang is een opening in het voorste muurtje.
+ */
+function keuken(d: Doek, g: Vak): void {
+  const { x0, x1, y0, y1 } = g;
+  const dakX = x0 + 44;
+  // De vloer: aangestampte aarde, met planken onder de tafels.
+  const vloer = rechthoek(x0 + 2, y0 + 2, x1 - 2, y1 - 2);
+  slagschaduw(d, vloer, 3);
+  vul(d, vloer, css(mix(T(palet.aarde), T(palet.mosgrauw), 0.3)));
+  korrel(d, vloer, 220);
+  const plankvloer = rechthoek(dakX + 14, y0 + 8, x1 - 8, y1 - 8);
+  vul(d, plankvloer, css(T(palet.aarde)));
+  planken(d, plankvloer, 'y', 7, [T(palet.aarde), mix(T(palet.aarde), T(palet.hout), 0.35)]);
+  omlijn(d, plankvloer, 0.8);
+  // Twee tafels, elk met vier krukjes.
+  const licht = [mix(T(palet.hout), PAPIER, 0.25), mix(T(palet.hout), PAPIER, 0.1), T(palet.hout)];
+  for (const c of [-46, 46]) {
+    for (const [sx, sy] of [
+      [14, c - 19],
+      [42, c - 19],
+      [14, c + 19],
+      [42, c + 19],
+    ] as const) {
+      const kruk = ovaal(sx, sy, 5, 5, 12);
+      slagschaduw(d, kruk, 2);
+      vul(d, kruk, css(mix(T(palet.hout), PAPIER, 0.2)));
+      omlijn(d, kruk, 0.8);
+    }
+    const tafel = rechthoek(5, c - 10, 51, c + 10);
+    slagschaduw(d, tafel, 3);
+    vul(d, tafel, css(licht[0]));
+    planken(d, tafel, 'y', 5, licht);
+    belicht(d, tafel, normaal('plat'));
+    omlijn(d, tafel, 1.1);
+    // Kommen en een kan op tafel.
+    for (const [kx, ky, r] of [
+      [16, c - 4, 3],
+      [40, c + 4, 3],
+      [28, c - 1, 3.6],
+    ] as const) {
+      const kom = ovaal(kx, ky, r, r, 10);
+      vul(d, kom, css(mix(T(palet.beton), PAPIER, 0.35)));
+      vul(d, ovaal(kx, ky, r * 0.55, r * 0.55, 8), css(mix(T(palet.roest), T(palet.aarde), 0.4)));
+      omlijn(d, kom, 0.6);
+    }
+  }
+  // De lage muurtjes van stammen rondom, met vóór een opening (de ingang).
+  const muurtje = (a: P, b: P) => {
+    lijn(d, [a, b], 5.2, css(mix(T(palet.hout), ZWART, 0.5)));
+    lijn(d, [a, b], 3.4, css(mix(T(palet.hout), T(palet.aarde), 0.25)));
+    lijn(d, [a, b], 1, css(PAPIER, 0.22));
+  };
+  const open = instellingen.proviand.keuken.opening / 2;
+  muurtje([x0 + 2, y0 + 2], [x1 - 2, y0 + 2]);
+  muurtje([x0 + 2, y1 - 2], [x1 - 2, y1 - 2]);
+  muurtje([x0 + 2, y0 + 2], [x0 + 2, y1 - 2]);
+  muurtje([x1 - 2, y0 + 2], [x1 - 2, -open]);
+  muurtje([x1 - 2, open], [x1 - 2, y1 - 2]);
+  // Een uitgesleten plekje vóór de opening.
+  vul(d, ovaal(x1 + 8, 0, 8, open * 0.9), css(T(palet.aarde), 0.3));
+  // Het afdak over de kookhoek (achter): een lessenaarsdak van roestig plaatijzer.
+  const dak = rechthoek(x0 + 1, y0 + 1, dakX, y1 - 1);
+  slagschaduw(d, dak, 8);
+  const tinten = [mix(T(palet.roest), T(palet.hout), 0.35), mix(T(palet.roest), T(palet.aarde), 0.3), mix(T(palet.hout), T(palet.roest), 0.3), mix(PAPIER, T(palet.roest), 0.5)];
+  dakvlak(d, dak, 'x-', 'x', 9, tinten, 0.4);
+  lijn(d, [[dakX, y0 + 2], [dakX, y1 - 2]], 3, css(mix(T(palet.hout), ZWART, 0.35)));
+  // De schoorsteen van het fornuis, door het dak (met een beetje roet eromheen).
+  vul(d, ovaal(x0 + 18, y0 + 28, 10, 10, 16), css(ZWART, 0.12));
+  vul(d, ovaal(x0 + 18, y0 + 28, 6, 6, 14), css(mix(T(palet.beton), ZWART, 0.25)));
+  vul(d, ovaal(x0 + 18, y0 + 28, 3, 3, 10), css(ZWART, 0.9));
+  omlijn(d, ovaal(x0 + 18, y0 + 28, 6, 6, 14), 1);
+  omlijn(d, dak, 1.7);
+  korrel(d, dak, 160);
+  // De toonbank langs de dakrand: daar staat het eten (de blikjes komen erbij, zie proviandPlekken).
+  const toonbank = rechthoek(dakX + 1, y0 + 12, dakX + 13, y1 - 12);
+  slagschaduw(d, toonbank, 2);
+  vul(d, toonbank, css(mix(T(palet.hout), PAPIER, 0.15)));
+  planken(d, toonbank, 'x', 6, [mix(T(palet.hout), PAPIER, 0.15), T(palet.hout)]);
+  omlijn(d, toonbank, 0.9);
+}
+
 function uitkijktoren(d: Doek, g: Vak): void {
   const { x0, x1, y0, y1 } = g;
   const cx = (x0 + x1) / 2;
@@ -989,6 +1074,7 @@ const SCHILDERS: Record<GeschilderdSoort, (d: Doek, g: Vak) => void> = {
   hut,
   kist,
   proviand: proviandhut,
+  keuken,
   uitkijktoren,
   opslag,
   houthakkershut,
@@ -1005,6 +1091,7 @@ const ZAAD: Record<GeschilderdSoort, number> = {
   hut: 127,
   kist: 23,
   proviand: 37,
+  keuken: 131,
   uitkijktoren: 41,
   opslag: 53,
   houthakkershut: 67,
@@ -1019,7 +1106,7 @@ const ZAAD: Record<GeschilderdSoort, number> = {
 /** De vrije strook vóór de ingang van een soort (de uitkijktoren en de opslag hebben er geen). */
 function strookVan(soort: GeschilderdSoort): number {
   if (soort === 'tent' || soort === 'hut') return instellingen.tent.ingangStrook;
-  if (soort === 'kist' || soort === 'proviand') return instellingen.proviand.ingangStrook;
+  if (soort === 'kist' || soort === 'proviand' || soort === 'keuken') return instellingen.proviand.ingangStrook;
   if (soort === 'wapenkamer') return instellingen.wapenkamer.ingangStrook;
   if (soort === 'opslag' || soort === 'uitkijktoren' || soort === 'muurtoren' || soort === 'omroepmast') return 0;
   return instellingen.taken.ingangStrook;

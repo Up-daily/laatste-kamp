@@ -141,31 +141,47 @@ describe('Verkenners: dag en nacht', () => {
     expect(a.slaapt).toBe(true);
   });
 
-  it("'s ochtends komt hij eten bij de proviand en daarna gaat hij weer naar buiten (slapen)", async () => {
+  // Sinds 0.44.0 (deel E) eet iedereen om 18:00, niet meer 's ochtends.
+  it('om 18:00 komt hij terug om te eten en zit hij bij het vuur; om 22:00 gaat hij weer naar buiten', async () => {
     const t = await startSpel();
     naarDag(t);
     const s = t.binnen;
     const ov = s.overlevenden;
     const [a] = mensen(t, 1);
     ov.stelAanKant(a, 3);
+    s.proviand.leg(10);
+    // "Start de nacht" voor 18:00: hij eet meteen.
     s.startNacht();
+    expect(a.wilEten).toBe(false);
     s.nachtKlaar();
     t.stap(2);
-    s.etenErbij(5);
     s.naarDag();
-    expect(a.wilEten).toBe(true);
-    let wakker = false;
-    let gegeten = false;
-    for (let i = 0; i < 240 && !(gegeten && a.slaapt); i++) {
-      t.stap(30);
-      if (!a.slaapt) wakker = true;
-      if (!a.wilEten) gegeten = true;
-    }
-    expect(wakker).toBe(true);
-    expect(gegeten).toBe(true);
+    // 's Ochtends blijft hij buiten slapen (hij eet niet).
+    t.stap(60 * 3);
+    expect(a.wilEten).toBe(false);
     expect(a.slaapt).toBe(true);
     const u = s.uitgangVan(3);
     expect(Math.hypot(a.x - u.x, a.y - u.y)).toBeLessThan(40);
+    // 18:00: wakker, eten, en daarna bij het vuur zitten.
+    s.naarAvond();
+    t.stap(2);
+    expect(a.slaapt).toBe(false);
+    expect(a.wilEten).toBe(true);
+    let gegeten = false;
+    for (let i = 0; i < 55 && !(gegeten && a.zit && a.stand === 'thuis'); i++) {
+      t.stap(60);
+      if (!a.wilEten) gegeten = true;
+    }
+    expect(gegeten).toBe(true);
+    expect(a.taak).toBe('avond');
+    expect(a.zit).not.toBeNull();
+    expect(Math.hypot(a.x - s.vuur.x, a.y - s.vuur.y)).toBeLessThan(250);
+    // 22:00: weer naar buiten.
+    s.startNacht();
+    t.stap(2);
+    expect(a.slaapt).toBe(true);
+    const u2 = s.uitgangVan(3);
+    expect(Math.hypot(a.x - u2.x, a.y - u2.y)).toBeLessThan(40);
   });
 });
 

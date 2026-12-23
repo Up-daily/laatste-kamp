@@ -26,8 +26,10 @@ import { Kamp } from '../systemen/Kamp';
 import { Stammen } from '../systemen/Stammen';
 import { Rotsen, type Rots } from '../systemen/Rotsen';
 import { Bessen } from '../systemen/Bessen';
+import { Bankjes } from '../systemen/Bankjes';
 import { VERBRUIK, type Verbruik } from '../systemen/verbruik';
 import { herstelPer } from '../systemen/herstel';
+import { dagMinuut, nachtMinuut, isAvond as isAvondTijd, DAG_BEGIN } from '../systemen/klok';
 import { bewaar, lees } from '../systemen/opslag';
 import { wapens, zeldzaamheden, type WapenNaam, type Zeldzaamheid } from '../config/wapens';
 import { RADIO_ZELD, trede, VOORWERP_NAMEN, type Voorwerp } from '../systemen/voorwerpen';
@@ -127,6 +129,8 @@ export const BAAS_KOMT = 'baas-komt';
 export const NIEUWE_ZOMBIEKAART = 'nieuwe-zombiekaart';
 /** Sinds 0.43.0: de held wil herstellen, maar heeft geen hamer (x, y). */
 export const HAMER_NODIG = 'hamer-nodig';
+/** Het is 18:00 (sinds 0.44.0, deel E): de dagwerkers stoppen, iedereen eet en gaat rond het vuur zitten. */
+export const AVOND_BEGONNEN = 'avond-begonnen';
 
 /** Een lege groep mensen (voor de poort, als de held dood is). */
 const GEEN_MENSEN: readonly { x: number; y: number }[] = [];
@@ -202,6 +206,10 @@ export class SpelScene extends Phaser.Scene {
   rotsen!: Rotsen;
   /** De bessenstruiken (sinds 0.43.0, deel D). */
   bessen!: Bessen;
+  /** De bankjes rond het vuur (sinds 0.44.0, deel E). */
+  bankjes!: Bankjes;
+  private bankKlok = 0;
+  private bankVorig = Number.NaN;
   private houtsnippers!: Snippers;
   /** Bouwwerken en bouwtekeningen (K9 en K10). */
   bouw!: Bouwwerken;
@@ -310,6 +318,8 @@ export class SpelScene extends Phaser.Scene {
   private nachtKlok = 0;
   /** Hoe lang het al dag is (seconden). */
   private dagKlok = 0;
+  /** Is het vandaag al 18:00 geweest (sinds 0.44.0)? */
+  private avondBegonnen = false;
   /** Hoe lang het bord "De zon komt op" er al staat (seconden). */
   private ochtendKlok = 0;
   private verslagen = 0;
@@ -521,6 +531,9 @@ export class SpelScene extends Phaser.Scene {
     this.bouw.naSchade = (b) => this.herstellen.markeer(b);
     this.bouw.proviandAf = (x, y, hoek) => this.proviand.wordtHut(x, y, hoek);
     this.bouw.magProviandhut = () => this.proviand.soort === 'kist';
+    // De keuken (sinds 0.44.0, deel E): de proviandhut uitgebouwd.
+    this.bouw.keukenAf = (x, y, hoek) => this.proviand.wordtKeuken(x, y, hoek);
+    this.bouw.magKeuken = () => this.proviand.soort === 'hut';
     // B6: een tent van lappen die af is, wordt een echte tent; een weggehaalde tent-tekening geeft de lappen terug.
     this.bouw.tentAf = (x, y, hoek) => this.tenten.nieuw(x, y, hoek);
     // Een houten hut (sinds 0.33.0): nieuw, of een tent die een hut wordt (wie erin sliep, blijft erin slapen).
@@ -544,6 +557,13 @@ export class SpelScene extends Phaser.Scene {
     ov.muren = this.bouw;
     ov.vuur = this.vuur;
     ov.zoekZombie = (x, y, bereik, boven, keuze) => this.zombieInZicht(x, y, bereik, boven, keuze);
+    // Bankjes rond het vuur (sinds 0.44.0, deel E): om 's avonds op te zitten. Niet op een gebouw, tent of muur.
+    const r = instellingen.bankjes.vrij;
+    const zitVrij = (x: number, y: number) => this.tenten.vrij({ x, y }, r) && !this.bouw.bezet(x, y, r) && !landschap.raaktHard(x, y, r);
+    this.bankjes = new Bankjes(this, DIEPTE.stammen - 0.4, this.vuur, zitVrij);
+    ov.banken = () => this.bankjes.lijst;
+    ov.zitVrij = zitVrij;
+    this.bankjes.werkBij(0);
     // Sinds 0.18.0 alleen uit de wapenkamer (nooit meer uit de voorraad van de held).
     // (Sinds 0.23.0 kunnen er meer wapenkamers zijn: ze halen het bij de dichtstbijzijnde met kogels.)
     ov.neemKogels = (aantal, bij) => this.bouw.neemUitWapenkamers('kogels', aantal, bij);
@@ -800,6 +820,8 @@ export class SpelScene extends Phaser.Scene {
     // Overdag loopt de dagklok; is de dag om, dan begint vanzelf de nacht.
     if (this.fase === 'dag' && !this.over) {
       this.dagKlok += dt;
+      // Om 18:00 begint de avond (sinds 0.44.0, deel E).
+      if (!this.avondBegonnen && isAvondTijd(this.dagKlok)) this.begintAvond();
       this.werkVerkennersBij(dt);
       if (this.dagKlok >= instellingen.dagNacht.dagSeconden) this.startNacht();
     }
@@ -1460,7 +1482,26 @@ export class SpelScene extends Phaser.Scene {
    * Overlevenden (B7): vanaf de ochtend van dag 4 verschijnen ze kort na het begin van de dag (per vrije slaapplek één).
    * Ze eten, hebben honger, en wie te lang honger heeft, sterft.
    */
+  /** Iets dat verandert als er een gebouw, tent of muur bij komt, weggaat of verschuift (voor de bankjes). */
+  private bankKenmerk(): number {
+    let k = this.tenten.lijst.length * 7919 + this.proviand.draai.cx * 3 + this.proviand.draai.cy * 5;
+    for (const t of this.tenten.lijst) k += t.x * 11 + t.y * 13;
+    for (const b of this.bouw.lijst) k += b.x * 3 + b.y * 7 + 1;
+    return k;
+  }
+
+  /** De bankjes (sinds 0.44.0): af en toe kijken of er iets veranderd is (mensen erbij, een gebouw op een bankje). */
+  private werkBankjesBij(dt: number, meteen = false): void {
+    this.bankKlok -= dt;
+    if (this.bankKlok > 0 && !meteen) return;
+    this.bankKlok = 1.5;
+    const k = this.bankKenmerk();
+    this.bankjes.werkBij(this.overlevenden.inKamp, k !== this.bankVorig);
+    this.bankVorig = k;
+  }
+
   private werkOverlevendenBij(dt: number): void {
+    this.werkBankjesBij(dt);
     const o = instellingen.overlevenden;
     if (this.fase === 'dag' && !this.over && !this.verschenenVandaag && this.dagKlok >= o.verschijnSeconden) {
       this.verschenenVandaag = true;
@@ -2174,6 +2215,41 @@ export class SpelScene extends Phaser.Scene {
     return true;
   }
 
+  /** Hoe laat het is op de klok (minuten na middernacht, sinds 0.44.0). Het bord "De zon komt op" staat op 06:00. */
+  get klokMinuut(): number {
+    if (this.fase === 'nacht') return nachtMinuut(this.nachtKlok, nachtVan(this.nacht).duurSeconden);
+    if (this.fase === 'ochtend') return DAG_BEGIN;
+    return dagMinuut(this.dagKlok);
+  }
+
+  /** Is het avond (18:00 tot 22:00)? Dan werken de dagwerkers niet meer. */
+  get isAvond(): boolean {
+    return this.fase === 'dag' && isAvondTijd(this.dagKlok);
+  }
+
+  /** Het is 18:00: de dagwerkers stoppen, iedereen eet en gaat daarna rond het vuur zitten (de held kan nog bouwen). */
+  private begintAvond(): void {
+    this.avondBegonnen = true;
+    this.werkBankjesBij(0, true);
+    this.overlevenden.nieuweAvond(true);
+    this.events.emit(AVOND_BEGONNEN);
+  }
+
+  /** Testmenu (sinds 0.44.0): meteen een keuken (de proviand verhuist erheen), op een vrije plek bij het vuur. */
+  keukenErbij(): void {
+    if (this.proviand.soort === 'keuken' || this.over) return;
+    const plek = this.bouw.beginPlekGebouw('keuken', { x: this.vuur.x + 230, y: this.vuur.y - 170 });
+    const d = this.bouw.gebouwDraai('keuken', plek.gx, plek.gy, 0);
+    this.proviand.wordtKeuken(d.cx, d.cy, d.hoek);
+    this.bewaarNu();
+  }
+
+  /** Testmenu (sinds 0.44.0): meteen naar 18:00. */
+  naarAvond(): void {
+    if (this.fase !== 'dag' || this.over) return;
+    this.dagKlok = Math.max(this.dagKlok, instellingen.klok.werkSeconden);
+  }
+
   /** Seconden tot de tijd van deze nacht om is (0 als hij om is). */
   get nachtOver(): number {
     return Math.max(0, nachtVan(this.nacht).duurSeconden - this.nachtKlok);
@@ -2184,6 +2260,7 @@ export class SpelScene extends Phaser.Scene {
     if (this.fase !== 'ochtend' || this.over) return;
     this.fase = 'dag';
     this.dagKlok = 0;
+    this.avondBegonnen = false;
     this.verschenenVandaag = false;
     this.overlevenden.nieuweDag();
     // Sinds 0.43.0: wat lang genoeg geleden geplukt is, draagt weer bessen.
@@ -2434,6 +2511,11 @@ export class SpelScene extends Phaser.Scene {
   /** "Start de nacht" (of de dag is om): het wordt donker en de volgende golf komt. De held blijft waar hij is. */
   startNacht(): void {
     if (this.fase !== 'dag' || this.over) return;
+    // Sinds 0.44.0 springt de klok naar 22:00. Het avondeten slaat niemand over: wie nog niet at (ook als de avond nog
+    // niet begonnen was), eet meteen uit de proviand.
+    const p = this.proviand.midden;
+    const gegeten = this.overlevenden.avondMaalMeteen();
+    for (let i = 0; i < gegeten; i++) this.verbruikt(p.x, p.y + 8, { stof: 'eten', aantal: 1 });
     this.beginNacht(this.nacht + 1, false);
   }
 
@@ -2709,6 +2791,7 @@ export class SpelScene extends Phaser.Scene {
     this.nacht = nummer;
     this.fase = 'nacht';
     this.nachtKlok = 0;
+    this.avondBegonnen = false;
     this.ochtendKlok = 0;
     this.verslagen = 0;
     this.zombies.ruimOp();
@@ -2931,6 +3014,9 @@ export class SpelScene extends Phaser.Scene {
       this.fase = 'dag';
       this.dagKlok = Math.max(0, d.dagKlok);
       this.verschenenVandaag = d.verschenenVandaag;
+      // Al avond (sinds 0.44.0)? Dan zit iedereen weer bij het vuur; wie al at, eet niet nog eens.
+      this.avondBegonnen = isAvondTijd(this.dagKlok);
+      if (this.avondBegonnen) this.overlevenden.nieuweAvond(false);
       this.tweens.killTweensOf(this);
       this.donker = 0;
       this.events.emit(DAG_BEGONNEN, this.nacht);

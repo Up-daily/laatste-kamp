@@ -218,7 +218,7 @@ function brugTextuur(scene: Phaser.Scene, stijl: PoortStijl): string {
   return sleutel;
 }
 
-function bouwTextuur(scene: Phaser.Scene, soort: 'muur' | 'opslag' | 'tent' | 'hut' | 'proviand' | HuisSoort | 'poort' | 'fakkel' | 'brug' | 'muurtoren' | 'uitkijktoren', stijl: PoortStijl): string {
+function bouwTextuur(scene: Phaser.Scene, soort: 'muur' | 'opslag' | 'tent' | 'hut' | 'proviand' | 'keuken' | HuisSoort | 'poort' | 'fakkel' | 'brug' | 'muurtoren' | 'uitkijktoren', stijl: PoortStijl): string {
   if (soort === 'brug') return brugTextuur(scene, stijl);
   // Een hut (sinds 0.33.0) is zo groot als een tent, met dezelfde strook: dezelfde tekening.
   if (soort === 'hut') return bouwTextuur(scene, 'tent', stijl);
@@ -226,11 +226,13 @@ function bouwTextuur(scene: Phaser.Scene, soort: 'muur' | 'opslag' | 'tent' | 'h
   if (scene.textures.exists(sleutel)) return sleutel;
   const marge = 3;
   // Een tent en een proviandhut: het gebouw met rechts de strook vóór de ingang.
-  const metStrook = soort === 'tent' || soort === 'proviand';
+  // (Sinds 0.44.0 ook de keuken, de uitgebouwde proviandhut.)
+  const metStrook = soort === 'tent' || soort === 'proviand' || soort === 'keuken';
   // Sinds 0.28.0 komen alle maten uit gebouwMaten (in vakjes): diep naar de ingang (x), breed langs de voorkant (y).
-  const tentB = maatVan(soort === 'proviand' ? 'proviand' : 'tent').diep;
-  const tentH = maatVan(soort === 'proviand' ? 'proviand' : 'tent').breed;
-  const ingangStrook = soort === 'proviand' ? instellingen.proviand.ingangStrook : instellingen.tent.ingangStrook;
+  const maatSoort = soort === 'proviand' ? 'proviand' : soort === 'keuken' ? 'keuken' : 'tent';
+  const tentB = maatVan(maatSoort).diep;
+  const tentH = maatVan(maatSoort).breed;
+  const ingangStrook = soort === 'proviand' || soort === 'keuken' ? instellingen.proviand.ingangStrook : instellingen.tent.ingangStrook;
   // Een stuk muur is sinds 0.16.0 precies zo lang als het stuk (plus een klein beetje): op elke knik staat een paal.
   // (De omroepmast als tekening ook zo, sinds 0.32.0: een vierkant met schoren, zonder ingang.)
   const toren = soort === 'muurtoren' || soort === 'uitkijktoren' || soort === 'omroepmast';
@@ -468,11 +470,22 @@ function bouwTextuur(scene: Phaser.Scene, soort: 'muur' | 'opslag' | 'tent' | 'h
 }
 
 /** Waar de blikjes in de proviand staan (in het eigen assenstelsel, midden in 0,0), en hoe groot. */
-function proviandPlekken(soort: 'kist' | 'hut'): { plekken: [number, number][]; maat: number } {
+function proviandPlekken(soort: 'kist' | 'hut' | 'keuken'): { plekken: [number, number][]; maat: number } {
   // Sinds 0.28.0 met de maten uit gebouwMaten: diep (x, naar de ingang) en breed (y).
-  const { diep, breed } = maatVan(soort === 'kist' ? 'kist' : 'proviand');
+  const { diep, breed } = maatVan(soort === 'kist' ? 'kist' : soort === 'keuken' ? 'keuken' : 'proviand');
   const { eten } = instellingen.proviand[soort];
   const plekken: [number, number][] = [];
+  if (soort === 'keuken') {
+    // Sinds 0.44.0: op de toonbank langs de rand van het afdak (zie keuken in gebouwVerf), in twee rijen.
+    const per = Math.ceil(eten / 2);
+    const x = -diep / 2 + 44;
+    for (let i = 0; i < eten; i++) {
+      const rij = Math.floor(i / per);
+      const k = i % per;
+      plekken.push([x + 4 + rij * 6, -breed / 2 + 16 + ((k + 0.5) / per) * (breed - 32)]);
+    }
+    return { plekken, maat: 6 };
+  }
   if (soort === 'kist') {
     // In de kist (binnen de rand): rijen van 3.
     const kolommen = 3;
@@ -980,6 +993,45 @@ export function struikPlaatje(scene: Phaser.Scene, vol: boolean): string {
     }
   }
   g.generateTexture(sleutel, 38 * f, 30 * f);
+  g.destroy();
+  return sleutel;
+}
+
+/**
+ * Een bankje rond het vuur (sinds 0.44.0, deel E), van boven: twee planken op twee stammetjes, met een zachte schaduw.
+ * Langs x (36 lang in de wereld), dwars y. Eén keer getekend (op f = 4) en hergebruikt.
+ */
+export function bankPlaatje(scene: Phaser.Scene): string {
+  const sleutel = 'bankje';
+  if (scene.textures.exists(sleutel)) return sleutel;
+  const f = 4;
+  const B = 40;
+  const H = 18;
+  const g = scene.make.graphics({}, false);
+  const donker = mengGetal(palet.hout, palet.nachtzwart, 0.45);
+  const plank = mengGetal(palet.hout, palet.oudPapier, 0.12);
+  const plank2 = mengGetal(palet.hout, palet.aarde, 0.3);
+  const licht = mengGetal(palet.hout, palet.oudPapier, 0.45);
+  // Schaduw (licht van linksboven: schaduw rechtsonder).
+  g.fillStyle(palet.nachtzwart.getal, 0.32).fillRoundedRect(4.5 * f, 5.5 * f, 33 * f, 11 * f, 3 * f);
+  // De stammetjes eronder, aan beide uiteinden (je ziet de zaagkant).
+  for (const x of [8, 32]) {
+    g.fillStyle(donker, 1).fillEllipse(x * f, 9.5 * f, 7 * f, 12 * f);
+    g.fillStyle(mengGetal(palet.hout, palet.oudPapier, 0.3), 1).fillEllipse((x - 0.3) * f, 9.2 * f, 5 * f, 10 * f);
+    g.lineStyle(0.6 * f, donker, 0.8).strokeEllipse((x - 0.3) * f, 9.2 * f, 3 * f, 6 * f);
+  }
+  // Twee planken, elk iets anders van kleur, met nerven en een lichte rand aan de lichtkant.
+  const planken: [number, number][] = [[4, plank], [9.6, plank2]];
+  for (const [y, kleur] of planken) {
+    g.fillStyle(donker, 1).fillRoundedRect(2.4 * f, (y - 0.4) * f, 35.2 * f, 5.6 * f, 1.2 * f);
+    g.fillStyle(kleur, 1).fillRoundedRect(3 * f, y * f, 34 * f, 4.6 * f, 1 * f);
+    g.fillStyle(licht, 0.55).fillRect(3.6 * f, (y + 0.4) * f, 32.8 * f, 0.9 * f);
+    g.lineStyle(0.45 * f, donker, 0.55);
+    g.lineBetween(6 * f, (y + 2.4) * f, 15 * f, (y + 2.1) * f).lineBetween(19 * f, (y + 2.8) * f, 33 * f, (y + 2.5) * f);
+    // Spijkers.
+    g.fillStyle(palet.nachtzwart.getal, 0.7).fillCircle(8 * f, (y + 2.3) * f, 0.5 * f).fillCircle(32 * f, (y + 2.3) * f, 0.5 * f);
+  }
+  g.generateTexture(sleutel, B * f, H * f);
   g.destroy();
   return sleutel;
 }
@@ -1721,7 +1773,7 @@ export const vormen: Uiterlijk = {
 
   proviand(scene, soort, hoek): ProviandBeeld {
     // Sinds 0.28.0 geschilderd: de kist (1 x 1) of de hut (2 breed, 1 diep). Het midden van het gebouw ligt op (0, 0).
-    const lijf = gebouwBeeld(scene, soort === 'kist' ? 'kist' : 'proviand', hoek);
+    const lijf = gebouwBeeld(scene, soort === 'kist' ? 'kist' : soort === 'keuken' ? 'keuken' : 'proviand', hoek);
     const beeld = scene.add.container(0, 0, [lijf]);
     const { plekken, maat } = proviandPlekken(soort);
     const blikjes: Phaser.GameObjects.Image[] = [];
