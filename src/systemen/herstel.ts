@@ -1,11 +1,15 @@
-// Herstellen (stap K11, sinds 0.24.0): de spelregels, los van het tekenen (zonder Phaser; zie WERKAFSPRAKEN punt 10).
-// - Een beschadigd bouwwerk (muur, poort, gebouw, tent, proviand, losse fakkel) herstel je met hout, één stam per keer.
-// - Elke stam geeft een vast stuk leven terug: het volle leven gedeeld door het aantal stammen dat het bouwwerk kost.
-//   Helemaal herstellen (van bijna 0 naar vol) kost dus nooit meer dan opnieuw bouwen (een stuk muur van 8 hout:
-//   hooguit 8 stammen). Lappen zijn niet nodig.
-// - Ontbreekt er minder dan een halve stam aan leven, dan telt het als heel: dan gooit niemand er een stam in (geen hout
+// Herstellen (stap K11, sinds 0.24.0; sinds 0.43.0 met de hamer, deel D): de spelregels, los van het tekenen (zonder
+// Phaser; zie WERKAFSPRAKEN punt 10).
+// - Een beschadigd bouwwerk (muur, poort, gebouw, tent, proviand, losse fakkel) herstel je met een hamer: per stuk hout
+//   (of steen, bij een stenen muur) komt er zoveel leven bij als de hamer geeft (wit 10 tot oranje 40, zie
+//   instellingen.uitrusting.hamer). Zonder hamer kan het niet.
+// - Ontbreekt er minder dan een half stuk aan leven, dan telt het als heel: dan gaat er niets meer in (geen hout of steen
 //   verspillen, zoals bij het kampvuur).
-// - 's Nachts kan herstellen niet (net als bouwen); dat bepaalt wie deze regels gebruikt (de held, de bouwers).
+// - Schade zie je in drie stappen: licht beschadigd, zwaar beschadigd, bijna kapot.
+// - Het leven van elk bouwwerk staat op één plek: gebouwLeven in de instellingen.
+import { gebouwLeven, instellingen } from '../config/instellingen';
+import type { Zeldzaamheid } from '../config/wapens';
+import { hamerHerstel } from './uitrusting';
 
 /** Iets met leven dat je kunt herstellen. */
 export interface Heelheid {
@@ -13,31 +17,49 @@ export interface Heelheid {
   max: number;
 }
 
-/** Zoveel leven geeft één stam terug, voor een bouwwerk dat `stammenVoorVol` stammen kost om te bouwen. */
-export function levenPerStam(max: number, stammenVoorVol: number): number {
-  return max / Math.max(1, Math.round(stammenVoorVol));
+/** Waar je het mee herstelt. */
+export type HerstelStof = 'hout' | 'steen';
+
+/** Zoveel leven geeft één stuk hout of steen met deze hamer (geen hamer: 0, dan kan het niet). */
+export function herstelPer(hamer: Zeldzaamheid | null): number {
+  return hamer ? hamerHerstel(hamer) : 0;
 }
 
-/** Zoveel stammen zijn nodig om het weer (bijna) vol te maken. 0 = heel genoeg. */
-export function stammenNodig(h: Heelheid, stammenVoorVol: number): number {
+/** Het minste dat een hamer geeft (een witte): hiermee kijken we of iets nog hersteld moet worden. */
+export function minstePer(): number {
+  return instellingen.uitrusting.hamer[0];
+}
+
+/** Zoveel stukken (hout of steen) zijn nodig om het weer (bijna) vol te maken, met `per` leven per stuk. 0 = heel genoeg. */
+export function stukkenNodig(h: Heelheid, per: number): number {
   const mist = h.max - h.leven;
-  if (mist <= 0 || h.leven <= 0) return 0;
-  const per = levenPerStam(h.max, stammenVoorVol);
-  // Een halve stam of meer telt als een hele (dan maakt die stam hem vol); minder telt niet.
+  if (per <= 0 || mist <= 0 || h.leven <= 0) return 0;
+  // Een half stuk of meer telt als een heel stuk (dan maakt dat stuk hem vol); minder telt niet.
   return Math.floor(mist / per + 0.5);
 }
 
-/** Eén stam erin: er komt een stuk leven bij, tot vol. Geeft true als hij nu vol (heel genoeg) is. */
-export function herstelMetStam(h: Heelheid, stammenVoorVol: number): boolean {
-  h.leven = Math.min(h.max, h.leven + levenPerStam(h.max, stammenVoorVol));
-  return stammenNodig(h, stammenVoorVol) === 0;
+/** Eén stuk erin: er komt `per` leven bij, tot vol. Geeft true als hij nu heel (genoeg) is. */
+export function herstelMet(h: Heelheid, per: number): boolean {
+  h.leven = Math.min(h.max, h.leven + per);
+  return stukkenNodig(h, per) === 0;
 }
 
-/** Hoe beschadigd het eruitziet: 0 = heel (of heel genoeg), 1 = licht, 2 = flink, 3 = bijna kapot. */
-export function schadeTrap(h: Heelheid, stammenVoorVol: number): 0 | 1 | 2 | 3 {
-  if (stammenNodig(h, stammenVoorVol) === 0) return 0;
-  const deel = h.leven / h.max;
+/**
+ * Hoe beschadigd het eruitziet: 0 = heel (genoeg: er gaat niets meer in), 1 = licht beschadigd, 2 = zwaar beschadigd,
+ * 3 = bijna kapot.
+ */
+export function schadeTrap(h: Heelheid, per = minstePer()): 0 | 1 | 2 | 3 {
+  if (stukkenNodig(h, per) === 0) return 0;
+  const deel = h.leven / Math.max(1, h.max);
   if (deel > 0.66) return 1;
   if (deel > 0.33) return 2;
   return 3;
+}
+
+/** Het leven van een bouwwerk (gebouwLeven): een poort per deur, een stenen muur zijn eigen leven. */
+export function levenVan(b: { soort: string; stenen?: boolean; poort?: unknown }): number {
+  if (b.soort === 'muur' && b.poort) return gebouwLeven.poort;
+  if (b.soort === 'muur' && b.stenen) return gebouwLeven.stenenMuur;
+  const l = (gebouwLeven as Record<string, number>)[b.soort];
+  return typeof l === 'number' ? l : gebouwLeven.muur;
 }

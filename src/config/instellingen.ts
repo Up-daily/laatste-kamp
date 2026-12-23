@@ -58,7 +58,37 @@ const balans = {
   baasLeven: 10, //         de baas heeft zoveel keer het leven van een loper van die nacht (was 20)
   rennersVanafNacht: 7, //  renners komen vanaf deze nacht (was 5)
   kolossenVanafNacht: 9, // kolossen komen vanaf deze nacht (was 7)
+  // Sinds 0.43.0 (deel D): zoveel keer de schade per klap aan bouwwerken (zombieSoorten.muurSchade: loper 5, renner 3,
+  // kolos 20, baas 100). Met 1,6 houdt een houten muur (100 leven) het tegen lopers ongeveer even lang als in 0.39
+  // (12 klappen); zet op 1 voor precies de getallen per soort.
+  gebouwSchade: 1.6,
 };
+
+/**
+ * Leven van bouwwerken (sinds 0.43.0, deel D): alles op één plek. Een poort: per deur (een poort heeft er twee). De
+ * proviandhut telt als houten hut. Zombies slaan (nog) alleen muren, poorten, torens, bruggen en losse fakkels; de rest
+ * kun je beschadigen met het testmenu en herstellen. De stenen toren komt in deel I.
+ */
+export const gebouwLeven = {
+  fakkel: 10,
+  tent: 40,
+  proviand: 40,
+  opslag: 60,
+  omroepmast: 80,
+  hut: 80,
+  muur: 100,
+  brug: 100,
+  uitkijktoren: 100,
+  houthakkershut: 100,
+  werkplaats: 100,
+  verzamelpost: 100,
+  poort: 120,
+  barak: 120,
+  muurtoren: 150,
+  wapenkamer: 150,
+  stenenMuur: 250,
+  stenenToren: 300,
+} as const;
 
 export const instellingen = {
   /** Balans voor testers: zie hierboven. Alles wat het spel makkelijker maakt, staat op deze ene plek. */
@@ -276,7 +306,7 @@ export const instellingen = {
    */
   muurtoren: {
     hout: 16, //       zoveel hout kost hij (een stuk muur: 8)
-    leven: 300, //     zoveel schade kan hij hebben (een stuk muur: 120); herstellen zoals andere bouwwerken
+    leven: gebouwLeven.muurtoren, // zoveel schade kan hij hebben (sinds 0.43.0 uit gebouwLeven)
     bereik: 1.35, //   wie erop staat, schiet zoveel verder (op een heuvel nog eens heuvelBereik erbij)
     opTorenSchaal: 1.25, // sinds 0.38.0: wie erop staat, ziet er zoveel groter uit (op de muur: muur.opMuurSchaal)
     afstand: 100, //   zo ver (midden tot midden) moeten twee muurtorens uit elkaar staan
@@ -673,7 +703,7 @@ export const instellingen = {
     opslag: 60, //           zoveel blokken steen passen in één opslag (naast het hout)
     muurSteen: 6, //         een stuk stenen muur kost zoveel steen
     muurHout: 2, //          en zoveel hout (balken), en net als elk stuk muur 1 lap
-    muurLeven: 300, //       zoveel leven heeft een stuk stenen muur (houten muur: 120)
+    muurLeven: gebouwLeven.stenenMuur, // zoveel leven heeft een stuk stenen muur (sinds 0.43.0 uit gebouwLeven)
     // Een houten muur ombouwen tot steen (sinds 0.33.0): het hout en de lap zitten er al in, dus alleen het verschil
     // met een nieuw stenen stuk (de steen). Het houten stuk blijft staan tot de steen er ligt.
     ombouwSteen: 6, //       zoveel steen per stuk
@@ -687,8 +717,8 @@ export const instellingen = {
     lengte: 256, //       zo lang (van oever tot oever; de rivier is 2 tot 3 vakjes breed)
     breedte: 64, //       zo breed
     hout: 24, //          zoveel hout (drie stukken muur)
-    leven: 240, //        zoveel leven (twee stukken muur)
-    trapSchade: 2, //     zoveel schade per seconde per zombie die erover loopt
+    leven: gebouwLeven.brug, // zoveel leven (sinds 0.43.0 uit gebouwLeven; was 240)
+    trapSchade: 1, //     zoveel schade per seconde per zombie die erover loopt (sinds 0.43.0 1, was 2: de brug heeft minder leven)
   },
 
   /**
@@ -825,7 +855,7 @@ export const instellingen = {
    * De zombiesoorten (sinds 0.37.0, deel E): één regel per soort, alle waarden op één plek. Per soort:
    * - leven, snelheid: zoveel keer die van een loper in dezelfde nacht (de lopers per nacht staan bij "nachten");
    * - schade: per klap aan de held, een overlevende of het vuur; muurSchade: per klap aan een muur, poort, toren of fakkel
-   *   (een stuk houten muur heeft 120 leven);
+   *   (sinds 0.43.0: loper 5, renner 3, kolos 20, baas 100, keer balans.gebouwSchade; een stuk houten muur heeft 100 leven);
    * - klappenPerSeconde; munten: zoveel keer de munten van een loper (die vind je bij het looten);
    * - maat: zoveel keer zo groot als een loper, ook bij botsen;
    * - lichtLokt: dom, loopt naar een fakkel in de buurt (verborgen);
@@ -836,10 +866,10 @@ export const instellingen = {
    * src/uiterlijk/zombieVerf.ts.
    */
   zombieSoorten: {
-    loper: { leven: 1, snelheid: 1, schade: 10, muurSchade: 10, klappenPerSeconde: 1, munten: 1, maat: 1, lichtLokt: true, vanafNacht: 0, deel: 0, groei: 0, maxDeel: 0 },
-    renner: { leven: 0.5, snelheid: 1.6, schade: 6, muurSchade: 4, klappenPerSeconde: 1.6, munten: 1, maat: 0.9, lichtLokt: true, vanafNacht: balans.rennersVanafNacht, deel: 0.1, groei: 0.03, maxDeel: 0.3 },
-    kolos: { leven: 4, snelheid: 0.6, schade: 25, muurSchade: 60, klappenPerSeconde: 0.7, munten: 3, maat: 1.4, lichtLokt: true, vanafNacht: balans.kolossenVanafNacht, deel: 0.05, groei: 0.02, maxDeel: 0.15 },
-    baas: { leven: balans.baasLeven, snelheid: 0.45, schade: 40, muurSchade: 300, klappenPerSeconde: 0.8, munten: 15, maat: 2.4, lichtLokt: false, vanafNacht: 0, deel: 0, groei: 0, maxDeel: 0 },
+    loper: { leven: 1, snelheid: 1, schade: 10, muurSchade: 5, klappenPerSeconde: 1, munten: 1, maat: 1, lichtLokt: true, vanafNacht: 0, deel: 0, groei: 0, maxDeel: 0 },
+    renner: { leven: 0.5, snelheid: 1.6, schade: 6, muurSchade: 3, klappenPerSeconde: 1.6, munten: 1, maat: 0.9, lichtLokt: true, vanafNacht: balans.rennersVanafNacht, deel: 0.1, groei: 0.03, maxDeel: 0.3 },
+    kolos: { leven: 4, snelheid: 0.6, schade: 25, muurSchade: 20, klappenPerSeconde: 0.7, munten: 3, maat: 1.4, lichtLokt: true, vanafNacht: balans.kolossenVanafNacht, deel: 0.05, groei: 0.02, maxDeel: 0.15 },
+    baas: { leven: balans.baasLeven, snelheid: 0.45, schade: 40, muurSchade: 100, klappenPerSeconde: 0.8, munten: 15, maat: 2.4, lichtLokt: false, vanafNacht: 0, deel: 0, groei: 0, maxDeel: 0 },
   } satisfies Record<ZombieNaam, ZombieWaarden>,
 
   /**
@@ -982,7 +1012,7 @@ export const instellingen = {
    */
   poort: {
     hout: 10, //   zoveel hout kost één deur (een poort heeft er twee, samen 20 hout; een stuk muur kost 8)
-    leven: 160, // zoveel leven heeft één deur (een stuk muur: 120)
+    leven: gebouwLeven.poort, // zoveel leven heeft één deur (sinds 0.43.0 uit gebouwLeven)
     // Sinds 0.26.4 altijd dicht; hij gaat open als de held of een overlevende erdoor wil.
     openAfstand: 30, // staat iemand (op de grond) zo dicht voor de poort (vanaf de muurrand), dan gaat de deur open
     sluitNa: 0.8, //    seconden nadat er niemand meer voor staat, gaat hij weer dicht
@@ -997,7 +1027,7 @@ export const instellingen = {
   fakkel: {
     hout: 1, //              een losse fakkel kost zoveel hout
     lappen: 1, //            en zoveel lappen
-    leven: 30, //            zoveel leven heeft een losse fakkel (een zombie slaat 10 per klap)
+    leven: gebouwLeven.fakkel, // zoveel leven heeft een losse fakkel (sinds 0.43.0 uit gebouwLeven)
     maat: 22, //             zo groot is een losse fakkel (bij botsen en plaatsen)
     licht: 260, //           straal van het licht van een fakkel 's nachts (het kampvuur: 300). Sinds 0.23.0 dubbel (was 130)
     lokAfstand: 380, //      een zombie die licht ziet binnen deze afstand, loopt erheen (losse fakkel: hij slaat hem kapot)
@@ -1022,15 +1052,46 @@ export const instellingen = {
     omwegHoek: 1.2, //     zo schuin (radialen, ongeveer 70 graden) de eerste keer
     extraHoek: 0.35, //    en zoveel schuiner bij elke volgende keer achter elkaar (tot ruim haaks)
   },
+  /**
+   * Herstellen (sinds 0.43.0, deel D): alleen met een hamer. Per stuk hout (of steen, bij steen) komt er zoveel leven bij
+   * als de hamer geeft (uitrusting.hamer: wit 10 tot oranje 40). De held en bouwers. De held gebruikt eerst wat hij
+   * draagt; heeft hij niets bij zich en staat hij stil bij het beschadigde bouwwerk, dan komt het uit de opslag. Zit er
+   * niets in de opslag, dan zie je een rode "-0" en herstelt er niets. De regels staan in systemen/herstel.ts.
+   */
   herstel: {
-    // Tent en proviandkist kosten geen hout om te bouwen (lappen, of gratis): herstellen kost hooguit zoveel stammen.
-    tentStammen: 2,
-    kistStammen: 2,
-    tentLeven: 100, //     zoveel leven heeft een tent (zombies vallen tenten nog niet aan; testmenu "Alles beschadigen")
-    hutLeven: 250, //      zoveel leven heeft een houten hut (sinds 0.33.0)
-    proviandLeven: 100, // en de proviand (kist of hut)
+    tentLeven: gebouwLeven.tent, //         zoveel leven heeft een tent (zombies vallen tenten nog niet aan)
+    hutLeven: gebouwLeven.hut, //           zoveel leven heeft een houten hut (sinds 0.33.0)
+    proviandLeven: gebouwLeven.proviand, // de proviandkist
+    proviandHutLeven: gebouwLeven.hut, //   de proviandhut (een houten hut)
     levenSeconden: 3, //   een tik op een bouwwerk overdag of in de bouwstand: zo lang blijft zijn leven zichtbaar
-    flitsSeconden: 0.15, // zo lang licht een bouwwerk op als er een stam in gaat
+    flitsSeconden: 0.15, // zo lang licht een bouwwerk op als er hout of steen in gaat
+    leegSeconden: 1.5, //  staat de held te herstellen zonder hout of steen: om de zoveel seconden een rode "-0"
+    hamerHintSeconden: 25, // staat de held zonder hamer bij iets beschadigds: hooguit om de zoveel seconden "Hamer nodig"
+  },
+
+  /**
+   * Verbruik zichtbaar (sinds 0.43.0, deel D): "-1" met een icoontje waar iets verbruikt wordt (bouwen, herstellen, eten,
+   * fakkels; niet bij schieten), en "+10" met een hartje bij herstellen. Alleen als het in beeld is.
+   */
+  verbruik: {
+    seconden: 1.1, // zo lang zweeft het omhoog en vervaagt het
+    hoogte: 26, //   zo ver omhoog
+    max: 14, //      hooguit zoveel tegelijk in beeld (de oudste verdwijnt)
+  },
+
+  /**
+   * Bessen (sinds 0.43.0, deel D): struiken in het bos en op open plekken (een vast toeval). Een looter met "Bessen" of
+   * "Beide" plukt ze en brengt ze als eten naar de proviand. Een geplukte struik draagt na een paar dagen weer vrucht.
+   */
+  bessen: {
+    aantal: 40, //          zoveel struiken op de kaart
+    eten: 2, //             zoveel eten (blikjes) geeft één volle struik
+    plukSeconden: 2, //     zo lang plukt een looter een struik leeg
+    terugNaDagen: 3, //     zoveel dagen na het plukken zitten er weer bessen aan
+    afstandKamp: 420, //    niet dichter bij het kampvuur dan dit
+    tussen: 110, //         zo ver staan twee struiken minstens uit elkaar
+    zoekAfstand: 1600, //   een looter zoekt struiken binnen deze afstand van de verzamelpost
+    maat: 16, //            zo groot is een struik (straal, om te plaatsen)
   },
 
   muur: {
@@ -1038,7 +1099,7 @@ export const instellingen = {
     // en is ook sterker (leven in dezelfde verhouding als het hout).
     houtPerStuk: 8,
     lappenPerStuk: 1, //      sinds 0.19.0 kost elk stuk muur ook een lap (voor de muurfakkels), ook stukken zonder fakkel
-    leven: 120,
+    leven: gebouwLeven.muur, // sinds 0.43.0 uit gebouwLeven (was 120)
     dikte: 30, //             zo dik (voor botsen en om op te lopen)
     opMuurMarge: 3, //        op de muur blijft het midden van de held zoveel binnen de rand
     trapAfstand: 256, //      om de zoveel beeldpunten langs een muur maakt het spel een trap (minstens één per getrokken muur)

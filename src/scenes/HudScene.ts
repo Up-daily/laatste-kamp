@@ -19,7 +19,9 @@ import { leesOpslag, wisOpslag, type Opgeslagen } from '../systemen/bewaren';
 import { bewaar, lees } from '../systemen/opslag';
 import { uiterlijk, type KleineBalk, type Levensbalk, type MuntenTeller, type Teller, type Vakje } from '../uiterlijk/uiterlijk';
 import { tekenPistool } from '../uiterlijk/vormen';
-import { icoon, type IcoonNaam } from '../uiterlijk/iconen';
+import { icoon, icoonTextuur, type IcoonNaam } from '../uiterlijk/iconen';
+import { VERBRUIK, type Verbruik } from '../systemen/verbruik';
+import { BOUW_MODI, LOOT_MODI } from '../systemen/werkModus';
 import { isErEenNieuweVersie, laadNieuweVersie, versie, versieDatum } from '../systemen/versie';
 import { zeldzaamheden, type WapenNaam, type Zeldzaamheid } from '../config/wapens';
 import { eigenschappen, trede, VERZAMELING, VOORWERP_NAMEN, type Eigenschap, type Voorwerp, type VoorwerpNaam } from '../systemen/voorwerpen';
@@ -46,6 +48,7 @@ import { ditApparaat, verstuur } from '../systemen/feedback';
 import { isTestmodus, kiesManifest, zetTestmodusAan, zetTestmodusUit } from '../systemen/proefomgeving';
 import {
   ALARM,
+  HAMER_NODIG,
   BUIT,
   ETEN_GELEGD,
   GEGETEN,
@@ -438,6 +441,8 @@ export class HudScene extends Phaser.Scene {
       [VERKENNER_MELDING, this.verkennerMeldt],
       [BAAS_KOMT, this.baasKomt],
       [NIEUWE_ZOMBIEKAART, this.nieuweZombieKaart],
+      [VERBRUIK, this.toonVerbruik],
+      [HAMER_NODIG, this.hamerNodig],
     ];
     for (const [naam, actie] of seintjes) this.spel.events.on(naam, actie, this);
     this.schik();
@@ -1350,6 +1355,105 @@ export class HudScene extends Phaser.Scene {
     });
   }
 
+  /** Verbruik (sinds 0.43.0): wat er nu in beeld zweeft (oudste eerst), en wat klaarligt om opnieuw te gebruiken. */
+  private readonly verbruikLijst: Phaser.GameObjects.Container[] = [];
+  private readonly vrijVerbruik: Phaser.GameObjects.Container[] = [];
+
+  /**
+   * Verbruik zichtbaar (sinds 0.43.0, deel D): "-1" met het icoontje van wat er op ging (een rode "-0" als er niets
+   * was), en bij herstellen erboven "+10" met een hartje in het groen. Alleen als het in beeld is.
+   */
+  private toonVerbruik(x: number, y: number, v: Verbruik): void {
+    if (!this.spel.cameras.main.worldView.contains(x, y)) return;
+    const plaatje: IcoonNaam = v.stof;
+    const plek = this.opScherm(x, y);
+    // Komen er een paar vlak na elkaar op dezelfde plek (bouwers, eten bij de proviand): iets lager, niet over elkaar.
+    const nu = this.time.now;
+    let stapel = 0;
+    for (const c of this.verbruikLijst) {
+      if (nu - (c.getData('tijd') as number) < 350 && Math.abs(c.x - plek.x) < 36 && Math.abs((c.getData('y0') as number) - plek.y) < 40) stapel++;
+    }
+    const y0 = plek.y + Math.min(3, stapel) * 15;
+    if (v.leven && v.leven > 0) this.verbruikTeken(plek.x, y0 - 20, `+${v.leven}`, palet.bladgroen.hex, null, nu);
+    const leeg = v.aantal <= 0;
+    this.verbruikTeken(plek.x, y0, leeg ? '-0' : `-${v.aantal}`, leeg ? palet.roest.hex : palet.oudPapier.hex, plaatje, nu, leeg);
+  }
+
+  /** Eén regel verbruik: tekst met een icoontje (null: het hartje). */
+  private verbruikTeken(x: number, y: number, inhoud: string, kleur: string, plaatje: IcoonNaam | null, nu: number, rood = false): void {
+    if (this.verbruikLijst.length >= instellingen.verbruik.max) {
+      const oud = this.verbruikLijst.shift();
+      if (oud) this.zetVerbruikWeg(oud);
+    }
+    const c = this.vrijVerbruik.pop() ?? this.maakVerbruik();
+    const tekst = c.getAt(0) as Phaser.GameObjects.Text;
+    const img = c.getAt(1) as Phaser.GameObjects.Image;
+    if (tekst.text !== inhoud) tekst.setText(inhoud);
+    tekst.setColor(kleur);
+    // Rood op het donkere spel is slecht te lezen: dan een lichte rand eromheen.
+    tekst.setStroke(palet.oudPapier.hex, rood ? 3 : 0);
+    const maat = 20;
+    img.setTexture(plaatje ? icoonTextuur(this, plaatje, maat * scherm.scherpte) : this.hartTextuur(maat)).setDisplaySize(maat, maat);
+    const totaal = tekst.width + 2 + maat;
+    tekst.setPosition(-totaal / 2, 0);
+    img.setPosition(totaal / 2 - maat / 2, 0);
+    c.setPosition(x, y).setAlpha(1).setScale(0.8).setVisible(true).setData('tijd', nu).setData('y0', y);
+    this.verbruikLijst.push(c);
+    const { seconden, hoogte } = instellingen.verbruik;
+    this.tweens.add({ targets: c, scale: 1, duration: 160, ease: 'Back.easeOut' });
+    this.tweens.add({ targets: c, y: y - hoogte, duration: seconden * 1000, ease: 'Quad.easeOut' });
+    this.tweens.add({
+      targets: c,
+      alpha: 0,
+      delay: seconden * 550,
+      duration: seconden * 450,
+      onComplete: () => {
+        const i = this.verbruikLijst.indexOf(c);
+        if (i >= 0) this.verbruikLijst.splice(i, 1);
+        this.zetVerbruikWeg(c);
+      },
+    });
+  }
+
+  private maakVerbruik(): Phaser.GameObjects.Container {
+    const tekst = this.tekst('-1', letters.stencil, 17, palet.oudPapier.hex).setOrigin(0, 0.5).setShadow(1, 2, palet.nachtzwart.hex, 0, false, true);
+    const img = this.add.image(0, 0, icoonTextuur(this, 'hout', 20 * scherm.scherpte)).setDisplaySize(20, 20);
+    return this.add.container(0, 0, [tekst, img]).setDepth(55);
+  }
+
+  private zetVerbruikWeg(c: Phaser.GameObjects.Container): void {
+    this.tweens.killTweensOf(c);
+    c.setVisible(false);
+    if (!this.vrijVerbruik.includes(c)) this.vrijVerbruik.push(c);
+  }
+
+  /** Het groene hartje naast "+10" bij herstellen (geen emoji: zelf getekend, één keer). */
+  private hartTextuur(maat: number): string {
+    const px = Math.max(8, Math.round(maat * scherm.scherpte));
+    const sleutel = `hartje-${px}`;
+    if (this.textures.exists(sleutel)) return sleutel;
+    const g = this.make.graphics({}, false);
+    const s = px / 20;
+    const hart = (cx: number, cy: number, r: number) => {
+      g.fillCircle(cx - r / 2, cy - r / 4, r / 2 + 0.4 * s);
+      g.fillCircle(cx + r / 2, cy - r / 4, r / 2 + 0.4 * s);
+      g.fillTriangle(cx - r - 0.2 * s, cy - r / 8, cx + r + 0.2 * s, cy - r / 8, cx, cy + r);
+    };
+    g.fillStyle(palet.nachtzwart.getal, 0.75);
+    hart(10 * s, 10.6 * s, 9.2 * s);
+    g.fillStyle(palet.bladgroen.getal, 1);
+    hart(10 * s, 10 * s, 7.6 * s);
+    g.fillStyle(palet.wit.getal, 0.55).fillCircle(7 * s, 7.4 * s, 1.6 * s);
+    g.generateTexture(sleutel, px, px);
+    g.destroy();
+    return sleutel;
+  }
+
+  /** De held wil herstellen maar heeft geen hamer (sinds 0.43.0). */
+  private hamerNodig(x: number, y: number): void {
+    this.zweefTekst(x, y - 34, teksten.hamerNodig, palet.oudPapier.hex, 16);
+  }
+
   /** Wat je vond bij het looten: een tekstje dat boven het lichaam opstijgt en vervaagt. */
   private toonBuit(x: number, y: number, kogels: number, munten: number, kogelsBlijven = false, eten = 0, etenBlijft = false, lappen = 0, schroot = 0): void {
     const iets = kogels + munten + eten + lappen + schroot > 0;
@@ -1691,7 +1795,10 @@ export class HudScene extends Phaser.Scene {
     const kolommen = 3;
     const kandidaatRijen = Math.ceil(kandidaten.length / kolommen);
     const breedte = 340;
-    const hoogte = 70 + (hut || toren ? 58 : 0) + (barak ? 46 : 0) + (post || bevel ? 58 : 0) + plekken * 50 + 12 + kandidaatRijen * 46 + 10 + 46 + 22;
+    // Sinds 0.43.0 (deel D): per bouwer (werkplaats) en per looter (verzamelpost) een keuze, onder zijn naam.
+    const keuze = b.soort === 'werkplaats' ? 'bouw' : b.soort === 'verzamelpost' ? 'loot' : null;
+    const rijHoog = keuze ? 84 : 50;
+    const hoogte = 70 + (hut || toren ? 58 : 0) + (barak ? 46 : 0) + (post || bevel ? 58 : 0) + plekken * rijHoog + 12 + kandidaatRijen * 46 + 10 + 46 + 22;
     const kop = this.tekst(teksten.bouwen[b.soort], letters.marker, 26, palet.gloed.hex).setShadow(1, 2, palet.nachtzwart.hex, 0, false, true);
     const bord = uiterlijk.bord(this, breedte, hoogte, kop);
     const boven = -hoogte / 2;
@@ -1750,14 +1857,15 @@ export class HudScene extends Phaser.Scene {
     for (let i = 0; i < plekken; i++) {
       const o = werkers[i];
       const ry = y + 21;
-      const vak = this.add.rectangle(0, ry, breedte - 60, 42, palet.nachtzwart.getal, 0.35).setStrokeStyle(2, palet.nachtzwart.getal, 0.6);
+      const vakHoog = rijHoog - 8;
+      const vak = this.add.rectangle(0, y + vakHoog / 2, breedte - 60, vakHoog, palet.nachtzwart.getal, 0.35).setStrokeStyle(2, palet.nachtzwart.getal, 0.6);
       delen.push(vak);
       // Houthakkershut: een hakbijl per werkplek (vaag als er geen is). Uitkijktoren: heeft de wachter een radio?
       if (hut) delen.push(icoon(this, 'hakbijl', 30).setPosition(-breedte / 2 + 50, ry).setAlpha(bijlen[i] ? 1 : 0.22));
       if (toren) delen.push(icoon(this, 'radio', 30).setPosition(-breedte / 2 + 50, ry).setAlpha(o?.radio ? 1 : 0.22));
       const naamX = -breedte / 2 + (hut || toren ? 72 : 44);
       if (!o) {
-        delen.push(this.tekst(t.vrij, letters.marker, 20, palet.oudPapier.hex).setAlpha(0.5).setOrigin(0.5).setPosition(0, ry));
+        delen.push(this.tekst(t.vrij, letters.marker, 20, palet.oudPapier.hex).setAlpha(0.5).setOrigin(0.5).setPosition(0, y + vakHoog / 2));
       } else {
         const wissel = o.gepland !== undefined;
         delen.push(this.pasIn(this.tekst(o.naam, letters.stencil, 20, palet.oudPapier.hex).setOrigin(0, 0.5).setPosition(naamX, wissel ? ry - 8 : ry), breedte / 2 - 125 - naamX));
@@ -1766,8 +1874,28 @@ export class HudScene extends Phaser.Scene {
           ov.haalWeg(o);
           this.toonAanstelBord(b);
         }).setPosition(breedte / 2 - 80, ry));
+        // De keuze (sinds 0.43.0): drie knoppen naast elkaar; de gekozen is fel, de andere vaag (zoals de tabbladen).
+        if (keuze === 'bouw') {
+          BOUW_MODI.forEach((m, j) => {
+            const knop = this.knop(t.bouwModi[m], 88, 30, 14, () => {
+              o.bouwModus = m;
+              this.toonAanstelBord(b);
+            }).setPosition((j - 1) * 94, y + 58);
+            if (o.bouwModus !== m) knop.setAlpha(0.45);
+            delen.push(knop);
+          });
+        } else if (keuze === 'loot') {
+          LOOT_MODI.forEach((m, j) => {
+            const knop = this.knop(t.lootModi[m], 88, 30, 14, () => {
+              o.lootModus = m;
+              this.toonAanstelBord(b);
+            }).setPosition((j - 1) * 94, y + 58);
+            if (o.lootModus !== m) knop.setAlpha(0.45);
+            delen.push(knop);
+          });
+        }
       }
-      y += 50;
+      y += rijHoog;
     }
     y += 12;
     // Wie je kunt kiezen (ook wie al een andere taak heeft).
@@ -4152,6 +4280,11 @@ export class HudScene extends Phaser.Scene {
         }),
         // Sinds 0.42.0 (draagruimte): een lichaam vol buit naast de held, om te zien wat er past en wat blijft liggen.
         enDicht(t.rijkLichaam, () => this.spel.rijkLichaam()),
+        // Sinds 0.43.0 (herstellen): de hamer van de held wisselen (geen, wit, groen, blauw, paars, oranje).
+        wissel(
+          () => t.hamer(this.spel.held.uit.hamer ? teksten.zeldzaamheid[this.spel.held.uit.hamer] : t.geenHamer),
+          () => this.spel.wisselHamer(),
+        ),
       ],
       kamp: () => [
         enDicht(t.ommuring, () => this.spel.ommuringRondVuur()),
@@ -4162,6 +4295,9 @@ export class HudScene extends Phaser.Scene {
         enDicht(t.bouwMast, () => this.spel.bouwOmroepmast()),
         // Alle bouwwerken op de helft van hun leven, om herstellen te testen.
         enDicht(t.allesBeschadigen, () => this.spel.herstellen.allesBeschadigen()),
+        // Sinds 0.43.0: de bessenstruiken (alle weer vol; de held naar de dichtstbijzijnde).
+        enDicht(t.struikenVol, () => this.spel.bessen.allesVol()),
+        enDicht(t.naarStruik, () => this.spel.naarStruik()),
         k(t.vuurBijnaOp, () => this.spel.vuurBijnaOp(vuurBijnaOpProcent)),
         wissel(
           () => (this.spel.bouw.directBouwen ? t.gewoonBouwen : t.directBouwen),

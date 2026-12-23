@@ -118,7 +118,8 @@ export class Zombie {
     this.munten = golf.munten;
     this.schade = soort.schade;
     this.klappenPerSeconde = soort.klappenPerSeconde;
-    this.muurSchade = soort.muurSchade;
+    // (Sinds 0.43.0 keer balans.gebouwSchade: zie instellingen.)
+    this.muurSchade = soort.muurSchade * instellingen.balans.gebouwSchade;
     this.straal = instellingen.zombies.straal * soort.maat;
     this.slaat = false;
     this.vluchtend = false;

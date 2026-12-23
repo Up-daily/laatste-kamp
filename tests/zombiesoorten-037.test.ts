@@ -116,7 +116,8 @@ describe('zombiesoorten in het spel (0.37.0)', () => {
     const r = soortOp(s, 'renner', v.x - 500, v.y);
     expect(k.soort).toBe('kolos');
     expect(k.straal).toBeCloseTo(instellingen.zombies.straal * zs.kolos.maat);
-    expect(k.muurSchade).toBe(zs.kolos.muurSchade);
+    // (Sinds 0.43.0 keer balans.gebouwSchade.)
+    expect(k.muurSchade).toBe(zs.kolos.muurSchade * instellingen.balans.gebouwSchade);
     expect(k.schade).toBe(zs.kolos.schade);
     expect(k.klappenPerSeconde).toBe(zs.kolos.klappenPerSeconde);
     expect(r.straal).toBeLessThan(instellingen.zombies.straal);
@@ -125,7 +126,7 @@ describe('zombiesoorten in het spel (0.37.0)', () => {
     k.wekOp(k.x, k.y, losDeel(nachtVan(1), 'loper'));
     expect(k.soort).toBe('loper');
     expect(k.straal).toBe(instellingen.zombies.straal);
-    expect(k.muurSchade).toBe(zs.loper.muurSchade);
+    expect(k.muurSchade).toBe(zs.loper.muurSchade * instellingen.balans.gebouwSchade);
   });
 
   it('in nacht 6 alleen lopers; in nacht 10 komen er echt renners en kolossen', async () => {
@@ -173,7 +174,9 @@ describe('zombiesoorten in het spel (0.37.0)', () => {
     const loper = schadeVan('loper');
     const kolos = schadeVan('kolos');
     expect(loper).toBeGreaterThan(0);
-    expect(kolos).toBeGreaterThanOrEqual(loper * 3);
+    // Sinds 0.43.0 (deel D): per klap 4 keer zo hard (20 tegen 5), maar een kolos slaat langzamer (0,7 keer per
+    // seconde): in 3 seconden 2 of 3 klappen, tegen 3 van een loper. Dus minstens 2,5 keer zoveel schade.
+    expect(kolos).toBeGreaterThanOrEqual(loper * 2.5);
   });
 
   it('de baas walst door de muur heen en loopt door naar het vuur; hij is gemeld en aangekondigd', async () => {

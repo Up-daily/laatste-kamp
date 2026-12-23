@@ -30,6 +30,7 @@ export class Proviand {
   /** Zoveel eten ligt erin. */
   eten = 0;
   /** Het leven van het gebouw zelf (sinds 0.24.0, voor herstellen; zombies vallen de proviand nog niet aan). */
+  /** Zijn leven (sinds 0.43.0: de kist 40, de hut 80; zie gebouwLeven). */
   readonly heel: { leven: number; max: number } = { leven: instellingen.herstel.proviandLeven, max: instellingen.herstel.proviandLeven };
   /** Het gebouw als vast deel (voor botsen en bouwen). Altijd precies één. */
   readonly vast: VastDeel[] = [];
@@ -60,10 +61,6 @@ export class Proviand {
     return this.beeld.beeld;
   }
 
-  /** Zoveel stammen kost hij om helemaal te herstellen: zoveel als bouwen (de kist is gratis, zie herstel.kistStammen). */
-  get herstelStammen(): number {
-    return this.soort === 'hut' ? Math.ceil(instellingen.proviand.hut.hout / instellingen.dragen.houtPerStam) : instellingen.herstel.kistStammen;
-  }
 
   /** Het midden van het gebouw zelf (voor meldingen en het vliegende blikje). */
   get midden(): Punt {
@@ -108,6 +105,7 @@ export class Proviand {
     this.soort = 'hut';
     this.vast[0] = this.deel('hut', x, y, hoek);
     this.beeld = this.maakBeeld('hut', x, y, hoek);
+    this.heel.max = instellingen.herstel.proviandHutLeven;
     this.heel.leven = this.heel.max;
     this.zet(Math.min(this.eten, this.max));
   }
@@ -139,6 +137,7 @@ export class Proviand {
       this.vast[0] = this.deel('kist', this.kistX, this.kistY, 0);
       this.beeld = this.maakBeeld('kist', this.kistX, this.kistY, 0);
     }
+    this.heel.max = instellingen.herstel.proviandLeven;
     this.heel.leven = this.heel.max;
     this.zet(0);
   }

@@ -947,6 +947,43 @@ export function bundelPlaatje(scene: Phaser.Scene): string {
   return sleutel;
 }
 
+/**
+ * Een bessenstruik (sinds 0.43.0, deel D): een bos bladeren in een paar groentinten, vol met donkerrode bessen of
+ * (geplukt) alleen blad. Eén plaatje per toestand, één keer gemaakt.
+ */
+export function struikPlaatje(scene: Phaser.Scene, vol: boolean): string {
+  const sleutel = vol ? 'struik-vol' : 'struik-leeg';
+  if (scene.textures.exists(sleutel)) return sleutel;
+  const f = 4;
+  const g = scene.make.graphics({}, false);
+  const donker = mengGetal(palet.mosgrauw, palet.nachtzwart, 0.35);
+  const blad = mengGetal(palet.mosgrauw, palet.bladgroen, 0.38);
+  const licht = mengGetal(palet.mosgrauw, palet.bladgroen, 0.62);
+  g.fillStyle(palet.nachtzwart.getal, 0.35).fillEllipse(19 * f, 22 * f, 32 * f, 16 * f);
+  // Bladeren: grote, donkere bollen onder, lichtere erboven (het licht komt van linksboven).
+  const bollen: [number, number, number][] = [[10, 16, 8], [19, 18, 9], [27, 15, 8], [15, 10, 8], [23, 9, 8]];
+  g.fillStyle(donker, 1);
+  for (const [x, y, r] of bollen) g.fillCircle(x * f, (y + 1) * f, r * f);
+  g.fillStyle(blad, 1);
+  for (const [x, y, r] of bollen) g.fillCircle((x - 0.6) * f, (y - 0.4) * f, (r - 1.2) * f);
+  g.fillStyle(licht, 0.9);
+  for (const [x, y, r] of bollen) g.fillCircle((x - 2) * f, (y - 2) * f, (r * 0.45) * f);
+  // Een paar donkere bladnerven.
+  g.lineStyle(0.7 * f, donker, 0.8).lineBetween(12 * f, 15 * f, 16 * f, 19 * f).lineBetween(22 * f, 11 * f, 25 * f, 15 * f);
+  if (vol) {
+    const bes = mengGetal(palet.roest, palet.paars, 0.35);
+    const plekken: [number, number][] = [[9, 13], [13, 18], [17, 12], [21, 17], [25, 12], [28, 17], [19, 7], [14, 8], [24, 20], [11, 20]];
+    for (const [x, y] of plekken) {
+      g.fillStyle(palet.nachtzwart.getal, 0.5).fillCircle((x + 0.5) * f, (y + 0.6) * f, 2 * f);
+      g.fillStyle(bes, 1).fillCircle(x * f, y * f, 1.9 * f);
+      g.fillStyle(palet.oudPapier.getal, 0.7).fillCircle((x - 0.6) * f, (y - 0.6) * f, 0.6 * f);
+    }
+  }
+  g.generateTexture(sleutel, 38 * f, 30 * f);
+  g.destroy();
+  return sleutel;
+}
+
 /** Voorwerpen met een plaatje van de eigenaar (de rest wordt getekend). Hardloopschoenen: de laarzen. */
 const FOTO: Partial<Record<Voorwerp, IcoonNaam>> = { mes: 'mes', bijl: 'hakbijl', lantaarn: 'lantaarn', radio: 'radio', hamer: 'hamer', schep: 'schep', schoenen: 'laarzen' };
 
