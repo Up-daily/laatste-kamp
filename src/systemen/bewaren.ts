@@ -146,6 +146,9 @@ export interface BewaardLichaam {
   radio?: boolean;
   /** Sinds 0.41.0: andere voorwerpen erin. */
   extra?: { naam: string; zeld: string }[];
+  /** Sinds 0.42.0: schroot dat er nog in zit, en of het een neergelegd bundeltje is. */
+  schroot?: number;
+  bundel?: boolean;
 }
 
 /** De hele spelstand. */
@@ -202,6 +205,8 @@ export interface Opgeslagen {
     radiosMee?: number;
     lappen: number;
     lappenMee: number;
+    /** Sinds 0.42.0: schroot dat hij bij zich heeft. */
+    schroot?: number;
     /** Blokken steen op zijn rug (sinds 0.26.0). */
     steen?: number;
     /** Sinds 0.30.0: de zeldzaamheid van zijn spullen, en zijn lantaarn (ontbreekt in oudere spellen). */

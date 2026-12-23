@@ -353,6 +353,7 @@ export const teksten: Teksten = {
     geefLantaarn: 'Give lantern',
     geefRadio: 'Give radio',
     geefVoorwerpen: 'One of every item',
+    rijkLichaam: 'Body full of loot nearby',
     allesBeschadigen: 'Damage everything',
     opslagWissen: 'Clear saved game',
     naarRivier: 'Jump to the river',

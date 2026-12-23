@@ -29,11 +29,11 @@ import { bewaar, lees } from '../systemen/opslag';
 import { wapens, zeldzaamheden, type WapenNaam, type Zeldzaamheid } from '../config/wapens';
 import { RADIO_ZELD, trede, VOORWERP_NAMEN, type Voorwerp } from '../systemen/voorwerpen';
 import { Kist } from '../systemen/Kist';
-import { haalVoorwerpen, heeftVoorwerp, legInVoorraad, neemPrecies, neemSlechtste, rolVondsten, stopInLichaam, tel, vakVan, vraagKeuze, type Bak, type Kleding, type Vak, type VoorraadPlek } from '../systemen/uitrusting';
+import { haalVoorwerpen, heeftVoorwerp, legInVoorraad, neemPrecies, neemSlechtste, rolVondsten, rugtasPlekken, stopInLichaam, tel, vakVan, vraagKeuze, type Bak, type Kleding, type Vak, type VoorraadPlek } from '../systemen/uitrusting';
 import { gezien, type Kijker, type Licht } from '../systemen/uitkijk';
 import { verzameling } from '../systemen/verzameling';
 import { leesZeld } from '../systemen/Lichamen';
-import { Bouwwerken, type Bouwwerk } from '../systemen/Bouwwerken';
+import { Bouwwerken, stofVan, type Bouwwerk } from '../systemen/Bouwwerken';
 import { Tenten, type Tent } from '../systemen/Tenten';
 import { Overlevenden, type Overlevende } from '../systemen/Overlevenden';
 import { Herstellen } from '../systemen/Herstellen';
@@ -257,8 +257,28 @@ export class SpelScene extends Phaser.Scene {
   nacht = 1;
   /** Munten op de teller (de HUD laat ze rustig optellen). */
   muntenTotaal: number = instellingen.start.munten;
-  /** Schroot (sinds 0.32.0, deel G): buit zoals munten, voor de omroepmast. */
-  schroot = 0;
+  /**
+   * Schroot in de opslag (sinds 0.42.0, deel C; daarvoor een losse teller). De held brengt het erheen, een looter ook.
+   * Het hoort bij het kamp: weghalen van een opslag laat het niet verdwijnen.
+   */
+  schrootInOpslag = 0;
+
+  /** Al het schroot (sinds 0.32.0, deel G, voor de omroepmast): in de opslag en wat de held bij zich heeft. */
+  get schroot(): number {
+    return this.schrootInOpslag + this.held.schroot;
+  }
+
+  /** Het totaal zetten: erbij gaat naar de opslag; eraf eerst uit de opslag, dan van wat de held draagt. */
+  set schroot(n: number) {
+    const verschil = Math.max(0, n) - this.schroot;
+    if (verschil >= 0) {
+      this.schrootInOpslag += verschil;
+      return;
+    }
+    const uitOpslag = Math.min(this.schrootInOpslag, -verschil);
+    this.schrootInOpslag -= uitOpslag;
+    this.held.schroot = Math.max(0, this.held.schroot - (-verschil - uitOpslag));
+  }
   /** In welke nacht het alarm van de omroepmast al ging (0: nog nooit); één keer per nacht. */
   alarmNacht = 0;
   /** Verkenners (sinds 0.35.0): de dag (het nummer van de nacht ervoor) waarop ze al gemeld hebben (bewaard). */
@@ -681,6 +701,8 @@ export class SpelScene extends Phaser.Scene {
     const dt = echt * this.tijdSchaal;
     const wapen = this.held.wapen;
     const vuurwapen = this.held.vuurwapen;
+    // Zijn draagruimte (sinds 0.42.0): ervaring.dragen plekken, plus zijn rugtas.
+    this.held.plekken = this.ervaring.dragen + rugtasPlekken(this.held.uit.rugtas);
 
     // De held richt op de dichtstbijzijnde zombie binnen bereik, en schiet of slaat als hij klaar is.
     // Tijdens het looten schiet en slaat hij niet (sinds 0.18.0); looten stopt alleen als hij wegloopt.
@@ -739,6 +761,8 @@ export class SpelScene extends Phaser.Scene {
       const extra = uitkomst.heldDood ? 2 : 1;
       tril(this.cameras.main, schermTrilSeconden * extra, schermTrilSterkte * extra);
     }
+    // Valt de held neer (sinds 0.42.0), dan laat hij vallen wat hij droeg; het ligt er als hij weer opstaat.
+    if (uitkomst.heldDood && !this.over) this.laatVallen();
 
     if (uitkomst.vuurGedoofd && !this.over) {
       this.over = true;
@@ -912,7 +936,7 @@ export class SpelScene extends Phaser.Scene {
     }
     const stil = besturing.x === 0 && besturing.y === 0;
     // Stammen en blokken steen samen (sinds 0.26.0).
-    const kanDragen = h.last < this.ervaring.dragen;
+    const kanDragen = h.bezet < h.plekken;
     // 's Nachts bouwt en herstelt hij alleen als hij stilstaat (sinds 0.40.0): dan valt hij niet aan, en loopt hij
     // weg, dan stopt het meteen. Overdag legt hij het neer als hij langsloopt (zoals eerst).
     const magLeggen = this.fase === 'dag' || stil;
@@ -1034,7 +1058,7 @@ export class SpelScene extends Phaser.Scene {
   private stamOmOpTePakken(): Stam | null {
     const h = this.held;
     if (!this.magBouwen || this.bouwt || besturing.x !== 0 || besturing.y !== 0) return null;
-    if (h.last >= this.ervaring.dragen || this.lootDoel) return null;
+    if (h.bezet >= h.plekken || this.lootDoel) return null;
     // Net laten vallen: pas weer oppakken als hij even weg is geweest (sinds 0.40.0).
     if (this.netGevallen) {
       if ((h.x - this.netGevallen.x) ** 2 + (h.y - this.netGevallen.y) ** 2 < 60 * 60) return null;
@@ -1142,7 +1166,7 @@ export class SpelScene extends Phaser.Scene {
   /** Testmenu (sinds 0.26.0): steen erbij, in de opslag (als die af is), anders in de handen van de held (wat hij kan dragen). */
   steenErbij(aantal: number): void {
     const over = this.bouw.vulSteen(aantal);
-    if (over > 0 && this.bouw.opslagen.length === 0) this.held.steen += Math.min(over, Math.max(0, this.ervaring.dragen - this.held.last));
+    if (over > 0 && this.bouw.opslagen.length === 0) this.held.steen += this.held.kanErbij('steen', over);
   }
 
   /** Hoeveel kogels zitten er in het lichaam van deze zombie? Gemiddeld zoveel als je nodig had om hem neer te schieten. */
@@ -1213,7 +1237,14 @@ export class SpelScene extends Phaser.Scene {
     // Net zo met eten: een lichaam met alleen nog eten doet weer mee als de held eten kwijt is.
     const kanKogels = !this.held.kogelsVol || (!!this.bouw.wapenkamer && this.held.kogelsMee < this.meeVoorWapenkamer);
     // (Voorwerpen neemt hij sinds 0.41.0 altijd mee: alles wat je vindt, bewaar je.)
-    const nogIets = (l: Lichaam) => !l.doorzocht || (l.kogels > 0 && kanKogels) || (l.eten > 0 && !this.held.etenVol) || heeftVoorwerp(l);
+    // (Sinds 0.42.0 ook lappen en schroot die nog in een lichaam liggen, als ze in zijn draagruimte passen. Een
+    // bundeltje dat hij net liet vallen, pakt hij pas weer op als hij even weg is geweest.)
+    const h = this.held;
+    const ng = this.netGevallen;
+    if (ng && (h.x - ng.x) ** 2 + (h.y - ng.y) ** 2 >= 60 * 60) this.netGevallen = null;
+    const nogIets = (l: Lichaam) =>
+      !(l.bundel && this.netGevallen) &&
+      (!l.doorzocht || (l.kogels > 0 && kanKogels) || (l.eten > 0 && !h.etenVol) || heeftVoorwerp(l) || (l.lappen > 0 && h.kanErbij('lappen', 1) > 0) || (l.schroot > 0 && h.kanErbij('schroot', 1) > 0));
     const lichaam = this.magLooten ? this.lichamen.dichtstbij(this.held.x, this.held.y, bereik, nogIets) : null;
     if (lichaam !== this.lootDoel) {
       this.lootDoel = lichaam;
@@ -1224,7 +1255,8 @@ export class SpelScene extends Phaser.Scene {
       this.lootBukt = false;
       return;
     }
-    this.lootDeel += dt / seconden;
+    // (Een bundeltje oppakken gaat sneller, sinds 0.42.0.)
+    this.lootDeel += dt / (lichaam.bundel ? instellingen.draagruimte.bundelOppakSeconden : seconden);
     this.lootBukt = true;
     this.lootBalk.zet(this.lootDeel);
     this.lootBalk.beeld.setPosition(lichaam.x, lichaam.y + 24).setVisible(true);
@@ -1241,9 +1273,10 @@ export class SpelScene extends Phaser.Scene {
     const l = instellingen.looten;
     const eersteKeer = !lichaam.doorzocht;
     const munten = eersteKeer && Math.random() < l.muntKans ? Phaser.Math.Between(l.munten[0], l.munten[1]) : 0;
-    // Schroot (sinds 0.32.0): zoals munten, de eerste keer, vanaf schroot.vanafNacht.
-    const schroot = eersteKeer ? schrootBuit(this.nacht) : 0;
-    this.schroot += schroot;
+    // Schroot (sinds 0.32.0): zoals munten, de eerste keer, vanaf schroot.vanafNacht. Sinds 0.42.0 komt het in het
+    // lichaam en neemt hij mee wat in zijn draagruimte past (de rest blijft liggen).
+    // (Eerst eten en lappen, dan schroot: zie hieronder.)
+    if (eersteKeer) lichaam.schroot += schrootBuit(this.nacht);
     const { x, y } = lichaam;
     let kogels = this.held.pakKogels(lichaam.kogels);
     lichaam.kogels -= kogels;
@@ -1255,18 +1288,21 @@ export class SpelScene extends Phaser.Scene {
       lichaam.kogels -= mee;
       kogels += mee;
     }
-    // Eten (sinds 0.15.1): eerst zijn eigen voorraad aanvullen (hooguit eten.dragen), daarna mee voor de proviand
-    // (hooguit eten.meeDragen). Wat dan nog over is, blijft in het lichaam (besluit 15).
-    const eigen = Math.min(lichaam.eten, instellingen.eten.dragen - this.held.eten);
+    // Eten (sinds 0.15.1): eerst zijn eigen voorraad aanvullen (hooguit eten.dragen, zijn noodvoorraad op zak), daarna
+    // mee voor de proviand, zoveel als in zijn draagruimte past (sinds 0.42.0). De rest blijft in het lichaam.
+    const eigen = Math.max(0, Math.min(lichaam.eten, instellingen.eten.dragen - this.held.eten));
     this.held.eten += eigen;
-    const mee = Math.min(lichaam.eten - eigen, instellingen.eten.meeDragen - this.held.etenMee);
+    const mee = this.held.kanErbij('eten', lichaam.eten - eigen);
     this.held.etenMee += mee;
     const eten = eigen + mee;
     lichaam.eten -= eten;
-    // Lappen (B5): altijd allemaal mee, ze zijn licht.
-    const lappen = lichaam.lappen;
+    // Lappen (B5): sinds 0.42.0 zoveel als in zijn draagruimte past (5 op een plek).
+    const lappen = this.held.kanErbij('lappen', lichaam.lappen);
     this.held.krijgLappen(lappen);
-    lichaam.lappen = 0;
+    lichaam.lappen -= lappen;
+    const schroot = this.held.kanErbij('schroot', lichaam.schroot);
+    this.held.schroot += schroot;
+    lichaam.schroot -= schroot;
     const eersteDoorzoeking = !lichaam.doorzocht;
     lichaam.doorzocht = true;
     for (let i = 0; i < munten; i++) this.muntGepakt(x, y);
@@ -1282,12 +1318,13 @@ export class SpelScene extends Phaser.Scene {
     if (eersteDoorzoeking && this.fase !== 'nacht' && !this.hamerGehad && this.nacht >= instellingen.vondsten.hamerOpDag) lichaam.extra.push({ naam: 'hamer', zeld: 'gewoon' });
     // Alles wat erin zit, bewaart hij (sinds 0.41.0): aan, of naar de opslag (zie vondVoorwerp).
     for (const v of haalVoorwerpen(lichaam)) this.vondVoorwerp(v);
-    if (lichaam.kogels <= 0 && lichaam.eten <= 0) this.lichamen.weg(lichaam);
+    if (Lichamen.leeg(lichaam)) this.lichamen.weg(lichaam);
     this.lootDoel = null;
     this.lootDeel = 0;
     this.lootBalk.beeld.setVisible(false);
     this.lootBukt = false;
-    this.events.emit(BUIT, x, y, kogels, munten, lichaam.kogels > 0, eten, lichaam.eten > 0, lappen, schroot);
+    // (Bleef er eten, lappen of schroot liggen omdat zijn draagruimte vol is, dan zegt het tekstje "Handen vol".)
+    this.events.emit(BUIT, x, y, kogels, munten, lichaam.kogels > 0, eten, lichaam.eten > 0 || lichaam.lappen > 0 || lichaam.schroot > 0, lappen, schroot);
     geluid.speel('looten', this.held);
     // Het eerste lichaam dat je op dag 5 (of later) loot, heeft gegarandeerd een hakbijl (besluit 15).
     // (Sinds 0.21.0 maar één keer: geeft hij hem af aan een houthakkershut, dan vindt hij hem niet opnieuw.)
@@ -1528,13 +1565,33 @@ export class SpelScene extends Phaser.Scene {
     if (this.over || !h.levend) return;
     const opslag = this.bouw.opslagBij(h, instellingen.bouwen.legBereik);
     if (!opslag) return;
-    if (h.lappenMee > 0) {
-      opslag.lapVoorraad = (opslag.lapVoorraad ?? 0) + h.lappenMee;
-      h.lappenMee = 0;
+    // Sinds 0.42.0 (deel C): hij houdt alleen de lappen die tekeningen nog nodig hebben (hooguit lappen.dragen); de
+    // rest, en al zijn schroot, gaat erin. Ontbreken er lappen voor een tekening, dan pakt hij ze (als ze passen).
+    const nodig = Math.min(instellingen.lappen.dragen, this.lappenNodig);
+    const teVeel = Math.max(0, h.lappenBijJe - nodig);
+    if (teVeel > 0) {
+      const uitMee = Math.min(teVeel, h.lappenMee);
+      h.lappenMee -= uitMee;
+      h.lappen -= teVeel - uitMee;
+      opslag.lapVoorraad = (opslag.lapVoorraad ?? 0) + teVeel;
       this.bouw.toonInhoud(opslag);
     }
-    const tekort = instellingen.lappen.dragen - h.lappen;
+    if (h.schroot > 0) {
+      this.schrootInOpslag += h.schroot;
+      h.schroot = 0;
+    }
+    const tekort = h.kanErbij('lappen', nodig - h.lappenBijJe);
     if (tekort > 0 && (opslag.lapVoorraad ?? 0) > 0) h.lappen += this.bouw.neemLappenUitOpslag(tekort, h, opslag);
+  }
+
+  /** Zoveel lappen hebben de tekeningen samen nog nodig (sinds 0.42.0). Een tent is helemaal van lappen. */
+  private get lappenNodig(): number {
+    let n = 0;
+    for (const b of this.bouw.lijst) {
+      if (b.af) continue;
+      n += Math.max(0, stofVan(b.soort) === 'lappen' ? b.nodig - b.hout : b.lappenNodig - b.lappen);
+    }
+    return n;
   }
 
   /** Al het hout dat je hebt (0.11.0, voor de teller): in de opslag en op de rug van de held. */
@@ -1783,6 +1840,16 @@ export class SpelScene extends Phaser.Scene {
     this.events.emit(GEREEDSCHAP, 'radio', false, RADIO_ZELD, verzameling.voegToe('radio', RADIO_ZELD));
   }
 
+  /**
+   * Testmenu (sinds 0.42.0): een lichaam vol buit naast de held (6 blikjes, 15 lappen, 9 schroot, 10 kogels), om de
+   * draagruimte te proberen. Overdag te looten.
+   */
+  rijkLichaam(): void {
+    const h = this.held;
+    const l = this.lichamen.leg(h.x + 34, h.y, Math.random() * Math.PI * 2, 'loper', 10, 6, 15);
+    l.schroot = 9;
+  }
+
   /** Testmenu (sinds 0.32.0): schroot erbij. */
   geefSchroot(): void {
     this.schroot += instellingen.testmenu.extraSchroot;
@@ -1985,11 +2052,19 @@ export class SpelScene extends Phaser.Scene {
    */
   laatVallen(): boolean {
     const h = this.held;
-    if (h.last <= 0 || this.over) return false;
+    if (h.bezet <= 0 || this.over) return false;
     if (h.draagt > 0) this.stammen.strooi(h.x, h.y, h.draagt);
     if (h.steen > 0) this.stammen.legSteen(h.x, h.y, h.steen);
     h.draagt = 0;
     h.steen = 0;
+    // Sinds 0.42.0 (deel C): ook eten (wat hij meeneemt, niet zijn noodvoorraad), lappen en schroot, als een bundeltje.
+    if (h.etenMee + h.lappenBijJe + h.schroot > 0) {
+      this.lichamen.legBundel(h.x + 8, h.y + 6, { eten: h.etenMee, lappen: h.lappenBijJe, schroot: h.schroot });
+      h.etenMee = 0;
+      h.lappen = 0;
+      h.lappenMee = 0;
+      h.schroot = 0;
+    }
     this.netGevallen = { x: h.x, y: h.y };
     this.stopOppakken();
     geluid.speel('houtLeggen', h);
@@ -2407,7 +2482,8 @@ export class SpelScene extends Phaser.Scene {
     this.munten.ruimOp();
     this.lichamen.ruimOp();
     this.muntenTotaal = instellingen.start.munten;
-    this.schroot = 0;
+    this.schrootInOpslag = 0;
+    this.held.schroot = 0;
     this.alarmNacht = 0;
     // De nachtplanner (sinds 0.34.0): opnieuw beginnen, met een nieuw toeval.
     this.nachtplan = null;
@@ -2530,8 +2606,8 @@ export class SpelScene extends Phaser.Scene {
     this.ochtendKlok = 0;
     this.verslagen = 0;
     this.zombies.ruimOp();
-    // Lichamen die overdag niet doorzocht zijn, verdwijnen als de nieuwe nacht begint.
-    this.lichamen.ruimOp();
+    // Lichamen die overdag niet doorzocht zijn, verdwijnen als de nieuwe nacht begint (een neergelegd bundeltje niet).
+    this.lichamen.ruimOp(true);
     this.kogels.ruimOp();
     this.snippers.ruimOp();
     if (heldTerug || !this.held.levend) {
@@ -2592,7 +2668,7 @@ export class SpelScene extends Phaser.Scene {
       dagKlok: Math.round(this.dagKlok * 10) / 10,
       verschenenVandaag: this.verschenenVandaag,
       munten: this.muntenTotaal,
-      schroot: this.schroot || undefined,
+      schroot: this.schrootInOpslag || undefined,
       alarmNacht: this.alarmNacht || undefined,
       snelheid: this.snelheid === 2 ? 2 : undefined,
       nachtplan: this.nachtplan ?? undefined,
@@ -2608,7 +2684,7 @@ export class SpelScene extends Phaser.Scene {
       held: {
         x: Math.round(h.x), y: Math.round(h.y), leven: h.leven, kogels: h.kogels, spullen: [...h.spullen], gekozen: h.gekozen,
         draagt: h.draagt, eten: h.eten, etenMee: h.etenMee, kogelsMee: h.kogelsMee, bijlenMee: h.bijlenMee, pistolenMee: h.pistolenMee, radiosMee: h.radiosMee,
-        lappen: h.lappen, lappenMee: h.lappenMee, steen: h.steen,
+        lappen: h.lappen, lappenMee: h.lappenMee, steen: h.steen, schroot: h.schroot || undefined,
         zeld: { ...h.zeld }, lantaarn: h.lantaarn,
         // Sinds 0.41.0: zijn vuurwapen (pistool of sniper) en de andere vakjes.
         vuurwapen: h.vuurwapenNaam, uit: { ...h.uit },
@@ -2621,7 +2697,7 @@ export class SpelScene extends Phaser.Scene {
       aantalBomen: this.bos.bomen.length,
       stammen: this.stammen.bewaar(),
       rotsen: this.rotsen.bewaar(),
-      lichamen: this.fase === 'nacht' ? [] : this.lichamen.bewaar(),
+      lichamen: this.lichamen.bewaar(this.fase === 'nacht'),
       tenten: this.tenten.bewaar(),
       proviand: this.proviand.bewaar(),
       bouw: this.bouw.bewaar(),
@@ -2665,7 +2741,8 @@ export class SpelScene extends Phaser.Scene {
     for (const t of this.tenten.lijst) if (t.leven < t.max) this.herstellen.markeer(t);
     if (this.proviand.heel.leven < this.proviand.heel.max) this.herstellen.markeer(this.proviand);
     this.muntenTotaal = d.munten;
-    this.schroot = typeof d.schroot === 'number' ? Math.max(0, d.schroot) : 0;
+    // (Sinds 0.42.0 is dit het schroot in de opslag; in een ouder spel was het de teller: dat komt ook in de opslag.)
+    this.schrootInOpslag = typeof d.schroot === 'number' ? Math.max(0, d.schroot) : 0;
     this.alarmNacht = typeof d.alarmNacht === 'number' ? d.alarmNacht : 0;
     // De snelheid (sinds 0.40.0): uit het opgeslagen spel; een ouder spel houdt wat op dit toestel gekozen is.
     if (d.snelheid === 2 || d.snelheid === 1) this.zetSnelheid(d.snelheid);
@@ -2700,6 +2777,7 @@ export class SpelScene extends Phaser.Scene {
     h.radiosMee = d.held.radiosMee ?? 0;
     h.lappen = d.held.lappen;
     h.lappenMee = d.held.lappenMee;
+    h.schroot = typeof d.held.schroot === 'number' ? Math.max(0, d.held.schroot) : 0;
     h.steen = d.held.steen ?? 0;
     // Sinds 0.30.0: de zeldzaamheid van zijn spullen en zijn lantaarn (een ouder spel: alles gewoon, geen lantaarn).
     for (const naam of Object.keys(h.zeld) as WapenNaam[]) h.zeld[naam] = leesZeld(d.held.zeld?.[naam]);
@@ -2730,6 +2808,8 @@ export class SpelScene extends Phaser.Scene {
     // Dag of nacht.
     if (d.fase === 'nacht') {
       this.beginNacht(this.nacht, false);
+      // (Sinds 0.42.0: 's nachts staan alleen neergelegde bundeltjes in het opgeslagen spel.)
+      this.lichamen.laad(d.lichamen, true);
       // Ging het alarm al deze nacht (sinds 0.32.0)? Dan is iedereen nog wakker en vecht mee (zonder nieuwe sirene).
       if (this.alarmNacht === this.nacht && this.bouw.omroepmast?.af) this.overlevenden.alarm();
     } else if (d.fase === 'ochtend') {

@@ -474,7 +474,7 @@ export class HudScene extends Phaser.Scene {
     this.werkKogelsBij();
     this.voorraden.bijwerken();
     this.werkVakjesBij();
-    this.valKnop.setVisible(this.spel.held.last > 0 && !this.spel.isOver && !this.bouwStand && !this.gepauzeerd);
+    this.valKnop.setVisible(this.spel.held.bezet > 0 && !this.spel.isOver && !this.bouwStand && !this.gepauzeerd);
     if (this.snelGetoond !== this.spel.snelheid) this.toonSnelheid();
     this.schuifBijRand(delta / 1000);
     this.werkErvaringBij();
@@ -601,8 +601,9 @@ export class HudScene extends Phaser.Scene {
         // Steen (sinds 0.26.0): de voorraad in het kamp, zoals hout; een tik toont bij je en in de opslag. Het zesde
         // vakje: in de tweede rij (het knopje vouwt die uit).
         { teller: steenTeller, getoond: () => spel().bouw.steenInOpslag, verdeling: () => ({ bijJe: spel().held.steen, inKamp: spel().bouw.steenInOpslag }), kamp: 'opslag' },
-        // Schroot (sinds 0.32.0): wat je hebt, zoals munten (geen verdeling). Ook in de tweede rij.
-        { teller: schrootTeller, getoond: () => spel().schroot },
+        // Schroot (sinds 0.32.0; sinds 0.42.0 een voorraad in de opslag, zoals lappen): alles wat je hebt; een tik toont
+        // bij je en in de opslag. Ook in de tweede rij.
+        { teller: schrootTeller, getoond: () => spel().schroot, verdeling: () => ({ bijJe: spel().held.schroot, inKamp: spel().schrootInOpslag }), kamp: 'opslag' },
       ],
       40,
       (inhoud) => this.tekst(inhoud, letters.stencil, 18, palet.oudPapier.hex).setShadow(1, 1, palet.nachtzwart.hex, 0, false, true),
@@ -1104,9 +1105,9 @@ export class HudScene extends Phaser.Scene {
       snelheid: t.snelheid(Math.round((ervaring.snelheidKeer - 1) * 100)),
       dragen: t.dragen(ervaring.dragen),
     };
-    // "Dragen" is verborgen tot de held de hakbijl heeft (besluit 15): daarvoor draagt hij geen stammen.
-    // (Sinds 0.21.0: zodra hij ooit een bijl had, ook als hij hem afgaf aan een houthakkershut.)
-    const zichtbaar = verbeteringen.filter((soort) => soort !== 'dragen' || this.spel.bijlGehad);
+    // "Dragen" was verborgen tot de held de hakbijl had (besluit 15): daarvoor droeg hij geen stammen. Sinds 0.42.0
+    // (deel C) telt het voor alles wat hij draagt, ook buit: altijd te zien.
+    const zichtbaar = verbeteringen;
     zichtbaar.forEach((soort, i) => {
       const y = -38 + i * 52;
       const naam = this.pasIn(this.tekst(waarde[soort], letters.typemachine, 15, palet.oudPapier.hex).setOrigin(0, 0.5).setPosition(-132, y).setShadow(1, 1, palet.nachtzwart.hex, 0, false, true), 146);
@@ -4149,6 +4150,8 @@ export class HudScene extends Phaser.Scene {
           this.spel.geefVoorwerpen();
           this.toonUitrustBord();
         }),
+        // Sinds 0.42.0 (draagruimte): een lichaam vol buit naast de held, om te zien wat er past en wat blijft liggen.
+        enDicht(t.rijkLichaam, () => this.spel.rijkLichaam()),
       ],
       kamp: () => [
         enDicht(t.ommuring, () => this.spel.ommuringRondVuur()),

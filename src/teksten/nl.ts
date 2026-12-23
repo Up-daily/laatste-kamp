@@ -65,7 +65,7 @@ export const teksten = {
   /** De held kan niet meer kogels dragen: de rest blijft in het lichaam. */
   kogelsVol: 'Vol: de rest blijft liggen',
   /** Eten (B3). */
-  etenVol: 'Handen vol eten: de rest blijft liggen',
+  etenVol: 'Handen vol: de rest blijft liggen',
   etenGelegd: (aantal: number) => `+${aantal} eten in de proviand`,
   gegeten: 'Gegeten',
   nietGegeten: 'Honger: zwak tot je eet',
@@ -401,6 +401,7 @@ export const teksten = {
     geefLantaarn: 'Geef lantaarn',
     geefRadio: 'Geef radio',
     geefVoorwerpen: 'Van elk voorwerp één',
+    rijkLichaam: 'Lichaam vol buit naast je',
     allesBeschadigen: 'Alles beschadigen',
     opslagWissen: 'Opgeslagen spel wissen',
     naarRivier: 'Spring naar de rivier',

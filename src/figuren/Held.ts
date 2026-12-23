@@ -23,6 +23,8 @@ import { besturing } from '../systemen/invoer';
 import { lichtOp } from '../stijl/gevoel';
 import type { Bos } from '../systemen/Bos';
 import { landschap } from '../systemen/landschap';
+import { pastErbij, plekken, type Draagsoort, type Last } from '../systemen/draagruimte';
+import { bundelPlaatje } from '../uiterlijk/vormen';
 
 interface Punt {
   x: number;
@@ -156,6 +158,12 @@ export class Held {
   private readonly rug: Phaser.GameObjects.Image[] = [];
   /** Blokken steen op zijn rug (sinds 0.26.0); samen met de stammen hooguit zoveel als hij kan dragen. */
   private steenGedragen = 0;
+  /** Het bundeltje op zijn rug (sinds 0.42.0): te zien als hij eten, lappen of schroot meeneemt. */
+  private bundel: Phaser.GameObjects.Image | null = null;
+  /** Schroot dat hij bij zich heeft (sinds 0.42.0, deel C): het gaat naar de opslag als hij erlangs loopt. */
+  schroot = 0;
+  /** Zoveel plekken heeft hij om te dragen (sinds 0.42.0): SpelScene zet het (ervaring.dragen plus zijn rugtas). */
+  plekken = 2;
   private readonly steenRug: Phaser.GameObjects.Image[] = [];
   /** Wat hij hiervoor vasthad (een korte tik op het vakje pakt dat weer). */
   private vorige: WapenNaam | null = null;
@@ -282,7 +290,7 @@ export class Held {
    * heeft, zodat hij niet steeds naar de proviand hoeft. Bij de proviand vult hij hem vanzelf aan.
    */
   eten = 0;
-  /** Buit-eten dat hij meeneemt voor de proviand (wat niet meer in zijn eigen voorraad past; hooguit eten.meeDragen). */
+  /** Buit-eten dat hij meeneemt voor de proviand (wat niet meer in zijn eigen voorraad past; sinds 0.42.0 zoveel als in zijn draagruimte past). */
   etenMee = 0;
   /** Kogels die hij meeneemt voor de wapenkamer (sinds 0.18.0: wat niet meer in zijn eigen 100 past). */
   kogelsMee = 0;
@@ -324,7 +332,8 @@ export class Held {
 
   /** Kan hij nog eten dragen (in zijn eigen voorraad of mee voor de proviand)? */
   get etenVol(): boolean {
-    return this.eten >= instellingen.eten.dragen && this.etenMee >= instellingen.eten.meeDragen;
+    // (Sinds 0.42.0: zijn eigen voorraad is vol en er past geen eten meer in zijn draagruimte.)
+    return this.eten >= instellingen.eten.dragen && this.kanErbij('eten', 1) === 0;
   }
 
   /** Al het eten dat hij bij zich heeft. */
@@ -369,6 +378,35 @@ export class Held {
   /** Stammen en blokken steen samen (wat hij kan dragen geldt voor allebei). */
   get last(): number {
     return this.gedragen + this.steenGedragen;
+  }
+
+  /**
+   * Wat telt voor zijn draagruimte (sinds 0.42.0): stammen, steen, het eten dat hij meeneemt voor de proviand, al zijn
+   * lappen en schroot. Zijn eigen blikjes (zijn noodvoorraad op zak) en kogels tellen niet.
+   */
+  get draagLast(): Last {
+    return { stam: this.gedragen, steen: this.steenGedragen, eten: this.etenMee, lappen: this.lappenBijJe, schroot: this.schroot };
+  }
+
+  /** Zoveel plekken zijn bezet. */
+  get bezet(): number {
+    return plekken(this.draagLast);
+  }
+
+  /** Zoveel van deze soort kan hij nog dragen (hooguit `aantal`). */
+  kanErbij(soort: Draagsoort, aantal: number): number {
+    return pastErbij(this.draagLast, soort, aantal, this.plekken);
+  }
+
+  /** Het bundeltje op zijn rug tonen of verbergen (alleen als het verandert). */
+  private toonBundel(): void {
+    const zien = this.etenMee + this.lappenBijJe + this.schroot > 0;
+    if (zien === (this.bundel?.visible ?? false)) return;
+    if (!this.bundel) {
+      this.bundel = this.scene.add.image(-3, 9, bundelPlaatje(this.scene)).setScale(0.3);
+      this.beeld.add(this.bundel);
+    }
+    this.bundel.setVisible(zien);
   }
 
   /** De blokken steen liggen op zijn rug na de stammen (samen hooguit 5 te zien). */
@@ -455,6 +493,7 @@ export class Held {
     for (const k of Object.keys(this.uit) as (keyof Held['uit'])[]) this.uit[k] = null;
     this.draagt = 0;
     this.steen = 0;
+    this.schroot = 0;
     this.eten = 0;
     this.etenMee = 0;
     this.kogelsMee = 0;
@@ -556,6 +595,7 @@ export class Held {
    * Geeft 'schiet' als hij nu een kogel afvuurt, 'slag' als hij nu slaat, anders null.
    */
   update(dt: number, doel: Punt | null, nood: WapenNaam | null = null): 'schiet' | 'slag' | null {
+    this.toonBundel();
     if (!this.levend) {
       this.terugKlok -= dt;
       if (this.terugKlok <= 0) this.zetTerug();
