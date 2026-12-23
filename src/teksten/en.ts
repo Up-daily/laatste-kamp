@@ -394,6 +394,7 @@ export const teksten: Teksten = {
     allesBeschadigen: 'Damage everything',
     opslagWissen: 'Clear saved game',
     naarRivier: 'Jump to the river',
+    naarVerPlek: 'Jump far away (big map)',
     steenErbij: (aantal: number) => `Give ${aantal} stone`,
     schrootErbij: (aantal: number) => `Give ${aantal} scrap`,
     bouwMast: 'Build siren mast',

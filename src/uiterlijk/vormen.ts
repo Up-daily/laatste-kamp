@@ -1094,15 +1094,16 @@ export function tekenPistool(plaatje: Phaser.GameObjects.Graphics): Phaser.GameO
 // ---------------------------------------------------------------- het geschilderde landschap (sinds 0.27.0)
 
 /**
- * Het landschap dat bij het opstarten geschilderd is (src/uiterlijk/landschapVerf.ts) in de scène zetten: een zachte
- * waas en plukjes over het hele gras, de geschilderde stukken (rivier, rotsen, heuvels, paadjes) en losse struiken.
- * Zuinig: alleen wat in (en vlak rond) het beeld is, wordt getekend; de stukken zitten in een paar grote plaatjes, zodat
- * de telefoon ze in één keer tekent. Over de rivier drijft een beetje lichte schittering (een paar plaatjes die
- * langzaam meebewegen). Zonder geschilderd landschap (in de tests) gebeurt er niets.
+ * Het geschilderde landschap (src/uiterlijk/landschapVerf.ts) in de scène zetten: een zachte waas en plukjes over het
+ * hele gras, de geschilderde stukken (rivier, rotsen, heuvels, paadjes) en losse struiken. Zuinig: alleen wat in (en
+ * vlak rond) het beeld is, wordt getekend. Sinds 0.46.0 (de grote kaart) worden de stukken rond de camera geschilderd
+ * terwijl je speelt (elk beeld een klein beetje): elk stuk is een eigen plaatje, dat naar een ander stuk verhuist als
+ * het ver uit beeld is. Over de rivier drijft een beetje lichte schittering (een paar plaatjes die langzaam
+ * meebewegen). Zonder geschilderd landschap (in de tests) gebeurt er niets.
  */
 function tekenLandschap(scene: Phaser.Scene, land: Landschap): LandschapBeeld {
   const gebakken = gebakkenLandschap();
-  if (!gebakken) return { werkBij() {} };
+  if (!gebakken) return { werkBij() {}, meting: () => ({ stukken: 0, maxStukken: 0, mb: 0, ms: 0, geschilderd: 0 }) };
   const maat = land.breed * land.vak;
   // Het spel tekent plaatjes scherp (zonder mengen tussen beeldpunten). Het geschilderde landschap wordt juist zacht
   // gemengd: anders zie je bij inzoomen blokjes ("trapjes") in plaats van vloeiende randen.
@@ -1113,24 +1114,42 @@ function tekenLandschap(scene: Phaser.Scene, land: Landschap): LandschapBeeld {
   scene.add.image(0, 0, textuur('landschap-waas', gebakken.waas)).setOrigin(0).setScale(gebakken.waasSchaal);
   herhaald(scene, maat, maat, textuur('landschap-plukjes', gebakken.plukjes), gebakken.plukjesMaat / gebakken.plukjes.width);
 
-  // Per vak van één stuk: wat erin ligt (stukken en struiken), om alleen dat te tekenen wat in beeld is.
-  const cel = gebakken.brokMaat;
-  const per = Math.ceil(maat / cel);
+  // De geschilderde stukken: elk plaatje van de schilder een eigen textuur en een eigen beeld (zonder de rand).
+  const schilder = gebakken.schilder;
+  const cel = schilder.brokMaat;
+  const per = schilder.per;
+  const s = schilder.scherpte;
+  const texturen: Phaser.Textures.Texture[] = [];
+  const stukBeelden: Phaser.GameObjects.Image[] = [];
+  /** Per plaatje: welk stuk het beeld nu laat zien (-1: geen). */
+  const getoond: number[] = [];
+  // Als gewoon plaatje (addImage), niet als CanvasTexture: die leest bij het maken het hele doek terug
+  // (getImageData), en dat kost op een telefoon veel tijd (de grafische chip moet dan wachten).
+  const maakVak = (v: number) => {
+    const sleutel = `landschap-vak-${v}`;
+    const tex = scene.textures.exists(sleutel) ? scene.textures.get(sleutel) : scene.textures.addImage(sleutel, schilder.doeken[v] as unknown as HTMLImageElement);
+    if (!tex) return;
+    tex.setFilter(Phaser.Textures.FilterMode.LINEAR);
+    if (!tex.has('stuk')) tex.add('stuk', 0, schilder.rand * s, schilder.rand * s, cel * s, cel * s);
+    texturen[v] = tex;
+    stukBeelden[v] = scene.add.image(0, 0, sleutel, 'stuk').setOrigin(0).setScale(1 / s).setDepth(1).setVisible(false);
+    getoond[v] = -1;
+  };
+  for (let v = 0; v < schilder.doeken.length; v++) maakVak(v);
+  // Een plaatje is (opnieuw) geschilderd: naar de grafische chip, en het beeld naar zijn nieuwe plek.
+  schilder.klaar = (v) => {
+    if (!texturen[v]) maakVak(v);
+    else texturen[v].source[0].update();
+    getoond[v] = -1;
+  };
+
+  // Per vak van één stuk: de struiken die erin liggen, om alleen te tekenen wat in beeld is.
   const vakken: Phaser.GameObjects.Image[][] = Array.from({ length: per * per }, () => []);
   const inVak = (x: number, y: number, beeld: Phaser.GameObjects.Image) => {
     const i = Math.min(per - 1, Math.max(0, Math.floor(x / cel)));
     const j = Math.min(per - 1, Math.max(0, Math.floor(y / cel)));
     vakken[j * per + i].push(beeld.setVisible(false));
   };
-  const s = gebakken.scherpte;
-  const bundels = gebakken.bundels.map((doek, i) => textuur(`landschap-bundel-${i}`, doek));
-  gebakken.brokken.forEach((b, i) => {
-    const sleutel = bundels[b.bundel];
-    const tex = scene.textures.get(sleutel);
-    const naam = `stuk-${i}`;
-    if (!tex.has(naam)) tex.add(naam, 0, b.bx, b.by, gebakken.brokMaat * s, gebakken.brokMaat * s);
-    inVak(b.x + 1, b.y + 1, scene.add.image(b.x, b.y, sleutel, naam).setOrigin(0).setScale(1 / s).setDepth(1));
-  });
   const struikSleutel = textuur('landschap-struiken', gebakken.struikPlaatje);
   const struikTex = scene.textures.get(struikSleutel);
   const vak = gebakken.struikVak * gebakken.struikScherpte;
@@ -1171,7 +1190,9 @@ function tekenLandschap(scene: Phaser.Scene, land: Landschap): LandschapBeeld {
   const toonVakken = (x0: number, y0: number, x1: number, y1: number, zichtbaar: boolean) => {
     for (let j = y0; j <= y1; j++) for (let i = x0; i <= x1; i++) for (const beeld of vakken[j * per + i]) beeld.setVisible(zichtbaar);
   };
+  const { vooruit, verfMs, verfHaastMs } = instellingen.landschap;
   return {
+    meting: () => ({ stukken: schilder.doeken.length, maxStukken: schilder.maxVakken, mb: schilder.mb, ms: schilder.laatsteMs, geschilderd: schilder.geschilderd }),
     werkBij(beeld, tijd) {
       const x0 = Math.max(0, Math.floor((beeld.x - 40) / cel));
       const y0 = Math.max(0, Math.floor((beeld.y - 40) / cel));
@@ -1181,6 +1202,29 @@ function tekenLandschap(scene: Phaser.Scene, land: Landschap): LandschapBeeld {
         toonVakken(vorig[0], vorig[1], vorig[2], vorig[3], false);
         vorig = [x0, y0, x1, y1];
         toonVakken(x0, y0, x1, y1, true);
+      }
+      // Bijschilderen rond het beeld (binnen een vaste tijd), en elk geschilderd stuk alleen tonen als het in beeld is.
+      schilder.werkBij(
+        { x0: beeld.x - vooruit, y0: beeld.y - vooruit, x1: beeld.right + vooruit, y1: beeld.bottom + vooruit },
+        { x0: beeld.x, y0: beeld.y, x1: beeld.right, y1: beeld.bottom },
+        verfMs,
+        verfHaastMs,
+      );
+      for (let v = 0; v < stukBeelden.length; v++) {
+        const stuk = schilder.stukVan[v];
+        const plaatje = stukBeelden[v];
+        if (stuk < 0) {
+          if (plaatje.visible) plaatje.setVisible(false);
+          continue;
+        }
+        const i = stuk % per;
+        const j = (stuk - i) / per;
+        if (getoond[v] !== stuk) {
+          plaatje.setPosition(i * cel, j * cel);
+          getoond[v] = stuk;
+        }
+        const zien = i >= x0 && i <= x1 && j >= y0 && j <= y1;
+        if (plaatje.visible !== zien) plaatje.setVisible(zien);
       }
       // De schittering: alleen op stukken rivier in (of vlak bij) het beeld.
       const dt = vorigeTijd < 0 ? 0 : Math.min(0.1, (tijd - vorigeTijd) / 1000);
@@ -1581,9 +1625,14 @@ export const vormen: Uiterlijk = {
   },
 
   boom(scene, x, y, kruin, variant) {
+    return vormen.zetBoom(scene.add.image(x, y, boomTextuur(scene), 0), x, y, kruin, variant);
+  },
+
+  zetBoom(beeld, x, y, kruin, variant) {
     const vorm = Math.min(BOOM_VORMEN - 1, Math.floor(variant * BOOM_VORMEN));
-    return scene.add
-      .image(x, y, boomTextuur(scene), vorm)
+    return beeld
+      .setFrame(vorm)
+      .setPosition(x, y)
       .setScale((kruin * 2) / (BOOM_MAAT - 10) / FIJN)
       // Elke boom net iets anders van kleur (sommige donkerder), zodat het bos niet één egale kleur is.
       .setTint(mengGetal(palet.wit, palet.beton, ((variant * 7.31) % 1) * 0.45));

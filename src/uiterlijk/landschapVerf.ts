@@ -3,8 +3,9 @@
 //  Rotsplateaus, de rivier, heuvels, paadjes, zand, struiken en plukjes gras, geschilderd in de stijl van de
 //  icoontjes: mat, gedempte kleuren uit het palet, licht van linksboven, een licht onregelmatige donkere omlijning.
 //
-//  Zuinig: alles wordt één keer bij het opstarten geschilderd (met een laadbalkje) naar plaatjes: "brokken" van
-//  instellingen.landschap.brok beeldpunten, alleen waar iets te zien is. Daarna kost het per beeld bijna niets.
+//  Zuinig: geschilderd naar plaatjes: "brokken" van instellingen.landschap.brok beeldpunten, alleen waar iets te zien
+//  is. Sinds 0.46.0 (de grote kaart) niet meer alles bij het opstarten: alleen het stuk rond het kampvuur, de rest rond
+//  de camera, elk beeld een klein beetje (LandschapSchilder), met hooguit instellingen.landschap.vakken plaatjes.
 //  Het gras zelf blijft een herhaald, scherp plaatje; daaroverheen een zachte "waas" (lichte en donkere plekken,
 //  bosgrond) en een herhaalde laag plukjes en bloemetjes.
 //  De vormen komen uit dezelfde afstandsvelden als de spelregels (src/systemen/landschap.ts): wat je ziet, is precies
@@ -19,16 +20,6 @@ import { palet, type Kleur } from '../stijl/palet';
 
 type Kl = [number, number, number];
 
-/** Een geschilderd stuk landschap: linksboven (x, y) in de wereld, en waar het in welke bundel ligt. */
-export interface Brok {
-  x: number;
-  y: number;
-  /** In bundel nummer `bundel`, linksboven op (bx, by) in beeldpunten van het plaatje (zonder de rand). */
-  bundel: number;
-  bx: number;
-  by: number;
-}
-
 /** Een losse struik in het gras (een eigen plaatje, alleen getekend als hij in beeld is). */
 export interface Struik {
   x: number;
@@ -40,15 +31,8 @@ export interface Struik {
 }
 
 export interface GebakkenLandschap {
-  /** De stukken met rivier, rotsen, heuvels en paadjes (doorzichtig waar alleen gras is). */
-  brokken: Brok[];
-  /** De grote plaatjes waarin de stukken gebundeld zijn (zo tekent de telefoon ze in één keer). */
-  bundels: HTMLCanvasElement[];
-  /** Zo groot is één stuk (beeldpunten kaart), en zo breed de rand eromheen in de bundel (tegen naden). */
-  brokMaat: number;
-  rand: number;
-  /** Zoveel beeldpunten plaatje per beeldpunt kaart. */
-  scherpte: number;
+  /** Schildert de stukken met rivier, rotsen, heuvels en paadjes rond de camera (sinds 0.46.0). */
+  schilder: LandschapSchilder;
   /** Losse struiken in het gras, en hun plaatjes naast elkaar (elk STRUIK_VAK beeldpunten kaart breed). */
   struiken: Struik[];
   struikPlaatje: HTMLCanvasElement;
@@ -69,7 +53,8 @@ export interface GebakkenLandschap {
 let gebakken: GebakkenLandschap | null = null;
 /**
  * Vervaagde kopieën van de berg en de heuvels, alleen voor de richting van het licht: zo loopt het licht op een scherpe
- * hoek van een rotswand vloeiend om de hoek, in plaats van een harde donkere wig. Alleen tijdens het schilderen.
+ * hoek van een rotswand vloeiend om de hoek, in plaats van een harde donkere wig. Sinds 0.46.0 blijven ze (er wordt
+ * tijdens het spelen bijgeschilderd).
  */
 let lichtBerg: Veld | null = null;
 let lichtHeuvel: Veld | null = null;
@@ -119,7 +104,7 @@ const kl = (k: Kleur): Kl => [(k.getal >> 16) & 255, (k.getal >> 8) & 255, k.get
 const mix = (a: Kl, b: Kl, t: number): Kl => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 const css = (c: Kl, a = 1): string => `rgba(${Math.round(c[0])}, ${Math.round(c[1])}, ${Math.round(c[2])}, ${a})`;
 
-function maakKleuren() {
+export function maakKleuren() {
   const p = palet;
   return {
     lijn: mix(kl(p.nachtzwart), kl(p.asfalt), 0.3),
@@ -146,7 +131,7 @@ function maakKleuren() {
     bloemPaars: mix(kl(p.paars), kl(p.mosgrauw), 0.35),
   };
 }
-type Kleuren = ReturnType<typeof maakKleuren>;
+export type Kleuren = ReturnType<typeof maakKleuren>;
 
 // ---------------------------------------------------------------- vaste maten
 
@@ -164,9 +149,8 @@ const STRUIK_SOORTEN = 8;
 const STRUIK_VAK = 52;
 const STRUIK_SCHERP = 2;
 const STRUIK_R = 12;
-/** De rand rond elk stuk in een bundel (tegen naden), en hoeveel stukken naast elkaar in een bundel. */
+/** De rand rond elk stuk in zijn plaatje (tegen naden: het mengen tussen beeldpunten loopt dan niet over de rand). */
 const RAND = 1;
-const PER_RIJ = 8;
 
 const helder = (t: number) => (t < 0 ? 0 : t > 1 ? 1 : t);
 const glad = (t: number) => {
@@ -204,14 +188,22 @@ function brokPad(ctx: CanvasRenderingContext2D, x: number, y: number, r: number,
   ctx.closePath();
 }
 
-function maakVersiering(land: Landschap, k: Kleuren, toegestaan: (x: number, y: number) => boolean): Versiering[] {
+/**
+ * De versiering (scheuren, rotsblokken, steentjes, riet, struiken) met haar plek in het vlak (x0, y0)-(x1, y1). Elk
+ * punt van een vast rooster heeft zijn eigen vaste toeval: dezelfde versiering, of je nu de hele kaart of een stukje
+ * bekijkt (sinds 0.46.0 per stuk, rond de camera).
+ */
+function maakVersiering(land: Landschap, k: Kleuren, toegestaan: (x: number, y: number) => boolean, x0: number, y0: number, x1: number, y1: number): Versiering[] {
   const uit: Versiering[] = [];
   const { berg, water, heuvelVeld } = land;
   const maat = land.breed * land.vak;
   const kamp = { x: maat / 2, y: maat / 2 };
   const stap = 6;
-  for (let gy = stap / 2; gy < maat; gy += stap) {
-    for (let gx = stap / 2; gx < maat; gx += stap) {
+  const eerste = (v: number) => stap / 2 + Math.max(0, Math.ceil((v - stap / 2) / stap)) * stap;
+  const yEind = Math.min(maat, y1);
+  const xEind = Math.min(maat, x1);
+  for (let gy = eerste(y0); gy < yEind; gy += stap) {
+    for (let gx = eerste(x0); gx < xEind; gx += stap) {
       const h = roosterToeval(gx, gy, 3);
       const fb = berg.waarde(gx, gy);
       const fw = water.waarde(gx, gy);
@@ -521,16 +513,20 @@ class Verf {
   }
 }
 
-function schilderBrok(land: Landschap, k: Kleuren, bx: number, by: number, maat: number, scherp: number, paden: readonly PadStuk[], zand: readonly { x: number; y: number; r: number }[]): ImageData {
-  const n = Math.round(maat * scherp);
-  const beeld = new ImageData(n, n);
+/**
+ * Rij `r0` tot `r1` (beeldpunten plaatje) van een stuk schilderen in `beeld`: linksboven (bx, by) in de wereld, met
+ * `scherp` beeldpunten plaatje per beeldpunt kaart. Sinds 0.46.0 in rijen, zodat een stuk over een paar beelden
+ * verdeeld geschilderd kan worden.
+ */
+function schilderRijen(land: Landschap, k: Kleuren, bx: number, by: number, scherp: number, paden: readonly PadStuk[], zand: readonly { x: number; y: number; r: number }[], beeld: ImageData, r0: number, r1: number): void {
+  const n = beeld.width;
   const d = beeld.data;
   const { berg, water, heuvelVeld } = land;
   const v = new Verf();
   const laag = new Verf();
   // Zo breed (beeldpunten kaart) is de zachte overgang op een rand: één beeldpunt van het plaatje.
   const zacht = 1 / scherp;
-  for (let py = 0; py < n; py++) {
+  for (let py = r0; py < r1; py++) {
     const y = by + (py + 0.5) / scherp;
     for (let px = 0; px < n; px++) {
       const x = bx + (px + 0.5) / scherp;
@@ -559,7 +555,6 @@ function schilderBrok(land: Landschap, k: Kleuren, bx: number, by: number, maat:
       d[i + 3] = v.a * 255;
     }
   }
-  return beeld;
 }
 
 function schilderWater(v: Verf, k: Kleuren, water: Veld, x: number, y: number, fw: number): void {
@@ -944,189 +939,419 @@ function kiesStruiken(land: Landschap): Struik[] {
   return uit;
 }
 
-/** Zo passen de geschilderde stukken in bundels (sinds 0.32.1: binnen de grenzen van een iPhone). */
-export interface BundelIndeling {
-  /** Zoveel beeldpunten plaatje per beeldpunt kaart (lager dan gevraagd als het geheugen anders te krap is). */
-  scherpte: number;
-  /** Zo breed en hoog is één cel in een bundel: een stuk met de rand eromheen (beeldpunten plaatje). */
-  cel: number;
-  /** Zoveel cellen naast elkaar (en hooguit zoveel rijen) in één bundel. */
-  perRij: number;
-  /** De maat van elke bundel (beeldpunten plaatje). */
-  bundels: { breed: number; hoog: number }[];
-  /** Alle bundels samen in het werkgeheugen (MB). */
-  mb: number;
+// ---------------------------------------------------------------- in stukken, rond de camera (sinds 0.46.0)
+
+/**
+ * Een stuk dat nu geschilderd wordt: over een paar beelden verdeeld. Eerst de versiering opzoeken, dan de beeldpunten
+ * (een paar rijen per keer), dan het plaatje vullen en de versiering erop tekenen (een handvol per keer).
+ */
+interface Klus {
+  stuk: number;
+  vak: number;
+  beeld: ImageData;
+  /** De volgende rij beeldpunten die geschilderd moet worden. */
+  rij: number;
+  /** Linksboven van het plaatje in de wereld (met de rand). */
+  ox: number;
+  oy: number;
+  paden: PadStuk[];
+  /** De versiering (null: nog niet opgezocht) en hoeveel daarvan al op het plaatje staat (-1: plaatje nog niet gevuld). */
+  versiering: Versiering[] | null;
+  getekend: number;
+}
+
+/** Een rechthoek in de wereld. */
+export interface Vlak {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
 }
 
 /**
- * De indeling van `stukken` stukken (elk `brok` beeldpunten kaart, met een rand van `rand`) in bundels, zo scherp
- * als gevraagd maar binnen de grenzen van instellingen.geheugen: geen bundel breder of hoger dan maxZijde of met meer
- * dan maxBeeldpunten, en alles samen hooguit landschapMB. Past dat niet, dan iets minder scherp (in stapjes van 0,05,
- * nooit minder dan minLandschapScherpte): liever een iets zachter landschap dan een spel dat niet start.
+ * Hoe ver versiering (scheuren, rotsblokken, struiken) van zijn plek kan uitsteken (beeldpunten kaart): zo ver rond een
+ * stuk wordt naar versiering gekeken.
  */
-export function bundelIndeling(stukken: number, brok: number, rand: number, scherpte: number): BundelIndeling {
-  const { maxZijde, maxBeeldpunten, landschapMB, minLandschapScherpte } = instellingen.geheugen;
-  const zijde = Math.min(maxZijde, Math.floor(Math.sqrt(maxBeeldpunten)));
-  const maak = (scherp: number): BundelIndeling => {
-    const cel = Math.round((brok + rand * 2) * scherp);
-    const perRij = Math.max(1, Math.min(PER_RIJ, Math.floor(zijde / cel)));
-    const perBundel = perRij * perRij;
-    const bundels: { breed: number; hoog: number }[] = [];
-    for (let b = 0; b * perBundel < stukken; b++) {
-      const inDeze = Math.min(perBundel, stukken - b * perBundel);
-      bundels.push({ breed: cel * Math.min(perRij, inDeze), hoog: cel * Math.ceil(inDeze / perRij) });
-    }
-    const mb = bundels.reduce((som, b) => som + b.breed * b.hoog * 4, 0) / (1024 * 1024);
-    return { scherpte: scherp, cel, perRij, bundels, mb };
-  };
-  let indeling = maak(scherpte);
-  while (indeling.mb > landschapMB && indeling.scherpte > minLandschapScherpte) {
-    // Het geheugen groeit met het kwadraat van de scherpte.
-    const lager = Math.floor(indeling.scherpte * Math.sqrt(landschapMB / indeling.mb) * 20) / 20;
-    indeling = maak(Math.max(minLandschapScherpte, lager));
+const VERSIERING_MARGE = 64;
+/** Zoveel rijen beeldpunten per keer, daarna wordt de tijd bekeken. */
+const RIJEN_PER_KEER = 4;
+/** Zoveel stukjes versiering per keer, daarna wordt de tijd bekeken. */
+const VERSIERING_PER_KEER = 24;
+
+/**
+ * Schildert het landschap in stukken (instellingen.landschap.brok beeldpunten) rond de camera, sinds 0.46.0: de kaart
+ * is zo groot dat alles in één keer schilderen te lang zou duren en te veel geheugen zou kosten (te veel voor een
+ * iPhone). Er zijn hooguit instellingen.landschap.vakken plaatjes ("vakken"); een stuk ver uit beeld maakt plaats voor
+ * een nieuw. Schilderen gebeurt elk beeld een klein beetje (een paar rijen beeldpunten), binnen een vaste tijd, zodat
+ * het spel niet hapert; eerst wat in beeld is, dan wat er vlak omheen ligt (waar je naartoe loopt). Waar alleen gras
+ * is, wordt niets geschilderd (daar is het toch doorzichtig).
+ * Alleen tekenen: dit verandert niets aan het spel (de regels staan in src/systemen/landschap.ts).
+ */
+export class LandschapSchilder {
+  readonly brokMaat = instellingen.landschap.brok;
+  readonly rand = RAND;
+  readonly scherpte = instellingen.landschap.scherpte;
+  /** Zoveel stukken naast elkaar (en onder elkaar) op de kaart. */
+  readonly per: number;
+  /** Zo breed en hoog is één plaatje (beeldpunten plaatje): een stuk met de rand eromheen. */
+  readonly cel: number;
+  /** Hooguit zoveel plaatjes. */
+  readonly maxVakken: number;
+  /** De plaatjes (elk cel × cel), alleen gemaakt als ze nodig zijn. */
+  readonly doeken: HTMLCanvasElement[] = [];
+  /** Per plaatje: welk stuk erop staat (-1: geen). */
+  readonly stukVan: number[] = [];
+  /** Wordt aangeroepen als een plaatje klaar is (dan moet het naar de grafische chip). */
+  klaar: ((vak: number) => void) | null = null;
+  /** Zoveel stukken zijn er in totaal geschilderd (om te meten). */
+  geschilderd = 0;
+  /** Zoveel tijd (ms) ging het laatste beeld naar schilderen. */
+  laatsteMs = 0;
+  /** Per stuk: op welk plaatje het staat (-1: geen). */
+  private readonly vakVan: Int16Array;
+  /** Per stuk: 0 = nog niet bekeken, 1 = niets te schilderen (alleen gras), 2 = wel iets. */
+  private readonly staat: Uint8Array;
+  private klus: Klus | null = null;
+  /** Eén werkplaatje voor de beeldpunten, steeds opnieuw gebruikt (er is maar één klus tegelijk): geen afval. */
+  private werkBeeld: ImageData | null = null;
+  private readonly boomVak: (x: number, y: number) => boolean;
+
+  constructor(
+    private readonly land: Landschap,
+    private readonly k: Kleuren,
+    vakken: number = instellingen.landschap.vakken,
+  ) {
+    const maat = land.breed * land.vak;
+    this.per = Math.ceil(maat / this.brokMaat);
+    this.cel = Math.round((this.brokMaat + RAND * 2) * this.scherpte);
+    this.maxVakken = vakken;
+    this.vakVan = new Int16Array(this.per * this.per).fill(-1);
+    this.staat = new Uint8Array(this.per * this.per);
+    // Waar staan bomen? Daar geen riet of struiken (die zouden onder een boom verdwijnen of er raar doorheen steken).
+    this.boomVak = (x, y) => (kaartRaster[Math.floor(y / land.vak)] ?? '')[Math.floor(x / land.vak)] === 'B';
   }
-  return indeling;
-}
 
-/**
- * Welke stukken geschilderd moeten worden: waar (vlak bij) een rand van een berg, de rivier, een heuvel, een pad, zand
- * of versiering ligt. Midden op een plateau (alleen gras) en in het open gras niet: daar is het toch doorzichtig. Per
- * stuk ook de versiering die erin ligt. Sinds 0.32.1 een eigen stap, zodat een test het geheugen kan narekenen.
- */
-export function welkeStukken(land: Landschap = hetLandschap, k: Kleuren = maakKleuren()): { per: number; nodig: Uint8Array; bakjes: Versiering[][]; totaal: number } {
-  const maat = land.breed * land.vak;
-  const brok = instellingen.landschap.brok;
-  // Waar staan bomen? Daar geen riet of struiken (die zouden onder een boom verdwijnen of er raar doorheen steken).
-  const boomVak = (x: number, y: number) => (kaartRaster[Math.floor(y / land.vak)] ?? '')[Math.floor(x / land.vak)] === 'B';
-  const versiering = maakVersiering(land, k, (x, y) => !boomVak(x, y));
-  const per = Math.ceil(maat / brok);
-  const nodig = new Uint8Array(per * per);
-  const bakjes: Versiering[][] = Array.from({ length: per * per }, () => []);
-  const marge = 64;
-  for (let j = 0; j < per; j++) {
-    for (let i = 0; i < per; i++) {
-      let raak = false;
-      for (let y = j * brok - marge; y <= (j + 1) * brok + marge && !raak; y += 8) {
-        for (let x = i * brok - marge; x <= (i + 1) * brok + marge && !raak; x += 8) {
-          const b = land.berg.waarde(x, y);
-          if ((b < 50 && b > -64) || land.water.waarde(x, y) < 50 || land.heuvelVeld.waarde(x, y) < 40) raak = true;
+  /** Alle plaatjes samen in het werkgeheugen (MB), nu en hooguit. */
+  get mb(): number {
+    return (this.doeken.length * this.cel * this.cel * 4) / (1024 * 1024);
+  }
+  get maxMb(): number {
+    return (this.maxVakken * this.cel * this.cel * 4) / (1024 * 1024);
+  }
+
+  /** Op welk plaatje stuk (i, j) staat, of -1. */
+  vakVanStuk(i: number, j: number): number {
+    if (i < 0 || j < 0 || i >= this.per || j >= this.per) return -1;
+    return this.vakVan[j * this.per + i];
+  }
+
+  /** Is er in stuk (i, j) iets te schilderen (rivier, rots, heuvel, pad, zand of versiering)? */
+  heeftIets(i: number, j: number): boolean {
+    const s = j * this.per + i;
+    if (this.staat[s] === 0) this.staat[s] = this.bekijk(i, j) ? 2 : 1;
+    return this.staat[s] === 2;
+  }
+
+  /**
+   * Eén beeld: zorg dat de stukken in `houd` geschilderd worden (eerst die in `zicht`), binnen `budget` ms, of
+   * `haast` ms als er in beeld nog iets ontbreekt. Geeft true als er in beeld nog iets ontbreekt.
+   */
+  werkBij(houd: Vlak, zicht: Vlak, budget: number, haast: number): boolean {
+    const begin = performance.now();
+    // Een stuk dat nu geschilderd wordt maar al ver uit beeld is: niet afmaken (het plaatje komt weer vrij).
+    if (this.klus && !this.binnen(this.klus.stuk, houd)) {
+      this.stukVan[this.klus.vak] = -1;
+      this.klus = null;
+    }
+    const haastig = this.ontbreekt(zicht);
+    const eind = begin + (haastig ? haast : budget);
+    while (performance.now() < eind) {
+      if (!this.klus && !this.begin(houd, zicht, eind)) break;
+      this.schilderVerder(eind);
+    }
+    this.laatsteMs = performance.now() - begin;
+    return haastig && this.ontbreekt(zicht);
+  }
+
+  /** Alles in `vlak` meteen schilderen (bij het opstarten, met het laadbalkje): `voortgang` van 0 tot 1. */
+  async schilderMeteen(vlak: Vlak, voortgang: (deel: number) => void): Promise<void> {
+    const [i0, j0, i1, j1] = this.stukken(vlak);
+    const totaal = (i1 - i0 + 1) * (j1 - j0 + 1);
+    let gedaan = 0;
+    let begin = performance.now();
+    for (let j = j0; j <= j1; j++) {
+      for (let i = i0; i <= i1; i++) {
+        gedaan++;
+        if (!this.heeftIets(i, j) || this.vakVan[j * this.per + i] >= 0) continue;
+        const vak = this.vrijVak(vlak);
+        if (vak < 0) return;
+        this.klus = this.nieuweKlus(j * this.per + i, vak);
+        this.schilderVerder(Infinity);
+        if (performance.now() - begin > 28) {
+          voortgang(gedaan / totaal);
+          await adem();
+          begin = performance.now();
         }
       }
-      if (raak) nodig[j * per + i] = 1;
     }
+    voortgang(1);
   }
-  const markeer = (x0: number, y0: number, x1: number, y1: number) => {
-    for (let j = Math.max(0, Math.floor(y0 / brok)); j <= Math.min(per - 1, Math.floor(y1 / brok)); j++) {
-      for (let i = Math.max(0, Math.floor(x0 / brok)); i <= Math.min(per - 1, Math.floor(x1 / brok)); i++) nodig[j * per + i] = 1;
-    }
-  };
-  for (const lijn of land.lijnen.paden) for (const p of lijn) markeer(p.x - p.h - 16, p.y - p.h - 16, p.x + p.h + 16, p.y + p.h + 16);
-  for (const z of land.lijnen.zand) markeer(z.x - z.r * 1.5, z.y - z.r * 1.5, z.x + z.r * 1.5, z.y + z.r * 1.5);
-  for (const s of versiering) {
-    // Ook de rand van 1 beeldpunt rond elk stuk telt mee (tegen naden).
-    for (let j = Math.max(0, Math.floor((s.y0 - RAND) / brok)); j <= Math.min(per - 1, Math.floor((s.y1 + RAND) / brok)); j++) {
-      for (let i = Math.max(0, Math.floor((s.x0 - RAND) / brok)); i <= Math.min(per - 1, Math.floor((s.x1 + RAND) / brok)); i++) {
-        bakjes[j * per + i].push(s);
-        nodig[j * per + i] = 1;
+
+  // ---------------------------------------------------------------- binnenkant
+
+  /** De stukken (i0, j0, i1, j1) die `vlak` raakt, binnen de kaart. */
+  private stukken(vlak: Vlak): [number, number, number, number] {
+    const b = this.brokMaat;
+    return [
+      Math.max(0, Math.floor(vlak.x0 / b)),
+      Math.max(0, Math.floor(vlak.y0 / b)),
+      Math.min(this.per - 1, Math.floor(vlak.x1 / b)),
+      Math.min(this.per - 1, Math.floor(vlak.y1 / b)),
+    ];
+  }
+
+  private binnen(s: number, vlak: Vlak): boolean {
+    const b = this.brokMaat;
+    const x = (s % this.per) * b;
+    const y = Math.floor(s / this.per) * b;
+    return x < vlak.x1 && x + b > vlak.x0 && y < vlak.y1 && y + b > vlak.y0;
+  }
+
+  /** Ontbreekt er in `zicht` nog een stuk (iets te schilderen, maar nog geen plaatje)? */
+  private ontbreekt(zicht: Vlak): boolean {
+    const [i0, j0, i1, j1] = this.stukken(zicht);
+    for (let j = j0; j <= j1; j++) {
+      for (let i = i0; i <= i1; i++) {
+        const s = j * this.per + i;
+        if (this.staat[s] !== 1 && this.vakVan[s] < 0) return true;
       }
     }
+    return false;
   }
-  return { per, nodig, bakjes, totaal: nodig.reduce((som, x) => som + x, 0) };
+
+  /**
+   * Kies het volgende stuk om te schilderen (in beeld eerst, dan het dichtst bij het midden van het beeld) en begin
+   * eraan. Geeft false als er niets meer te doen is, geen plaatje vrij is, of de tijd (tot `eind`) op is.
+   */
+  private begin(houd: Vlak, zicht: Vlak, eind: number): boolean {
+    const [i0, j0, i1, j1] = this.stukken(houd);
+    const mx = (zicht.x0 + zicht.x1) / 2;
+    const my = (zicht.y0 + zicht.y1) / 2;
+    const b = this.brokMaat;
+    for (;;) {
+      let beste = -1;
+      let besteScore = Infinity;
+      for (let j = j0; j <= j1; j++) {
+        for (let i = i0; i <= i1; i++) {
+          const s = j * this.per + i;
+          if (this.staat[s] === 1 || this.vakVan[s] >= 0) continue;
+          const d = Math.hypot((i + 0.5) * b - mx, (j + 0.5) * b - my);
+          const score = this.binnen(s, zicht) ? d : d + 1e6;
+          if (score < besteScore) {
+            besteScore = score;
+            beste = s;
+          }
+        }
+      }
+      if (beste < 0) return false;
+      // Nog niet bekeken: eerst kijken of er iets te schilderen is (snel); alleen gras: het volgende stuk (als er nog
+      // tijd is; anders het volgende beeld, wat al bekeken is, wordt onthouden).
+      if (!this.heeftIets(beste % this.per, Math.floor(beste / this.per))) {
+        if (performance.now() >= eind) return false;
+        continue;
+      }
+      const vak = this.vrijVak(houd);
+      if (vak < 0) return false;
+      this.klus = this.nieuweKlus(beste, vak);
+      return true;
+    }
+  }
+
+  /** Een vrij plaatje: een nieuw (als het er nog geen maxVakken zijn) of het plaatje van het verste stuk buiten `houd`. */
+  private vrijVak(houd: Vlak): number {
+    for (let v = 0; v < this.stukVan.length; v++) if (this.stukVan[v] < 0) return v;
+    if (this.doeken.length < this.maxVakken) {
+      const doek = document.createElement('canvas');
+      doek.width = this.cel;
+      doek.height = this.cel;
+      this.doeken.push(doek);
+      this.stukVan.push(-1);
+      return this.doeken.length - 1;
+    }
+    const mx = (houd.x0 + houd.x1) / 2;
+    const my = (houd.y0 + houd.y1) / 2;
+    const b = this.brokMaat;
+    let beste = -1;
+    let verst = -1;
+    for (let v = 0; v < this.stukVan.length; v++) {
+      const s = this.stukVan[v];
+      if (s < 0 || this.binnen(s, houd)) continue;
+      const d = Math.hypot(((s % this.per) + 0.5) * b - mx, (Math.floor(s / this.per) + 0.5) * b - my);
+      if (d > verst) {
+        verst = d;
+        beste = v;
+      }
+    }
+    if (beste >= 0) {
+      this.vakVan[this.stukVan[beste]] = -1;
+      this.stukVan[beste] = -1;
+    }
+    return beste;
+  }
+
+  private nieuweKlus(stuk: number, vak: number): Klus {
+    const i = stuk % this.per;
+    const j = Math.floor(stuk / this.per);
+    const b = this.brokMaat;
+    const ox = i * b - RAND;
+    const oy = j * b - RAND;
+    const eind = b + RAND * 2;
+    // Het plaatje is nu bezet (nog niet zichtbaar: dat komt als het klaar is).
+    this.stukVan[vak] = -1;
+    return {
+      stuk,
+      vak,
+      beeld: this.leegWerkBeeld(),
+      rij: 0,
+      ox,
+      oy,
+      paden: padStukken(this.land.lijnen.paden, ox, oy, ox + eind, oy + eind),
+      versiering: null,
+      getekend: -1,
+    };
+  }
+
+  /** Het werkplaatje, helemaal doorzichtig (het wordt maar één keer gemaakt). */
+  private leegWerkBeeld(): ImageData {
+    if (!this.werkBeeld) this.werkBeeld = new ImageData(this.cel, this.cel);
+    else this.werkBeeld.data.fill(0);
+    return this.werkBeeld;
+  }
+
+  /** De klus verder schilderen tot de tijd op is (tot `eind`); is hij af, dan het plaatje laten zien. */
+  private schilderVerder(eind: number): void {
+    const klus = this.klus;
+    if (!klus) return;
+    const n = this.cel;
+    if (!klus.versiering) {
+      const e = this.brokMaat + RAND * 2;
+      klus.versiering = this.versieringIn(klus.ox, klus.oy, klus.ox + e, klus.oy + e);
+      if (performance.now() >= eind) return;
+    }
+    while (klus.rij < n) {
+      const tot = Math.min(n, klus.rij + RIJEN_PER_KEER);
+      schilderRijen(this.land, this.k, klus.ox, klus.oy, this.scherpte, klus.paden, this.land.lijnen.zand, klus.beeld, klus.rij, tot);
+      klus.rij = tot;
+      if (performance.now() >= eind) return;
+    }
+    // In het plaatje zetten, en de versiering erop (een handvol per keer).
+    const ctx = this.doeken[klus.vak].getContext('2d');
+    if (ctx) {
+      if (klus.getekend < 0) {
+        ctx.clearRect(0, 0, n, n);
+        ctx.putImageData(klus.beeld, 0, 0);
+        klus.getekend = 0;
+        if (performance.now() >= eind) return;
+      }
+      const lijst = klus.versiering;
+      while (klus.getekend < lijst.length) {
+        const tot = Math.min(lijst.length, klus.getekend + VERSIERING_PER_KEER);
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(0, 0, n, n);
+        ctx.clip();
+        ctx.scale(this.scherpte, this.scherpte);
+        ctx.translate(-klus.ox, -klus.oy);
+        for (let i = klus.getekend; i < tot; i++) lijst[i].teken(ctx);
+        ctx.restore();
+        klus.getekend = tot;
+        if (klus.getekend < lijst.length && performance.now() >= eind) return;
+      }
+    }
+    // Af: laten zien.
+    this.stukVan[klus.vak] = klus.stuk;
+    this.vakVan[klus.stuk] = klus.vak;
+    this.geschilderd++;
+    this.klus = null;
+    this.klaar?.(klus.vak);
+  }
+
+  /** De versiering die het vlak (x0, y0)-(x1, y1) raakt (en in de goede volgorde: dezelfde als over de hele kaart). */
+  private versieringIn(x0: number, y0: number, x1: number, y1: number): Versiering[] {
+    const m = VERSIERING_MARGE;
+    return maakVersiering(this.land, this.k, (x, y) => !this.boomVak(x, y), x0 - m, y0 - m, x1 + m, y1 + m).filter(
+      (s) => s.x1 >= x0 && s.x0 <= x1 && s.y1 >= y0 && s.y0 <= y1,
+    );
+  }
+
+  /**
+   * Is er in stuk (i, j) iets te schilderen: (vlak bij) een rand van een berg, water of een heuvel, een pad, zand of
+   * versiering? Midden op een plateau (alleen gras) en in het open gras niet: daar is het toch doorzichtig.
+   */
+  private bekijk(i: number, j: number): boolean {
+    const b = this.brokMaat;
+    const marge = 64;
+    const land = this.land;
+    for (let y = j * b - marge; y <= (j + 1) * b + marge; y += 8) {
+      for (let x = i * b - marge; x <= (i + 1) * b + marge; x += 8) {
+        const f = land.berg.waarde(x, y);
+        if ((f < 50 && f > -64) || land.water.waarde(x, y) < 50 || land.heuvelVeld.waarde(x, y) < 40) return true;
+      }
+    }
+    const x0 = i * b - RAND;
+    const y0 = j * b - RAND;
+    const x1 = (i + 1) * b + RAND;
+    const y1 = (j + 1) * b + RAND;
+    for (const lijn of land.lijnen.paden) {
+      for (const p of lijn) if (p.x + p.h + 16 >= x0 && p.x - p.h - 16 <= x1 && p.y + p.h + 16 >= y0 && p.y - p.h - 16 <= y1) return true;
+    }
+    for (const z of land.lijnen.zand) if (z.x + z.r * 1.5 >= x0 && z.x - z.r * 1.5 <= x1 && z.y + z.r * 1.5 >= y0 && z.y - z.r * 1.5 <= y1) return true;
+    return this.versieringIn(x0, y0, x1, y1).length > 0;
+  }
 }
 
 /**
- * Het hele landschap één keer schilderen. `voortgang` krijgt een getal van 0 tot 1 (voor het laadbalkje). Werkt in
- * stukjes, zodat de browser tussendoor het balkje kan tekenen.
+ * Het landschap klaarzetten (bij het opstarten, met het laadbalkje): kleuren, de waas, de plukjes en struiken, en de
+ * schilder die de stukken rond de camera schildert. Het stuk rond het kampvuur (zo groot als het beeld in de
+ * bouwstand) wordt meteen geschilderd, zodat het spel begint met een af landschap. `voortgang` krijgt een getal van 0
+ * tot 1. Werkt in stukjes, zodat de browser tussendoor het balkje kan tekenen.
  */
 export async function bakLandschap(voortgang: (deel: number) => void, land: Landschap = hetLandschap): Promise<void> {
   performance.mark?.('landschap-begin');
   const k = maakKleuren();
   const maat = land.breed * land.vak;
-  const brok = instellingen.landschap.brok;
+  // De vervaagde velden blijven (sinds 0.46.0): er wordt tijdens het spelen bijgeschilderd.
   lichtBerg = vervaagd(land.berg, 3);
   lichtHeuvel = vervaagd(land.heuvelVeld, 3);
-  voortgang(0.02);
+  voortgang(0.05);
   await adem();
 
-  const { per, nodig, bakjes, totaal } = welkeStukken(land, k);
-  voortgang(0.1);
-  await adem();
-
-  // De stukken schilderen, gebundeld in grote plaatjes (hooguit 8 bij 8 stukken, met een rand van 1 beeldpunt).
-  // Sinds 0.32.1 binnen de grenzen van een iPhone: elke bundel hooguit instellingen.geheugen.maxZijde breed en hoog,
-  // en alles samen hooguit landschapMB (anders iets minder scherp, zie bundelIndeling).
-  const indeling = bundelIndeling(totaal, brok, RAND, instellingen.landschap.scherpte);
-  const scherp = indeling.scherpte;
-  const { cel, perRij } = indeling;
-  const perBundel = perRij * perRij;
-  const bundels = indeling.bundels.map(({ breed, hoog }) => {
-    const doek = document.createElement('canvas');
-    doek.width = breed;
-    doek.height = hoog;
-    return doek;
-  });
-  const brokken: Brok[] = [];
-  let klaar = 0;
-  let begin = performance.now();
-  const n = cel;
-  for (let j = 0; j < per; j++) {
-    for (let i = 0; i < per; i++) {
-      if (!nodig[j * per + i]) continue;
-      const bundel = Math.floor(klaar / perBundel);
-      const plek = klaar % perBundel;
-      const cx = (plek % perRij) * cel;
-      const cy = Math.floor(plek / perRij) * cel;
-      const ctx = bundels[bundel].getContext('2d');
-      klaar++;
-      if (!ctx) continue;
-      const bx = i * brok;
-      const by = j * brok;
-      // Het stuk met de rand eromheen: van (bx - RAND, by - RAND) tot (bx + brok + RAND, by + brok + RAND).
-      const ox = bx - RAND;
-      const oy = by - RAND;
-      ctx.putImageData(schilderBrok(land, k, ox, oy, brok + RAND * 2, scherp, padStukken(land.lijnen.paden, ox, oy, ox + brok + RAND * 2, oy + brok + RAND * 2), land.lijnen.zand), cx, cy);
-      ctx.save();
-      ctx.beginPath();
-      ctx.rect(cx, cy, n, n);
-      ctx.clip();
-      ctx.translate(cx, cy);
-      ctx.scale(scherp, scherp);
-      ctx.translate(-ox, -oy);
-      for (const s of bakjes[j * per + i]) s.teken(ctx);
-      ctx.restore();
-      brokken.push({ x: bx, y: by, bundel, bx: cx + RAND * scherp, by: cy + RAND * scherp });
-      if (performance.now() - begin > 28) {
-        voortgang(0.1 + 0.75 * (klaar / Math.max(1, totaal)));
-        await adem();
-        begin = performance.now();
-      }
-    }
-  }
+  const schilder = new LandschapSchilder(land, k);
+  const { beginBreed, beginHoog } = instellingen.landschap;
+  const m = maat / 2;
+  await schilder.schilderMeteen({ x0: m - beginBreed, y0: m - beginHoog, x1: m + beginBreed, y1: m + beginHoog }, (deel) => voortgang(0.05 + 0.75 * deel));
 
   const waas = schilderWaas(land, k);
-  voortgang(0.92);
+  voortgang(0.9);
   await adem();
   const plukjes = schilderPlukjes(k);
   const struikPlaatje = schilderStruiken(k);
   const struiken = kiesStruiken(land);
 
-  // Plekken midden in de rivier (voor de schittering die erover drijft).
+  // Plekken midden in de rivier en de beken (voor de schittering die erover drijft).
   const stroom: GebakkenLandschap['stroom'] = [];
-  const lijn = land.lijnen.rivier;
-  for (let i = 0; i < lijn.length - 1; i++) {
-    const a = lijn[i];
-    const b = lijn[i + 1];
-    const l = Math.hypot(b.x - a.x, b.y - a.y) || 1;
-    if (a.x < -50 || a.y < -50 || a.x > maat + 50 || a.y > maat + 50) continue;
-    stroom.push({ x: a.x, y: a.y, rx: (b.x - a.x) / l, ry: (b.y - a.y) / l, h: a.h });
+  for (const lijn of [land.lijnen.rivier, ...land.lijnen.beken]) {
+    for (let i = 0; i < lijn.length - 1; i++) {
+      const a = lijn[i];
+      const b = lijn[i + 1];
+      const l = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+      if (a.x < -50 || a.y < -50 || a.x > maat + 50 || a.y > maat + 50) continue;
+      stroom.push({ x: a.x, y: a.y, rx: (b.x - a.x) / l, ry: (b.y - a.y) / l, h: a.h });
+    }
   }
 
   gebakken = {
-    brokken,
-    bundels,
-    brokMaat: brok,
-    rand: RAND,
-    scherpte: scherp,
+    schilder,
     struiken,
     struikPlaatje,
     struikVak: STRUIK_VAK,
@@ -1137,9 +1362,7 @@ export async function bakLandschap(voortgang: (deel: number) => void, land: Land
     plukjesMaat: PLUK_MAAT,
     stroom,
   };
-  lichtBerg = null;
-  lichtHeuvel = null;
-  // Hoe lang het schilderen duurde (om te meten; zichtbaar in de ontwikkelhulp van de browser).
+  // Hoe lang het klaarzetten duurde (om te meten; zichtbaar in de ontwikkelhulp van de browser).
   performance.measure?.('landschap', 'landschap-begin');
   voortgang(1);
 }

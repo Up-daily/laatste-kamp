@@ -9,7 +9,8 @@
 //   in de buurt nog bomen staan. Een helemaal gekapt groepje groeit nooit terug. Nieuwe bomen komen alleen op plekken
 //   waar in de begin-kaart een boom stond.
 // Snel genoeg voor veel bomen en veel zombies: de bomen liggen per vakje in een bakje, we kijken alleen naar de
-// bakjes rond een figuur, en we tekenen alleen de bomen in beeld.
+// bakjes rond een figuur, en we tekenen alleen de bomen in beeld. Sinds 0.46.0 (de grote kaart, duizenden bomen)
+// heeft alleen een boom in of vlak bij beeld een plaatje: plaatjes komen uit een voorraad en gaan erin terug.
 
 import Phaser from 'phaser';
 import { instellingen } from '../config/instellingen';
@@ -22,8 +23,12 @@ export interface Boom {
   y: number;
   /** Straal van de kruin als hij volgroeid is (wat je ziet, van bovenaf). */
   kruin: number;
-  /** Het beeld (alleen zichtbaar als de boom in of vlak bij beeld staat en er staat). */
-  beeld: Phaser.GameObjects.Image;
+  /**
+   * Het beeld: alleen als de boom in of vlak bij beeld staat en er staat (sinds 0.46.0 uit een voorraad; anders null).
+   */
+  beeld: Phaser.GameObjects.Image | null;
+  /** Welke vorm en kleur (0 tot 1, zie uiterlijk.boom). */
+  variant: number;
   /** De schaal van het beeld als de boom volgroeid is. */
   schaal: number;
   /** 'staat' (volgroeid), 'weg' (omgehakt) of 'groeit' (een jonge boom). */
@@ -68,10 +73,14 @@ export class Bos {
   directHakken = false;
   /** Teruggroeien hoeft niet elk beeld: zo vaak kijken we (seconden). */
   private groeiKlok = 0;
+  /** Plaatjes die nu bij geen boom horen (sinds 0.46.0): een boom die in beeld komt, krijgt er een. */
+  private readonly voorraad: Phaser.GameObjects.Image[] = [];
+  /** Zoveel plaatjes zijn er gemaakt (voor de meting en de tests). */
+  plaatjes = 0;
 
   constructor(
     private readonly scene: Phaser.Scene,
-    diepte: number,
+    private readonly diepte: number,
   ) {
     this.bakjes = Array.from({ length: this.breed * this.hoog }, () => []);
     const { bomenPerVakje, kruinStraal } = instellingen.bos;
@@ -94,18 +103,56 @@ export class Bos {
           for (let poging = 0; poging < 6; poging++) {
             x = (vx + tussen(0.2, 0.8)) * this.vakje;
             y = (vy + tussen(0.2, 0.8)) * this.vakje;
-            if (!this.bomen.some((b) => Math.hypot(b.x - x, b.y - y) < (b.kruin + kruin) * 0.65)) break;
+            if (!this.teDichtbij(x, y, kruin)) break;
           }
           const variant = t();
           // Sinds 0.27.0 volgen rivier en bergen het raster niet meer: geen boom in het water of in de rots.
           if (landschap.raaktHard(x, y, kruin * 0.45)) continue;
-          const beeld = uiterlijk.boom(scene, x, y, kruin, variant).setDepth(diepte).setVisible(false);
-          const boom: Boom = { x, y, kruin, beeld, schaal: beeld.scaleX, staat: 'staat', grootte: 1, slagen: 0, wachten: 0 };
+          const boom: Boom = { x, y, kruin, beeld: null, variant, schaal: 0, staat: 'staat', grootte: 1, slagen: 0, wachten: 0 };
           this.bomen.push(boom);
           this.bakje(x, y)?.push(boom);
         }
       }
     }
+  }
+
+  /**
+   * Staat er al een boom zo dichtbij dat de kruinen te veel overlappen? Alleen de bakjes rond (x, y): verder weg kan
+   * het niet (de grootste kruinen samen zijn kleiner dan een vakje). Zo is het maken van het bos snel, ook met heel
+   * veel bomen; de uitkomst is hetzelfde als vroeger (toen werd elke boom met alle andere vergeleken).
+   */
+  private teDichtbij(x: number, y: number, kruin: number): boolean {
+    const vx = Math.floor(x / this.vakje);
+    const vy = Math.floor(y / this.vakje);
+    for (let j = Math.max(0, vy - 1); j <= Math.min(this.hoog - 1, vy + 1); j++) {
+      for (let i = Math.max(0, vx - 1); i <= Math.min(this.breed - 1, vx + 1); i++) {
+        for (const b of this.bakjes[j * this.breed + i]) if (Math.hypot(b.x - x, b.y - y) < (b.kruin + kruin) * 0.65) return true;
+      }
+    }
+    return false;
+  }
+
+  /** Een boom in beeld krijgt een plaatje (uit de voorraad, of een nieuw). Een omgehakte boom niet. */
+  private geefBeeld(boom: Boom): void {
+    if (boom.beeld || boom.staat === 'weg') return;
+    let beeld = this.voorraad.pop();
+    if (!beeld) {
+      beeld = uiterlijk.boom(this.scene, boom.x, boom.y, boom.kruin, boom.variant).setDepth(this.diepte);
+      this.plaatjes++;
+    } else uiterlijk.zetBoom(beeld, boom.x, boom.y, boom.kruin, boom.variant);
+    boom.schaal = beeld.scaleX;
+    beeld.setAlpha(1).setScale(boom.schaal * Math.max(boom.grootte, 0.01)).setVisible(true);
+    boom.beeld = beeld;
+  }
+
+  /** Het plaatje terug in de voorraad (de boom is uit beeld, of omgehakt). */
+  private neemBeeld(boom: Boom): void {
+    const beeld = boom.beeld;
+    if (!beeld) return;
+    this.scene.tweens.killTweensOf(beeld);
+    beeld.setVisible(false);
+    this.voorraad.push(beeld);
+    boom.beeld = null;
   }
 
   /** Welke vakjes nu getekend worden (x0, y0, x1, y1), zodat we alleen iets doen als dat verandert. */
@@ -131,7 +178,10 @@ export class Bos {
   private zetZichtbaar(x0: number, y0: number, x1: number, y1: number, zichtbaar: boolean): void {
     for (let vy = y0; vy <= y1; vy++) {
       for (let vx = x0; vx <= x1; vx++) {
-        for (const boom of this.bakjes[vy * this.breed + vx]) boom.beeld.setVisible(zichtbaar && boom.staat !== 'weg');
+        for (const boom of this.bakjes[vy * this.breed + vx]) {
+          if (zichtbaar) this.geefBeeld(boom);
+          else this.neemBeeld(boom);
+        }
       }
     }
   }
@@ -231,15 +281,28 @@ export class Bos {
    * (sinds 0.34.0) alleen een boom waarvoor die vraag ja zegt (bijvoorbeeld: aan de noordkant van het kamp).
    */
   willekeurigeBoom(x: number, y: number, dichtst: number, verst: number, mag?: (bx: number, by: number) => boolean): Boom | null {
-    const kandidaten: Boom[] = [];
+    // Sinds 0.46.0 alleen de bakjes binnen `verst` (de grote kaart heeft duizenden bomen), en zonder lijst: elke
+    // geschikte boom heeft evenveel kans (de n-de wint met kans 1/n).
     const min = dichtst * dichtst;
     const max = verst * verst;
-    for (const boom of this.bomen) {
-      if (boom.staat !== 'staat') continue;
-      const d = (boom.x - x) ** 2 + (boom.y - y) ** 2;
-      if (d >= min && d <= max && (!mag || mag(boom.x, boom.y))) kandidaten.push(boom);
+    let gekozen: Boom | null = null;
+    let aantal = 0;
+    const x0 = Math.max(0, Math.floor((x - verst) / this.vakje));
+    const x1 = Math.min(this.breed - 1, Math.floor((x + verst) / this.vakje));
+    const y0 = Math.max(0, Math.floor((y - verst) / this.vakje));
+    const y1 = Math.min(this.hoog - 1, Math.floor((y + verst) / this.vakje));
+    for (let vy = y0; vy <= y1; vy++) {
+      for (let vx = x0; vx <= x1; vx++) {
+        for (const boom of this.bakjes[vy * this.breed + vx]) {
+          if (boom.staat !== 'staat') continue;
+          const d = (boom.x - x) ** 2 + (boom.y - y) ** 2;
+          if (d < min || d > max || (mag && !mag(boom.x, boom.y))) continue;
+          aantal++;
+          if (Math.random() * aantal < 1) gekozen = boom;
+        }
+      }
     }
-    return kandidaten.length > 0 ? kandidaten[Math.floor(Math.random() * kandidaten.length)] : null;
+    return gekozen;
   }
 
   /**
@@ -249,10 +312,14 @@ export class Bos {
   hak(boom: Boom, hoek: number): boolean {
     if (boom.staat !== 'staat') return false;
     boom.slagen++;
+    // Uit beeld (een houthakker ver weg) heeft de boom geen plaatje: dan alleen de regels, zonder schudden of vallen.
     const beeld = boom.beeld;
-    this.scene.tweens.killTweensOf(beeld);
-    beeld.setPosition(boom.x, boom.y).setAngle(beeld.angle);
+    if (beeld) {
+      this.scene.tweens.killTweensOf(beeld);
+      beeld.setPosition(boom.x, boom.y).setAngle(beeld.angle);
+    }
     if (boom.slagen < (this.directHakken ? 1 : instellingen.bos.hakSlagen)) {
+      if (!beeld) return false;
       // Schudden: even een stukje heen en weer, de kant op van de klap.
       this.scene.tweens.add({
         targets: beeld,
@@ -268,6 +335,7 @@ export class Bos {
     boom.slagen = 0;
     boom.wachten = 0;
     boom.grootte = 0;
+    if (!beeld) return true;
     this.scene.tweens.add({
       targets: beeld,
       x: boom.x + Math.cos(hoek) * boom.kruin * 1.3,
@@ -277,7 +345,10 @@ export class Bos {
       alpha: 0,
       duration: 650,
       ease: 'Quad.easeIn',
-      onComplete: () => beeld.setVisible(false).setAlpha(1).setPosition(boom.x, boom.y).setScale(boom.schaal),
+      // Gevallen: het plaatje terug in de voorraad (tenzij de boom intussen weer groeit en het nog nodig heeft).
+      onComplete: () => {
+        if (boom.beeld === beeld && boom.staat === 'weg') this.neemBeeld(boom);
+      },
     });
     return true;
   }
@@ -302,21 +373,22 @@ export class Bos {
       boom.grootte = boom.staat === 'weg' ? 0 : Phaser.Math.Clamp(grootte, 0.05, 1);
       boom.slagen = slagen;
       boom.wachten = wachten;
-      boom.beeld.setScale(boom.schaal * Math.max(boom.grootte, 0.01)).setVisible(boom.staat !== 'weg' && this.inBeeld(boom));
     }
-    this.getoond = [0, 0, -1, -1];
   }
 
-  /** Alle bomen weer zoals in de begin-kaart (na game over). */
+  /**
+   * Alle bomen weer zoals in de begin-kaart (na game over). Alle plaatjes gaan terug in de voorraad; bij het volgende
+   * beeld krijgen de bomen in beeld er weer een (toon).
+   */
   herstel(): void {
     for (const boom of this.bomen) {
-      this.scene.tweens.killTweensOf(boom.beeld);
+      this.neemBeeld(boom);
       boom.staat = 'staat';
       boom.grootte = 1;
       boom.slagen = 0;
       boom.wachten = 0;
-      boom.beeld.setPosition(boom.x, boom.y).setAlpha(1).setScale(boom.schaal).setVisible(this.inBeeld(boom));
     }
+    this.getoond = [0, 0, -1, -1];
   }
 
   /**
@@ -341,13 +413,16 @@ export class Bos {
         if (boom.wachten < teruggroeiSeconden) continue;
         boom.staat = 'groeit';
         boom.grootte = jongeBoom;
-        this.scene.tweens.killTweensOf(boom.beeld);
-        boom.beeld.setPosition(boom.x, boom.y).setAlpha(1).setVisible(this.inBeeld(boom));
+        if (boom.beeld) {
+          // Het plaatje van het omvallen (nog bezig): weer gewoon neerzetten.
+          this.scene.tweens.killTweensOf(boom.beeld);
+          boom.beeld.setPosition(boom.x, boom.y).setAlpha(1);
+        } else if (this.inBeeld(boom)) this.geefBeeld(boom);
       } else {
         boom.grootte = Math.min(1, boom.grootte + (stap / opgroeiSeconden) * (1 - jongeBoom));
         if (boom.grootte >= 1) boom.staat = 'staat';
       }
-      boom.beeld.setScale(boom.schaal * boom.grootte);
+      boom.beeld?.setScale(boom.schaal * boom.grootte);
     }
   }
 

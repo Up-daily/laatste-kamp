@@ -142,6 +142,11 @@ export interface KleineBalk {
 /** Het landschap in de scène (sinds 0.27.0). */
 export interface LandschapBeeld {
   werkBij(beeld: Phaser.Geom.Rectangle, tijd: number): void;
+  /**
+   * Om te meten (sinds 0.46.0): zoveel geschilderde stukken in het geheugen (en hooguit), zoveel MB, zoveel ms
+   * schilderen in het laatste beeld, en zoveel stukken in totaal geschilderd.
+   */
+  meting(): { stukken: number; maxStukken: number; mb: number; ms: number; geschilderd: number };
 }
 
 export interface Uiterlijk {
@@ -154,6 +159,8 @@ export interface Uiterlijk {
   landschap(scene: Phaser.Scene, land: Landschap): LandschapBeeld;
   /** Eén boom, van bovenaf: een kruin met straal `kruin`. `variant` (0 tot 1) kiest een van de vormen en de draaiing. */
   boom(scene: Phaser.Scene, x: number, y: number, kruin: number, variant: number): Phaser.GameObjects.Image;
+  /** Een bestaand boomplaatje opnieuw neerzetten als een andere boom (sinds 0.46.0: plaatjes uit een voorraad). */
+  zetBoom(beeld: Phaser.GameObjects.Image, x: number, y: number, kruin: number, variant: number): Phaser.GameObjects.Image;
   /** Een stam op de grond (van een omgehakte boom), liggend van links naar rechts. */
   stam(scene: Phaser.Scene): Phaser.GameObjects.Image;
   /** Een blok steen (sinds 0.26.0): op de grond, op de rug, in de lucht. */

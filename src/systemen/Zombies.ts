@@ -277,21 +277,23 @@ export class Zombies {
 
   /**
    * Waar verschijnt een nieuwe zombie? Bij voorkeur onder een boom, net buiten de grens voor zombies (zo komen ze
-   * uit het bos). Is daar geen bos, dan vanaf de rand van de kaart. Nooit op een plek die verboden is.
+   * uit het bos). Is daar geen bos, dan ergens in een ring rond het kamp (sinds 0.46.0; vroeger vanaf de rand van de
+   * kaart, maar die is op de grote kaart te ver weg). Nooit op een plek die verboden is.
    */
   verschijnPlek(kant?: Kant): Punt {
-    // Lukt het aan die kant niet (sinds 0.34.0), dan ergens anders.
-    return (kant === undefined ? null : this.plekAan(kant)) ?? this.plekAan(undefined) ?? plekAanDeRand();
+    // Lukt het aan die kant niet (sinds 0.34.0), dan ergens anders; lukt ook dat niet, dan een bredere ring.
+    return (kant === undefined ? null : this.plekAan(kant)) ?? this.plekAan(undefined) ?? this.plekAan(undefined, 3) ?? plekAanDeRand();
   }
 
   /**
    * Een plek om te verschijnen: aan kant `kant` van het kamp (sinds 0.34.0), of overal (undefined). Geeft null als er aan
    * die kant geen plek is (bijvoorbeeld aan de overkant van de rivier zonder brug).
    */
-  plekAan(kant: Kant | undefined): Punt | null {
+  plekAan(kant: Kant | undefined, ringKeer = 1): Punt | null {
     const { breedte, hoogte } = kaartMaat;
     const midden = this.kamp ?? { x: breedte / 2, y: hoogte / 2 };
     const vanaf = this.kamp ? this.kamp.verschijnVanaf : 0;
+    const ring = instellingen.zombies.verschijnBosDiepte * ringKeer;
     const aanKant = kant === undefined ? undefined : (x: number, y: number) => kantVan(x - midden.x, y - midden.y) === kant;
     for (let poging = 0; poging < 8 && this.bos; poging++) {
       const boom = this.bos.willekeurigeBoom(midden.x, midden.y, vanaf, vanaf + instellingen.zombies.verschijnBosDiepte, aanKant);
@@ -303,7 +305,8 @@ export class Zombies {
       if (this.magVerschijnen(plek.x, plek.y) && (!aanKant || aanKant(plek.x, plek.y))) return plek;
     }
     for (let poging = 0; poging < 20; poging++) {
-      const plek = kant === undefined ? plekAanDeRand() : plekAanDeRandAan(kant, midden);
+      // Zonder kamp (alleen in sommige tests): vanaf de rand van de kaart, zoals vroeger.
+      const plek = !this.kamp ? (kant === undefined ? plekAanDeRand() : plekAanDeRandAan(kant, midden)) : plekInRing(midden, vanaf, ring, kant);
       if (this.magVerschijnen(plek.x, plek.y)) return plek;
     }
     return null;
@@ -669,6 +672,21 @@ function plekAanDeRandAan(kant: Kant, midden: Punt): Punt {
   if (dy < -1e-6) t = Math.min(t, (binnen - midden.y) / dy);
   if (!Number.isFinite(t) || t < 0) t = 0;
   return { x: midden.x + dx * t, y: midden.y + dy * t };
+}
+
+/**
+ * Een willekeurige plek in de ring rond het kamp (sinds 0.46.0): tussen `vanaf` en `vanaf + breedte` van het midden,
+ * aan kant `kant` (of overal), binnen de kaart. Zo zijn zombies zonder bos in de buurt toch op tijd bij het kamp.
+ */
+function plekInRing(midden: Punt, vanaf: number, breedte: number, kant: Kant | undefined): Punt {
+  const binnen = instellingen.zombies.straal + 8;
+  const { breedte: kaartB, hoogte: kaartH } = kaartMaat;
+  const hoek = kant === undefined ? Math.random() * Math.PI * 2 : hoekVan(kant) + (Math.random() - 0.5) * (Math.PI / 2) * 0.98;
+  const afstand = vanaf + Math.random() * breedte;
+  return {
+    x: Phaser.Math.Clamp(midden.x + Math.cos(hoek) * afstand, binnen, kaartB - binnen),
+    y: Phaser.Math.Clamp(midden.y + Math.sin(hoek) * afstand, binnen, kaartH - binnen),
+  };
 }
 
 /** Een willekeurige plek vlak binnen de rand van de kaart (als er geen bos is om uit te komen). */

@@ -446,6 +446,7 @@ export const teksten = {
     allesBeschadigen: 'Alles beschadigen',
     opslagWissen: 'Opgeslagen spel wissen',
     naarRivier: 'Spring naar de rivier',
+    naarVerPlek: 'Spring ver weg (grote kaart)',
     steenErbij: (aantal: number) => `Geef ${aantal} steen`,
     schrootErbij: (aantal: number) => `Geef ${aantal} schroot`,
     bouwMast: 'Bouw omroepmast',

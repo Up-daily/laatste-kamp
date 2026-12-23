@@ -99,8 +99,8 @@ export const instellingen = {
   /** De speelkaart. Afstanden zijn in beeldpunten. */
   kaart: {
     vakjeGrootte: 64, //  grootte van één vakje in het raster (voor muren en torens)
-    vakjesBreed: 64, //   aantal vakjes in de breedte (64 x 64 = 4096 x 4096 beeldpunten: ruimte voor een groot kamp)
-    vakjesHoog: 64, //    aantal vakjes in de hoogte
+    vakjesBreed: 120, //  aantal vakjes in de breedte (sinds 0.46.0 120 x 120 = 7680 x 7680 beeldpunten; was 64 x 64)
+    vakjesHoog: 120, //   aantal vakjes in de hoogte
   },
 
   /** Het bos op de kaart (stap K6). Waar het bos staat, staat in src/config/kaart.ts. */
@@ -254,7 +254,9 @@ export const instellingen = {
    * De held brengt hout; het bouwwerk wordt stap voor stap echt.
    */
   bouwen: {
-    zoom: 0.45, //            in de bouwstand zo ver uitgezoomd (de hele bouwgrens in beeld), rond het vuur
+    zoom: 0.45, //            in de bouwstand zo ver uitgezoomd (de hele bouwgrens in beeld), rond het vuur...
+    kleinsteZoom: 0.3, //     ...sinds 0.46.0 verder als de bouwgrens anders niet in beeld past, maar nooit verder dan dit
+    zoomRand: 96, //          (met zoveel ruimte rond de bouwgrens)
     legBereik: 40, //         zo dicht bij een bouwtekening (of de opslag) legt de held vanzelf hout neer
     legSeconden: 0.3, //      zo lang duurt één stam neerleggen
     boomAfstand: 14, //       zo dicht mag een bouwwerk niet bij een stam van een boom komen
@@ -681,9 +683,11 @@ export const instellingen = {
   /**
    * Het kamp rond het vuur. De bouwgrens is het gebied waarbinnen je later muren mag bouwen (straal in beeldpunten,
    * per niveau van het kamp: niveau 1, 2, 3, ...). Elk niveau maakt hem groter. Nu is het kamp altijd niveau 1.
+   * Sinds 0.46.0 (de grote kaart) elk niveau 128 ruimer (was 448, 576, 704, 832, 960): bij niveau 1 passen alle
+   * basisgebouwen met looppaden ertussen (tests/kaart-046.test.ts rekent het na).
    */
   kamp: {
-    bouwgrens: [448, 576, 704, 832, 960] as const,
+    bouwgrens: [576, 704, 832, 960, 1088] as const,
   },
 
   /** Het landschap (sinds 0.26.0, stap K18): rivier, bergen en heuvels staan in src/config/kaart.ts. */
@@ -693,9 +697,16 @@ export const instellingen = {
     heuvelBereik: 1.35, //  vanaf een heuvel schiet de held (en een bewaker) zoveel keer zo ver (verborgen regel)
     verschijnRand: 28, //   zo ver van rivier en berg verschijnen zombies minstens
     muurDiepte: 14, //      een muur die tegen een berg of rivier aan komt, loopt zo ver erin door (geen gat, sinds 0.26.0)
-    // Het geschilderde landschap (sinds 0.27.0): één keer bij het opstarten geschilderd, met een laadbalkje.
-    scherpte: 1, //         zoveel beeldpunten plaatje per beeldpunt kaart (hoger = scherper, maar meer geheugen en langer laden)
+    // Het geschilderde landschap (sinds 0.27.0). Sinds 0.46.0 (de grote kaart) in stukken rond de camera: bij het
+    // opstarten alleen het stuk rond het kampvuur, de rest tijdens het spelen, elk beeld een klein beetje.
+    scherpte: 1, //         zoveel beeldpunten plaatje per beeldpunt kaart (hoger = scherper, maar meer geheugen)
     brok: 256, //           in stukken van zoveel beeldpunten (alleen waar iets te zien is)
+    vakken: 96, //          hooguit zoveel geschilderde stukken tegelijk in het geheugen (elk 258 x 258: samen 25,6 MB)
+    beginBreed: 704, //     bij het opstarten meteen geschilderd: zo ver links en rechts van het vuur...
+    beginHoog: 1408, //     ...en zo ver erboven en eronder (het beeld in de bouwstand)
+    vooruit: 192, //        ook zo ver rond het beeld wordt al geschilderd (waar je naartoe loopt)
+    verfMs: 2, //           zoveel ms per beeld mag het bijschilderen kosten...
+    verfHaastMs: 7, //      ...of zoveel, als er in beeld nog iets ontbreekt (dan eerst dat)
     waterBeweging: 14, //   zoveel lichte schittering die over de rivier drijft (in en rond het beeld)
   },
 
@@ -734,7 +745,9 @@ export const instellingen = {
    * opnieuw als er een muur, poort of brug verandert. Kosten in tienden van een vakje (10 = één vakje verder lopen).
    */
   stroming: {
-    cel: 32, //            vakjes van zoveel beeldpunten (128 x 128 over de hele kaart)
+    cel: 32, //            vakjes van zoveel beeldpunten (240 x 240 over de hele kaart, sinds 0.46.0)
+    venster: 2560, //      sinds 0.46.0: routes alleen tot zo ver van het vuur (links, rechts, boven, onder); verder weg loopt
+    //                     een zombie recht op het vuur af (zombies verschijnen hooguit ruim 2100 ver weg)
     vooruit: 3, //         een zombie mikt zoveel vakjes vooruit langs de route (vloeiender lopen)
     muurKost: 120, //      een vakje muur kost zoveel extra (12 vakjes omlopen) ...
     muurPerLeven: 1.5, //  ... plus dit per punt leven van het stuk (een vol stuk muur: 120 + 180 = 30 vakjes omlopen)
@@ -852,9 +865,11 @@ export const instellingen = {
     /**
      * Waar zombies verschijnen: nooit binnen de bouwgrens van het kamp plus verschijnBuitenGrens. Bij voorkeur uit het bos
      * (onder een boom), en dan niet verder dan verschijnBosDiepte voorbij die grens, zodat ze snel genoeg bij het kamp zijn.
-     * Is daar geen bos, dan komen ze vanaf de rand van de kaart.
+     * Is daar geen bos, dan ergens in die ring rond het kamp (sinds 0.46.0; vroeger vanaf de rand van de kaart, maar de
+     * kaart is nu veel groter). Sinds 0.46.0 is de bouwgrens 128 groter: verschijnBuitenGrens 420 (was 500), zodat ze
+     * ongeveer even ver van het vuur verschijnen als vroeger (996 in plaats van 948).
      */
-    verschijnBuitenGrens: 500,
+    verschijnBuitenGrens: 420,
     verschijnBosDiepte: 600,
     vluchtSnelheid: 1.8, //     bij zonsopgang vluchten ze zoveel keer zo snel als ze lopen naar de rand, en verdwijnen
   },

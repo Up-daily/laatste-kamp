@@ -15,7 +15,7 @@ import { palet, zeldzaamheidKleur } from '../stijl/palet';
 import { letters } from '../stijl/letters';
 import { teksten, taal, vasteParen, zetTaal } from '../teksten/taal';
 import { nieuws } from '../teksten/nieuws';
-import { leesOpslag, wisOpslag, type Opgeslagen } from '../systemen/bewaren';
+import { bewaarOudeOpslag, leesOpslag, wisOpslag, type Opgeslagen } from '../systemen/bewaren';
 import { bewaar, lees } from '../systemen/opslag';
 import { uiterlijk, type KleineBalk, type Levensbalk, type MuntenTeller, type Teller, type Vakje } from '../uiterlijk/uiterlijk';
 import { tekenPistool } from '../uiterlijk/vormen';
@@ -3713,6 +3713,8 @@ export class HudScene extends Phaser.Scene {
   private toonStartBord(): void {
     const gelezen = leesOpslag();
     if (gelezen.soort !== 'goed') {
+      // Sinds 0.46.0: het oude spel eerst apart bewaren (niet weggooien).
+      if (gelezen.soort === 'kapot' || gelezen.soort === 'kaart') bewaarOudeOpslag(gelezen.soort);
       this.nieuwSpel(gelezen.soort === 'kapot' ? teksten.start.kapot : gelezen.soort === 'kaart' ? teksten.start.nieuweKaart : null);
       return;
     }
@@ -4552,6 +4554,8 @@ export class HudScene extends Phaser.Scene {
         k(t.heldBijnaDood, () => this.spel.heldBijnaDood(heldBijnaDoodProcent)),
         // De held naar de bocht van de rivier.
         enDicht(t.naarRivier, () => this.spel.naarRivier()),
+        // Sinds 0.46.0: de held naar een verre plek op de grote kaart (elke keer de volgende, de laatste is weer het vuur).
+        enDicht(t.naarVerPlek, () => this.spel.naarVerPlek()),
       ],
       zombies: () => [
         k(t.zombiesErbij(extraZombies), () => this.spel.extraZombies(extraZombies)),

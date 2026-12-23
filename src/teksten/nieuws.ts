@@ -10,6 +10,19 @@ export interface Nieuws {
 
 export const nieuws: readonly Nieuws[] = [
   {
+    versie: '0.46.0',
+    nl: [
+      'De kaart is ruim 3 keer zo groot: meer plateaus en heuvels, een meer met een eilandje, een beek, een vijver, grote bossen en open vlaktes. Je kamp ligt in het midden.',
+      'Meer ruimte om te bouwen: de bouwgrens is groter (ook bij elk kampniveau). Zombies komen nog steeds op tijd naar je kamp.',
+      'Een opgeslagen spel van de oude kaart kan niet verder: je begint een nieuw kamp (het oude spel blijft wel bewaard op je telefoon).',
+    ],
+    en: [
+      'The map is more than 3 times bigger: more plateaus and hills, a lake with an island, a stream, a pond, large forests and open plains. Your camp is in the middle.',
+      'More room to build: the build limit is larger (at every camp level too). Zombies still reach your camp in time.',
+      'A saved game from the old map cannot continue: you start a new camp (the old game is still kept on your phone).',
+    ],
+  },
+  {
     versie: '0.45.0',
     nl: [
       'Nieuw: een korte uitleg voor nieuwe spelers. Een melding bovenin en een gele pijl laten zien wat je kunt doen, de eerste dagen stap voor stap.',
