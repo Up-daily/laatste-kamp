@@ -213,6 +213,19 @@ export class HudScene extends Phaser.Scene {
   /** Hoe breed het meldingbordje nu is (sinds 0.27.0 groeit het mee met een lange tekst). */
   private meldingBreedte = MELDING_BREEDTE;
   private meldingHoogte = 54;
+  // De tutorial (sinds 0.45.0, K22): een vaste melding bovenin, een pijl naar het doel en een gloed om de knop.
+  private tutBord!: Phaser.GameObjects.Container;
+  private tutTekst!: Phaser.GameObjects.Text;
+  private tutBreedte = 0;
+  private tutHoogte = 0;
+  private tutId: string | null = null;
+  private tutPijl!: Phaser.GameObjects.Image;
+  private tutRing!: Phaser.GameObjects.Graphics;
+  private tutRingVak = '';
+  private tutDuim!: Phaser.GameObjects.Graphics;
+  private tutBouwKnop!: Phaser.GameObjects.Container;
+  private tutBouwGloed: Phaser.GameObjects.Graphics | null = null;
+  private tutKnopTekst!: Phaser.GameObjects.Text;
   private meldingTekst!: Phaser.GameObjects.Text;
   private dagKnoppen!: Phaser.GameObjects.Container;
   /** De knoppen onderin die 's nachts weg zijn ("Held" en "Start de nacht"; sinds 0.40.0). */
@@ -405,6 +418,7 @@ export class HudScene extends Phaser.Scene {
     this.maakPauze();
     this.maakFeedback();
     this.maakMelding();
+    this.maakTutorial();
     this.maakVersieBordje();
     this.maakGameOver();
     this.testAan = isTestmodus();
@@ -492,6 +506,7 @@ export class HudScene extends Phaser.Scene {
     this.tekenPijltjes();
     this.tekenVuurPijl();
     this.tekenMensenPijl();
+    this.werkTutorialBij();
     this.werkMeterBij();
     if (this.proviandBord && this.time.now > this.proviandTot) this.sluitProviandBord();
     // De opslag-tekening schuift mee met de camera: het hout erboven ook.
@@ -1668,6 +1683,184 @@ export class HudScene extends Phaser.Scene {
     this.versieBordje.setPosition(breedte / 2, y);
   }
 
+  // ---------------------------------------------------------------- tutorial (sinds 0.45.0, K22)
+
+  private maakTutorial(): void {
+    this.tutTekst = this.tekst('', letters.stencil, 16, palet.gloed.hex).setShadow(1, 1, palet.nachtzwart.hex, 0, false, true).setAlign('center');
+    this.tutBreedte = MELDING_BREEDTE;
+    this.tutHoogte = 54;
+    // Onder de borden en de gewone meldingen; niet aan te tikken (de joystick werkt er gewoon doorheen).
+    this.tutBord = uiterlijk.bord(this, this.tutBreedte, this.tutHoogte, this.tutTekst).setDepth(47).setVisible(false);
+    this.tutPijl = uiterlijk.tutorialPijl(this).setDepth(52).setVisible(false);
+    this.tutRing = this.add.graphics().setDepth(52).setVisible(false);
+    this.tutDuim = this.add.graphics().setDepth(52).setVisible(false);
+  }
+
+  /** De tekst van de tutorial: het bordje past zich aan (breder tot vlak bij de schermrand, hoger bij meer regels). */
+  private zetTutorialTekst(tekst: string): void {
+    // (Nooit smaller dan 200: zo kan de tekst altijd omlopen, ook als het scherm nog niet gemeten is.)
+    const ruimte = Math.max(200, Math.min(360, scherm.breedte - 24));
+    this.tutTekst.setScale(1).setWordWrapWidth(ruimte - 32, true).setText(tekst);
+    const breedte = Math.min(ruimte, Math.max(MELDING_BREEDTE, Math.ceil(this.tutTekst.width) + 36));
+    const hoogte = Math.max(54, Math.ceil(this.tutTekst.height) + 24);
+    if (breedte !== this.tutBreedte || hoogte !== this.tutHoogte) {
+      const zichtbaar = this.tutBord.visible;
+      this.tweens.killTweensOf(this.tutBord);
+      this.tutBord.remove(this.tutTekst);
+      this.tutBord.destroy();
+      this.tutBord = uiterlijk.bord(this, breedte, hoogte, this.tutTekst).setDepth(47).setVisible(zichtbaar);
+      this.tutBreedte = breedte;
+      this.tutHoogte = hoogte;
+    }
+    if (this.tutTekst.width > breedte - 28) this.tutTekst.setScale((breedte - 28) / this.tutTekst.width);
+    this.plaatsTutorial();
+    // Even opvallen: van klein naar gewoon (zoals een gewone melding).
+    this.tweens.killTweensOf(this.tutBord);
+    this.tutBord.setScale(0.8).setAlpha(0);
+    this.tweens.add({ targets: this.tutBord, alpha: 1, scale: 1, duration: 250, ease: 'Back.easeOut' });
+  }
+
+  /** De tutorial staat net onder de rijen bovenin (klok, voorraden en vuurbalk). */
+  private plaatsTutorial(): void {
+    this.tutBord?.setPosition(scherm.breedte / 2, this.rijOnder + 8 + this.tutHoogte / 2);
+  }
+
+  /** Waar een gewone melding staat (het midden): onder de tutorial als die er staat. */
+  private meldingY(hoogte: number): number {
+    return this.tutBord?.visible ? this.rijOnder + 8 + this.tutHoogte + 8 + hoogte / 2 : this.rijOnder + 50;
+  }
+
+  /** De knop op het pauzebord zegt hoe het nu staat (zoals Geluid en Muziek). */
+  private zetTutorialKnop(): void {
+    this.pasIn(this.tutKnopTekst.setText(this.spel.tutorial.aan ? teksten.tutorial.knopAan : teksten.tutorial.knopUit));
+  }
+
+  /** Op het bouwbord: wat de tutorial nu wil laten bouwen (de groep en de naam van de knop), of null. */
+  private tutorialBouw(): { groep: BouwGroep; naam: string } | null {
+    const t = teksten.bouwen;
+    switch (this.spel.tutorial.nu?.id) {
+      case 'opslag':
+        return { groep: 'werk', naam: t.opslag };
+      case 'hut':
+        return { groep: 'werk', naam: t.houthakkershut };
+      case 'tent':
+        return { groep: 'wonen', naam: t.tent };
+      case 'muur':
+        return { groep: 'verdediging', naam: t.muur };
+      case 'poort':
+        return { groep: 'verdediging', naam: t.poort };
+      case 'fakkel':
+        return { groep: 'verdediging', naam: t.fakkel };
+      default:
+        return null;
+    }
+  }
+
+  /** Een gloed (twee lijnen in het geel van de meldingen) om een knop: x en y het midden, w en h de maat. */
+  private tekenGloed(g: Phaser.GameObjects.Graphics, x: number, y: number, w: number, h: number): void {
+    g.lineStyle(6, palet.gloed.getal, 0.35).strokeRoundedRect(x - w / 2 - 7, y - h / 2 - 7, w + 14, h + 14, 12);
+    g.lineStyle(3, palet.gloed.getal, 1).strokeRoundedRect(x - w / 2 - 5, y - h / 2 - 5, w + 10, h + 10, 10);
+  }
+
+  /** Waar de knop Bouwen op het scherm staat (midden en maat), of null als hij niet te zien is. */
+  private bouwKnopVak(): { x: number; y: number; w: number; h: number } | null {
+    const k = this.tutBouwKnop;
+    if (!this.dagKnoppen.visible || !k.visible) return null;
+    const s = this.dagKnoppen.scaleX;
+    return { x: this.dagKnoppen.x + k.x * s, y: this.dagKnoppen.y + k.y * s, w: 110 * s, h: 52 * s };
+  }
+
+  /**
+   * Elk beeld: de melding, de pijl en de gloed van de tutorial (welke stap er staat, zeggen de spelregels in
+   * systemen/tutorial.ts). Een pijl boven het doel als het in beeld is, anders aan de schermrand; bij een knop ook een
+   * gloed eromheen; bij "lopen" een duim die over het scherm schuift.
+   */
+  private werkTutorialBij(): void {
+    const nu = this.spel.tutorial.nu;
+    const id = nu ? (nu.id === 'hakken' && nu.doel === 'vakje' ? 'hakkenVakje' : nu.id) : null;
+    if (id !== this.tutId) {
+      this.tutId = id;
+      if (id) this.zetTutorialTekst(teksten.tutorial[id]);
+    }
+    const t = this.time.now / 1000;
+    // Te zien? Niet bij pauze, game over, een dwarse telefoon, het startbord, de titel, de zonsopgang of het dagoverzicht.
+    const zien =
+      id !== null && !this.gepauzeerd && !this.spel.isOver && !this.dwars && !this.startBord && this.titel.alpha < 0.05 && this.spel.fase !== 'ochtend' && !this.dagVondstBord;
+    if (this.tutBord.visible !== zien) {
+      this.tutBord.setVisible(zien);
+      // Een gewone melding die er al stond, schuift mee (eronder, of terug naar boven).
+      if (this.melding.visible) this.melding.setY(this.meldingY(this.meldingHoogte));
+    }
+    this.spel.tutorialZichtbaar = zien;
+    // De pijl, de gloed en de duim: niet achter een bord, in de bouwstand of met het testmenu open.
+    const bord =
+      this.heldBord || this.bouwBord || this.afbreekBord || this.aanstelBord || this.mensBord || this.uitrustBord || this.wapenkamerBord || this.mastBord || this.keuzeBord || this.bouwStand || this.testmenu;
+    let pijl: { x: number; y: number; hoek: number } | null = null;
+    let ring: { x: number; y: number; w: number; h: number } | null = null;
+    let duim = false;
+    if (zien && nu && !bord) {
+      const wip = Math.sin(t * 6) * 6;
+      if (nu.doel === 'duim') duim = true;
+      else if (nu.doel === 'bouwknop' || nu.doel === 'vakje') {
+        const maat = instellingen.vakjes.maat;
+        const b = this.vakje.beeld;
+        ring = nu.doel === 'vakje' ? { x: b.x, y: b.y, w: maat, h: maat } : this.bouwKnopVak();
+        // Bij het vakje van links (erboven staat de rij knoppen), bij Bouwen van boven.
+        if (ring && nu.doel === 'vakje') pijl = { x: ring.x - ring.w / 2 - 12 - wip, y: ring.y, hoek: 0 };
+        else if (ring) pijl = { x: ring.x, y: ring.y - ring.h / 2 - 12 - wip, hoek: Math.PI / 2 };
+      } else if (nu.doel !== 'geen' && this.spel.tutorialDoel) {
+        const d = this.spel.tutorialDoel;
+        const p = this.opScherm(d.x, d.y);
+        const { breedte, hoogte } = scherm;
+        const boven = this.rijOnder + 8 + this.tutHoogte + 36;
+        const onder = hoogte - scherm.veiligOnder - 120;
+        if (p.x > 34 && p.x < breedte - 34 && p.y > boven && p.y < onder) {
+          // In beeld: erboven, wijzend naar beneden, licht op en neer.
+          pijl = { x: p.x, y: p.y - 24 - wip, hoek: Math.PI / 2 };
+        } else {
+          // Buiten beeld: aan de schermrand, wijzend naar het doel.
+          const marge = 34;
+          const mx = breedte / 2;
+          const my = (boven + onder) / 2;
+          const dx = p.x - mx;
+          const dy = p.y - my;
+          const tx = dx > 0 ? (breedte - marge - mx) / dx : dx < 0 ? (marge - mx) / dx : Infinity;
+          const ty = dy > 0 ? (onder - my) / dy : dy < 0 ? (boven - my) / dy : Infinity;
+          const k = Math.min(tx, ty);
+          pijl = { x: mx + dx * k, y: my + dy * k, hoek: Math.atan2(dy, dx) };
+        }
+      }
+    }
+    if (this.tutPijl.visible !== !!pijl) this.tutPijl.setVisible(!!pijl);
+    if (pijl) this.tutPijl.setPosition(pijl.x, pijl.y).setRotation(pijl.hoek);
+    if (this.tutRing.visible !== !!ring) this.tutRing.setVisible(!!ring);
+    if (ring) {
+      // Alleen opnieuw tekenen als de knop ergens anders staat.
+      const sleutel = `${Math.round(ring.x)},${Math.round(ring.y)},${Math.round(ring.w)},${Math.round(ring.h)}`;
+      if (sleutel !== this.tutRingVak) {
+        this.tutRingVak = sleutel;
+        this.tutRing.clear();
+        this.tekenGloed(this.tutRing, ring.x, ring.y, ring.w, ring.h);
+      }
+      this.tutRing.setAlpha(0.7 + 0.3 * Math.sin(t * 5));
+    }
+    if (this.tutDuim.visible !== duim) this.tutDuim.setVisible(duim);
+    if (duim) {
+      // Een duim die heen en weer schuift, zoals de joystick (die verschijnt waar je je duim neerzet).
+      const r = instellingen.joystick.straal;
+      const cx = scherm.breedte / 2;
+      const cy = scherm.hoogte * 0.7;
+      this.tutDuim
+        .clear()
+        .lineStyle(3, palet.oudPapier.getal, 0.55)
+        .strokeCircle(cx, cy, r)
+        .fillStyle(palet.gloed.getal, 0.65)
+        .fillCircle(cx + Math.sin(t * 2.2) * r * 0.6, cy, r * 0.42);
+    }
+    // De gloed op het bouwbord pulseert mee.
+    if (this.tutBouwGloed?.active) this.tutBouwGloed.setAlpha(0.7 + 0.3 * Math.sin(t * 5));
+  }
+
   private maakMelding(): void {
     this.meldingTekst = this.tekst('', letters.stencil, 18, palet.gloed.hex).setShadow(1, 1, palet.nachtzwart.hex, 0, false, true).setAlign('center');
     // Sinds 0.24.1 boven de borden (diepte 99), zodat een melding als "Loop naar de wapenkamer" ook daar te zien is.
@@ -1709,6 +1902,7 @@ export class HudScene extends Phaser.Scene {
       this.meldingHoogte = hoog;
     }
     if (this.meldingTekst.width > nodig - 28) this.meldingTekst.setScale((nodig - 28) / this.meldingTekst.width);
+    this.melding.setY(this.meldingY(this.meldingHoogte));
     this.tweens.killTweensOf(this.melding);
     this.melding.setVisible(true).setAlpha(0).setScale(0.8);
     this.tweens.add({ targets: this.melding, alpha: 1, scale: 1, duration: 250, ease: 'Back.easeOut' });
@@ -1729,6 +1923,7 @@ export class HudScene extends Phaser.Scene {
     const held = this.knop(teksten.held.knop(0), 100, 52, 18, () => this.openHeldBord()).setX(-136);
     this.heldKnopTekst = held.list[1] as Phaser.GameObjects.Text;
     const bouwen = this.knop(teksten.bouwen.knop, 110, 52, 18, () => this.openBouwBord()).setX(-23);
+    this.tutBouwKnop = bouwen;
     const start = this.knop(teksten.startNacht, 150, 52, 18, () => this.spel.startNacht()).setX(111);
     this.dagKnoppen = this.add.container(0, 0, [held, bouwen, start]).setDepth(50).setVisible(false);
     this.alleenOverdag = [held, start];
@@ -2235,6 +2430,7 @@ export class HudScene extends Phaser.Scene {
    * (het vuurwapen en het mes houdt hij altijd; daar zie je de kaart). Een radio of schep: de kaart.
    */
   toonUitrustBord(): void {
+    this.spel.tutorialUitrusting();
     this.uitrustBord?.destroy();
     this.uitrustBord = null;
     const spel = this.spel;
@@ -2585,6 +2781,9 @@ export class HudScene extends Phaser.Scene {
     this.sluitBouwBord();
     this.joystick.loslaten();
     this.toonBouwLaag();
+    // De tutorial (sinds 0.45.0): een gloed om het tabblad, en in de goede groep om de knop.
+    const tut = this.tutorialBouw();
+    const gloed = tut ? this.add.graphics() : null;
     const t = teksten.bouwen;
     const bouw = this.spel.bouw;
     const kop = this.tekst(t.kop, letters.marker, 30, palet.gloed.hex).setShadow(1, 2, palet.nachtzwart.hex, 0, false, true);
@@ -2609,6 +2808,7 @@ export class HudScene extends Phaser.Scene {
       }).setPosition(x + w / 2, top + 92);
       if (groep !== this.bouwGroep) tab.setAlpha(0.5);
       delen.push(tab);
+      if (gloed && tut && groep === tut.groep && groep !== this.bouwGroep) this.tekenGloed(gloed, x + w / 2, top + 92, w, 38);
       x += w + 4;
     });
     const knopBreedte = 164;
@@ -2664,6 +2864,7 @@ export class HudScene extends Phaser.Scene {
       if (k.plaatje) this.metIcoon(knop, k.plaatje, knopBreedte, 34);
       if (!k.kan) knop.setAlpha(0.35).disableInteractive();
       delen.push(knop);
+      if (gloed && tut && tut.groep === this.bouwGroep && k.naam === tut.naam && k.kan) this.tekenGloed(gloed, kx, ky, knopBreedte, 46);
       if (k.prijs) {
         const prijs = this.tekst(k.prijs, letters.marker, 12, palet.oudPapier.hex)
           .setOrigin(0.5, 0)
@@ -2675,6 +2876,8 @@ export class HudScene extends Phaser.Scene {
       }
     });
     delen.push(this.knop(t.sluiten, knopBreedte, 46, 17, () => this.sluitBouwBord()).setPosition(0, BORD_HOOG / 2 - 46));
+    if (gloed) delen.push(gloed);
+    this.tutBouwGloed = gloed;
     const { breedte, hoogte } = scherm;
     this.bouwBord = this.add.container(breedte / 2, hoogte / 2, delen).setDepth(99).setScale(Math.min(1, (breedte - 16) / 360, (hoogte - 16) / BORD_HOOG));
   }
@@ -3208,38 +3411,45 @@ export class HudScene extends Phaser.Scene {
     const kop = this.tekst(teksten.pauze, letters.marker, 32, palet.oudPapier.hex).setShadow(1, 2, palet.nachtzwart.hex, 0, false, true);
     // Sinds 0.19.1 iets hoger, voor de taalknop; sinds 0.22.0 nog iets hoger, voor de feedbackknop; sinds 0.26.4 voor
     // "Nieuw spel"; sinds 0.30.0 voor "Verzameling". Alles staat 25 hoger dan in 0.29.0 (het bord is 50 hoger).
-    const bord = uiterlijk.bord(this, 260, 526, kop);
-    kop.setY(-215);
-    const verder = this.knop(teksten.verder, 150, 48, 20, () => this.hervat()).setY(-161);
-    const versieTekst = this.tekst(teksten.versie(versie, versieDatum), letters.typemachine, 12, palet.oudPapier.hex).setOrigin(0.5).setY(241).setAlpha(0.7);
-    const held = this.knop(teksten.held.knop(0), 150, 44, 18, () => this.openHeldBord()).setY(-107);
+    // Sinds 0.45.0 nog 25 hoger, voor de knop van de tutorial (het bord is 50 hoger).
+    const bord = uiterlijk.bord(this, 260, 576, kop);
+    kop.setY(-240);
+    const verder = this.knop(teksten.verder, 150, 48, 20, () => this.hervat()).setY(-186);
+    const versieTekst = this.tekst(teksten.versie(versie, versieDatum), letters.typemachine, 12, palet.oudPapier.hex).setOrigin(0.5).setY(266).setAlpha(0.7);
+    const held = this.knop(teksten.held.knop(0), 150, 44, 18, () => this.openHeldBord()).setY(-132);
     this.pauzeHeldTekst = held.list[1] as Phaser.GameObjects.Text;
     // Geluid aan of uit (sinds 0.13.0), onthouden op dit toestel. Sinds 0.18.0 weer alleen tekst (zoals "Verder").
     const geluidKnop = this.knop(geluid.aan ? teksten.geluidAan : teksten.geluidUit, 170, 44, 18, () => {
       geluid.zetAan(!geluid.aan);
       this.pasIn((geluidKnop.list[1] as Phaser.GameObjects.Text).setText(geluid.aan ? teksten.geluidAan : teksten.geluidUit));
-    }).setY(-57);
+    }).setY(-82);
     // Muziek aan of uit (sinds 0.13.1), los van het geluid, ook onthouden.
     const muziekKnop = this.knop(geluid.muziekAan ? teksten.muziekAan : teksten.muziekUit, 170, 44, 18, () => {
       geluid.zetMuziekAan(!geluid.muziekAan);
       this.pasIn((muziekKnop.list[1] as Phaser.GameObjects.Text).setText(geluid.muziekAan ? teksten.muziekAan : teksten.muziekUit));
-    }).setY(-7);
+    }).setY(-32);
     // De taal (sinds 0.19.1): Nederlands of Engels, onthouden. De knop noemt de taal die nu aan staat.
-    const taalKnop = this.knop(teksten.taal, 210, 44, 18, () => this.wisselTaal()).setY(43);
+    const taalKnop = this.knop(teksten.taal, 210, 44, 18, () => this.wisselTaal()).setY(18);
+    // De tutorial (sinds 0.45.0): aan of uit. Aanzetten = opnieuw vanaf het begin (wat je al deed, valt weg).
+    const tutorialKnop = this.knop(teksten.tutorial.knopAan, 190, 44, 18, () => {
+      this.spel.zetTutorial(!this.spel.tutorial.aan);
+      this.zetTutorialKnop();
+    }).setY(68);
+    this.tutKnopTekst = tutorialKnop.list[1] as Phaser.GameObjects.Text;
     // Feedback (sinds 0.22.0): een bordje om een idee of opmerking te sturen.
-    const feedbackKnop = this.knop(teksten.feedback.knop, 170, 44, 18, () => this.openFeedback()).setY(93);
+    const feedbackKnop = this.knop(teksten.feedback.knop, 170, 44, 18, () => this.openFeedback()).setY(118);
     // Het verzamelmenu (sinds 0.30.0): alle voorwerpkaarten die je ooit vond.
-    const verzamelKnop = this.knop(teksten.verzameling.knop, 170, 44, 18, () => this.openVerzameling()).setY(143);
+    const verzamelKnop = this.knop(teksten.verzameling.knop, 170, 44, 18, () => this.openVerzameling()).setY(168);
     // Nieuw spel (sinds 0.26.4): eerst de waarschuwing dat het huidige kamp verloren gaat.
-    const nieuwKnop = this.knop(teksten.start.nieuw, 170, 44, 18, () => this.vraagNieuwSpelInPauze()).setY(193);
+    const nieuwKnop = this.knop(teksten.start.nieuw, 170, 44, 18, () => this.vraagNieuwSpelInPauze()).setY(218);
     // Het versienummer is aan te tikken (sinds 0.24.2): dan opent "Wat is er nieuw". Een streepje eronder laat zien
     // dat het een knop is; het vak om te tikken is ruimer dan de tekst (goed te raken met een duim).
     versieTekst.setAlpha(0.9);
-    const streep = this.add.rectangle(0, 249, 120, 1.5, palet.oudPapier.getal, 0.6);
-    const versieVak = this.add.rectangle(0, 241, 200, 30, palet.nachtzwart.getal, 0.001).setInteractive({ useHandCursor: true });
+    const streep = this.add.rectangle(0, 274, 120, 1.5, palet.oudPapier.getal, 0.6);
+    const versieVak = this.add.rectangle(0, 266, 200, 30, palet.nachtzwart.getal, 0.001).setInteractive({ useHandCursor: true });
     versieVak.on(Phaser.Input.Events.GAMEOBJECT_POINTER_UP, () => this.openNieuws());
     this.pauzeBord = this.add
-      .container(0, 0, [bord, verder, held, geluidKnop, muziekKnop, taalKnop, feedbackKnop, verzamelKnop, nieuwKnop, versieTekst, streep, versieVak])
+      .container(0, 0, [bord, verder, held, geluidKnop, muziekKnop, taalKnop, tutorialKnop, feedbackKnop, verzamelKnop, nieuwKnop, versieTekst, streep, versieVak])
       .setDepth(97)
       .setVisible(false);
   }
@@ -3832,6 +4042,7 @@ export class HudScene extends Phaser.Scene {
     this.klokGetoond = -1;
     this.werkKlokBij();
     this.werkErvaringBij();
+    this.tutId = null;
   }
 
   /** Alles staat stil. Ook vanzelf als de speler naar een andere app gaat of het scherm uitzet. */
@@ -3846,6 +4057,7 @@ export class HudScene extends Phaser.Scene {
     this.sluitTestmenu();
     this.scene.pause('spel');
     this.pauzeLaag.setVisible(true);
+    this.zetTutorialKnop();
     const schaal = this.pauzeSchaal();
     this.pauzeBord.setVisible(true).setScale(0.85 * schaal).setAlpha(0);
     this.tweens.add({ targets: this.pauzeBord, alpha: 1, scale: schaal, duration: 250, ease: 'Back.easeOut' });
@@ -3880,7 +4092,7 @@ export class HudScene extends Phaser.Scene {
 
   /** Het pauzebord is 476 hoog (sinds 0.26.4): op een heel laag scherm wordt het iets kleiner, zodat alles past. */
   private pauzeSchaal(): number {
-    return Math.min(1, (scherm.hoogte - scherm.veiligBoven - scherm.veiligOnder - 12) / 530, (scherm.breedte - 16) / 270);
+    return Math.min(1, (scherm.hoogte - scherm.veiligBoven - scherm.veiligOnder - 12) / 580, (scherm.breedte - 16) / 270);
   }
 
   private hervat(): void {
@@ -4368,6 +4580,9 @@ export class HudScene extends Phaser.Scene {
         }),
       ],
       overig: () => [
+        // De tutorial (sinds 0.45.0): vanaf het begin, of de stap die er staat overslaan (alle meldingen snel zien).
+        enDicht(t.startTutorial, () => this.spel.startTutorial()),
+        enDicht(t.tutorialVolgende, () => this.spel.tutorialVolgende()),
         enDicht(t.alleGloeden, () => this.toonAlleGloeden()),
         enDicht(t.haalbaarheid, () => this.startHaalbaarheid()),
         // Het opgeslagen spel weg (bij het volgende bewaren komt er weer een).
@@ -4590,7 +4805,8 @@ export class HudScene extends Phaser.Scene {
       this.plaatsVersieBordje();
       this.versieBordje.setScale(this.bordSchaal());
     }
-    this.melding.setPosition(breedte / 2, this.rijOnder + 50);
+    this.melding.setPosition(breedte / 2, this.meldingY(this.meldingHoogte));
+    this.plaatsTutorial();
     this.pauzeLaag.setSize(breedte, hoogte);
     this.pauzeLaag.input?.hitArea.setTo(0, 0, breedte, hoogte);
     this.pauzeBord.setPosition(breedte / 2, hoogte / 2);

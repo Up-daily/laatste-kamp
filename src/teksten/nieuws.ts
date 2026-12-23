@@ -10,6 +10,17 @@ export interface Nieuws {
 
 export const nieuws: readonly Nieuws[] = [
   {
+    versie: '0.45.0',
+    nl: [
+      'Nieuw: een korte uitleg voor nieuwe spelers. Een melding bovenin en een gele pijl laten zien wat je kunt doen, de eerste dagen stap voor stap.',
+      'Aan of uit op het pauzebord (knop "Tutorial"). Aanzetten begint de uitleg opnieuw.',
+    ],
+    en: [
+      'New: a short tutorial for new players. A message at the top and a yellow arrow show what to do, step by step over the first days.',
+      'Turn it on or off in the pause menu ("Tutorial" button). Turning it on starts it again.',
+    ],
+  },
+  {
     versie: '0.44.0',
     nl: [
       'Er is een klok: linksboven zie je de dag en de tijd. Om 18:00 stoppen de werkers, iedereen eet en gaat bij het vuur zitten. Om 22:00 valt de nacht.',

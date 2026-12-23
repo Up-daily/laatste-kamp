@@ -10,6 +10,7 @@ import { lees, bewaar, vergeet } from './opslag';
 import { landschap } from './landschap';
 import type { NachtPlan } from './nachtplan';
 import type { Bevelen } from './commandeur';
+import type { BewaardeTutorial } from './tutorial';
 
 /**
  * Versie 2 (sinds 0.26.0): met de sleutel van de kaart. Een opslag van vóór het landschap (versie 1) past niet op de
@@ -190,6 +191,8 @@ export interface Opgeslagen {
   hamerGehad?: boolean;
   /** Eenmalige meldingen die al getoond zijn. */
   gedaan: string[];
+  /** Sinds 0.45.0: de tutorial (aan of uit, en welke stappen al gedaan zijn). Een ouder spel heeft hem niet: uit. */
+  tutorial?: BewaardeTutorial;
   vuur: number;
   held: {
     x: number;

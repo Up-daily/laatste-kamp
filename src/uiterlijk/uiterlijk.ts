@@ -274,6 +274,8 @@ export interface Uiterlijk {
   mensenPijl(scene: Phaser.Scene): Phaser.GameObjects.Image;
   /** Grote rode pijl aan de schermrand naar het kampvuur (als het buiten beeld wordt aangevallen), wijzend naar rechts. */
   vuurPijl(scene: Phaser.Scene): Phaser.GameObjects.Image;
+  /** De pijl van de tutorial (sinds 0.45.0): warm geel met een donkere rand, wijzend naar rechts; de oorsprong is de punt. */
+  tutorialPijl(scene: Phaser.Scene): Phaser.GameObjects.Image;
   /** Testmenu: een merkteken op een plek waar een zombie kan verschijnen. */
   verschijnplek(scene: Phaser.Scene): Phaser.GameObjects.Image;
   /** Levensbalk van het kampvuur, met het woordje ervoor. */

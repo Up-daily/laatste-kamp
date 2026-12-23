@@ -30,7 +30,8 @@ import { Bankjes } from '../systemen/Bankjes';
 import { VERBRUIK, type Verbruik } from '../systemen/verbruik';
 import { herstelPer } from '../systemen/herstel';
 import { dagMinuut, nachtMinuut, isAvond as isAvondTijd, DAG_BEGIN } from '../systemen/klok';
-import { bewaar, lees } from '../systemen/opslag';
+import { bewaar, lees, vergeet } from '../systemen/opslag';
+import { Tutorial, type TutorialDoel, type TutorialKijk } from '../systemen/tutorial';
 import { wapens, zeldzaamheden, type WapenNaam, type Zeldzaamheid } from '../config/wapens';
 import { RADIO_ZELD, trede, VOORWERP_NAMEN, type Voorwerp } from '../systemen/voorwerpen';
 import { Kist } from '../systemen/Kist';
@@ -149,6 +150,15 @@ const DIEPTE = { snippers: 5, lichamen: 6, stammen: 6, munten: 7, bouw: 8, vuur:
 
 /** Onder deze naam onthoudt het toestel de zoomstand. */
 const ZOOM_SLEUTEL = 'zoom';
+/** De tutorial op dit toestel (sinds 0.45.0): 'klaar' (helemaal doorlopen) of 'uit' (uitgezet); anders begint hij bij een nieuw spel. */
+const TUTORIAL_SLEUTEL = 'tutorial';
+/** Zo vaak kijkt de tutorial wat er is (seconden, echte tijd): zuinig, niet elk beeld. */
+const TUTORIAL_TIK = 0.25;
+
+/** De tellers van de tutorial (wat de speler in dit spel deed). Niet bewaard: een stap telt vanaf zijn begin. */
+function nieuweTutTel(): { gelopen: number; gelooted: number; houtInVuur: number; etenGelegd: number; nachtGebouwd: boolean; uitrusting: boolean } {
+  return { gelopen: 0, gelooted: 0, houtInVuur: 0, etenGelegd: 0, nachtGebouwd: false, uitrusting: false };
+}
 
 /** De onthouden zoomstand, of de beginstand als er niets (geldigs) onthouden is. */
 function onthoudenZoom(): number {
@@ -343,6 +353,15 @@ export class SpelScene extends Phaser.Scene {
   magBewaren = false;
   /** Was er bij het opstarten al een opgeslagen spel? Dan toont de HUD het startbord. */
   wachtOpKeuze = false;
+  /** De tutorial (sinds 0.45.0, K22): welke uitleg er nu staat. De HUD tekent de melding en de pijl. */
+  readonly tutorial = new Tutorial();
+  /** Waar de pijl van de tutorial naar wijst (iets in de wereld), of null. */
+  tutorialDoel: { x: number; y: number } | null = null;
+  /** Staat de melding van de tutorial in beeld (zegt de HUD)? Zo niet, dan loopt de tijd van een stap niet door. */
+  tutorialZichtbaar = true;
+  private tutKlok = 0;
+  private tutTel = nieuweTutTel();
+  private readonly tutVorige = { x: 0, y: 0 };
   /** Hoe lang het laatste bewaren duurde (ms), voor de metingen. */
   bewaarTijd = 0;
 
@@ -708,6 +727,7 @@ export class SpelScene extends Phaser.Scene {
     this.wachtOpKeuze = heeftOpslag();
     this.magBewaren = !this.wachtOpKeuze;
     this.beginNacht(1, true);
+    this.beginTutorial();
     // Bewaren als de app naar de achtergrond gaat of de pagina dicht gaat (sinds 0.25.0).
     const opDeAchtergrond = () => {
       if (document.visibilityState === 'hidden') this.bewaarNu();
@@ -776,6 +796,7 @@ export class SpelScene extends Phaser.Scene {
     this.werkLappenBij();
     this.werkRekruterenBij(dt);
     this.werkOverlevendenBij(dt);
+    this.werkTutorialBij(echt);
     // De poort gaat open voor de held en overlevenden die erdoor willen (sinds 0.26.4; zonder held als hij dood is).
     this.poortMensen[0] = this.held.levend ? this.heldLijst : GEEN_MENSEN;
     this.poortMensen[1] = this.overlevenden.lijst;
@@ -933,6 +954,7 @@ export class SpelScene extends Phaser.Scene {
       h.draagt--;
       const voor = v.leven;
       v.voed(houtHerstel);
+      this.tutTel.houtInVuur++;
       this.bouw.vlieg(h, v, () => geluid.speel('houtLeggen', v));
       this.verbruikt(v.x, v.y - 20, { stof: 'hout', aantal: 1, leven: Math.round(v.leven - voor) });
     }
@@ -1453,6 +1475,7 @@ export class SpelScene extends Phaser.Scene {
     // (Sinds 0.21.0 maar één keer: geeft hij hem af aan een houthakkershut, dan vindt hij hem niet opnieuw.)
     if (this.fase !== 'nacht' && this.nacht >= instellingen.held.bijlOpDag && !this.bijlGehad) this.geefBijl();
     this.eersteKeer('looten');
+    this.tutTel.gelooted++;
   }
 
   /** Zitten er lappen in het lichaam van een zombie die nu doodgaat (B5)? Sinds 0.20.0 altijd 1, vanaf nacht 1. */
@@ -1633,6 +1656,7 @@ export class SpelScene extends Phaser.Scene {
         const erin = this.proviand.leg(h.etenMee);
         if (erin > 0) {
           h.etenMee -= erin;
+          this.tutTel.etenGelegd++;
           this.events.emit(ETEN_GELEGD, m.x, m.y, erin);
         }
       }
@@ -2102,8 +2126,186 @@ export class SpelScene extends Phaser.Scene {
     return this.held.levend && this.bouw.afstandTot(b, this.held) <= instellingen.wapenkamer.bereik * 1.5;
   }
 
+  // ---------------------------------------------------------------- tutorial (sinds 0.45.0, K22)
+
+  /** Het spel start: de tutorial begint, tenzij hij op dit toestel al eens helemaal doorlopen of uitgezet is. */
+  private beginTutorial(): void {
+    this.tutTel = nieuweTutTel();
+    this.tutKlok = 0;
+    this.tutorialDoel = null;
+    this.tutorial.start();
+    const keuze = lees(TUTORIAL_SLEUTEL);
+    if (keuze === 'klaar' || keuze === 'uit') this.tutorial.stop();
+  }
+
+  /**
+   * Opnieuw beginnen (game over, of "Nieuw spel"): de tutorial gaat verder waar hij was. Wat je al leerde, komt niet
+   * terug (de tutorial is voor het eerste spel); stond hij uit of is hij klaar, dan blijft hij uit.
+   */
+  private vervolgTutorial(): void {
+    this.tutTel = nieuweTutTel();
+    this.tutKlok = 0;
+    this.tutorialDoel = null;
+    const keuze = lees(TUTORIAL_SLEUTEL);
+    if (keuze === 'klaar' || keuze === 'uit') this.tutorial.stop();
+    else this.tutorial.laad(this.tutorial.bewaar());
+  }
+
+  /**
+   * Pauzebord: de tutorial opnieuw (vanaf het begin; wat je al gedaan hebt, valt vanzelf weg) of uit. Onthouden op dit
+   * toestel (uit = ook bij een nieuw spel uit) en in het opgeslagen spel.
+   */
+  zetTutorial(aan: boolean): void {
+    if (aan) {
+      vergeet(TUTORIAL_SLEUTEL);
+      this.tutorial.start();
+      this.tutKlok = TUTORIAL_TIK;
+    } else {
+      bewaar(TUTORIAL_SLEUTEL, 'uit');
+      this.tutorial.stop();
+    }
+    this.tutorialDoel = null;
+    this.bewaarNu();
+  }
+
+  /** Testmenu: de tutorial vanaf het begin (zoals het pauzebord). */
+  startTutorial(): void {
+    this.zetTutorial(true);
+  }
+
+  /** Testmenu: de stap die er nu staat overslaan (zo zie je alle meldingen snel achter elkaar). */
+  tutorialVolgende(): void {
+    if (!this.tutorial.aan) this.zetTutorial(true);
+    this.tutorial.slaOver();
+    if (this.tutorial.klaar) bewaar(TUTORIAL_SLEUTEL, 'klaar');
+    this.tutKlok = TUTORIAL_TIK;
+  }
+
+  /** De HUD meldt dat het bord "Uitrusting" open is geweest. */
+  tutorialUitrusting(): void {
+    this.tutTel.uitrusting = true;
+  }
+
+  /** Elk beeld: hoe ver de held liep. Een paar keer per seconde: wat er nu is, naar de tutorial, en waar de pijl heen wijst. */
+  private werkTutorialBij(echt: number): void {
+    const h = this.held;
+    // (Een sprong, zoals opstaan bij het vuur, telt niet als lopen.)
+    const stap = Math.hypot(h.x - this.tutVorige.x, h.y - this.tutVorige.y);
+    if (stap < 40) this.tutTel.gelopen += stap;
+    this.tutVorige.x = h.x;
+    this.tutVorige.y = h.y;
+    if (!this.tutorial.aan) {
+      this.tutorialDoel = null;
+      return;
+    }
+    this.tutKlok += echt;
+    if (this.tutKlok < TUTORIAL_TIK) return;
+    const dt = this.tutKlok;
+    this.tutKlok = 0;
+    this.tutorial.werkBij(this.tutorialKijk(), dt, this.tutorialZichtbaar);
+    if (this.tutorial.klaar) bewaar(TUTORIAL_SLEUTEL, 'klaar');
+    this.tutorialDoel = this.zoekTutorialDoel(this.tutorial.nu?.doel ?? 'geen');
+  }
+
+  /** Wat er nu in het spel is, voor de tutorial. */
+  private tutorialKijk(): TutorialKijk {
+    const h = this.held;
+    const ov = this.overlevenden;
+    const t = this.tutTel;
+    let opslag = 'geen' as 'geen' | 'plan' | 'af';
+    let hut = 'geen' as 'geen' | 'plan' | 'af';
+    let hutBijl = false;
+    let tent = this.tenten.lijst.some((x) => !x.eigen);
+    let muur = false;
+    let poort = false;
+    let fakkel = false;
+    for (const b of this.bouw.lijst) {
+      if (b.soort === 'opslag') opslag = b.af || opslag === 'af' ? 'af' : 'plan';
+      else if (b.soort === 'houthakkershut') {
+        hut = b.af || hut === 'af' ? 'af' : 'plan';
+        if (b.af && this.hutBijlen(b).some((x) => x)) hutBijl = true;
+      } else if (b.soort === 'tent') tent = true;
+      else if (b.soort === 'fakkel') fakkel = true;
+      else if (b.soort === 'muur') {
+        if (b.poort) poort = true;
+        else muur = true;
+        if (b.fakkel) fakkel = true;
+      }
+    }
+    let houthakkers = 0;
+    for (const o of ov.lijst) if (o.stand !== 'wacht' && ov.doelGebouw(o)?.soort === 'houthakkershut') houthakkers++;
+    let stammen = 0;
+    for (const x of this.stammen.lijst) if (!x.steen) stammen++;
+    return {
+      fase: this.fase,
+      nacht: this.nacht,
+      avond: this.isAvond,
+      gelopen: t.gelopen,
+      gelooted: t.gelooted,
+      lichamen: this.lichamen.aantal,
+      bijl: h.heeft('bijl'),
+      bijlInHand: h.gekozen === 'bijl',
+      draagtHout: h.draagt > 0,
+      stammen,
+      opslag,
+      houtInVuur: t.houtInVuur,
+      vuurVol: !this.vuur.wilHout,
+      tent,
+      wachtenden: ov.wachtend.length,
+      inKamp: ov.inKamp,
+      hut,
+      hutBijl,
+      houthakkers,
+      etenGelegd: t.etenGelegd,
+      uitrusting: t.uitrusting,
+      muur,
+      poort,
+      fakkel,
+      nachtGebouwd: t.nachtGebouwd,
+    };
+  }
+
+  /** Waar de pijl van de tutorial naar wijst (iets in de wereld; de knoppen zoekt de HUD zelf). */
+  private zoekTutorialDoel(doel: TutorialDoel): { x: number; y: number } | null {
+    const h = this.held;
+    switch (doel) {
+      case 'vuur':
+        return this.vuur;
+      case 'lichaam':
+        return this.lichamen.dichtstbij(h.x, h.y, 4000, (l) => !l.doorzocht) ?? this.lichamen.dichtstbij(h.x, h.y, 4000);
+      case 'boom':
+        return this.bos.boomBij(h.x, h.y, 1400);
+      case 'stam':
+        return this.stammen.dichtstbij(h.x, h.y, 1600, true) ?? this.bos.boomBij(h.x, h.y, 1400);
+      case 'opslag':
+        return this.bouw.lijst.find((b) => b.soort === 'opslag' && !b.af) ?? this.bouw.lijst.find((b) => b.soort === 'opslag') ?? null;
+      case 'hut':
+        return this.bouw.lijst.find((b) => b.soort === 'houthakkershut') ?? null;
+      case 'wachtende': {
+        let beste: { x: number; y: number } | null = null;
+        let afstand = Infinity;
+        for (const o of this.overlevenden.wachtend) {
+          const d = (o.x - h.x) ** 2 + (o.y - h.y) ** 2;
+          if (d < afstand) {
+            afstand = d;
+            beste = o;
+          }
+        }
+        return beste;
+      }
+      case 'proviand':
+        return this.proviand.midden;
+      case 'kist':
+        return this.kist;
+      default:
+        return null;
+    }
+  }
+
   /** Seintje EERSTE_KEER, één keer per soort actie (bijvoorbeeld 'looten' of 'wisselen'). */
   eersteKeer(wat: string): void {
+    // (Bouwen in het donker, voor de tutorial: elke keer, niet alleen de eerste.)
+    if (wat === 'bouwen' && this.fase === 'nacht') this.tutTel.nachtGebouwd = true;
     if (this.gedaan.has(wat)) return;
     this.gedaan.add(wat);
     this.events.emit(EERSTE_KEER, wat);
@@ -2710,6 +2912,7 @@ export class SpelScene extends Phaser.Scene {
     this.held.zetHongerBalk(1);
     this.stopOppakken();
     this.beginNacht(1, true);
+    this.vervolgTutorial();
     this.events.emit(OPNIEUW_BEGONNEN);
   }
 
@@ -2869,6 +3072,7 @@ export class SpelScene extends Phaser.Scene {
       tweedeBijl: this.tweedeBijl,
       lantaarnGehad: this.lantaarnGehad,
       gedaan: [...this.gedaan],
+      tutorial: this.tutorial.bewaar(),
       vuur: this.vuur.leven,
       held: {
         x: Math.round(h.x), y: Math.round(h.y), leven: h.leven, kogels: h.kogels, spullen: [...h.spullen], gekozen: h.gekozen,
@@ -2952,6 +3156,11 @@ export class SpelScene extends Phaser.Scene {
     this.lantaarnGehad = d.lantaarnGehad ?? false;
     this.gedaan.clear();
     for (const g of d.gedaan) this.gedaan.add(g);
+    // De tutorial (sinds 0.45.0): waar hij was. Een ouder spel heeft er geen: dan staat hij uit.
+    this.tutorial.laad(d.tutorial);
+    this.tutTel = nieuweTutTel();
+    this.tutKlok = 0;
+    this.tutorialDoel = null;
     // De held: spullen, voorraad, ervaring, honger en leven.
     const h = this.held;
     h.beginOpnieuw();
