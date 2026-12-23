@@ -10,6 +10,19 @@ export interface Nieuws {
 
 export const nieuws: readonly Nieuws[] = [
   {
+    versie: '0.40.0',
+    nl: [
+      'Nieuw: een knop voor 2x snelheid naast de pauzeknop, en "Laat vallen" om neer te leggen wat je draagt.',
+      'Je mag nu ook \'s nachts bouwen en herstellen. Sta stil om te bouwen; loop weg om weer te vechten.',
+      'Looten gaat sneller (2 seconden).',
+    ],
+    en: [
+      'New: a 2x speed button next to pause, and "Drop" to put down what you carry.',
+      'You can now build and repair at night too. Stand still to build; walk away to fight again.',
+      'Looting is quicker (2 seconds).',
+    ],
+  },
+  {
     versie: '0.39.1',
     nl: ['Bij het alarm pakken mensen zonder wapen een pistool uit de wapenkamer, als daar pistolen en kogels liggen. \'s Ochtends brengen ze het terug.'],
     en: ['When the alarm sounds, people without a weapon grab a pistol from the armory if there are pistols and bullets. They bring it back in the morning.'],

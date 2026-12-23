@@ -233,7 +233,13 @@ export class SpelScene extends Phaser.Scene {
   private lootBukt = false;
   private houtBukt = false;
   /** Hoe snel de tijd gaat (testmenu). */
-  tijdSchaal = 1;
+  tijdSchaal: number = lees('snelheid') === '2' ? 2 : 1;
+  /** De snelheid die de speler koos met de knop naast de pauzeknop (sinds 0.40.0): 1 of 2; onthouden. */
+  snelheid: 1 | 2 = lees('snelheid') === '2' ? 2 : 1;
+  /** Net iets laten vallen (sinds 0.40.0): niet meteen weer oppakken, eerst even weglopen. */
+  private netGevallen: Punt | null = null;
+  /** Hij bouwt of herstelt nu en staat stil (sinds 0.40.0): dan valt hij niet aan. */
+  private repareert = false;
   /** Doen zombies schade (testmenu)? */
   zombieSchade = true;
   private over = false;
@@ -659,7 +665,8 @@ export class SpelScene extends Phaser.Scene {
 
     // De held richt op de dichtstbijzijnde zombie binnen bereik, en schiet of slaat als hij klaar is.
     // Tijdens het looten schiet en slaat hij niet (sinds 0.18.0); looten stopt alleen als hij wegloopt.
-    const { doel, nood } = this.held.levend && !this.over && !this.lootDoel ? this.kiesDoel() : { doel: null, nood: null };
+    // Ook niet als hij stilstaat en bouwt of herstelt (sinds 0.40.0); loopt hij weg, dan vecht hij weer.
+    const { doel, nood } = this.held.levend && !this.over && !this.lootDoel && !this.repareert ? this.kiesDoel() : { doel: null, nood: null };
     // Staat hij stil bij een stam (dichterbij dan een boom)? Dan pakt hij die op in plaats van te hakken.
     this.teOppakken = this.stamOmOpTePakken();
     // Geen zombie om op te slaan? Dan hakt hij misschien een boom om (K7).
@@ -869,7 +876,8 @@ export class SpelScene extends Phaser.Scene {
    */
   private werkHoutBij(dt: number): void {
     const h = this.held;
-    if (!this.magWerken || this.bouwt) {
+    this.repareert = false;
+    if (!this.magBouwen || this.bouwt) {
       this.stopOppakken();
       this.bijOpslag = false;
       this.legKlok = 0;
@@ -886,10 +894,14 @@ export class SpelScene extends Phaser.Scene {
     const stil = besturing.x === 0 && besturing.y === 0;
     // Stammen en blokken steen samen (sinds 0.26.0).
     const kanDragen = h.last < this.ervaring.dragen;
+    // 's Nachts bouwt en herstelt hij alleen als hij stilstaat (sinds 0.40.0): dan valt hij niet aan, en loopt hij
+    // weg, dan stopt het meteen. Overdag legt hij het neer als hij langsloopt (zoals eerst).
+    const magLeggen = this.fase === 'dag' || stil;
 
     // 0. Lappen naar een tent-tekening (B6): de held legt ze er vanzelf bij, één voor één.
-    const tent = h.lappenBijJe > 0 ? this.bouw.nodigBij(h, legBereik, 'lappen') : null;
+    const tent = magLeggen && h.lappenBijJe > 0 ? this.bouw.nodigBij(h, legBereik, 'lappen') : null;
     if (tent) {
+      this.repareert = stil;
       this.stopOppakken();
       if (this.leg(dt, instellingen.lappen.legSeconden)) {
         h.gebruikLap();
@@ -900,8 +912,9 @@ export class SpelScene extends Phaser.Scene {
     }
 
     // 0b. Steen naar een stenen muur (sinds 0.26.0), zoals hout.
-    const steenPlan = h.steen > 0 ? this.bouw.nodigBij(h, legBereik, 'steen') : null;
+    const steenPlan = magLeggen && h.steen > 0 ? this.bouw.nodigBij(h, legBereik, 'steen') : null;
     if (steenPlan) {
+      this.repareert = stil;
       this.stopOppakken();
       if (this.leg(dt, legSeconden)) {
         h.steen--;
@@ -912,8 +925,9 @@ export class SpelScene extends Phaser.Scene {
     }
 
     // 1. Naar een bouwtekening.
-    const plan = h.draagt > 0 ? this.bouw.nodigBij(h, legBereik) : null;
+    const plan = magLeggen && h.draagt > 0 ? this.bouw.nodigBij(h, legBereik) : null;
     if (plan) {
+      this.repareert = stil;
       this.stopOppakken();
       if (this.leg(dt, legSeconden)) {
         h.draagt--;
@@ -924,9 +938,10 @@ export class SpelScene extends Phaser.Scene {
     }
 
     // 1b. Herstellen (stap K11, sinds 0.24.0): staat hij met hout tegen een beschadigd bouwwerk, dan gaat er een stam
-    // in en komt er een stuk leven bij. Alleen overdag (zoals bouwen; werkHoutBij loopt alleen overdag).
-    const kapot = h.draagt > 0 ? this.herstellen.bij(h, legBereik) : null;
+    // in en komt er een stuk leven bij. Sinds 0.40.0 ook 's nachts (als hij stilstaat).
+    const kapot = magLeggen && h.draagt > 0 ? this.herstellen.bij(h, legBereik) : null;
     if (kapot) {
+      this.repareert = stil;
       this.stopOppakken();
       if (this.leg(dt, legSeconden)) {
         h.draagt--;
@@ -999,8 +1014,13 @@ export class SpelScene extends Phaser.Scene {
    */
   private stamOmOpTePakken(): Stam | null {
     const h = this.held;
-    if (!this.magWerken || this.bouwt || besturing.x !== 0 || besturing.y !== 0) return null;
+    if (!this.magBouwen || this.bouwt || besturing.x !== 0 || besturing.y !== 0) return null;
     if (h.last >= this.ervaring.dragen || this.lootDoel) return null;
+    // Net laten vallen: pas weer oppakken als hij even weg is geweest (sinds 0.40.0).
+    if (this.netGevallen) {
+      if ((h.x - this.netGevallen.x) ** 2 + (h.y - this.netGevallen.y) ** 2 < 60 * 60) return null;
+      this.netGevallen = null;
+    }
     const { hakBereik } = instellingen.bos;
     if (this.bos.halfGehakt(h.x, h.y, hakBereik + 4)) return null;
     const stam = this.stammen.dichtstbij(h.x, h.y, instellingen.dragen.oppakBereik);
@@ -1057,10 +1077,10 @@ export class SpelScene extends Phaser.Scene {
 
   /**
    * De bouwstand aan: de camera zoomt uit en kijkt naar het kamp, de bouwgrens is te zien.
-   * Alleen overdag. Geeft false als het niet kan. De dagklok loopt gewoon door.
+   * Sinds 0.40.0 ook 's nachts. Geeft false als het niet kan. De klok loopt gewoon door.
    */
   startBouwen(metGrens = true): boolean {
-    if (!this.magWerken || this.bouwt) return false;
+    if (!this.magBouwen || this.bouwt) return false;
     this.bouwt = true;
     this.zoomVoorBouwen = this.zoom;
     this.zoom = instellingen.bouwen.zoom;
@@ -1924,6 +1944,35 @@ export class SpelScene extends Phaser.Scene {
     return this.fase === 'dag' && this.held.levend && !this.over;
   }
 
+  /** Bouwen, herstellen en hout dragen mag ook 's nachts (sinds 0.40.0); hakken niet (zie magWerken). */
+  get magBouwen(): boolean {
+    return this.held.levend && !this.over;
+  }
+
+  /** De knop naast de pauzeknop (sinds 0.40.0): 1× of 2×. Onthouden op dit toestel en in het opgeslagen spel. */
+  zetSnelheid(keer: 1 | 2): void {
+    this.snelheid = keer;
+    this.tijdSchaal = keer;
+    bewaar('snelheid', String(keer));
+  }
+
+  /**
+   * Laten vallen (sinds 0.40.0): wat de held draagt (stammen en steen) legt hij neer waar hij staat. Later weer op te
+   * pakken zoals elke stam. Geeft false als hij niets draagt.
+   */
+  laatVallen(): boolean {
+    const h = this.held;
+    if (h.last <= 0 || this.over) return false;
+    if (h.draagt > 0) this.stammen.strooi(h.x, h.y, h.draagt);
+    if (h.steen > 0) this.stammen.legSteen(h.x, h.y, h.steen);
+    h.draagt = 0;
+    h.steen = 0;
+    this.netGevallen = { x: h.x, y: h.y };
+    this.stopOppakken();
+    geluid.speel('houtLeggen', h);
+    return true;
+  }
+
   /** Seconden tot de tijd van deze nacht om is (0 als hij om is). */
   get nachtOver(): number {
     return Math.max(0, nachtVan(this.nacht).duurSeconden - this.nachtKlok);
@@ -2518,6 +2567,7 @@ export class SpelScene extends Phaser.Scene {
       munten: this.muntenTotaal,
       schroot: this.schroot || undefined,
       alarmNacht: this.alarmNacht || undefined,
+      snelheid: this.snelheid === 2 ? 2 : undefined,
       nachtplan: this.nachtplan ?? undefined,
       planZaad: this.planZaad,
       verkenDag: this.verkenDag || undefined,
@@ -2586,6 +2636,8 @@ export class SpelScene extends Phaser.Scene {
     this.muntenTotaal = d.munten;
     this.schroot = typeof d.schroot === 'number' ? Math.max(0, d.schroot) : 0;
     this.alarmNacht = typeof d.alarmNacht === 'number' ? d.alarmNacht : 0;
+    // De snelheid (sinds 0.40.0): uit het opgeslagen spel; een ouder spel houdt wat op dit toestel gekozen is.
+    if (d.snelheid === 2 || d.snelheid === 1) this.zetSnelheid(d.snelheid);
     // De nachtplanner (sinds 0.34.0): een spel uit 0.33.x heeft nog geen plan (dan komt er vanzelf een bij de nacht).
     this.nachtplan = isNachtPlan(d.nachtplan) ? d.nachtplan : null;
     if (typeof d.planZaad === 'number' && Number.isFinite(d.planZaad)) this.planZaad = d.planZaad;

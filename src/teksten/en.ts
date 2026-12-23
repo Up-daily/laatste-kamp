@@ -11,6 +11,7 @@ export const teksten: Teksten = {
   nacht: (nummer: number) => `NIGHT ${nummer}`,
   dag: (nummer: number) => `DAY ${nummer}`,
   startNacht: 'Start the night',
+  laatVallen: 'Drop',
   pauze: 'Paused',
   verder: 'Resume',
   geluidAan: 'Sound: on',

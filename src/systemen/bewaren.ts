@@ -159,6 +159,8 @@ export interface Opgeslagen {
   /** Sinds 0.32.0: schroot (buit, voor de omroepmast) en de nacht waarin het alarm al ging (ontbreken in oudere spellen). */
   schroot?: number;
   alarmNacht?: number;
+  /** Sinds 0.40.0: de snelheid (2 = twee keer zo snel; ontbreekt bij 1×). */
+  snelheid?: number;
   /** Sinds 0.34.0: het plan van de nachtplanner voor de komende (of deze) nacht, en het zaadje van zijn toeval. */
   nachtplan?: NachtPlan;
   planZaad?: number;

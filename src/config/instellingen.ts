@@ -355,7 +355,7 @@ export const instellingen = {
     maxNaam: 14, //        zo lang mag de naam van een overlevende zijn (sinds 0.23.0)
     draagStammen: 2, //     zoveel stammen draagt een houthakker of bouwer tegelijk (zoals de held aan het begin)
     legSeconden: 0.4, //    zo lang duurt één stam (of lap) neerleggen
-    lootSeconden: 3, //     zo lang doorzoekt een looter een lichaam (zoals de held)
+    lootSeconden: 2, //     zo lang doorzoekt een looter een lichaam (zoals de held; sinds 0.40.0 2, was 3)
     looterLichamen: 2, //   sinds 0.38.0: de buit van zoveel lichamen draagt een looter tegelijk voor hij afgeeft (was 1)
     zoekAfstand: 1400, //   een looter zoekt lichamen binnen deze afstand van de verzamelpost
     bereik: 34, //          zo dicht moet een werker bij iets staan om het te pakken of neer te leggen
@@ -515,7 +515,7 @@ export const instellingen = {
   },
 
   looten: {
-    seconden: 3, //                 zo lang duurt doorzoeken (het balkje loopt vol); later te verbeteren
+    seconden: 2, //                 zo lang duurt doorzoeken (het balkje loopt vol); sinds 0.40.0 2 (was 3)
     bereik: 34, //                  zo dicht moet de held bij het lichaam staan (midden tot midden)
     /**
      * Kogels in een lichaam: gemiddeld evenveel als je nodig had om zo'n zombie neer te schieten
