@@ -10,6 +10,7 @@ import type { BewaardLichaam } from './bewaren';
 import { zeldzaamheden, type Zeldzaamheid } from '../config/wapens';
 import { VOORWERP_NAMEN, type Voorwerp } from './voorwerpen';
 import { leesVoorwerp } from './uitrusting';
+import { bundelPlaatje } from '../uiterlijk/vormen';
 
 /** Een zeldzaamheid uit een opgeslagen spel (onbekend of ontbrekend: gewoon). */
 export function leesZeld(s: unknown): Zeldzaamheid {
@@ -41,7 +42,17 @@ export interface Lichaam {
   extra: Voorwerp[];
   /** Al doorzocht (munten en voorwerpen zijn eruit; er zitten alleen nog kogels in, want de held was vol). */
   doorzocht: boolean;
-  beeld: Phaser.GameObjects.Container;
+  /**
+   * Sinds 0.42.0 (deel C): schroot dat er nog in zit (de eerste keer doorzoeken bepaalt hoeveel; wat niet in de
+   * draagruimte past, blijft liggen).
+   */
+  schroot: number;
+  /**
+   * Sinds 0.42.0: een bundeltje dat iemand heeft neergelegd (laten vallen, of de held viel neer), geen lichaam. Het
+   * blijft liggen tot iemand het oppakt (het telt niet mee voor het hoogste aantal lichamen).
+   */
+  bundel: boolean;
+  beeld: Phaser.GameObjects.Container | Phaser.GameObjects.Image;
 }
 
 export class Lichamen {
@@ -76,12 +87,18 @@ export class Lichamen {
 
   /** Een zombie valt dood neer op (x, y); hij viel in richting `hoek`. */
   leg(x: number, y: number, hoek: number, soort: ZombieNaam, kogels: number, eten = 0, lappen = 0): Lichaam {
-    if (this.lijst.length >= instellingen.zombies.maxLichamen) this.weg(this.lijst[0]);
+    // (Een neergelegd bundeltje telt niet mee en verdwijnt zo nooit.)
+    if (this.lijst.length >= instellingen.zombies.maxLichamen) {
+      const oudste = this.lijst.find((l) => !l.bundel);
+      if (oudste) this.weg(oudste);
+    }
     const hergebruik = this.vrij.findIndex((l) => l.soort === soort);
     let lichaam = hergebruik >= 0 ? this.vrij.splice(hergebruik, 1)[0] : undefined;
     if (!lichaam) {
-      lichaam = { x, y, soort, kogels, eten, lappen, bijl: false, pistool: false, bijlZeld: 'gewoon', pistoolZeld: 'gewoon', lantaarn: null, radio: false, extra: [], doorzocht: false, beeld: uiterlijk.lichaam(this.scene, zombieSoorten[soort].kleur).setDepth(this.diepte) };
+      lichaam = { x, y, soort, kogels, eten, lappen, bijl: false, pistool: false, bijlZeld: 'gewoon', pistoolZeld: 'gewoon', lantaarn: null, radio: false, extra: [], doorzocht: false, schroot: 0, bundel: false, beeld: uiterlijk.lichaam(this.scene, zombieSoorten[soort].kleur).setDepth(this.diepte) };
     }
+    lichaam.schroot = 0;
+    lichaam.bundel = false;
     lichaam.x = x;
     lichaam.y = y;
     lichaam.kogels = kogels;
@@ -111,26 +128,53 @@ export class Lichamen {
     return lichaam;
   }
 
+  /**
+   * Een bundeltje neerleggen (sinds 0.42.0): eten, lappen, schroot (en eventueel kogels) waar iemand het liet vallen.
+   * Het is al "doorzocht" (er komen geen munten of voorwerpen bij). Oppakken gaat zoals looten, maar sneller.
+   */
+  legBundel(x: number, y: number, inhoud: { eten?: number; lappen?: number; schroot?: number; kogels?: number }): Lichaam {
+    const beeld = this.scene.add.image(x, y, bundelPlaatje(this.scene)).setScale(0.34).setDepth(this.diepte).setRotation(Math.random() * 0.6 - 0.3);
+    const l: Lichaam = { x, y, soort: 'loper', kogels: inhoud.kogels ?? 0, eten: inhoud.eten ?? 0, lappen: inhoud.lappen ?? 0, bijl: false, pistool: false, bijlZeld: 'gewoon', pistoolZeld: 'gewoon', lantaarn: null, radio: false, extra: [], doorzocht: true, schroot: inhoud.schroot ?? 0, bundel: true, beeld };
+    this.lijst.push(l);
+    return l;
+  }
+
+  /** Is er niets meer in te vinden (dan verdwijnt het)? */
+  static leeg(l: Lichaam): boolean {
+    return l.doorzocht && l.kogels <= 0 && l.eten <= 0 && l.lappen <= 0 && l.schroot <= 0;
+  }
+
   /** Eén lichaam weghalen (na het looten). */
   weg(lichaam: Lichaam): void {
     const plek = this.lijst.indexOf(lichaam);
     if (plek < 0) return;
     this.lijst.splice(plek, 1);
     this.scene.tweens.killTweensOf(lichaam.beeld);
+    // (Een bundeltje wordt niet hergebruikt: weg ermee.)
+    if (lichaam.bundel) {
+      lichaam.beeld.destroy();
+      return;
+    }
     lichaam.beeld.setVisible(false);
     this.vrij.push(lichaam);
   }
 
-  /** Opslaan (sinds 0.25.0): de lichamen die er nog liggen (overdag, om te looten). */
-  bewaar(): BewaardLichaam[] {
-    return this.lijst.map((l) => ({ x: Math.round(l.x), y: Math.round(l.y), soort: l.soort, kogels: l.kogels, eten: l.eten, lappen: l.lappen, bijl: l.bijl, pistool: l.pistool, doorzocht: l.doorzocht, bijlZeld: l.bijlZeld, pistoolZeld: l.pistoolZeld, lantaarn: l.lantaarn, radio: l.radio || undefined, extra: l.extra.length > 0 ? l.extra.map((v) => ({ naam: v.naam, zeld: v.zeld })) : undefined }));
+  /** Opslaan (sinds 0.25.0): de lichamen die er nog liggen (overdag, om te looten); 's nachts alleen de bundeltjes. */
+  bewaar(alleenBundels = false): BewaardLichaam[] {
+    return this.lijst.filter((l) => !alleenBundels || l.bundel).map((l) => ({ x: Math.round(l.x), y: Math.round(l.y), soort: l.soort, kogels: l.kogels, eten: l.eten, lappen: l.lappen, bijl: l.bijl, pistool: l.pistool, doorzocht: l.doorzocht, bijlZeld: l.bijlZeld, pistoolZeld: l.pistoolZeld, lantaarn: l.lantaarn, radio: l.radio || undefined, schroot: l.schroot || undefined, bundel: l.bundel || undefined, extra: l.extra.length > 0 ? l.extra.map((v) => ({ naam: v.naam, zeld: v.zeld })) : undefined }));
   }
 
-  /** Een opgeslagen spel: de lichamen weer neerleggen, met wat erin zat. */
-  laad(lijst: readonly BewaardLichaam[]): void {
+  /** Een opgeslagen spel: de lichamen weer neerleggen, met wat erin zat (met `alleenBundels`: 's nachts). */
+  laad(lijst: readonly BewaardLichaam[], alleenBundels = false): void {
     this.ruimOp();
     for (const s of lijst) {
       if (!(s.soort in zombieSoorten)) continue;
+      if (alleenBundels && s.bundel !== true) continue;
+      // Een bundeltje (sinds 0.42.0).
+      if (s.bundel === true) {
+        this.legBundel(s.x, s.y, { eten: s.eten, lappen: s.lappen, schroot: typeof s.schroot === 'number' ? s.schroot : 0, kogels: s.kogels });
+        continue;
+      }
       const l = this.leg(s.x, s.y, Math.random() * Math.PI * 2, s.soort as ZombieNaam, s.kogels, s.eten, s.lappen);
       l.bijl = s.bijl;
       l.pistool = s.pistool;
@@ -144,11 +188,12 @@ export class Lichamen {
         if (v) l.extra.push(v);
       }
       l.doorzocht = s.doorzocht;
+      l.schroot = typeof s.schroot === 'number' ? Math.max(0, s.schroot) : 0;
     }
   }
 
-  /** Alle lichamen weg. */
-  ruimOp(): void {
-    while (this.lijst.length > 0) this.weg(this.lijst[this.lijst.length - 1]);
+  /** Alle lichamen weg; met `bundelsBlijven` (het begin van de nacht, sinds 0.42.0) blijven neergelegde bundeltjes. */
+  ruimOp(bundelsBlijven = false): void {
+    for (let i = this.lijst.length - 1; i >= 0; i--) if (!bundelsBlijven || !this.lijst[i].bundel) this.weg(this.lijst[i]);
   }
 }

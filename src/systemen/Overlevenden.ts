@@ -53,6 +53,7 @@ import { nieuweVoortgang, volgVoortgang, stuurRichting, type Voortgang } from '.
 import { palet } from '../stijl/palet';
 import { uiterlijk } from '../uiterlijk/uiterlijk';
 import { icoonTextuur } from '../uiterlijk/iconen';
+import { bundelPlaatje } from '../uiterlijk/vormen';
 import { scherm } from '../scherm';
 import type { Bos } from './Bos';
 import type { Tent, Tenten } from './Tenten';
@@ -226,6 +227,8 @@ export interface Overlevende {
   drager: Phaser.GameObjects.Container | null;
   dragerStammen: number;
   dragerBijl: Phaser.GameObjects.Image | null;
+  /** Sinds 0.42.0: het bundeltje op zijn rug (buit van een looter, lappen van een bouwer). */
+  dragerBundel: Phaser.GameObjects.Image | null;
   vastKlok: number;
   vastBest: number;
   vastDoel: Punt;
@@ -458,7 +461,7 @@ export class Overlevenden {
       leven, max: leven, levenBalk, kogels: kogelsDragen, schietKlok: 0, taak: 'thuis', post: null, route: [], opMuur: false, doelZombie: null,
       buiten: 'zit', wachtDagen: 0, handmatig: false, toren: null, omMuur: null, muurKlok: 0, muurDoel: { x: 0, y: 0 }, geenWeg: false,
       naam: teksten.namen[this.naamTeller++ % teksten.namen.length], werkGebouw: null, gepland: undefined, verkent: null, geplandKant: undefined, bevel: false, geplandBevel: undefined, specialiteit: null, rustVanaf: 0, slaapt: false, bijl: false, pistool: false, radio: false, bijlZeld: 'gewoon', wapen: null, hamer: null, kleding: { rugtas: null, schoenen: null, pantser: null }, inToren: false, alarm: false, gewekt: false, moe: false,
-      werk: null, voor: null, herstel: null, stammen: 0, steen: 0, lappen: 0, buit: null, drager: null, dragerStammen: 0, dragerBijl: null, vastKlok: 0, vastBest: Infinity, vastDoel: { x: 0, y: 0 }, overslaan: new Set(),
+      werk: null, voor: null, herstel: null, stammen: 0, steen: 0, lappen: 0, buit: null, drager: null, dragerStammen: 0, dragerBijl: null, dragerBundel: null, vastKlok: 0, vastBest: Infinity, vastDoel: { x: 0, y: 0 }, overslaan: new Set(),
       voortgang: nieuweVoortgang(x, y), vlucht: null,
     };
   }
@@ -1981,6 +1984,9 @@ export class Overlevenden {
         else if (o.stand === 'thuis') this.taken.stap(o, dt * tempo);
       }
       if (o.stammen !== o.dragerStammen) this.zetRug(o);
+      // Het bundeltje (sinds 0.42.0): alleen als het verandert.
+      const bundel = o.lappen > 0 || (!!o.buit && o.buit.eten + o.buit.lappen + o.buit.schroot > 0);
+      if (bundel !== (o.dragerBundel?.visible ?? false)) this.zetBundel(o, bundel);
       if (o.drager) o.drager.setRotation(o.beeld.rotation);
       // Beslissen: een paar keer per seconde, buiten beeld minder vaak.
       o.denk -= dt;
@@ -2386,14 +2392,26 @@ export class Overlevenden {
     const d = this.drager(o);
     const zichtbaar = Math.min(3, o.stammen);
     // (De bijl blijft het laatste kind; de stammen staan ervoor.)
-    let stammen = d.list.filter((x) => x !== o.dragerBijl) as Phaser.GameObjects.Image[];
+    const isStam = (x: Phaser.GameObjects.GameObject) => x !== o.dragerBijl && x !== o.dragerBundel;
+    let stammen = d.list.filter(isStam) as Phaser.GameObjects.Image[];
     while (stammen.length < zichtbaar) {
       const i = stammen.length;
       const stam = uiterlijk.stam(this.scene).setPosition(-8 - i * 4, (i % 2) * 2 - 1).setRotation(Math.PI / 2 + (i % 2 ? 0.08 : -0.08));
       d.addAt(stam.setScale(stam.scaleX * 0.85), 0);
-      stammen = d.list.filter((x) => x !== o.dragerBijl) as Phaser.GameObjects.Image[];
+      stammen = d.list.filter(isStam) as Phaser.GameObjects.Image[];
     }
     stammen.forEach((s, i) => s.setVisible(i < zichtbaar));
+    d.setVisible(o.beeld.visible);
+  }
+
+  /** Het bundeltje op zijn rug tonen of verbergen (sinds 0.42.0). */
+  private zetBundel(o: Overlevende, zien: boolean): void {
+    const d = this.drager(o);
+    if (!o.dragerBundel) {
+      o.dragerBundel = this.scene.add.image(-3, 8, bundelPlaatje(this.scene)).setScale(0.27);
+      d.add(o.dragerBundel);
+    }
+    o.dragerBundel.setVisible(zien);
     d.setVisible(o.beeld.visible);
   }
 

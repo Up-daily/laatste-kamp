@@ -354,7 +354,6 @@ export const instellingen = {
     draagStammen: 2, //     zoveel stammen draagt een houthakker of bouwer tegelijk (zoals de held aan het begin)
     legSeconden: 0.4, //    zo lang duurt één stam (of lap) neerleggen
     lootSeconden: 2, //     zo lang doorzoekt een looter een lichaam (zoals de held; sinds 0.40.0 2, was 3)
-    looterLichamen: 2, //   sinds 0.38.0: de buit van zoveel lichamen draagt een looter tegelijk voor hij afgeeft (was 1)
     zoekAfstand: 1400, //   een looter zoekt lichamen binnen deze afstand van de verzamelpost
     bereik: 34, //          zo dicht moet een werker bij iets staan om het te pakken of neer te leggen
     vastSeconden: 1.5, //   komt een werker zo lang niet verder, dan is hij er (binnen bijnaAfstand) of slaat hij dit doel over
@@ -496,7 +495,6 @@ export const instellingen = {
     spreiding: 1,
     testKans: 0.3, //      testmenu "lichamen neerleggen": kans op een blikje per lichaam
     dragen: 2, //          zijn eigen voorraad: zoveel blikjes houdt de held op zak om zelf van te eten (sinds 0.15.1)
-    meeDragen: 4, //       en zoveel buit-eten neemt hij daarnaast mee voor de proviand (de rest blijft in het lichaam)
   },
 
   /**
@@ -545,6 +543,17 @@ export const instellingen = {
    * Uitrusting (sinds 0.41.0, deel B): wat de voorwerpen doen, per kleur (wit, groen, blauw, paars, oranje), en hoeveel
    * er in de kist en een wapenkamer past. Vol bestaat niet meer: past het nergens, dan gaat het toch in de kist.
    */
+  /**
+   * Draagruimte (sinds 0.42.0, deel C): één gedeelde ruimte in plekken. Zoveel van iets past op één plek. Munten en
+   * kogels tellen niet mee, en ook niet de eigen blikjes van de held (zijn noodvoorraad op zak, eten.dragen). De held
+   * heeft ervaring.dragen plekken (2, plus een per niveau), een looter `looter`; een rugtas geeft er meer
+   * (uitrusting.rugtas).
+   */
+  draagruimte: {
+    perPlek: { stam: 1, steen: 1, eten: 2, lappen: 5, schroot: 3 },
+    looter: 4,
+    bundelOppakSeconden: 1, // een neergelegd bundeltje (eten, lappen, schroot) is sneller opgepakt dan een lichaam
+  },
   uitrusting: {
     schoenen: [1.05, 1.08, 1.11, 1.15, 1.2] as const, // hardloopschoenen: zoveel keer zo snel lopen
     pantser: [10, 15, 20, 30, 40] as const, //         bodyarmor: zoveel extra leven

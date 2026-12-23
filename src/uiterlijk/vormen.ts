@@ -925,6 +925,28 @@ export function kistPlaatje(scene: Phaser.Scene): string {
   return sleutel;
 }
 
+/**
+ * Een bundeltje (sinds 0.42.0, deel C): een dichtgeknoopte zak van grauw linnen voor eten, lappen en schroot. Op de rug
+ * van wie het draagt, of op de grond waar het neergelegd is. Gemaakt op 4x, getoond op ongeveer 0,3.
+ */
+export function bundelPlaatje(scene: Phaser.Scene): string {
+  const sleutel = 'bundel';
+  if (scene.textures.exists(sleutel)) return sleutel;
+  const f = 4;
+  const g = scene.make.graphics({}, false);
+  g.fillStyle(palet.nachtzwart.getal, 0.35).fillEllipse(13 * f, 15 * f, 20 * f, 13 * f);
+  g.fillStyle(palet.oudPapier.getal, 1).fillEllipse(11 * f, 13 * f, 19 * f, 14 * f);
+  g.fillStyle(palet.aarde.getal, 0.45).fillEllipse(13 * f, 15 * f, 11 * f, 7 * f);
+  // De knoop en de punten van de doek.
+  g.fillStyle(palet.oudPapier.getal, 1).fillTriangle(8 * f, 5 * f, 14 * f, 5 * f, 11 * f, 8 * f);
+  g.fillStyle(palet.hout.getal, 1).fillCircle(11 * f, 6.5 * f, 2 * f);
+  g.lineStyle(1.2 * f, palet.nachtzwart.getal, 1).strokeEllipse(11 * f, 13 * f, 19 * f, 14 * f);
+  g.lineStyle(0.8 * f, palet.nachtzwart.getal, 0.6).lineBetween(6 * f, 12 * f, 10 * f, 17 * f).lineBetween(13 * f, 10 * f, 16 * f, 16 * f);
+  g.generateTexture(sleutel, 24 * f, 22 * f);
+  g.destroy();
+  return sleutel;
+}
+
 /** Voorwerpen met een plaatje van de eigenaar (de rest wordt getekend). Hardloopschoenen: de laarzen. */
 const FOTO: Partial<Record<Voorwerp, IcoonNaam>> = { mes: 'mes', bijl: 'hakbijl', lantaarn: 'lantaarn', radio: 'radio', hamer: 'hamer', schep: 'schep', schoenen: 'laarzen' };
 

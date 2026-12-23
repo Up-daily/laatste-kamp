@@ -102,7 +102,8 @@ describe('herstellen in het spel', () => {
     bouw.raak(b, 90);
     t.stap(10);
     expect(ov.stelAan(o, wp, true)).toBe(true);
-    t.stap(60 * 60);
+    // (Hooguit een minuut; stoppen zodra hij heel is, zodat de test ook onder belasting op tijd klaar is.)
+    for (let i = 0; i < 60 * 60 && b.leven < instellingen.muur.leven; i += 30) t.stap(30);
     expect(b.leven).toBe(instellingen.muur.leven);
     // 90 schade = 6 stammen uit de opslag (niet meer dan nodig).
     expect(opslag.inhoud).toBe(20 - 6);

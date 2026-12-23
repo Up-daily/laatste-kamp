@@ -10,6 +10,19 @@ export interface Nieuws {
 
 export const nieuws: readonly Nieuws[] = [
   {
+    versie: '0.42.0',
+    nl: [
+      'Nieuw: draagruimte. Je hebt 2 plekken (een rugtas geeft er meer): een stam, een steen, 2 blikjes, 5 lappen of 3 schroot per plek.',
+      'Wat niet past, blijft in het lichaam liggen. Loop langs de opslag of de proviand en je legt het vanzelf neer.',
+      '"Laat vallen" werkt nu voor alles. Een looter neemt mee tot zijn 4 plekken vol zijn.',
+    ],
+    en: [
+      'New: carrying space. You have 2 slots (a backpack adds more): one log, one stone, 2 cans, 5 rags or 3 scrap per slot.',
+      'What does not fit stays in the body. Walk past the storage or the provisions and you drop it off automatically.',
+      '"Drop" now works for everything. A looter carries until all 4 slots are full.',
+    ],
+  },
+  {
     versie: '0.41.0',
     nl: [
       'Nieuw: vaste vakjes voor je uitrusting. Tik op de held of op de kist bij je tent om te wisselen.',

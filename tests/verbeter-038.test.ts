@@ -176,7 +176,7 @@ describe('looter', () => {
   test('neemt alles uit een lichaam mee en doorzoekt eerst een tweede lichaam voor hij afgeeft', async () => {
     const { t, s, ov, mensen } = await kamp();
     const post = bouwMeteen(t, 'verzamelpost', 300);
-    expect(instellingen.taken.looterLichamen).toBe(2);
+    expect(instellingen.draagruimte.looter).toBe(4);
     const o = mensen[0];
     expect(ov.stelAan(o, post)).toBe(true);
     // (Op open grond tussen het vuur en de post.)

@@ -16,12 +16,14 @@
 import { instellingen } from '../config/instellingen';
 import { verzameling } from './verzameling';
 import { trede, wapenVan, type Voorwerp, type VoorwerpNaam } from './voorwerpen';
-import { haalVoorwerpen, heeftVoorwerp, slechtste, type VoorraadPlek } from './uitrusting';
+import { haalVoorwerpen, heeftVoorwerp, rugtasPlekken, slechtste, type VoorraadPlek } from './uitrusting';
+import { isVol, pastErbij, type Last } from './draagruimte';
+import { Lichamen } from './Lichamen';
 import type { Boom, Bos } from './Bos';
 import type { Stam, Stammen } from './Stammen';
 import { stofVan, type Bouwwerk, type Bouwwerken } from './Bouwwerken';
 import { maatVan } from './gebouwMaat';
-import type { Lichaam, Lichamen } from './Lichamen';
+import type { Lichaam } from './Lichamen';
 import type { Proviand } from './Proviand';
 import type { HerstelDoel, Herstellen } from './Herstellen';
 import type { Overlevende } from './Overlevenden';
@@ -47,6 +49,7 @@ export type WerkStap =
   | { soort: 'looten'; lichaam: Lichaam; klok: number }
   | { soort: 'afgeven'; naar: 'proviand' | 'post'; klok: number }
   | { soort: 'afgeven'; naar: 'wapenkamer'; wk: Bouwwerk; klok: number }
+  | { soort: 'afgeven'; naar: 'opslag'; opslag: Bouwwerk; klok: number }
   | { soort: 'wachten' };
 
 /** Wat een looter van een lichaam meeneemt. */
@@ -61,7 +64,7 @@ export interface Buit {
   radios: number;
   /** Sinds 0.32.0: schroot (naar de teller, zoals munten). */
   schroot: number;
-  /** Sinds 0.38.0: uit zoveel lichamen heeft hij deze ronde buit (hij doorzoekt er `taken.looterLichamen` voor hij afgeeft). */
+  /** Sinds 0.38.0: uit zoveel lichamen heeft hij deze ronde buit (sinds 0.42.0 tot zijn draagruimte vol is). */
   lichamen?: number;
 }
 
@@ -224,6 +227,7 @@ export class Taken {
       case 'wegbrengen':
         return !s.naar || this.w.bouw.lijst.includes(s.naar);
       case 'afgeven':
+        if (s.naar === 'opslag') return this.w.bouw.lijst.includes(s.opslag);
         return s.naar !== 'wapenkamer' || this.w.bouw.lijst.includes(s.wk);
       default:
         return true;
@@ -636,9 +640,9 @@ export class Taken {
   private kiesLooter(o: Overlevende, post: Bouwwerk): WerkStap | null {
     const b = o.buit;
     if (b) {
-      // Sinds 0.38.0: eerst nog een lichaam doorzoeken als hij nog plek heeft (hij draagt de buit van
-      // `taken.looterLichamen` lichamen tegelijk, alles in één keer).
-      if ((b.lichamen ?? Infinity) < instellingen.taken.looterLichamen) {
+      // Sinds 0.42.0 (deel C): eerst nog een lichaam doorzoeken zolang zijn draagruimte niet vol is (vervangt "twee
+      // lichamen"); dan alles in één keer weg.
+      if (!isVol(this.buitLast(b), this.looterPlekken(o))) {
         const l = this.volgendLichaam(o, post);
         if (l) return { soort: 'looten', lichaam: l, klok: 0 };
       }
@@ -653,7 +657,12 @@ export class Taken {
         if (wk) opties.push({ stap: { soort: 'afgeven', naar: 'wapenkamer', wk, klok: 0 }, x: wk.x, y: wk.y });
         else this.laatVallen(o, 'wapenkamer');
       }
-      if (b.lappen > 0 || b.munten > 0 || b.schroot > 0) opties.push({ stap: { soort: 'afgeven', naar: 'post', klok: 0 }, x: post.x, y: post.y });
+      // Lappen en schroot naar de opslag (sinds 0.42.0; zonder opslag naar de post, het kamp), munten gaan mee.
+      if (b.lappen > 0 || b.munten > 0 || b.schroot > 0) {
+        const opslag = this.w.bouw.dichtsteOpslag(o);
+        if (opslag && !o.overslaan.has(opslag)) opties.push({ stap: { soort: 'afgeven', naar: 'opslag', opslag, klok: 0 }, x: opslag.x, y: opslag.y });
+        else opties.push({ stap: { soort: 'afgeven', naar: 'post', klok: 0 }, x: post.x, y: post.y });
+      }
       let beste: WerkStap | null = null;
       let afstand = Infinity;
       for (const p of opties) {
@@ -683,6 +692,8 @@ export class Taken {
     if (l.eten > 0 && this.proviandVoor(o)) return true;
     // (Voorwerpen neemt hij sinds 0.41.0 altijd mee: ze gaan meteen in de voorraad.)
     if (heeftVoorwerp(l)) return true;
+    // Lappen en schroot die in de kist bleven (sinds 0.42.0: niet alles paste).
+    if (l.lappen > 0 || l.schroot > 0) return true;
     return !!this.wapenkamerVoor(o) && l.kogels > 0;
   }
 
@@ -702,22 +713,27 @@ export class Taken {
         b.munten += n;
         v.munten += n;
       }
-      b.lappen += l.lappen;
-      v.lappen += l.lappen;
-      l.lappen = 0;
-      // Schroot (sinds 0.32.0): zoals munten, de eerste keer.
-      const schroot = schrootBuit(this.w.nacht?.() ?? 0);
-      b.schroot += schroot;
-      v.schroot += schroot;
+      // Schroot (sinds 0.32.0): zoals munten, de eerste keer (sinds 0.42.0 in het lichaam: wat niet past, blijft).
+      l.schroot += schrootBuit(this.w.nacht?.() ?? 0);
       l.doorzocht = true;
     }
+    // Sinds 0.42.0 (deel C): eten, lappen en schroot zoveel als in zijn draagruimte past; de rest blijft liggen.
+    const max = this.looterPlekken(o);
     if (this.proviandVoor(o)) {
       const plek = Math.max(0, this.w.proviand.max - this.w.proviand.eten - b.eten);
-      const eten = Math.min(l.eten, plek);
+      const eten = pastErbij(this.buitLast(b), 'eten', Math.min(l.eten, plek), max);
       b.eten += eten;
       v.eten += eten;
       l.eten -= eten;
     }
+    const lappen = pastErbij(this.buitLast(b), 'lappen', l.lappen, max);
+    b.lappen += lappen;
+    v.lappen += lappen;
+    l.lappen -= lappen;
+    const schroot = pastErbij(this.buitLast(b), 'schroot', l.schroot, max);
+    b.schroot += schroot;
+    v.schroot += schroot;
+    l.schroot -= schroot;
     if (this.wapenkamerVoor(o)) {
       // (Niet meer dan er nog in de wapenkamers past; de rest blijft liggen.)
       const bouw = this.w.bouw;
@@ -735,7 +751,18 @@ export class Taken {
     }
     b.lichamen = (b.lichamen ?? 0) + 1;
     o.buit = b;
-    if (l.kogels <= 0 && l.eten <= 0) this.w.lichamen.weg(l);
+    if (Lichamen.leeg(l)) this.w.lichamen.weg(l);
+
+  }
+
+  /** Wat een looter draagt, voor zijn draagruimte (kogels en munten tellen niet). */
+  private buitLast(b: Buit): Last {
+    return { eten: b.eten, lappen: b.lappen, schroot: b.schroot };
+  }
+
+  /** Zoveel plekken heeft een looter (sinds 0.42.0): draagruimte.looter, plus zijn rugtas. */
+  looterPlekken(o: Overlevende): number {
+    return instellingen.draagruimte.looter + rugtasPlekken(o.kleding.rugtas);
   }
 
   /** De voorraad voorwerpen (de kist en de wapenkamers; zonder SpelScene alleen de wapenkamers). */
@@ -759,7 +786,7 @@ export class Taken {
   }
 
   /** Buit die hij niet kwijt kan (de plek is weg, vol of onbereikbaar): laten vallen, zodat hij verder kan. */
-  private laatVallen(o: Overlevende, wat: 'proviand' | 'wapenkamer' | 'post'): void {
+  private laatVallen(o: Overlevende, wat: 'proviand' | 'wapenkamer' | 'post' | 'opslag'): void {
     const b = o.buit;
     if (!b) return;
     if (wat === 'proviand') {
@@ -778,7 +805,7 @@ export class Taken {
   }
 
   /** De buit afgeven op de plek waar hij nu is. */
-  private geefAf(o: Overlevende, naar: 'proviand' | 'wapenkamer' | 'post'): void {
+  private geefAf(o: Overlevende, naar: 'proviand' | 'wapenkamer' | 'post' | 'opslag'): void {
     const b = o.buit;
     if (!b) return;
     if (naar === 'proviand') {
@@ -869,6 +896,8 @@ export class Taken {
       case 'afgeven':
         if (s.naar === 'proviand') return this.w.proviand.standPlek(nummer);
         if (s.naar === 'wapenkamer') return this.voor(s.wk, nummer);
+        // (De opslag, sinds 0.42.0: zoals een bouwer daar hout haalt.)
+        if (s.naar === 'opslag') return { x: s.opslag.x, y: s.opslag.y };
         return g ? this.voor(g, nummer) : null;
       case 'wachten':
         return g ? this.voor(g, nummer) : null;
