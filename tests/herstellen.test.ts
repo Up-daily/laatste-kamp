@@ -73,7 +73,7 @@ describe('herstellen in het spel', () => {
     expect(b.schadeTint).toBe(0);
   });
 
-  test("'s nachts herstelt de held niet", async () => {
+  test("'s nachts herstelt de held ook, als hij stilstaat (sinds 0.40.0; eerst niet)", async () => {
     const t = await startSpel();
     t.dag(2);
     const b = muurStuk(t);
@@ -83,8 +83,8 @@ describe('herstellen in het spel', () => {
     t.stap(5);
     const held = heldErnaast(t, b, 6);
     t.stap(60 * 4);
-    expect(b.leven).toBe(instellingen.muur.leven - 60);
-    expect(held.draagt).toBe(6);
+    expect(b.leven).toBeGreaterThan(instellingen.muur.leven - 60);
+    expect(held.draagt).toBeLessThan(6);
   });
 
   test('een bouwer herstelt met hout uit de opslag als er geen tekening is', async () => {

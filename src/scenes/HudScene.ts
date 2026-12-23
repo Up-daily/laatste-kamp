@@ -204,6 +204,13 @@ export class HudScene extends Phaser.Scene {
   private meldingHoogte = 54;
   private meldingTekst!: Phaser.GameObjects.Text;
   private dagKnoppen!: Phaser.GameObjects.Container;
+  /** De knoppen onderin die 's nachts weg zijn ("Held" en "Start de nacht"; sinds 0.40.0). */
+  private alleenOverdag: Phaser.GameObjects.Container[] = [];
+  /** "Laat vallen" (sinds 0.40.0): zichtbaar als de held iets draagt. */
+  private valKnop!: Phaser.GameObjects.Container;
+  /** De snelheid, naast de pauzeknop (sinds 0.40.0): 1× of 2×. */
+  private snelKnop!: Phaser.GameObjects.Container;
+  private snelGetoond = 0;
   private pauzeKnop!: Phaser.GameObjects.Container;
   private pauzeLaag!: Phaser.GameObjects.Rectangle;
   private pauzeBord!: Phaser.GameObjects.Container;
@@ -368,6 +375,13 @@ export class HudScene extends Phaser.Scene {
     this.maakBalkTikken();
     // Sinds 0.15.1 het plaatje van de eigenaar (een houten pauzeknop); de tikplek is ruimer dan het plaatje.
     this.pauzeKnop = this.plaatjeKnop('knop-pauze', 42, 52, () => this.pauzeer()).setDepth(40);
+    // Sinds 0.40.0: 2× snelheid naast de pauzeknop, en "Laat vallen" onderin als de held iets draagt.
+    this.snelKnop = this.knop('', 50, 38, 18, () => {
+      this.spel.zetSnelheid(this.spel.snelheid === 2 ? 1 : 2);
+      this.toonSnelheid();
+    }).setDepth(40);
+    this.toonSnelheid();
+    this.valKnop = this.knop(teksten.laatVallen, 104, 44, 16, () => this.spel.laatVallen()).setDepth(40).setVisible(false);
     this.maakVakjes();
 
     this.maakAftelling();
@@ -450,6 +464,8 @@ export class HudScene extends Phaser.Scene {
     this.werkKogelsBij();
     this.voorraden.bijwerken();
     this.werkVakjesBij();
+    this.valKnop.setVisible(this.spel.held.last > 0 && !this.spel.isOver && !this.bouwStand && !this.gepauzeerd);
+    if (this.snelGetoond !== this.spel.snelheid) this.toonSnelheid();
     this.schuifBijRand(delta / 1000);
     this.werkErvaringBij();
     this.werkKlokBij();
@@ -1348,7 +1364,8 @@ export class HudScene extends Phaser.Scene {
     const open = this.ongeplaatst();
     this.sluitBouwen();
     if (open) this.vraagOmTekening(open);
-    this.verberg(this.dagKnoppen);
+    // 's Nachts alleen de knop "Bouwen" (sinds 0.40.0: bouwen en herstellen mag ook 's nachts).
+    this.zetNachtKnoppen(true);
     this.sluitHeldBord();
     // 's Nachts nooit het bordje van de nieuwe versie.
     this.versieBordje.setVisible(false);
@@ -1569,6 +1586,21 @@ export class HudScene extends Phaser.Scene {
     const bouwen = this.knop(teksten.bouwen.knop, 110, 52, 18, () => this.openBouwBord()).setX(-23);
     const start = this.knop(teksten.startNacht, 150, 52, 18, () => this.spel.startNacht()).setX(111);
     this.dagKnoppen = this.add.container(0, 0, [held, bouwen, start]).setDepth(50).setVisible(false);
+    this.alleenOverdag = [held, start];
+  }
+
+  /** De snelheidsknop laat zien wat aan staat: "2x" fel, "1x" gedimd. */
+  private toonSnelheid(): void {
+    const twee = this.spel.snelheid === 2;
+    this.snelGetoond = this.spel.snelheid;
+    (this.snelKnop.list[1] as Phaser.GameObjects.Text).setText(twee ? '2x' : '1x');
+    this.snelKnop.setAlpha(twee ? 1 : 0.6);
+  }
+
+  /** 's Nachts (sinds 0.40.0) staat alleen "Bouwen" onderin; overdag alle drie. */
+  private zetNachtKnoppen(nacht: boolean): void {
+    for (const k of this.alleenOverdag) k.setVisible(!nacht);
+    if (!this.spel.isOver && !this.bouwStand) this.toon(this.dagKnoppen);
   }
 
   private dagBegonnen(nummer: number): void {
@@ -1578,6 +1610,7 @@ export class HudScene extends Phaser.Scene {
       this.zonLaag.setVisible(false);
       this.zonBord.setVisible(false);
     } });
+    for (const k of this.alleenOverdag) k.setVisible(true);
     this.toon(this.dagKnoppen, 600);
     // Een nieuwe dag: na "Later" mag het bordje nu weer.
     this.versieUitgesteld = false;
@@ -2184,7 +2217,8 @@ export class HudScene extends Phaser.Scene {
    * Alleen overdag. Een keuze sluit het bord en zet de bouwstand aan.
    */
   private openBouwBord(): void {
-    if (this.spel.isOver || this.spel.fase !== 'dag' || this.bouwStand) return;
+    // Sinds 0.40.0 ook 's nachts.
+    if (this.spel.isOver || this.bouwStand) return;
     this.sluitBouwBord();
     this.joystick.loslaten();
     this.toonBouwLaag();
@@ -2356,7 +2390,7 @@ export class HudScene extends Phaser.Scene {
     s.label.destroy();
     this.sluitAfbreekBord();
     this.spel.stopBouwen();
-    if (this.spel.fase === 'dag' && !this.spel.isOver) this.toon(this.dagKnoppen);
+    if (!this.spel.isOver) this.toon(this.dagKnoppen);
   }
 
   /** De tekening van een gebouw in de bouwstand die nog niet geplaatst is (die is er altijd tot "Plaats"), of null. */
@@ -3647,6 +3681,7 @@ export class HudScene extends Phaser.Scene {
     this.sluitTestmenu();
     this.sluitHeldBord();
     this.sluitBouwen();
+    this.verberg(this.dagKnoppen);
     this.joystick.loslaten();
     this.overLaag.setVisible(true).setAlpha(0);
     this.tweens.add({ targets: this.overLaag, alpha: 1, duration: 500, delay: 300 });
@@ -3856,8 +3891,9 @@ export class HudScene extends Phaser.Scene {
     const groepen: Record<TestGroep, () => Phaser.GameObjects.Container[]> = {
       tijd: () => [
         wissel(
-          () => (this.spel.tijdSchaal === 1 ? t.tijdSnel(tijdVersnelling) : t.tijdGewoon),
-          () => (this.spel.tijdSchaal = this.spel.tijdSchaal === 1 ? tijdVersnelling : 1),
+          () => (this.spel.tijdSchaal !== tijdVersnelling ? t.tijdSnel(tijdVersnelling) : t.tijdGewoon),
+          // (Terug naar de snelheid van de knop naast de pauzeknop, sinds 0.40.0.)
+          () => (this.spel.tijdSchaal = this.spel.tijdSchaal !== tijdVersnelling ? tijdVersnelling : this.spel.snelheid),
         ),
         enDicht(t.nachtKlaar, () => this.spel.nachtKlaar()),
         ...springNacht.map((nummer) => enDicht(t.springNaarNacht(nummer), () => this.spel.springNaarNacht(nummer))),
@@ -4012,7 +4048,7 @@ export class HudScene extends Phaser.Scene {
     this.testKnop = null;
     this.meter?.destroy();
     this.meter = null;
-    this.spel.tijdSchaal = 1;
+    this.spel.tijdSchaal = this.spel.snelheid;
     this.spel.zombieSchade = true;
     this.spel.bos.groeiKeer = 1;
   }
@@ -4115,6 +4151,7 @@ export class HudScene extends Phaser.Scene {
     this.nachtTekst.setPosition(rand + 4, boven + 11);
     this.klokTekst.setPosition(rand + 4, boven + 29);
     this.pauzeKnop.setPosition(breedte - 12 - 21, boven + BOVEN_REGEL / 2);
+    this.snelKnop.setPosition(breedte - 12 - 42 - 10 - 25, boven + BOVEN_REGEL / 2);
     this.voorraden.schik(boven + BOVEN_REGEL, breedte, rand);
     const balkSchaal = Math.min(1, (breedte - 2 * rand) / BALK_BREEDTE);
     this.balk.beeld.setPosition(breedte / 2, this.voorraden.onder + VUUR_REGEL / 2 + 2).setScale(balkSchaal);
@@ -4153,6 +4190,8 @@ export class HudScene extends Phaser.Scene {
     // De lantaarn links ervan, onderaan gelijk (sinds 0.30.0).
     const lm = instellingen.vakjes.lantaarnMaat;
     this.lantaarnVak.beeld.setPosition(this.vakje.beeld.x - maat / 2 - instellingen.vakjes.tussen - lm / 2, hoogte - veiligOnder - 10 - lm / 2);
+    // "Laat vallen": rechts, boven de rij knoppen onderin (daar zit niets anders).
+    this.valKnop.setPosition(breedte - vanRechts - 52, hoogte - veiligOnder - 92 - 26 - 10 - 22);
     this.plaatsDagVondst();
     this.verzamelBord?.setPosition(breedte / 2, hoogte / 2).setScale(this.verzamelSchaal());
     this.heldLaag?.setSize(breedte, hoogte);

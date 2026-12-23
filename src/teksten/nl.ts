@@ -12,6 +12,8 @@ export const teksten = {
   nacht: (nummer: number) => `NACHT ${nummer}`,
   dag: (nummer: number) => `DAG ${nummer}`,
   startNacht: 'Start de nacht',
+  // Sinds 0.40.0: wat de held draagt neerleggen waar hij staat.
+  laatVallen: 'Laat vallen',
   pauze: 'Pauze',
   verder: 'Verder',
   /** De knop op het pauzebord (sinds 0.13.0). */
