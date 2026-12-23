@@ -10,6 +10,19 @@ export interface Nieuws {
 
 export const nieuws: readonly Nieuws[] = [
   {
+    versie: '0.43.0',
+    nl: [
+      'Herstellen kan alleen nog met een hamer: een betere hamer geeft meer leven per hout (of steen bij een stenen muur). Heb je niets bij je, dan komt het uit de opslag.',
+      'Je ziet nu "-1" met een icoontje als er iets op gaat (bouwen, herstellen, eten) en "+10" met een hartje bij herstellen. Elk gebouw heeft zijn eigen leven.',
+      'Op de werkplaats kies je per bouwer: repareren, bouwen of beide. Op de verzamelpost per looter: zombies, bessen of beide. Er groeien bessenstruiken.',
+    ],
+    en: [
+      'Repairs now need a hammer: a better hammer restores more per wood (or stone for a stone wall). Carrying nothing? It comes from the storage.',
+      'You now see "-1" with an icon when something is used (building, repairing, eating) and "+10" with a heart when repairing. Each building has its own health.',
+      'At the workshop, choose per builder: repair, build or both. At the gathering post, per looter: zombies, berries or both. Berry bushes grow on the map.',
+    ],
+  },
+  {
     versie: '0.42.0',
     nl: [
       'Nieuw: draagruimte. Je hebt 2 plekken (een rugtas geeft er meer): een stam, een steen, 2 blikjes, 5 lappen of 3 schroot per plek.',

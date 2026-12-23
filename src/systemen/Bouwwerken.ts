@@ -40,6 +40,8 @@ import type { Bos } from './Bos';
 import type { Kamp, VerschijnVerbod } from './Kamp';
 import { VOORWERP_NAMEN, type Voorwerp, type VoorwerpNaam } from './voorwerpen';
 import { leesVoorwerp, tel, zetAantal } from './uitrusting';
+import { levenVan } from './herstel';
+import { VERBRUIK, type Verbruik } from './verbruik';
 import { type VastDeel, duwUitDeel } from './vastVlak';
 import { type Gedraaid, wereld, lokaal, omhulsel, midden, totGedraaid, totIngang, lijnLokaal, eigenVlak, raken, hoeken, vastDeelVan, afstandTussen, lijnTotRechthoek } from './draai';
 import { isHuis, isTaak, type HuisSoort, type TaakSoort } from './taaksoort';
@@ -512,6 +514,7 @@ export class Bouwwerken implements VerschijnVerbod {
       if (o.steen === 0) b.vanB = Math.hypot(van.x - b.bx, van.y - b.by) < Math.hypot(van.x - b.ax, van.y - b.ay);
       o.steen = Math.min(o.nodig, o.steen + 1);
       const doel = totLijn(van.x, van.y, b.ax, b.ay, b.bx, b.by);
+      this.verbruikt(doel, { stof: 'steen', aantal: 1 });
       this.vlieg(van, doel, () => {
         if (!this.lijst.includes(b) || b.ombouw !== o) return;
         geluid.speel('houtLeggen', doel);
@@ -523,6 +526,7 @@ export class Bouwwerken implements VerschijnVerbod {
     if (b.soort === 'muur' && b.hout === 0 && !(b.steen ?? 0)) b.vanB = Math.hypot(van.x - b.bx, van.y - b.by) < Math.hypot(van.x - b.ax, van.y - b.ay);
     b.steen = Math.min(b.steenNodig ?? 0, (b.steen ?? 0) + 1);
     const doel = totLijn(van.x, van.y, b.ax, b.ay, b.bx, b.by);
+    this.verbruikt(doel, { stof: 'steen', aantal: 1 });
     this.vlieg(van, doel, () => {
       if (!this.lijst.includes(b)) return;
       geluid.speel('houtLeggen', doel);
@@ -1410,7 +1414,8 @@ export class Bouwwerken implements VerschijnVerbod {
   plaatsOpslag(gx: number, gy: number, hoek = 0, soort: 'opslag' | HuisSoort = 'opslag'): Bouwwerk | null {
     if (!this.kanGebouw(soort, gx, gy, hoek)) return null;
     const hout = soort === 'wapenkamer' ? instellingen.wapenkamer.hout : isTaak(soort) ? instellingen.taken.kosten[soort].hout : instellingen.opslag.hout;
-    const b = this.maak(soort, this.gebouwDraai(soort, gx, gy, hoek), hout, 1);
+    // (Leven sinds 0.43.0 uit gebouwLeven; was 1.)
+    const b = this.maak(soort, this.gebouwDraai(soort, gx, gy, hoek), hout, levenVan({ soort }));
     this.maakBordje(b);
     this.misschienMeteenAf(b);
     return b;
@@ -1532,6 +1537,13 @@ export class Bouwwerken implements VerschijnVerbod {
         this.toonPoort(b);
       }
       if (soort === 'opslag' || soort === 'wapenkamer' || isTaak(soort)) this.maakBordje(b);
+      // Sinds 0.43.0 (deel D) heeft elk bouwwerk het leven uit gebouwLeven: in een ouder spel naar verhouding (wat heel
+      // was, blijft heel).
+      const max = levenVan(b);
+      if (b.max !== max) {
+        b.leven = b.af ? Math.max(1, Math.min(max, Math.round((b.leven / Math.max(1, b.max)) * max))) : max;
+        b.max = max;
+      }
       this.toonVoortgang(b);
     }
     // Een muurtoren (sinds 0.29.0) staat midden op zijn stuk muur: zo vinden we dat stuk terug.
@@ -1777,7 +1789,7 @@ export class Bouwwerken implements VerschijnVerbod {
   /** Een tent als bouwtekening neerzetten (B6). Geeft hem, of null als het hier niet kan. */
   plaatsTent(gx: number, gy: number, hoek = 0): Bouwwerk | null {
     if (!this.kanGebouw('tent', gx, gy, hoek)) return null;
-    const b = this.maak('tent', this.gebouwDraai('tent', gx, gy, hoek), instellingen.lappen.perTent, 1);
+    const b = this.maak('tent', this.gebouwDraai('tent', gx, gy, hoek), instellingen.lappen.perTent, levenVan({ soort: 'tent' }));
     this.misschienMeteenAf(b);
     return b;
   }
@@ -1804,7 +1816,7 @@ export class Bouwwerken implements VerschijnVerbod {
     if (this.omroepmast || !this.kanGebouw('omroepmast', gx, gy, hoek)) return null;
     const gratis = this.directBouwen;
     if (!gratis && !this.betaalMast()) return null;
-    const b = this.maak('omroepmast', this.gebouwDraai('omroepmast', gx, gy, hoek), instellingen.omroepmast.hout, 1);
+    const b = this.maak('omroepmast', this.gebouwDraai('omroepmast', gx, gy, hoek), instellingen.omroepmast.hout, levenVan({ soort: 'omroepmast' }));
     if (!gratis) {
       b.radios = 1;
       b.schroot = instellingen.omroepmast.schroot;
@@ -1878,7 +1890,7 @@ export class Bouwwerken implements VerschijnVerbod {
   /** Een uitkijktoren als bouwtekening neerzetten: los, overal waar een gebouw mag. Zombies lopen eronder door. */
   plaatsUitkijktoren(gx: number, gy: number, hoek = 0): Bouwwerk | null {
     if (!this.kanGebouw('uitkijktoren', gx, gy, hoek)) return null;
-    const b = this.maak('uitkijktoren', this.gebouwDraai('uitkijktoren', gx, gy, hoek), instellingen.uitkijktoren.hout, 1);
+    const b = this.maak('uitkijktoren', this.gebouwDraai('uitkijktoren', gx, gy, hoek), instellingen.uitkijktoren.hout, levenVan({ soort: 'uitkijktoren' }));
     this.misschienMeteenAf(b);
     return b;
   }
@@ -2029,7 +2041,7 @@ export class Bouwwerken implements VerschijnVerbod {
   plaatsProviandhut(gx: number, gy: number, hoek = 0): Bouwwerk | null {
     // Er is maar één proviand: geen tweede tekening, en niet als de hut er al staat.
     if (this.proviandhutGepland || !this.magProviandhut() || !this.kanGebouw('proviand', gx, gy, hoek)) return null;
-    const b = this.maak('proviand', this.gebouwDraai('proviand', gx, gy, hoek), instellingen.proviand.hut.hout, 1);
+    const b = this.maak('proviand', this.gebouwDraai('proviand', gx, gy, hoek), instellingen.proviand.hut.hout, levenVan({ soort: 'proviand' }));
     this.misschienMeteenAf(b);
     return b;
   }
@@ -2128,7 +2140,7 @@ export class Bouwwerken implements VerschijnVerbod {
   ombouwTent(t: { x: number; y: number; draai: Gedraaid; eigen: boolean; hut?: boolean }): Bouwwerk | null {
     // (Niet de eigen tent: die blijft een tent, ook bij game over. En een hut is al een hut.)
     if (t.eigen || t.hut || this.hutOver(t)) return null;
-    const b = this.maak('hut', this.gebouwDraai('hut', t.x / this.vakje, t.y / this.vakje, t.draai.hoek), instellingen.hut.ombouwHout, 1);
+    const b = this.maak('hut', this.gebouwDraai('hut', t.x / this.vakje, t.y / this.vakje, t.draai.hoek), instellingen.hut.ombouwHout, levenVan({ soort: 'hut' }));
     this.overTent(b);
     this.misschienMeteenAf(b);
     return b;
@@ -2149,7 +2161,7 @@ export class Bouwwerken implements VerschijnVerbod {
   /** Een houten hut als bouwtekening neerzetten (sinds 0.33.0), zoals een tent maar van hout. */
   plaatsHut(gx: number, gy: number, hoek = 0): Bouwwerk | null {
     if (!this.kanGebouw('hut', gx, gy, hoek)) return null;
-    const b = this.maak('hut', this.gebouwDraai('hut', gx, gy, hoek), instellingen.hut.hout, 1);
+    const b = this.maak('hut', this.gebouwDraai('hut', gx, gy, hoek), instellingen.hut.hout, levenVan({ soort: 'hut' }));
     this.misschienMeteenAf(b);
     return b;
   }
@@ -2458,6 +2470,7 @@ export class Bouwwerken implements VerschijnVerbod {
     if (b.soort === 'muur' && b.hout === 0) b.vanB = Math.hypot(van.x - b.bx, van.y - b.by) < Math.hypot(van.x - b.ax, van.y - b.ay);
     b.hout = Math.min(b.nodig, b.hout + instellingen.dragen.houtPerStam);
     const doel = b.soort === 'muur' ? totLijn(van.x, van.y, b.ax, b.ay, b.bx, b.by) : { x: b.x, y: b.y };
+    this.verbruikt(doel, { stof: 'hout', aantal: 1 });
     this.vlieg(van, doel, () => {
       if (!this.lijst.includes(b)) return;
       geluid.speel('houtLeggen', doel);
@@ -2505,6 +2518,7 @@ export class Bouwwerken implements VerschijnVerbod {
     if (stofVan(b.soort) !== 'lappen') {
       b.lappen = Math.min(b.lappenNodig, b.lappen + 1);
       const doel = b.soort === 'muur' ? totLijn(van.x, van.y, b.ax, b.ay, b.bx, b.by) : { x: b.x, y: b.y };
+      this.verbruikt(doel, { stof: 'lappen', aantal: 1 });
       const lap = uiterlijk.lap(this.scene).setDepth(22).setPosition(van.x, van.y - 6);
       this.scene.tweens.add({
         targets: lap,
@@ -2524,6 +2538,7 @@ export class Bouwwerken implements VerschijnVerbod {
       return;
     }
     b.hout = Math.min(b.nodig, b.hout + 1);
+    this.verbruikt(b, { stof: 'lappen', aantal: 1 });
     const lap = uiterlijk.lap(this.scene).setDepth(22).setPosition(van.x, van.y - 6);
     this.scene.tweens.add({
       targets: lap,
@@ -2547,6 +2562,45 @@ export class Bouwwerken implements VerschijnVerbod {
         else this.tentAf(b.ax + maatVan('tent').diep / 2, b.y, 0);
       },
     });
+  }
+
+  /** Verbruik zichtbaar (sinds 0.43.0, deel D): het scherm toont "-1" met het icoontje. */
+  verbruikt(p: Punt, v: Verbruik): void {
+    this.scene.events.emit(VERBRUIK, p.x, p.y, v);
+  }
+
+  /** Ligt er hout (of steen) in een opslag (sinds 0.43.0)? */
+  heeftInOpslag(stof: 'hout' | 'steen'): boolean {
+    return stof === 'steen' ? this.steenInOpslag > 0 : this.houtInOpslag >= instellingen.dragen.houtPerStam;
+  }
+
+  /**
+   * Eén stuk hout of steen uit de dichtstbijzijnde opslag halen, zonder dat het vliegt (sinds 0.43.0: de held herstelt
+   * zo als hij zelf niets bij zich heeft). Geeft true als het lukte.
+   */
+  neemUitOpslag(stof: 'hout' | 'steen', bij: Punt): boolean {
+    if (stof === 'steen') {
+      const b = this.opslagMetSteen(bij);
+      if (!b) return false;
+      b.steenVoorraad = (b.steenVoorraad ?? 0) - 1;
+      this.toonVoortgang(b);
+      return true;
+    }
+    const stam = instellingen.dragen.houtPerStam;
+    let beste: Bouwwerk | null = null;
+    let afstand = Infinity;
+    for (const b of this.opslagen) {
+      if (b.inhoud < stam) continue;
+      const d = (b.x - bij.x) ** 2 + (b.y - bij.y) ** 2;
+      if (d < afstand) {
+        afstand = d;
+        beste = b;
+      }
+    }
+    if (!beste) return false;
+    beste.inhoud -= stam;
+    this.toonVoortgang(beste);
+    return true;
   }
 
   /** Eén stam in de opslag leggen. */

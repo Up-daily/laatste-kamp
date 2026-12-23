@@ -25,6 +25,9 @@ import { Bos, type Boom } from '../systemen/Bos';
 import { Kamp } from '../systemen/Kamp';
 import { Stammen } from '../systemen/Stammen';
 import { Rotsen, type Rots } from '../systemen/Rotsen';
+import { Bessen } from '../systemen/Bessen';
+import { VERBRUIK, type Verbruik } from '../systemen/verbruik';
+import { herstelPer } from '../systemen/herstel';
 import { bewaar, lees } from '../systemen/opslag';
 import { wapens, zeldzaamheden, type WapenNaam, type Zeldzaamheid } from '../config/wapens';
 import { RADIO_ZELD, trede, VOORWERP_NAMEN, type Voorwerp } from '../systemen/voorwerpen';
@@ -122,6 +125,8 @@ export const VERKENNER_MELDING = 'verkenner-melding';
 export const BAAS_KOMT = 'baas-komt';
 /** De eerste keer dat een zombiesoort verslagen is (sinds 0.37.0): zijn kaart in de verzameling is vrij (de soort). */
 export const NIEUWE_ZOMBIEKAART = 'nieuwe-zombiekaart';
+/** Sinds 0.43.0: de held wil herstellen, maar heeft geen hamer (x, y). */
+export const HAMER_NODIG = 'hamer-nodig';
 
 /** Een lege groep mensen (voor de poort, als de held dood is). */
 const GEEN_MENSEN: readonly { x: number; y: number }[] = [];
@@ -195,6 +200,8 @@ export class SpelScene extends Phaser.Scene {
   stammen!: Stammen;
   /** Rotsen om steen uit te hakken (sinds 0.26.0). */
   rotsen!: Rotsen;
+  /** De bessenstruiken (sinds 0.43.0, deel D). */
+  bessen!: Bessen;
   private houtsnippers!: Snippers;
   /** Bouwwerken en bouwtekeningen (K9 en K10). */
   bouw!: Bouwwerken;
@@ -352,6 +359,7 @@ export class SpelScene extends Phaser.Scene {
     // Rotsen bij de bergen (sinds 0.26.0, K20): hier hak je steen. Vast voor iedereen.
     this.rotsen = new Rotsen(this, DIEPTE.stammen - 0.1);
     landschap.rotsDuw = (p, straal) => this.rotsen.duwUit(p, straal);
+    this.bessen = new Bessen(this, DIEPTE.stammen - 0.3, this.bos, this.vuur);
     this.vuur.beeld.setDepth(DIEPTE.vuur);
     this.held = new Held(this, this.vuur);
     this.heldLijst = [this.held];
@@ -578,6 +586,7 @@ export class SpelScene extends Phaser.Scene {
       proviand: this.proviand,
       herstellen: this.herstellen,
       vuur: this.vuur,
+      bessen: this.bessen,
       hak: (boom, van) => this.hak(boom, van),
       zwaai: (o) => this.overlevenden.zwaai(o),
       // Lappen (sinds 0.23.0): bouwers halen ze uit de opslag, looters brengen ze daarheen.
@@ -900,10 +909,109 @@ export class SpelScene extends Phaser.Scene {
     if (this.vuurLegKlok >= instellingen.bouwen.legSeconden) {
       this.vuurLegKlok = 0;
       h.draagt--;
+      const voor = v.leven;
       v.voed(houtHerstel);
       this.bouw.vlieg(h, v, () => geluid.speel('houtLeggen', v));
+      this.verbruikt(v.x, v.y - 20, { stof: 'hout', aantal: 1, leven: Math.round(v.leven - voor) });
     }
     return true;
+  }
+
+  /** Zo lang staat de held al te herstellen zonder hout of steen (voor de rode "-0"). */
+  private leegKlok = 0;
+  /** Wanneer de held voor het laatst hoorde dat hij een hamer nodig heeft. */
+  private hamerHint = -Infinity;
+
+  /**
+   * Herstellen door de held (sinds 0.43.0, deel D; zie 1b in werkHoutBij). Geeft true als hij aan het herstellen is
+   * (dan doet hij verder niets met hout).
+   */
+  private werkHerstellenBij(dt: number, magLeggen: boolean, stil: boolean): boolean {
+    const h = this.held;
+    const hs = this.herstellen;
+    const { legBereik, legSeconden } = instellingen.bouwen;
+    if (!magLeggen || !hs.erIsSchade) {
+      this.leegKlok = 0;
+      return false;
+    }
+    const per = herstelPer(h.uit.hamer);
+    if (per <= 0) {
+      // Zonder hamer kan het niet: staat hij stil bij iets beschadigds, dan zegt het spel het af en toe (niet steeds).
+      const nu = this.time.now;
+      if (stil && nu - this.hamerHint > instellingen.herstel.hamerHintSeconden * 1000 && hs.bij(h, legBereik)) {
+        this.hamerHint = nu;
+        this.events.emit(HAMER_NODIG, h.x, h.y);
+      }
+      return false;
+    }
+    // Wat hij draagt: hout voor hout, steen voor steen.
+    const metHout = h.draagt > 0 ? hs.bij(h, legBereik, 'hout', per) : null;
+    const metSteen = !metHout && h.steen > 0 ? hs.bij(h, legBereik, 'steen', per) : null;
+    const kapot = metHout ?? metSteen;
+    if (kapot) {
+      this.leegKlok = 0;
+      this.repareert = stil;
+      this.stopOppakken();
+      if (this.leg(dt, legSeconden)) {
+        if (metHout) h.draagt--;
+        else h.steen--;
+        hs.herstel(kapot, h, per);
+      }
+      return true;
+    }
+    // Uit de opslag (alleen als hij stilstaat).
+    const doel = stil ? hs.bij(h, legBereik, undefined, per) : null;
+    if (!doel) {
+      this.leegKlok = 0;
+      return false;
+    }
+    const stof = hs.stof(doel);
+    this.repareert = true;
+    this.stopOppakken();
+    if (!this.bouw.heeftInOpslag(stof)) {
+      this.leegKlok += dt;
+      if (this.leegKlok >= instellingen.herstel.leegSeconden) {
+        this.leegKlok = 0;
+        const m = hs.midden(doel, h);
+        this.verbruikt(m.x, m.y, { stof, aantal: 0 });
+      }
+      return true;
+    }
+    this.leegKlok = 0;
+    if (this.leg(dt, legSeconden) && this.bouw.neemUitOpslag(stof, h)) hs.herstel(doel, h, per);
+    return true;
+  }
+
+  /** Testmenu (sinds 0.43.0): de hamer van de held wisselen: geen, wit, groen, blauw, paars, oranje, en weer geen. */
+  wisselHamer(): void {
+    const nu = this.held.uit.hamer;
+    const i = nu ? zeldzaamheden.indexOf(nu) : -1;
+    this.held.uit.hamer = i + 1 < zeldzaamheden.length ? zeldzaamheden[i + 1] : null;
+    this.hamerGehad = true;
+    this.bewaarNu();
+  }
+
+  /** Testmenu (sinds 0.43.0): de held naar de dichtstbijzijnde bessenstruik (vol of leeg). */
+  naarStruik(): void {
+    let beste: Punt | null = null;
+    let afstand = Infinity;
+    for (const s of this.bessen.lijst) {
+      const d = Math.hypot(s.x - this.held.x, s.y - this.held.y);
+      if (d < afstand) {
+        afstand = d;
+        beste = s;
+      }
+    }
+    if (!beste) return;
+    const plek = landschap.dichtstbijVrij(beste.x + 30, beste.y) ?? { x: beste.x + 30, y: beste.y };
+    this.held.x = plek.x;
+    this.held.y = plek.y;
+    this.cameras.main.centerOn(plek.x, plek.y);
+  }
+
+  /** Verbruik zichtbaar maken (sinds 0.43.0): "-1" met een icoontje, bij herstellen ook "+10" met een hartje. */
+  verbruikt(x: number, y: number, v: Verbruik): void {
+    this.events.emit(VERBRUIK, x, y, v);
   }
 
   // ---------------------------------------------------------------- hout (K8 en K10)
@@ -980,18 +1088,11 @@ export class SpelScene extends Phaser.Scene {
       return;
     }
 
-    // 1b. Herstellen (stap K11, sinds 0.24.0): staat hij met hout tegen een beschadigd bouwwerk, dan gaat er een stam
-    // in en komt er een stuk leven bij. Sinds 0.40.0 ook 's nachts (als hij stilstaat).
-    const kapot = magLeggen && h.draagt > 0 ? this.herstellen.bij(h, legBereik) : null;
-    if (kapot) {
-      this.repareert = stil;
-      this.stopOppakken();
-      if (this.leg(dt, legSeconden)) {
-        h.draagt--;
-        this.herstellen.herstel(kapot, h);
-      }
-      return;
-    }
+    // 1b. Herstellen (stap K11, sinds 0.24.0; sinds 0.43.0 alleen met een hamer, deel D): staat hij tegen een
+    // beschadigd bouwwerk, dan gaat er een stuk hout in (steen bij een stenen muur) en komt er zoveel leven bij als zijn
+    // hamer geeft. Eerst wat hij draagt (overdag ook als hij doorloopt); draagt hij niets dat past en staat hij stil, dan
+    // uit de opslag. Is daar niets, dan een rode "-0" en er herstelt niets. Sinds 0.40.0 ook 's nachts (stilstaand).
+    if (this.werkHerstellenBij(dt, magLeggen, stil)) return;
 
     // 2. De opslag.
     // (Sinds 0.12.1 kunnen er meer opslagplaatsen zijn: de dichtstbijzijnde telt.)
@@ -1373,6 +1474,7 @@ export class SpelScene extends Phaser.Scene {
     const uit = this.overlevenden.update(dt, this.fase, this.cameras.main.worldView);
     for (const x of uit.gegeten) {
       this.events.emit(GEGETEN, x.x, x.y);
+      this.verbruikt(x.x, x.y + 8, { stof: 'eten', aantal: 1 });
       geluid.speel('eten', x);
     }
     for (const x of uit.dood) this.events.emit(OVERLEVENDE_DOOD, x.x, x.y, false);
@@ -1505,6 +1607,7 @@ export class SpelScene extends Phaser.Scene {
     eet(hb);
     h.zetHongerBalk(1);
     this.events.emit(GEGETEN, plek.x, plek.y);
+    this.verbruikt(plek.x, plek.y + 8, { stof: 'eten', aantal: 1 });
     geluid.speel('eten');
     if (hadHonger) {
       h.zetHonger(false);
@@ -2083,6 +2186,8 @@ export class SpelScene extends Phaser.Scene {
     this.dagKlok = 0;
     this.verschenenVandaag = false;
     this.overlevenden.nieuweDag();
+    // Sinds 0.43.0: wat lang genoeg geleden geplukt is, draagt weer bessen.
+    this.bessen.nieuweDag(this.nacht);
     this.bouw.sluitPoorten();
     if (!this.held.levend) this.held.zetTerug();
     // Wie nog aan het vluchten is, vervaagt.
@@ -2506,6 +2611,7 @@ export class SpelScene extends Phaser.Scene {
     this.bos.herstel();
     this.stammen.ruimOp();
     this.rotsen.ruimOp();
+    this.bessen.allesVol();
     // Alle bouwwerken en bouwtekeningen weg.
     this.stopBouwen();
     this.bouw.ruimOp();
@@ -2697,6 +2803,7 @@ export class SpelScene extends Phaser.Scene {
       aantalBomen: this.bos.bomen.length,
       stammen: this.stammen.bewaar(),
       rotsen: this.rotsen.bewaar(),
+      bessen: this.bessen.bewaar(),
       lichamen: this.lichamen.bewaar(this.fase === 'nacht'),
       tenten: this.tenten.bewaar(),
       proviand: this.proviand.bewaar(),
@@ -2734,6 +2841,7 @@ export class SpelScene extends Phaser.Scene {
     else this.bos.herstel();
     this.stammen.laad(d.stammen);
     this.rotsen.laad(d.rotsen);
+    this.bessen.laad(d.bessen);
     this.vuur.zetLeven(Math.max(1, d.vuur));
     const tenten = this.tenten.laad(d.tenten);
     this.proviand.laad(d.proviand);

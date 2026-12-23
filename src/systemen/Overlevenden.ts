@@ -75,6 +75,7 @@ import type { Zeldzaamheid } from '../config/wapens';
 import { VOORWERP_NAMEN, type Voorwerp } from './voorwerpen';
 import { KLEDING, leesVoorwerp, overlevendeWapen, pantserLeven, schoenenKeer, type Kleding, type VoorraadPlek } from './uitrusting';
 import { hoekVan, isKant, KANTEN, kantVan, type Kant } from './nachtplan';
+import { BOUW_MODI, LOOT_MODI, leesModus, type BouwModus, type LootModus } from './werkModus';
 import { isSpecialiteit, nieuwGespot, standaardBevelen, verdeelBewakers, type Bevelen, type DoelKeuze, type Gespot, type Specialiteit } from './commandeur';
 
 interface Punt {
@@ -208,6 +209,13 @@ export interface Overlevende {
   voor: Bouwwerk | null;
   /** Bouwer (sinds 0.24.0): het beschadigde bouwwerk dat hij gaat herstellen. */
   herstel: HerstelDoel | null;
+  /**
+   * Sinds 0.43.0 (deel D): wat hij doet als bouwer (werkplaats: repareren, bouwen of beide; bij beide repareren eerst) en
+   * als looter (verzamelpost: lichamen van zombies, bessen of beide; bij beide de lichamen eerst). Onthouden, ook als
+   * hij een andere taak krijgt.
+   */
+  bouwModus: BouwModus;
+  lootModus: LootModus;
   /** Wat hij draagt: stammen, lappen, en de buit van een lichaam (looter). */
   stammen: number;
   /** Blokken steen die een bouwer draagt (sinds 0.26.0). */
@@ -461,7 +469,7 @@ export class Overlevenden {
       leven, max: leven, levenBalk, kogels: kogelsDragen, schietKlok: 0, taak: 'thuis', post: null, route: [], opMuur: false, doelZombie: null,
       buiten: 'zit', wachtDagen: 0, handmatig: false, toren: null, omMuur: null, muurKlok: 0, muurDoel: { x: 0, y: 0 }, geenWeg: false,
       naam: teksten.namen[this.naamTeller++ % teksten.namen.length], werkGebouw: null, gepland: undefined, verkent: null, geplandKant: undefined, bevel: false, geplandBevel: undefined, specialiteit: null, rustVanaf: 0, slaapt: false, bijl: false, pistool: false, radio: false, bijlZeld: 'gewoon', wapen: null, hamer: null, kleding: { rugtas: null, schoenen: null, pantser: null }, inToren: false, alarm: false, gewekt: false, moe: false,
-      werk: null, voor: null, herstel: null, stammen: 0, steen: 0, lappen: 0, buit: null, drager: null, dragerStammen: 0, dragerBijl: null, dragerBundel: null, vastKlok: 0, vastBest: Infinity, vastDoel: { x: 0, y: 0 }, overslaan: new Set(),
+      werk: null, voor: null, herstel: null, bouwModus: 'beide', lootModus: 'zombies', stammen: 0, steen: 0, lappen: 0, buit: null, drager: null, dragerStammen: 0, dragerBijl: null, dragerBundel: null, vastKlok: 0, vastBest: Infinity, vastDoel: { x: 0, y: 0 }, overslaan: new Set(),
       voortgang: nieuweVoortgang(x, y), vlucht: null,
     };
   }
@@ -1761,6 +1769,8 @@ export class Overlevenden {
         // Sinds 0.41.0: de kleur van zijn gereedschap en wapen, zijn hamer en zijn kleding.
         uit: { bijl: o.bijlZeld, wapen: o.wapen ? { naam: o.wapen.naam, zeld: o.wapen.zeld } : undefined, hamer: o.hamer ?? undefined, rugtas: o.kleding.rugtas ?? undefined, schoenen: o.kleding.schoenen ?? undefined, pantser: o.kleding.pantser ?? undefined },
         gewekt: o.gewekt || undefined, moe: o.moe || undefined,
+        // Sinds 0.43.0: zijn keuzes als bouwer en als looter.
+        bouwModus: o.bouwModus, lootModus: o.lootModus,
         // Verkenner (sinds 0.35.0): zijn kant, een geplande wissel, en of hij buiten de kaart is.
         verkent: o.verkent ?? undefined, geplandKant: o.geplandKant, buitenKaart: this.isBuiten(o) || undefined,
         // Commandeur (sinds 0.36.0).
@@ -1822,6 +1832,9 @@ export class Overlevenden {
         } else if (o.pistool) o.wapen = { naam: 'pistool', zeld: 'gewoon' };
         o.gewekt = s.gewekt === true;
         o.moe = s.moe === true;
+        // Sinds 0.43.0 (ontbreekt in oudere spellen: bouwer beide, looter zombies, zoals het altijd ging).
+        o.bouwModus = leesModus(s.bouwModus, BOUW_MODI, 'beide');
+        o.lootModus = leesModus(s.lootModus, LOOT_MODI, 'zombies');
         o.stammen = s.stammen;
         o.steen = s.steen ?? 0;
         o.lappen = s.lappen;

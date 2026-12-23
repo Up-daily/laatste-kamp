@@ -114,6 +114,9 @@ export interface BewaardeOverlevende {
   uit?: { bijl?: string; wapen?: { naam: string; zeld: string }; hamer?: string; rugtas?: string; schoenen?: string; pantser?: string };
   /** Gewekt door het alarm van de omroepmast (sinds 0.32.0): de dag erna werkt hij langzamer. */
   gewekt?: boolean;
+  /** Sinds 0.43.0: bouwer repareren / bouwen / beide, looter zombies / bessen / beide. */
+  bouwModus?: string;
+  lootModus?: string;
   moe?: boolean;
   /**
    * Verkenner (sinds 0.35.0; ontbreekt in oudere spellen): de kant die hij verkent (0 noord, 1 oost, 2 zuid, 3 west), een
@@ -226,6 +229,8 @@ export interface Opgeslagen {
   stammen: number[][];
   /** Per rots hoeveel slagen er al op zitten (sinds 0.26.0). */
   rotsen?: number[];
+  /** Per bessenstruik de dag waarop hij geplukt is, -1 als hij vol zit (sinds 0.43.0). */
+  bessen?: number[];
   lichamen: BewaardLichaam[];
   tenten: BewaardeTent[];
   proviand: { soort: 'kist' | 'hut'; cx: number; cy: number; hoek: number; eten: number; leven: number };

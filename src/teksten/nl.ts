@@ -66,6 +66,8 @@ export const teksten = {
   kogelsVol: 'Vol: de rest blijft liggen',
   /** Eten (B3). */
   etenVol: 'Handen vol: de rest blijft liggen',
+  /** Sinds 0.43.0: herstellen kan alleen met een hamer. */
+  hamerNodig: 'Herstellen kan alleen met een hamer',
   etenGelegd: (aantal: number) => `+${aantal} eten in de proviand`,
   gegeten: 'Gegeten',
   nietGegeten: 'Honger: zwak tot je eet',
@@ -276,6 +278,9 @@ export const teksten = {
     vrij: 'vrij',
     weg: 'Weg',
     naSlapen: 'na het slapen',
+    /** Sinds 0.43.0: wat een bouwer doet (werkplaats) en wat een looter zoekt (verzamelpost). */
+    bouwModi: { repareren: 'Repareren', bouwen: 'Bouwen', beide: 'Beide' },
+    lootModi: { zombies: 'Zombies', bessen: 'Bessen', beide: 'Beide' },
     geefBijl: 'Geef je hakbijl',
     loopNaarHut: 'Loop naar de hut',
     geefRadio: 'Geef je radio',
@@ -402,6 +407,10 @@ export const teksten = {
     geefRadio: 'Geef radio',
     geefVoorwerpen: 'Van elk voorwerp één',
     rijkLichaam: 'Lichaam vol buit naast je',
+    hamer: (kleur: string) => `Hamer: ${kleur}`,
+    geenHamer: 'geen',
+    struikenVol: 'Alle struiken vol',
+    naarStruik: 'Naar een struik',
     allesBeschadigen: 'Alles beschadigen',
     opslagWissen: 'Opgeslagen spel wissen',
     naarRivier: 'Spring naar de rivier',

@@ -30,6 +30,10 @@ import type { Overlevende } from './Overlevenden';
 import { wereld, type Gedraaid } from './draai';
 import { baanVan, isHuis, isTaak } from './taaksoort';
 import { schrootBuit } from './omroep';
+import type { Bessen, Struik } from './Bessen';
+import { vol } from './struiken';
+import { herstelPer, minstePer, type HerstelStof } from './herstel';
+import { magBouwen, magHerstellen, zoektBessen, zoektLichamen } from './werkModus';
 
 interface Punt {
   x: number;
@@ -47,6 +51,7 @@ export type WerkStap =
   | { soort: 'bouwen'; plan: Bouwwerk; klok: number }
   | { soort: 'herstellen'; doel: HerstelDoel; klok: number }
   | { soort: 'looten'; lichaam: Lichaam; klok: number }
+  | { soort: 'plukken'; struik: Struik; klok: number }
   | { soort: 'afgeven'; naar: 'proviand' | 'post'; klok: number }
   | { soort: 'afgeven'; naar: 'wapenkamer'; wk: Bouwwerk; klok: number }
   | { soort: 'afgeven'; naar: 'opslag'; opslag: Bouwwerk; klok: number }
@@ -106,6 +111,8 @@ export interface TakenWereld {
   herstellen: Herstellen;
   /** Het kampvuur (voor de volgorde bij herstellen: bij gelijke schade het dichtst bij het vuur eerst). */
   vuur?: Punt;
+  /** De bessenstruiken (sinds 0.43.0): looters met "Bessen" of "Beide" plukken ze. */
+  bessen?: Bessen;
   /** Eén slag met de bijl op een boom (snippers, geluid; valt hij om, dan komen er stammen). */
   hak: (boom: Boom, van: Punt) => void;
   /** Je ziet hem zwaaien met zijn bijl (sinds 0.23.0). */
@@ -173,6 +180,9 @@ export class Taken {
         case 'looten':
           o.overslaan.add(s.lichaam);
           break;
+        case 'plukken':
+          o.overslaan.add(s.struik);
+          break;
         case 'bijlHalen':
         case 'hamerHalen':
         case 'halen':
@@ -214,6 +224,8 @@ export class Taken {
         return this.w.stammen.lijst.includes(s.stam);
       case 'looten':
         return this.w.lichamen.lijst.includes(s.lichaam);
+      case 'plukken':
+        return vol(s.struik);
       case 'bouwen':
         // (Een houten stuk dat van steen wordt, sinds 0.33.0, is al af maar heeft nog steen nodig.)
         return (!s.plan.af || !!s.plan.ombouw) && this.w.bouw.lijst.includes(s.plan);
@@ -333,13 +345,34 @@ export class Taken {
         s.klok += dt;
         if (s.klok < t.legSeconden) return;
         s.klok = 0;
-        if (o.stammen > 0 && this.w.herstellen.nodig(s.doel) > 0) {
-          o.stammen--;
-          this.w.herstellen.herstel(s.doel, o);
+        // Sinds 0.43.0 (deel D): met zijn hamer (zoveel leven per stuk), hout of steen (bij een stenen muur).
+        const hs = this.w.herstellen;
+        const per = herstelPer(o.hamer);
+        const steen = hs.stof(s.doel) === 'steen';
+        if (per > 0 && (steen ? o.steen : o.stammen) > 0 && hs.nodig(s.doel, per) > 0) {
+          if (steen) o.steen--;
+          else o.stammen--;
+          hs.herstel(s.doel, o, per);
         } else {
           this.klaar(o);
         }
         return;
+      }
+      case 'plukken': {
+        // Bessen plukken (sinds 0.43.0): de struik is daarna leeg, de bessen gaan als eten mee (zoveel als past).
+        s.klok += dt;
+        o.beeld.setRotation(Math.atan2(s.struik.y - o.y, s.struik.x - o.x));
+        if (s.klok < instellingen.bessen.plukSeconden) return;
+        const bessen = this.w.bessen;
+        if (bessen) {
+          const b = o.buit ?? legeBuit();
+          const n = bessen.pluk(s.struik, this.w.nacht?.() ?? 0);
+          const mee = pastErbij(this.buitLast(b), 'eten', n, this.looterPlekken(o));
+          b.eten += mee;
+          this.vandaag.eten += mee;
+          if (b.eten > 0) o.buit = b;
+        }
+        return this.klaar(o);
       }
       case 'looten': {
         s.klok += dt;
@@ -470,10 +503,39 @@ export class Taken {
 
   private kiesBouwer(o: Overlevende, wp: Bouwwerk): WerkStap | null {
     const t = instellingen.taken;
-    // Sinds 0.41.0: eerst een hamer halen als er een ligt (de slechtste). Zonder hamer bouwt hij gewoon.
+    // Sinds 0.41.0: eerst een hamer halen als er een ligt (de slechtste). Zonder hamer bouwt hij gewoon (sinds 0.43.0:
+    // herstellen kan alleen met een hamer).
     if (o.hamer === null && o.lappen + o.steen + o.stammen === 0) {
       const plek = this.bakMet(['hamer'], o);
       if (plek) return { soort: 'hamerHalen', van: plek };
+    }
+    // Sinds 0.43.0 (deel D): repareren, bouwen of beide (bij beide gaat repareren voor).
+    const bouwen = magBouwen(o.bouwModus);
+    const herstellen = magHerstellen(o.bouwModus) && o.hamer !== null;
+    // Draagt hij hout of steen en is er iets te herstellen met wat hij draagt: eerst dat.
+    if (herstellen && (o.stammen > 0 || o.steen > 0)) {
+      const stof: HerstelStof = o.stammen > 0 ? 'hout' : 'steen';
+      const hs = this.w.herstellen;
+      const per = herstelPer(o.hamer);
+      const kapot = o.herstel && hs.stof(o.herstel) === stof && hs.nodig(o.herstel, per) > 0 ? o.herstel : this.teHerstellen(o, o, stof);
+      if (kapot) {
+        o.herstel = kapot;
+        return { soort: 'herstellen', doel: kapot, klok: 0 };
+      }
+    }
+    if (!bouwen) {
+      // Alleen repareren: wat hij nog draagt, terug in de opslag; dan iets halen om te herstellen.
+      if (o.lappen > 0) {
+        this.w.geefLappen(o.lappen, o);
+        o.lappen = 0;
+      }
+      if (o.steen > 0) {
+        const over = this.w.bouw.vulSteen(o.steen);
+        if (over > 0) this.w.stammen.legSteen(o.x, o.y, over);
+        o.steen = 0;
+      }
+      if (o.stammen > 0) return { soort: 'wegbrengen', naar: this.opslagMetPlek(o, o), klok: 0 };
+      return herstellen ? this.kiesHerstellen(o, wp) : null;
     }
     if (o.lappen > 0) {
       const plan = o.voor && this.heeftNodig(o.voor, 'lappen') > 0 ? o.voor : this.tekeningDie('lappen', o, o);
@@ -501,13 +563,13 @@ export class Taken {
         o.voor = plan;
         return { soort: 'bouwen', plan, klok: 0 };
       }
-      // Geen tekening meer: herstellen (sinds 0.24.0).
-      const kapot = o.herstel && this.w.herstellen.nodig(o.herstel) > 0 ? o.herstel : this.teHerstellen(o, o);
-      if (kapot) {
-        o.herstel = kapot;
-        return { soort: 'herstellen', doel: kapot, klok: 0 };
-      }
+      // (Herstellen met wat hij draagt ging hierboven al, als hij een hamer heeft.)
       return { soort: 'wegbrengen', naar: this.opslagMetPlek(o, o), klok: 0 };
+    }
+    // Iets te herstellen? Dat gaat voor (sinds 0.43.0, bij "Beide").
+    if (herstellen) {
+      const stap = this.kiesHerstellen(o, wp);
+      if (stap) return stap;
     }
     // Iets halen voor een tekening: eerst lappen (licht), dan hout.
     // (Sinds 0.23.0 liggen de lappen in de opslag: daar haalt hij ze.)
@@ -527,7 +589,7 @@ export class Taken {
       return { soort: 'halen', van: steenOpslag, stof: 'steen', aantal, klok: 0 };
     }
     const houtPlan = this.tekeningDie('hout', wp, o);
-    if (!houtPlan) return this.kiesHerstellen(o, wp);
+    if (!houtPlan) return null;
     const aantal = Math.min(t.draagStammen, this.heeftNodig(houtPlan, 'hout') - this.onderweg(houtPlan, 'hout', o));
     const opslag = this.opslagMetHout(houtPlan, o);
     o.voor = houtPlan;
@@ -538,13 +600,13 @@ export class Taken {
     return null;
   }
 
-  /** Wat andere bouwers al naar dit beschadigde bouwwerk brengen (of gaan halen). */
+  /** Wat andere bouwers al naar dit beschadigde bouwwerk brengen (of gaan halen): stukken hout of steen. */
   private onderwegHerstel(d: HerstelDoel, behalve: Overlevende): number {
     let n = 0;
     for (const m of this.mensen()) {
       if (m === behalve || m.herstel !== d) continue;
-      n += m.stammen;
-      if (m.werk?.soort === 'halen' && m.werk.stof === 'hout') n += m.werk.aantal;
+      n += m.stammen + m.steen;
+      if (m.werk?.soort === 'halen' && m.werk.stof !== 'lappen') n += m.werk.aantal;
     }
     return n;
   }
@@ -554,15 +616,17 @@ export class Taken {
    * beschadigd is (het kleinste deel leven over: het dichtst bij kapot); bij gelijke schade (op een tiende) wat het
    * dichtst bij het vuur staat (of bij hem, zonder vuur).
    */
-  private teHerstellen(o: Overlevende, bij: Punt): HerstelDoel | null {
+  private teHerstellen(o: Overlevende, bij: Punt, stof?: HerstelStof): HerstelDoel | null {
     const hs = this.w.herstellen;
     if (!hs.erIsSchade) return null;
     const midden = this.w.vuur ?? bij;
+    // (Sinds 0.43.0: met zijn hamer, en met `stof` alleen wat met hout of met steen hersteld wordt.)
+    const per = herstelPer(o.hamer) || minstePer();
     let beste: HerstelDoel | null = null;
     let besteDeel = Infinity;
     let besteAfstand = Infinity;
     for (const d of hs.doelen()) {
-      if (o.overslaan.has(d) || hs.nodig(d) - this.onderwegHerstel(d, o) <= 0) continue;
+      if ((stof && hs.stof(d) !== stof) || o.overslaan.has(d) || hs.nodig(d, per) - this.onderwegHerstel(d, o) <= 0) continue;
       const h = hs.heelheid(d);
       const deel = Math.round((h.leven / h.max) * 10);
       const m = hs.midden(d);
@@ -578,12 +642,21 @@ export class Taken {
 
   /** Geen tekening meer af te maken: hout uit de opslag halen voor een beschadigd bouwwerk (sinds 0.24.0). */
   private kiesHerstellen(o: Overlevende, wp: Bouwwerk): WerkStap | null {
+    if (o.hamer === null) return null;
     const kapot = this.teHerstellen(o, wp);
     if (!kapot) return null;
     const hs = this.w.herstellen;
-    const aantal = Math.min(instellingen.taken.draagStammen, hs.nodig(kapot) - this.onderwegHerstel(kapot, o));
+    const aantal = Math.min(instellingen.taken.draagStammen, hs.nodig(kapot, herstelPer(o.hamer)) - this.onderwegHerstel(kapot, o));
+    if (aantal <= 0) return null;
+    // Sinds 0.43.0: een stenen muur herstel je met steen.
+    if (hs.stof(kapot) === 'steen') {
+      const steenOpslag = this.w.bouw.opslagMetSteen(hs.midden(kapot));
+      if (!steenOpslag || o.overslaan.has(steenOpslag)) return null;
+      o.herstel = kapot;
+      return { soort: 'halen', van: steenOpslag, stof: 'steen', aantal, klok: 0 };
+    }
     const opslag = this.opslagMetHout(hs.midden(kapot), o);
-    if (!opslag || aantal <= 0) return null;
+    if (!opslag) return null;
     o.herstel = kapot;
     return { soort: 'halen', van: opslag, stof: 'hout', aantal, klok: 0 };
   }
@@ -639,12 +712,17 @@ export class Taken {
 
   private kiesLooter(o: Overlevende, post: Bouwwerk): WerkStap | null {
     const b = o.buit;
+    // Sinds 0.43.0 (deel D): lichamen van zombies, bessen, of beide (eerst de lichamen).
+    const lichamen = zoektLichamen(o.lootModus);
+    const bessen = zoektBessen(o.lootModus);
     if (b) {
       // Sinds 0.42.0 (deel C): eerst nog een lichaam doorzoeken zolang zijn draagruimte niet vol is (vervangt "twee
       // lichamen"); dan alles in één keer weg.
       if (!isVol(this.buitLast(b), this.looterPlekken(o))) {
-        const l = this.volgendLichaam(o, post);
+        const l = lichamen ? this.volgendLichaam(o, post) : null;
         if (l) return { soort: 'looten', lichaam: l, klok: 0 };
+        const s = bessen ? this.volgendeStruik(o, post) : null;
+        if (s) return { soort: 'plukken', struik: s, klok: 0 };
       }
       // Afgeven: de dichtstbijzijnde plek eerst (proviand, wapenkamer, verzamelpost).
       const opties: { stap: WerkStap; x: number; y: number }[] = [];
@@ -675,8 +753,23 @@ export class Taken {
       if (beste) return beste;
       o.buit = null;
     }
-    const l = this.volgendLichaam(o, post);
-    return l ? { soort: 'looten', lichaam: l, klok: 0 } : null;
+    const l = lichamen ? this.volgendLichaam(o, post) : null;
+    if (l) return { soort: 'looten', lichaam: l, klok: 0 };
+    const s = bessen ? this.volgendeStruik(o, post) : null;
+    return s ? { soort: 'plukken', struik: s, klok: 0 } : null;
+  }
+
+  /**
+   * De dichtstbijzijnde volle bessenstruik bij de post die nog niemand plukt (sinds 0.43.0), als de proviand nog eten
+   * kan hebben en hij nog eten kan dragen; anders null.
+   */
+  private volgendeStruik(o: Overlevende, post: Bouwwerk): Struik | null {
+    const bessen = this.w.bessen;
+    if (!bessen || !this.proviandVoor(o)) return null;
+    if (o.buit && pastErbij(this.buitLast(o.buit), 'eten', 1, this.looterPlekken(o)) <= 0) return null;
+    const bezet = new Set<Struik>();
+    for (const m of this.mensen()) if (m !== o && m.werk?.soort === 'plukken') bezet.add(m.werk.struik);
+    return bessen.bij(post.x, post.y, instellingen.bessen.zoekAfstand, (s) => !bezet.has(s) && !o.overslaan.has(s));
   }
 
   /** Het dichtstbijzijnde lichaam bij de post dat nog niemand doorzoekt en waar iets in zit voor hem. */
@@ -893,6 +986,12 @@ export class Taken {
       }
       case 'looten':
         return s.lichaam;
+      case 'plukken': {
+        // Vlak naast de struik, aan zijn kant.
+        const d = Math.hypot(o.x - s.struik.x, o.y - s.struik.y) || 1;
+        const r = instellingen.bessen.maat + 6;
+        return { x: s.struik.x + ((o.x - s.struik.x) / d) * r, y: s.struik.y + ((o.y - s.struik.y) / d) * r };
+      }
       case 'afgeven':
         if (s.naar === 'proviand') return this.w.proviand.standPlek(nummer);
         if (s.naar === 'wapenkamer') return this.voor(s.wk, nummer);

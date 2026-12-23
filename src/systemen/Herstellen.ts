@@ -1,5 +1,6 @@
-// Herstellen (stap K11, sinds 0.24.0): wat er beschadigd is, het herstellen zelf (een vliegende stam, geluid) en
-// hoe je de schade ziet. De spelregels (hoeveel leven per stam, wanneer is iets heel genoeg) staan in herstel.ts.
+// Herstellen (stap K11, sinds 0.24.0; sinds 0.43.0 met de hamer): wat er beschadigd is, het herstellen zelf (een vliegend
+// stuk hout of steen, geluid) en hoe je de schade ziet. De spelregels (hoeveel leven per stuk met welke hamer, wanneer is
+// iets heel genoeg) staan in herstel.ts.
 // - Bouwwerken die af zijn (muur, poort, gebouwen, losse fakkels), tenten en de proviand kunnen beschadigd zijn.
 // - Zuinig: alleen wat beschadigd is, staat in een lijstje. Is niets beschadigd, dan kost herstellen per beeld niets.
 //   Dingen die intussen weg of heel zijn, vallen er vanzelf uit als iemand het lijstje bekijkt.
@@ -11,7 +12,8 @@ import { instellingen } from '../config/instellingen';
 import { uiterlijk } from '../uiterlijk/uiterlijk';
 import { palet, mengGetal } from '../stijl/palet';
 import { geluid } from './Geluid';
-import { type Heelheid, stammenNodig, herstelMetStam, schadeTrap } from './herstel';
+import { type Heelheid, type HerstelStof, herstelMet, minstePer, schadeTrap, stukkenNodig } from './herstel';
+import { VERBRUIK } from './verbruik';
 import { totGedraaid } from './draai';
 import { strookVan, type Bouwwerk, type Bouwwerken } from './Bouwwerken';
 import type { Tent, Tenten } from './Tenten';
@@ -55,12 +57,9 @@ export class Herstellen {
     return this.isProviand(d) ? d.heel : d;
   }
 
-  /** Zoveel stammen kost het om helemaal te herstellen (zoveel als bouwen). */
-  stammenVoorVol(d: HerstelDoel): number {
-    if (this.isProviand(d)) return d.herstelStammen;
-    // Een houten hut (sinds 0.33.0) kost zoveel als hij nieuw kost.
-    if (this.isTent(d)) return d.hut ? Math.max(1, Math.ceil(instellingen.hut.hout / instellingen.dragen.houtPerStam)) : instellingen.herstel.tentStammen;
-    return Math.max(1, Math.ceil(d.nodig / instellingen.dragen.houtPerStam));
+  /** Waarmee je het herstelt (sinds 0.43.0): steen voor een stenen muur, anders hout. */
+  stof(d: HerstelDoel): HerstelStof {
+    return !this.isProviand(d) && !this.isTent(d) && d.stenen ? 'steen' : 'hout';
   }
 
   /** Bestaat het nog (en is het af)? */
@@ -70,9 +69,12 @@ export class Herstellen {
     return d.af && this.bouw.lijst.includes(d);
   }
 
-  /** Zoveel stammen heeft het nog nodig (0 = heel genoeg, of weg). */
-  nodig(d: HerstelDoel): number {
-    return this.geldig(d) ? stammenNodig(this.heelheid(d), this.stammenVoorVol(d)) : 0;
+  /**
+   * Zoveel stukken hout of steen heeft het nog nodig met `per` leven per stuk (0 = heel genoeg, of weg). Zonder `per`:
+   * met een witte hamer (zo kijken we of er iets te herstellen is).
+   */
+  nodig(d: HerstelDoel, per = minstePer()): number {
+    return this.geldig(d) ? stukkenNodig(this.heelheid(d), per) : 0;
   }
 
   /** Is er iets beschadigd? (Zo niet, dan hoeft niemand te zoeken.) */
@@ -80,7 +82,7 @@ export class Herstellen {
     return this.beschadigd.size > 0;
   }
 
-  /** Alles wat nu hout nodig heeft om heel te worden. Ruimt meteen op wat weg of heel is. */
+  /** Alles wat nu hout of steen nodig heeft om heel te worden. Ruimt meteen op wat weg of heel is. */
   doelen(): HerstelDoel[] {
     const lijst: HerstelDoel[] = [];
     for (const d of this.beschadigd) {
@@ -111,12 +113,17 @@ export class Herstellen {
     return { x: d.x, y: d.y };
   }
 
-  /** Het dichtstbijzijnde doel dat hout nodig heeft, binnen `bereik` van p; anders null. */
-  bij(p: Punt, bereik: number): HerstelDoel | null {
+  /**
+   * Het dichtstbijzijnde doel dat nog iets nodig heeft, binnen `bereik` van p; anders null. Met `stof` alleen wat met
+   * hout (of steen) hersteld wordt; `per`: zoveel leven per stuk (de hamer; standaard een witte).
+   */
+  bij(p: Punt, bereik: number, stof?: HerstelStof, per = minstePer()): HerstelDoel | null {
     if (!this.erIsSchade) return null;
     let beste: HerstelDoel | null = null;
     let afstand = bereik;
     for (const d of this.doelen()) {
+      // (Sinds 0.43.0: alleen wat met deze stof hersteld wordt, en wat met deze hamer nog iets nodig heeft.)
+      if ((stof && this.stof(d) !== stof) || this.nodig(d, per) <= 0) continue;
       const a = this.afstandTot(d, p);
       if (a <= afstand) {
         afstand = a;
@@ -133,21 +140,31 @@ export class Herstellen {
   }
 
   /**
-   * Eén stam erin, gebracht door `van` (de held of een bouwer): hij vliegt erheen, en daar komt er leven bij.
-   * Het leven komt er meteen bij (zodat een tweede stam niet voor niets komt); het geluid en de flits bij aankomst.
+   * Eén stuk hout of steen erin, met de hamer van `van` (de held of een bouwer): `per` leven erbij. Het stuk vliegt erheen;
+   * het leven komt er meteen bij (zodat een tweede stuk niet voor niets komt), het geluid en de flits bij aankomst.
+   * Geeft hoeveel leven erbij kwam.
    */
-  herstel(d: HerstelDoel, van: Punt): void {
+  herstel(d: HerstelDoel, van: Punt, per: number): number {
     const h = this.heelheid(d);
-    const heel = herstelMetStam(h, this.stammenVoorVol(d));
+    const voor = h.leven;
+    const heel = herstelMet(h, per);
     if (heel) this.beschadigd.delete(d);
     this.toon(d);
     const doel = this.midden(d, van);
-    this.bouw.vlieg(van, doel, () => {
-      if (!this.geldig(d)) return;
-      geluid.speel('houtLeggen', doel);
-      if (heel) geluid.speel('stukAf', doel);
-      this.flits(d);
-    });
+    // Zichtbaar (sinds 0.43.0): "+10" met een hartje en "-1" met het icoon van hout of steen.
+    this.scene.events.emit(VERBRUIK, doel.x, doel.y, { stof: this.stof(d), aantal: 1, leven: Math.round(h.leven - voor) });
+    this.bouw.vlieg(
+      van,
+      doel,
+      () => {
+        if (!this.geldig(d)) return;
+        geluid.speel('houtLeggen', doel);
+        if (heel) geluid.speel('stukAf', doel);
+        this.flits(d);
+      },
+      this.stof(d) === 'steen',
+    );
+    return Math.round(h.leven - voor);
   }
 
   /** Testmenu "Alles beschadigen": alles wat af is, op de helft van zijn leven. Geeft hoeveel. */
@@ -178,7 +195,7 @@ export class Herstellen {
 
   /** Donkerder en scheuren, naar hoe beschadigd het is. Heel (genoeg): weer gewoon. */
   toon(d: HerstelDoel): void {
-    const trap = this.geldig(d) ? schadeTrap(this.heelheid(d), this.stammenVoorVol(d)) : 0;
+    const trap = this.geldig(d) ? schadeTrap(this.heelheid(d)) : 0;
     const tint = TINT[trap];
     if (this.isProviand(d) || this.isTent(d)) {
       const beeld = this.isProviand(d) ? d.plaatje : d.beeld.beeld;
@@ -239,7 +256,7 @@ export class Herstellen {
     c.add(s);
   }
 
-  /** Even oplichten als er een stam in gaat. */
+  /** Even oplichten als er hout of steen in gaat. */
   private flits(d: HerstelDoel): void {
     if (this.isProviand(d) || this.isTent(d)) {
       const beeld = this.isProviand(d) ? d.plaatje : d.beeld.beeld;
