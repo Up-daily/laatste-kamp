@@ -1,7 +1,8 @@
 // Deel D van versie 0.36.0: de commandeur. Eén overlevende, gepromoveerd bij de barak. Hij vecht niet: 's nachts staat
 // hij bij het vuur en verdeelt hij de bewakers over de kanten waar zombies gespot zijn (gemeld door een wachter met
 // radio of een verkenner, of in zicht van een bewaker). Op zijn bord: instructies voor alle bewakers (op welke zombie
-// eerst, hoe ver van hun post, wanneer kogels halen). Elke commandeur heeft één specialiteit.
+// eerst, hoe ver van hun post, wanneer kogels halen). Elke commandeur heeft één specialiteit. Sinds 0.47.0 kan niet
+// iedereen het meer worden (zie commandeur-047): hier maakt alsCommandeur iemand eerst een commandeur, met een radio.
 import { describe, expect, it } from 'vitest';
 import { startSpel, type TestSpel } from './spel';
 import { instellingen } from '../src/config/instellingen';
@@ -41,6 +42,16 @@ function mensen(t: TestSpel, aantal: number): Ding[] {
   const s = t.binnen;
   while (s.overlevenden.lijst.filter((o: Ding) => o.stand !== 'wacht').length < aantal) s.overlevendenErbij();
   return s.overlevenden.lijst.filter((o: Ding) => o.stand !== 'wacht').slice(0, aantal);
+}
+
+/**
+ * Sinds 0.47.0 (deel G) kan niet iedereen commandeur worden: maak van iemand een commandeur (zoals hij naar het vuur
+ * kwam), met een radio (zonder radio werkt hij niet).
+ */
+function alsCommandeur(o: Ding): Ding {
+  o.kanBevelen = true;
+  o.radio = true;
+  return o;
 }
 
 /** Een barak bij het kamp (meteen af). */
@@ -134,26 +145,32 @@ describe('Commandeur: de regels (zonder het spel)', () => {
 });
 
 describe('Commandeur: promoveren', () => {
-  it('wie geen taak heeft, is meteen commandeur; er is er maar één', async () => {
+  it('wie geen taak heeft, is meteen commandeur; een gewone overlevende kan het niet worden (sinds 0.47.0)', async () => {
     const t = await startSpel();
     naarDag(t);
     const ov = t.binnen.overlevenden;
     barak(t);
     const [a, b] = mensen(t, 2);
-    expect(ov.maakCommandeur(a)).toBe(true);
+    expect(ov.maakCommandeur(alsCommandeur(a))).toBe(true);
     expect(a.bevel).toBe(true);
     expect(ov.baan(a)).toBe('commandeur');
     expect(ov.commandeur).toBe(a);
     expect(SPECIALITEITEN).toContain(a.specialiteit);
-    // Een tweede kan niet.
+    // Een gewone overlevende kan het niet.
     expect(ov.maakCommandeur(b)).toBe(false);
     expect(b.bevel).toBe(false);
-    // Weg: meteen (hij hoeft niets af te ronden); dan kan een ander het worden.
+    // Weg: meteen (hij hoeft niets af te ronden). Zijn specialiteit hoort bij hem; zijn radio gaat terug.
+    const spec = a.specialiteit;
     ov.haalWegBevel(a);
     expect(a.bevel).toBe(false);
-    expect(a.specialiteit).toBe(null);
+    expect(a.specialiteit).toBe(spec);
+    expect(a.radio).toBe(false);
     expect(ov.commandeur).toBe(null);
-    expect(ov.maakCommandeur(b)).toBe(true);
+    // Een tweede commandeur mag er wel bij (sinds 0.47.0).
+    a.radio = true;
+    expect(ov.maakCommandeur(alsCommandeur(a))).toBe(true);
+    expect(ov.maakCommandeur(alsCommandeur(b))).toBe(true);
+    expect(ov.commandeurs.length).toBe(2);
   });
 
   it('een bewaker die commandeur wordt, wisselt pas na zijn slaap; zijn pistool gaat dan terug', async () => {
@@ -165,10 +182,10 @@ describe('Commandeur: promoveren', () => {
     const [a] = mensen(t, 1);
     bewaker(t, a, b);
     const vrij = s.bouw.inWapenkamers('pistolen');
-    expect(ov.maakCommandeur(a)).toBe(true);
+    expect(ov.maakCommandeur(alsCommandeur(a))).toBe(true);
     expect(ov.baan(a)).toBe('bewaker');
     expect(ov.doelBevel(a)).toBe(true);
-    expect(ov.commandeurOfStraks()).toBe(a);
+    expect(ov.commandeursInKamp()).toContain(a);
     // (Zijn specialiteit staat al vast.)
     const spec = a.specialiteit;
     expect(SPECIALITEITEN).toContain(spec);
@@ -210,17 +227,17 @@ describe('Commandeur: promoveren', () => {
     expect(perZaad.size).toBeGreaterThan(1);
   });
 
-  it('de laatste barak weg: geen commandeur meer', async () => {
+  it('de laatste barak weg: hij blijft commandeur (sinds 0.47.0 een persoon, geen taak in de barak)', async () => {
     const t = await startSpel();
     naarDag(t);
     const s = t.binnen;
     const ov = s.overlevenden;
     const b = barak(t);
     const [a] = mensen(t, 1);
-    expect(ov.maakCommandeur(a)).toBe(true);
+    expect(ov.maakCommandeur(alsCommandeur(a))).toBe(true);
     s.bouw.weg(b);
-    expect(a.bevel).toBe(false);
-    expect(ov.commandeur).toBe(null);
+    expect(a.bevel).toBe(true);
+    expect(ov.commandeur).toBe(a);
   });
 
   it('een commandeur die bouwer wordt, wisselt pas na zijn slaap', async () => {
@@ -231,7 +248,7 @@ describe('Commandeur: promoveren', () => {
     barak(t);
     const werkplaats = s.bouw.testGebouw('werkplaats', { x: s.vuur.x - 300, y: s.vuur.y + 260 });
     const [a] = mensen(t, 1);
-    expect(ov.maakCommandeur(a)).toBe(true);
+    expect(ov.maakCommandeur(alsCommandeur(a))).toBe(true);
     expect(ov.stelAan(a, werkplaats)).toBe(true);
     expect(ov.baan(a)).toBe('commandeur');
     expect(ov.doelBevel(a)).toBe(false);
@@ -251,7 +268,7 @@ describe("Commandeur: 's nachts", () => {
     const ov = s.overlevenden;
     barak(t);
     const [a] = mensen(t, 1);
-    expect(ov.maakCommandeur(a)).toBe(true);
+    expect(ov.maakCommandeur(alsCommandeur(a))).toBe(true);
     s.startNacht();
     t.stap(60 * 8);
     expect(a.slaapt).toBe(false);
@@ -277,7 +294,7 @@ describe("Commandeur: 's nachts", () => {
     const [a, b1, b2] = mensen(t, 3);
     bewaker(t, b1, b);
     bewaker(t, b2, b);
-    expect(ov.maakCommandeur(a)).toBe(true);
+    expect(ov.maakCommandeur(alsCommandeur(a))).toBe(true);
     s.zombieSchade = false;
     s.startNacht();
     geenZombies(s);
@@ -300,7 +317,7 @@ describe("Commandeur: 's nachts", () => {
     const [a, b1, b2] = mensen(t, 3);
     bewaker(t, b1, b);
     bewaker(t, b2, b);
-    expect(ov.maakCommandeur(a)).toBe(true);
+    expect(ov.maakCommandeur(alsCommandeur(a))).toBe(true);
     s.zombieSchade = false;
     s.startNacht();
     geenZombies(s);
@@ -326,7 +343,7 @@ describe("Commandeur: 's nachts", () => {
     const [a, b1, b2] = mensen(t, 3);
     bewaker(t, b1, b);
     bewaker(t, b2, b);
-    expect(ov.maakCommandeur(a)).toBe(true);
+    expect(ov.maakCommandeur(alsCommandeur(a))).toBe(true);
     s.zombieSchade = false;
     s.startNacht();
     geenZombies(s);
@@ -351,7 +368,7 @@ describe("Commandeur: 's nachts", () => {
     const [a, b1, b2] = mensen(t, 3);
     bewaker(t, b1, b);
     bewaker(t, b2, b);
-    expect(ov.maakCommandeur(a)).toBe(true);
+    expect(ov.maakCommandeur(alsCommandeur(a))).toBe(true);
     s.zombieSchade = false;
     s.startNacht();
     geenZombies(s);
@@ -384,7 +401,7 @@ describe("Commandeur: 's nachts", () => {
     const b = barak(t);
     const [a, b1] = mensen(t, 2);
     bewaker(t, b1, b);
-    expect(ov.maakCommandeur(a)).toBe(true);
+    expect(ov.maakCommandeur(alsCommandeur(a))).toBe(true);
     s.zombieSchade = false;
     s.startNacht();
     geenZombies(s);
@@ -428,7 +445,7 @@ describe('Commandeur: instructies', () => {
     // Wat de bewaker kiest: zonder commandeur de dichtstbijzijnde, met commandeur zoals ingesteld.
     ov.bevelen.doel = 'sterkst';
     expect((ov as Ding).doelKeuze(b1)).toBe('dichtst');
-    expect(ov.maakCommandeur(a, true)).toBe(true);
+    expect(ov.maakCommandeur(alsCommandeur(a), true)).toBe(true);
     expect((ov as Ding).doelKeuze(b1)).toBe('sterkst');
     // (De commandeur zelf schiet niet; een ander dan een bewaker kiest altijd de dichtstbijzijnde.)
     expect((ov as Ding).doelKeuze(a)).toBe('dichtst');
@@ -438,14 +455,16 @@ describe('Commandeur: instructies', () => {
     const t = await startSpel();
     naarDag(t);
     const ov = t.binnen.overlevenden;
-    barak(t);
-    const [a] = mensen(t, 1);
+    const b = barak(t);
+    const [a, b1] = mensen(t, 2);
+    // (Sinds 0.47.0 per bewaker: alleen wie geleid wordt.)
+    bewaker(t, b1, b);
     ov.bevelen.afwijken = 'groot';
-    expect((ov as Ding).afwijkFactor).toBe(1);
-    expect(ov.maakCommandeur(a)).toBe(true);
-    expect((ov as Ding).afwijkFactor).toBe(c.afwijken.groot);
+    expect((ov as Ding).afwijkFactor(b1)).toBe(1);
+    expect(ov.maakCommandeur(alsCommandeur(a))).toBe(true);
+    expect((ov as Ding).afwijkFactor(b1)).toBe(c.afwijken.groot);
     ov.bevelen.afwijken = 'klein';
-    expect((ov as Ding).afwijkFactor).toBe(c.afwijken.klein);
+    expect((ov as Ding).afwijkFactor(b1)).toBe(c.afwijken.klein);
   });
 
   it('kogels halen onder de grens als het even rustig is (en er een wapenkamer met kogels is)', async () => {
@@ -457,7 +476,7 @@ describe('Commandeur: instructies', () => {
     const [a, b1] = mensen(t, 2);
     bewaker(t, b1, b);
     s.bouw.legInWapenkamers('kogels', 50, undefined, s.bouw.wapenkamer, true);
-    expect(ov.maakCommandeur(a)).toBe(true);
+    expect(ov.maakCommandeur(alsCommandeur(a))).toBe(true);
     ov.bevelen.kogels = 50;
     s.zombieSchade = false;
     s.startNacht();
@@ -498,7 +517,7 @@ describe('Commandeur: specialiteiten', () => {
     bewaker(t, b1, b);
     expect(ov.schadeFactor(b1)).toBe(1);
     expect(ov.hongerTempo).toBe(1);
-    expect(ov.maakCommandeur(a)).toBe(true);
+    expect(ov.maakCommandeur(alsCommandeur(a))).toBe(true);
     a.specialiteit = 'training';
     expect(ov.schadeFactor(b1)).toBe(c.trainingSchade);
     // (Geen bewaker: gewone schade.)
@@ -534,7 +553,7 @@ describe('Commandeur: specialiteiten', () => {
     hb.balk = 1;
     t.stap(600);
     const gewoon = 1 - hb.balk;
-    expect(ov.maakCommandeur(a)).toBe(true);
+    expect(ov.maakCommandeur(alsCommandeur(a))).toBe(true);
     a.specialiteit = 'zuinig';
     hb.balk = 1;
     t.stap(600);
@@ -550,7 +569,7 @@ describe('Commandeur: specialiteiten', () => {
       const b = barak(t);
       const [a, b1] = mensen(t, 2);
       bewaker(t, b1, b);
-      expect(ov.maakCommandeur(a)).toBe(true);
+      expect(ov.maakCommandeur(alsCommandeur(a))).toBe(true);
       a.specialiteit = leiding ? 'leiding' : 'training';
       s.zombieSchade = false;
       // Bij het begin van de nacht loopt hij van zijn tent naar zijn plek bij het vuur: hoe ver komt hij in 20 beelden?
@@ -576,7 +595,7 @@ describe('Commandeur: opslaan en testmenu', () => {
     const ov = s.overlevenden;
     barak(t);
     const [a] = mensen(t, 1);
-    expect(ov.maakCommandeur(a)).toBe(true);
+    expect(ov.maakCommandeur(alsCommandeur(a))).toBe(true);
     a.specialiteit = 'zuinig';
     ov.bevelen.doel = 'zwakst';
     ov.bevelen.afwijken = 'groot';
@@ -612,17 +631,4 @@ describe('Commandeur: opslaan en testmenu', () => {
     expect(t3.binnen.overlevenden.bevelen).toEqual(standaardBevelen());
   });
 
-  it('"Maak commandeur": een barak, twee bewakers en meteen een commandeur', async () => {
-    const t = await startSpel();
-    naarDag(t);
-    const s = t.binnen;
-    const ov = s.overlevenden;
-    const cmd = s.maakCommandeur();
-    expect(cmd).not.toBe(null);
-    expect(ov.commandeur).toBe(cmd);
-    expect(s.bouw.lijst.some((b: Ding) => b.soort === 'barak' && b.af)).toBe(true);
-    expect(ov.lijst.filter((o: Ding) => ov.baan(o) === 'bewaker').length).toBeGreaterThanOrEqual(2);
-    // Nog eens: dezelfde commandeur, niet meer bewakers dan nodig.
-    expect(s.maakCommandeur()).toBe(cmd);
-  });
 });

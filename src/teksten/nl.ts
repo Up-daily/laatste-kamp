@@ -102,6 +102,8 @@ export const teksten = {
   /** Overlevenden (B7). */
   overlevenden: {
     verschenen: (aantal: number) => (aantal === 1 ? 'Iemand komt naar het vuur' : `${aantal} mensen komen naar het vuur`),
+    // Sinds 0.47.0: er zit een commandeur bij.
+    verschenenCommandeur: (aantal: number) => (aantal === 1 ? 'Een commandeur komt naar het vuur' : `${aantal} mensen komen naar het vuur, met een commandeur`),
     aangesloten: 'Sluit zich bij je aan',
     honger: (aantal: number) => (aantal === 1 ? 'Iemand heeft honger' : `${aantal} mensen hebben honger`),
     dood: 'Gestorven van de honger',
@@ -322,7 +324,7 @@ export const teksten = {
     verkenners: 'Verkenners',
     verkenner: (kant: string) => `Verkenner ${kant}`,
     terug: 'Terug',
-    // Sinds 0.36.0: de commandeur (te promoveren bij de barak).
+    // Sinds 0.36.0: de commandeur (zijn bord via de barak; sinds 0.47.0 komt hij zelf naar het vuur).
     commandeur: 'Commandeur',
   },
   /** Verkenners (sinds 0.35.0): hun melding overdag. */
@@ -339,6 +341,11 @@ export const teksten = {
     afstanden: { klein: 'Klein', midden: 'Midden', groot: 'Groot' },
     kogels: 'Kogels halen',
     kogelGrens: (procent: number) => (procent <= 0 ? 'als ze op zijn' : `onder ${procent}%`),
+    // Sinds 0.47.0 (deel G): er mogen er meer zijn, en hij werkt alleen met een radio.
+    geen: 'nog geen commandeur',
+    geenRadio: 'geen radio',
+    aanstellen: 'Aanstellen',
+    geleid: (aantal: number, van: number) => `Geleid: ${aantal} van ${van} bewakers`,
   },
   /** Namen van overlevenden (sinds 0.21.0), om ze op het aanstel-bord uit elkaar te houden. */
   namen: ['Ada', 'Bram', 'Cor', 'Dina', 'Eef', 'Frits', 'Gijs', 'Hanna', 'Ivo', 'Joke', 'Kees', 'Lot', 'Mats', 'Noor', 'Otto', 'Pien', 'Rik', 'Sem', 'Tess', 'Wim'],
@@ -476,7 +483,7 @@ export const teksten = {
     maakVerkenners: 'Maak verkenners',
     meldVerkenners: 'Verkenners melden',
     geenGroep: 'Geen grote groep gezien',
-    maakCommandeur: 'Maak commandeur',
+    stuurCommandeur: 'Stuur een commandeur',
     // Sinds 0.37.0 (deel E).
     stuurRenner: 'Stuur een renner',
     stuurKolos: 'Stuur een kolos',

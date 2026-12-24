@@ -852,6 +852,13 @@ export const instellingen = {
     leidingSnelheid: 1.3, //     specialiteit Leiding: bewakers lopen 's nachts zoveel keer zo snel
     trainingSchade: 1.25, //     specialiteit Training: bewakers doen zoveel keer zoveel schade
     zuinigHonger: 0.8, //        specialiteit Zuinig: de hongerbalk van iedereen zakt zoveel keer zo snel (langzamer)
+    // Sinds 0.47.0 (deel G): niet iedereen kan het meer. Af en toe zit er een commandeur bij een groep die naar het vuur
+    // komt; hij werkt alleen met een radio, en er mogen er meer zijn.
+    kans: 0.05, //               zoveel kans per groep die naar het vuur komt (0.05 = 5%)
+    vanafNacht: 5, //            pas vanaf deze nacht
+    bewakersPer: 4, //           elke commandeur (met radio) leidt zoveel bewakers (twee barakken); met twee twee keer zoveel
+    postHoek: 0.45, //           met meer commandeurs: zoveel (radialen) uit elkaar bij het vuur
+    gloedMaat: 110, //           de gloed om een commandeur die naar het vuur komt (tot je hem rekruteert)
   },
 
   /** Wat voor alle zombies geldt. Per soort staan de eigenschappen hieronder bij "zombieSoorten". */

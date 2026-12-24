@@ -1,12 +1,16 @@
 // De commandeur (sinds 0.36.0, deel D van de nachtopdracht van 20 december 2026): de spelregels, zonder Phaser
 // (werkafspraak 10). Overlevenden.ts gebruikt ze; de tests ook.
 //
-// - Eén overlevende kan commandeur worden (bij de barak). Hij vecht niet: 's nachts staat hij bij het vuur en verdeelt
-//   hij de bewakers over de kanten waar zombies vandaan komen. Hij reageert ALLEEN op zombies die gespot zijn: gemeld
-//   door een wachter met radio of een verkenner, of in zicht van een bewaker.
-// - Op zijn bord stel je in hoe alle bewakers werken: op welke zombie eerst, hoe ver van hun post, en wanneer ze kogels
-//   halen.
-// - Elke commandeur heeft één specialiteit (willekeurig bij het promoveren).
+// - Sinds 0.47.0 (deel G) kan niet iedereen het meer worden: af en toe zit er een commandeur bij een groep die naar het
+//   vuur komt (kans per groep, vanaf een bepaalde nacht). Je rekruteert hem zoals iedereen; hij is meteen commandeur.
+// - Hij werkt alleen met een radio (die haalt hij overdag uit een wapenkamer). Hij vecht niet: 's nachts staat hij bij
+//   het vuur en verdeelt hij de bewakers over de kanten waar zombies vandaan komen. Hij reageert ALLEEN op zombies die
+//   gespot zijn: gemeld door een wachter met radio of een verkenner, of in zicht van een bewaker.
+// - Er mogen er meer zijn: elke commandeur leidt een vast aantal bewakers (de rest doet wat hij altijd deed). Elke
+//   specialiteit telt één keer (twee keer dezelfde is niet dubbel).
+// - Op zijn bord stel je in hoe alle geleide bewakers werken: op welke zombie eerst, hoe ver van hun post, en wanneer ze
+//   kogels halen.
+// - Elke commandeur heeft één specialiteit: die hoort bij hem (vast toeval als hij komt).
 
 import { KANTEN, kantVan, type Kant } from './nachtplan';
 
@@ -50,6 +54,30 @@ export function isSpecialiteit(x: unknown): x is Specialiteit {
 /** De volgende keuze in een rijtje (na de laatste weer de eerste): voor de knoppen op zijn bord. */
 export function volgende<T>(lijst: readonly T[], nu: T): T {
   return lijst[(lijst.indexOf(nu) + 1) % lijst.length];
+}
+
+/**
+ * Zit er een commandeur bij deze groep (sinds 0.47.0)? `r`: een toevalsgetal (0 tot 1), `kans`: de kans per groep,
+ * pas vanaf nacht `vanafNacht`.
+ */
+export function komtCommandeur(nacht: number, r: number, kans: number, vanafNacht: number): boolean {
+  return nacht >= vanafNacht && r < kans;
+}
+
+/** Een vast getal om het toeval voor een commandeur bij een groep los te houden van ander toeval (sinds 0.47.0). */
+const COMMANDEUR_TOEVAL = 4747;
+
+/**
+ * Zit er een commandeur bij de groep die vandaag naar het vuur komt (sinds 0.47.0)? Vast toeval per spel (`zaad`) en
+ * nacht (werkafspraak 10); `kans` per groep, pas vanaf nacht `vanafNacht`.
+ */
+export function commandeurBijGroep(zaad: number, nacht: number, kans: number, vanafNacht: number): boolean {
+  return komtCommandeur(nacht, mengToeval(zaad, nacht, COMMANDEUR_TOEVAL), kans, vanafNacht);
+}
+
+/** Zoveel bewakers worden geleid (sinds 0.47.0): elke commandeur (met radio) leidt er `per`, nooit meer dan er zijn. */
+export function geleidAantal(commandeurs: number, bewakers: number, per: number): number {
+  return Math.max(0, Math.min(bewakers, commandeurs * per));
 }
 
 /** Een specialiteit uit een toevalsgetal (0 tot 1). */

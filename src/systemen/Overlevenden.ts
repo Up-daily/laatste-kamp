@@ -183,6 +183,12 @@ export interface Overlevende {
   bevel: boolean;
   geplandBevel: boolean | undefined;
   specialiteit: Specialiteit | null;
+  /**
+   * Sinds 0.47.0 (deel G): hij IS een commandeur (zo kwam hij naar het vuur; niet iedereen kan het meer worden). Zijn
+   * specialiteit hoort bij hem. En de gloed om hem heen zolang hij nog niet gerekruteerd is (anders null).
+   */
+  kanBevelen: boolean;
+  gloed: Phaser.GameObjects.Container | null;
   /** Sinds wanneer er geen zombie in zijn buurt was (spelklok van de overlevenden; voor kogels halen, 0.36.0). */
   rustVanaf: number;
   /** Slaapt hij (in zijn tent)? */
@@ -406,17 +412,23 @@ export class Overlevenden {
 
   /**
    * Er komen er een paar (instellingen.overlevenden.perKeer) vanuit het bos naar het vuur lopen, tot er hooguit
-   * maxWachtend wachten. Geeft hoeveel er kwamen. Een slaapplek krijgen ze pas als je ze rekruteert.
+   * maxWachtend wachten. Geeft hoeveel er kwamen. Een slaapplek krijgen ze pas als je ze rekruteert. Sinds 0.47.0:
+   * `commandeur`: de eerste van de groep is een commandeur (met zijn eigen specialiteit en een gloed).
    */
-  laatVerschijnen(midden: Punt): number {
+  laatVerschijnen(midden: Punt, commandeur = false): number {
     const { perKeer, maxWachtend } = instellingen.overlevenden;
     let n = 0;
     while (n < perKeer && this.wachtend.length < maxWachtend) {
       const stoel = this.vrijeStoel();
       if (stoel < 0) break;
       const p = this.plekAanBosrand(midden);
-      const o = this.maak(p.x, p.y, null, stoel);
+      const cmd = commandeur && n === 0;
+      const o = this.maak(p.x, p.y, null, stoel, cmd);
       o.buiten = 'komt';
+      if (cmd) {
+        o.specialiteit = this.kiesSpecialiteit(o);
+        this.zetGloed(o);
+      }
       const zit = this.zitPlek(stoel);
       o.doel.x = zit.x;
       o.doel.y = zit.y;
@@ -473,8 +485,8 @@ export class Overlevenden {
     return p;
   }
 
-  private maak(x: number, y: number, tent: Tent | null, plek: number): Overlevende {
-    const beeld = uiterlijk.overlevende(this.scene).setPosition(x, y).setDepth(this.diepte).setRotation(Math.random() * Math.PI * 2);
+  private maak(x: number, y: number, tent: Tent | null, plek: number, commandeur = false): Overlevende {
+    const beeld = uiterlijk.overlevende(this.scene, commandeur).setPosition(x, y).setDepth(this.diepte).setRotation(Math.random() * Math.PI * 2);
     const hongerTeken = uiterlijk.hongerTeken(this.scene).setDepth(this.diepte + 1).setVisible(false);
     const levenBalk = uiterlijk.heldBalk(this.scene);
     levenBalk.beeld.setDepth(this.diepte + 1).setVisible(false).setScale(0.7);
@@ -484,10 +496,21 @@ export class Overlevenden {
       x, y, stand: 'wacht', tent, plek, honger: volleBalk(), wilEten: false, naar: 'tent', denk: Math.random() * 0.5, doel: { x, y }, beeld, hongerTeken,
       leven, max: leven, levenBalk, kogels: kogelsDragen, schietKlok: 0, taak: 'thuis', post: null, route: [], opMuur: false, doelZombie: null,
       buiten: 'zit', wachtDagen: 0, handmatig: false, toren: null, omMuur: null, muurKlok: 0, muurDoel: { x: 0, y: 0 }, geenWeg: false,
-      naam: teksten.namen[this.naamTeller++ % teksten.namen.length], werkGebouw: null, gepland: undefined, verkent: null, geplandKant: undefined, bevel: false, geplandBevel: undefined, specialiteit: null, rustVanaf: 0, slaapt: false, bijl: false, pistool: false, radio: false, bijlZeld: 'gewoon', wapen: null, hamer: null, kleding: { rugtas: null, schoenen: null, pantser: null }, inToren: false, alarm: false, gewekt: false, moe: false,
+      naam: teksten.namen[this.naamTeller++ % teksten.namen.length], werkGebouw: null, gepland: undefined, verkent: null, geplandKant: undefined, bevel: false, geplandBevel: undefined, specialiteit: null, kanBevelen: commandeur, gloed: null, rustVanaf: 0, slaapt: false, bijl: false, pistool: false, radio: false, bijlZeld: 'gewoon', wapen: null, hamer: null, kleding: { rugtas: null, schoenen: null, pantser: null }, inToren: false, alarm: false, gewekt: false, moe: false,
       werk: null, voor: null, herstel: null, bouwModus: 'beide', lootModus: 'zombies', stammen: 0, steen: 0, lappen: 0, buit: null, drager: null, dragerStammen: 0, dragerBijl: null, dragerBundel: null, vastKlok: 0, vastBest: Infinity, vastDoel: { x: 0, y: 0 }, overslaan: new Set(),
       voortgang: nieuweVoortgang(x, y), vlucht: null, zit: null, inKeuken: false,
     };
+  }
+
+  /** De gloed om een commandeur die naar het vuur komt (sinds 0.47.0): tot je hem rekruteert. */
+  private zetGloed(o: Overlevende): void {
+    if (o.gloed) return;
+    o.gloed = uiterlijk.vondstGloed(this.scene, palet.gloed, instellingen.commandeur.gloedMaat).setPosition(o.x, o.y).setDepth(this.diepte - 0.5);
+  }
+
+  private haalGloedWeg(o: Overlevende): void {
+    o.gloed?.destroy();
+    o.gloed = null;
   }
 
   /** Zijn hoogste leven (sinds 0.41.0 met het extra leven van zijn bodyarmor). */
@@ -537,6 +560,9 @@ export class Overlevenden {
     o.naar = 'tent';
     eet(o.honger); // Wie aansluit, heeft onderweg nog gegeten (hij eet morgen mee).
     o.denk = 0;
+    // Een commandeur (sinds 0.47.0): zijn gloed gaat uit en hij is meteen commandeur.
+    this.haalGloedWeg(o);
+    if (o.kanBevelen) this.maakCommandeur(o, true);
     return true;
   }
 
@@ -726,8 +752,9 @@ export class Overlevenden {
       } else if (baan === 'verkenner') {
         // Sinds 0.35.0: hij is de hele nacht buiten de kaart.
         this.naarBuiten(o);
-      } else if (baan === 'commandeur') {
-        // Sinds 0.36.0: hij staat de hele nacht bij het vuur en geeft opdrachten.
+      } else if (baan === 'commandeur' && o.radio) {
+        // Sinds 0.36.0: hij staat de hele nacht bij het vuur en geeft opdrachten. (Zonder radio werkt hij niet: dan
+        // slaapt hij, sinds 0.47.0.)
         this.naarBevelPost(o);
       } else if (!o.slaapt) {
         o.naar = 'tent';
@@ -994,14 +1021,53 @@ export class Overlevenden {
     return o.geplandBevel !== undefined ? o.geplandBevel : o.bevel;
   }
 
-  /** De commandeur nu (levend, in functie), of null. */
-  get commandeur(): Overlevende | null {
-    return this.lijst.find((o) => o.bevel && o.stand !== 'wacht' && o.leven > 0) ?? null;
+  /** Werkt hij nu als commandeur: levend, in functie en (sinds 0.47.0) met een radio? */
+  private actiefBevel(o: Overlevende): boolean {
+    return o.bevel && o.radio && o.stand !== 'wacht' && o.leven > 0;
   }
 
-  /** Wie commandeur is of wordt (ook een geplande promotie, of een commandeur die straks iets anders gaat doen), of null. */
-  commandeurOfStraks(): Overlevende | null {
-    return this.lijst.find((o) => o.stand !== 'wacht' && o.leven > 0 && (o.bevel || o.geplandBevel === true)) ?? null;
+  /** De eerste commandeur die nu werkt (levend, in functie, met een radio), of null. */
+  get commandeur(): Overlevende | null {
+    return this.lijst.find((o) => this.actiefBevel(o)) ?? null;
+  }
+
+  /** Alle commandeurs die nu werken (sinds 0.47.0 mogen er meer zijn). */
+  get commandeurs(): readonly Overlevende[] {
+    const uit = this.bevelLijst;
+    uit.length = 0;
+    for (const o of this.lijst) if (this.actiefBevel(o)) uit.push(o);
+    return uit;
+  }
+
+  private readonly bevelLijst: Overlevende[] = [];
+
+  /** Alle commandeurs in het kamp (sinds 0.47.0): ook wie (nog) geen radio heeft of iets anders doet. */
+  commandeursInKamp(): Overlevende[] {
+    return this.lijst.filter((o) => o.kanBevelen && o.stand !== 'wacht' && o.leven > 0);
+  }
+
+  /**
+   * De bewakers die nu geleid worden (sinds 0.47.0): elke commandeur die werkt, leidt er instellingen.commandeur
+   * .bewakersPer, op volgorde. De rest doet wat bewakers zonder commandeur doen. (Eén lijst die steeds hergebruikt wordt.)
+   */
+  private geleideBewakers(): ReadonlySet<Overlevende> {
+    const uit = this.geleidUit;
+    uit.clear();
+    let plaatsen = this.commandeurs.length * instellingen.commandeur.bewakersPer;
+    for (const m of this.lijst) {
+      if (plaatsen <= 0) break;
+      if (m.stand === 'wacht' || m.leven <= 0 || this.baan(m) !== 'bewaker') continue;
+      uit.add(m);
+      plaatsen--;
+    }
+    return uit;
+  }
+
+  private readonly geleidUit = new Set<Overlevende>();
+
+  /** Wordt deze bewaker geleid door een commandeur (sinds 0.47.0)? */
+  geleid(o: Overlevende): boolean {
+    return this.baan(o) === 'bewaker' && this.geleideBewakers().has(o);
   }
 
   /** Heeft hij nu een taak (een gebouw, verkennen of commandeur)? */
@@ -1010,13 +1076,12 @@ export class Overlevenden {
   }
 
   /**
-   * Iemand promoveren tot commandeur (één per kamp). Had hij nog geen taak, dan begint hij meteen; anders na zijn slaap
-   * (`meteen`: toch nu). Zijn specialiteit krijgt hij nu (willekeurig). Geeft false als er al een commandeur is of komt.
+   * Een commandeur (weer) in functie zetten. Had hij nog geen taak, dan begint hij meteen; anders na zijn slaap
+   * (`meteen`: toch nu). Sinds 0.47.0 (deel G) kan alleen wie een commandeur IS het worden (`kanBevelen`), en mogen er
+   * meer zijn; zijn specialiteit hoort bij hem. Geeft false als hij het niet kan worden.
    */
   maakCommandeur(o: Overlevende, meteen = false): boolean {
-    if (o.stand === 'wacht' || o.leven <= 0) return false;
-    const ander = this.commandeurOfStraks();
-    if (ander && ander !== o) return false;
+    if (o.stand === 'wacht' || o.leven <= 0 || !o.kanBevelen) return false;
     if (o.bevel) {
       // Hij is het al: een geplande wissel gaat niet door.
       o.gepland = undefined;
@@ -1026,7 +1091,7 @@ export class Overlevenden {
     }
     // Een wapen dat hij voor een (geplande) barak kreeg, gaat meteen terug (hij vecht niet).
     if (o.pistool && this.baan(o) !== 'bewaker') this.geefWapenTerug(o);
-    if (o.geplandBevel !== true) o.specialiteit = this.kiesSpecialiteit(o);
+    if (!o.specialiteit) o.specialiteit = this.kiesSpecialiteit(o);
     o.geplandBevel = true;
     o.gepland = o.werkGebouw ? null : undefined;
     o.geplandKant = o.verkent !== null ? null : undefined;
@@ -1036,13 +1101,14 @@ export class Overlevenden {
 
   /**
    * Geen commandeur meer. Een geplande promotie gaat niet door (hij houdt zijn taak); een commandeur stapt meteen af (hij
-   * doet geen werk, dus hij hoeft niet eerst te slapen). Stond er al een wissel klaar, dan gaat die meteen in.
+   * doet geen werk, dus hij hoeft niet eerst te slapen). Stond er al een wissel klaar, dan gaat die meteen in. Sinds
+   * 0.47.0 houdt hij zijn specialiteit (die hoort bij hem) en gaat zijn radio terug naar de wapenkamer.
    */
   haalWegBevel(o: Overlevende): void {
     if (!o.bevel) {
       if (o.geplandBevel === true) {
         o.geplandBevel = undefined;
-        o.specialiteit = null;
+        if (!o.kanBevelen) o.specialiteit = null;
         if (o.gepland === null && o.werkGebouw) o.gepland = undefined;
         if (o.geplandKant === null && o.verkent !== null) o.geplandKant = undefined;
       }
@@ -1050,14 +1116,10 @@ export class Overlevenden {
     }
     o.bevel = false;
     o.geplandBevel = undefined;
-    o.specialiteit = null;
+    if (!o.kanBevelen) o.specialiteit = null;
+    if (o.radio) this.geefRadioTerug(o);
     if (o.gepland !== undefined || o.geplandKant !== undefined) this.begin(o);
     else if (this.isNacht) this.naarTentNacht(o);
-  }
-
-  /** Er is geen barak meer: geen commandeur meer (ook geen geplande). */
-  commandeurWeg(): void {
-    for (const o of this.lijst) if (o.stand !== 'wacht' && (o.bevel || o.geplandBevel === true)) this.haalWegBevel(o);
   }
 
   /** Een (nieuwe) taak gaat nu in; midden in de nacht meteen aan het werk. */
@@ -1072,7 +1134,7 @@ export class Overlevenden {
       this.verdeelPosten();
     } else if (baan === 'wachter') this.naarUitkijk(o);
     else if (baan === 'verkenner') this.naarBuiten(o);
-    else if (baan === 'commandeur') this.naarBevelPost(o);
+    else if (baan === 'commandeur' && o.radio) this.naarBevelPost(o);
   }
 
   /** 's Nachts naar zijn tent (om te slapen), van de muur af als hij erop staat. */
@@ -1087,17 +1149,25 @@ export class Overlevenden {
     o.denk = 0;
   }
 
-  /** De plek van de commandeur bij het vuur (aan de noordkant, iets verder dan de kring waar wachtenden zitten). */
-  private bevelPost(): Punt {
+  /**
+   * De plek van een commandeur bij het vuur (aan de noordkant, iets verder dan de kring waar wachtenden zitten). Sinds
+   * 0.47.0 met meer commandeurs: om en om naast elkaar.
+   */
+  private bevelPost(o: Overlevende): Punt {
     const afstand = instellingen.kampvuur.botsStraal + instellingen.overlevenden.zitRing + instellingen.commandeur.vuurAfstand;
-    const hoek = -Math.PI / 2 + 0.3;
+    let i = 0;
+    for (const m of this.lijst) {
+      if (m === o) break;
+      if (m.bevel && m.stand !== 'wacht' && m.leven > 0) i++;
+    }
+    const hoek = -Math.PI / 2 + 0.3 + (i % 2 === 1 ? 1 : -1) * Math.ceil(i / 2) * instellingen.commandeur.postHoek;
     return { x: this.vuur.x + Math.cos(hoek) * afstand, y: this.vuur.y + Math.sin(hoek) * afstand };
   }
 
   /** 's Nachts: de commandeur gaat bij het vuur staan (hij vecht niet). */
   private naarBevelPost(o: Overlevende): void {
     this.zetSlaap(o, false);
-    const p = this.bevelPost();
+    const p = this.bevelPost(o);
     o.route = o.opMuur ? this.routeNaarBeneden(o, p) : [];
     o.taak = 'vuur';
     o.post = null;
@@ -1111,14 +1181,14 @@ export class Overlevenden {
     o.denk = 0;
   }
 
-  /** Een commandeur met deze specialiteit is er (levend, in functie)? */
+  /** Werkt er een commandeur met deze specialiteit (levend, in functie, met radio)? Elke specialiteit telt één keer. */
   specialiteitActief(s: Specialiteit): boolean {
-    return this.commandeur?.specialiteit === s;
+    return this.commandeurs.some((c) => c.specialiteit === s);
   }
 
-  /** Hoeveel schade deze overlevende doet (keer): een bewaker met een commandeur met Training doet meer. */
+  /** Hoeveel schade deze overlevende doet (keer): een geleide bewaker met een commandeur met Training doet meer. */
   schadeFactor(o: Overlevende): number {
-    return this.baan(o) === 'bewaker' && this.specialiteitActief('training') ? instellingen.commandeur.trainingSchade : 1;
+    return this.specialiteitActief('training') && this.geleid(o) ? instellingen.commandeur.trainingSchade : 1;
   }
 
   /** Hoe snel de hongerbalk van iedereen zakt (keer): een commandeur met Zuinig maakt het langzamer. */
@@ -1126,19 +1196,19 @@ export class Overlevenden {
     return this.specialiteitActief('zuinig') ? instellingen.commandeur.zuinigHonger : 1;
   }
 
-  /** Hoe ver een bewaker van zijn post mag meelopen (keer muurMeeloop): een instructie van de commandeur. */
-  private get afwijkFactor(): number {
-    return this.commandeur ? instellingen.commandeur.afwijken[this.bevelen.afwijken] : 1;
+  /** Hoe ver een bewaker van zijn post mag meelopen (keer muurMeeloop): een instructie van de commandeur (geleid). */
+  private afwijkFactor(o: Overlevende): number {
+    return this.geleid(o) ? instellingen.commandeur.afwijken[this.bevelen.afwijken] : 1;
   }
 
-  /** Op welke zombie deze overlevende eerst schiet: met een commandeur zoals ingesteld (alleen bewakers). */
+  /** Op welke zombie deze overlevende eerst schiet: met een commandeur zoals ingesteld (alleen geleide bewakers). */
   private doelKeuze(o: Overlevende): DoelKeuze {
-    return this.commandeur && this.baan(o) === 'bewaker' ? this.bevelen.doel : 'dichtst';
+    return this.geleid(o) ? this.bevelen.doel : 'dichtst';
   }
 
   /** Onder hoeveel kogels een bewaker ze gaat halen als het even rustig is (0: pas als ze op zijn). */
   private kogelGrens(o: Overlevende): number {
-    if (this.bevelen.kogels <= 0 || !this.commandeur || this.baan(o) !== 'bewaker') return 0;
+    if (this.bevelen.kogels <= 0 || !this.geleid(o)) return 0;
     return Math.ceil((instellingen.overlevenden.kogelsDragen * this.bevelen.kogels) / 100);
   }
 
@@ -1157,11 +1227,13 @@ export class Overlevenden {
    * De commandeur verdeelt de bewakers (een paar keer per minuut). Hij kijkt ALLEEN naar wat gespot is: gemelde zombies
    * (wachter met radio, verkenner) en zombies in zicht van een bewaker. Elke kant waar iets gespot is krijgt bewakers
    * (naar verhouding); wie er al staat, blijft. Wie zelf gestuurd is (door de speler), op een muurtoren staat of kogels
-   * haalt, doet niet mee. Niets gespot: niemand verplaatst.
+   * haalt, doet niet mee. Niets gespot: niemand verplaatst. Sinds 0.47.0 alleen de bewakers die geleid worden (elke
+   * commandeur leidt er een vast aantal); iedere wakkere bewaker kijkt wel mee.
    */
   private werkBevelBij(): void {
     const wakker = this.lijst.filter((o) => o.stand !== 'wacht' && o.leven > 0 && !o.slaapt && !o.vlucht && this.baan(o) === 'bewaker');
-    const bewakers = wakker.filter((o) => !o.handmatig && !o.toren && o.taak !== 'kogels');
+    const geleid = this.geleideBewakers();
+    const bewakers = wakker.filter((o) => !o.handmatig && !o.toren && o.taak !== 'kogels' && geleid.has(o));
     if (bewakers.length === 0) return;
     const g = this.gespot(wakker, this.gespotUit);
     if (g.totaal === 0) return;
@@ -1298,7 +1370,7 @@ export class Overlevenden {
     if (o.geplandBevel !== undefined) o.bevel = o.geplandBevel;
     o.geplandBevel = undefined;
     if (o.bevel) o.verkent = null;
-    else o.specialiteit = null;
+    else if (!o.kanBevelen) o.specialiteit = null;
     if (o.verkent !== null || o.bevel) o.werkGebouw = null;
     o.werk = null;
     o.voor = null;
@@ -1313,10 +1385,9 @@ export class Overlevenden {
       this.geefTerug({ naam: 'hamer', zeld: o.hamer }, o);
       o.hamer = null;
     }
-    if (baan !== 'wachter') {
-      this.uitToren(o);
-      if (o.radio) this.geefRadioTerug(o);
-    }
+    if (baan !== 'wachter') this.uitToren(o);
+    // (Een commandeur houdt zijn radio: zonder radio werkt hij niet; sinds 0.47.0.)
+    if (o.radio && baan !== 'wachter' && baan !== 'commandeur') this.geefRadioTerug(o);
   }
 
   private geefRadioTerug(o: Overlevende): void {
@@ -1563,9 +1634,10 @@ export class Overlevenden {
     o.levenBalk.beeld.setDepth(this.diepte + 1);
   }
 
-  /** Bij de wapenkamer: een radio pakken (als die er nog ligt), dan terug naar zijn toren om te slapen. */
+  /** Bij de wapenkamer: een radio pakken (als die er nog ligt), dan terug naar zijn toren (of tent) om te slapen. */
   private pakRadio(o: Overlevende): void {
-    if (!o.radio && this.baan(o) === 'wachter') {
+    const baan = this.baan(o);
+    if (!o.radio && (baan === 'wachter' || baan === 'commandeur')) {
       if (this.neemRadio(o)) o.radio = true;
       else {
         // (Ligt er nog een radio maar kon hij hem niet pakken, dan niet steeds opnieuw: morgen weer.)
@@ -1587,9 +1659,12 @@ export class Overlevenden {
 
   private readonly melderLijst: Overlevende[] = [];
 
-  /** Testmenu: 's nachts krijgt een wachter in zijn toren zonder radio er meteen een (uit een wapenkamer). */
+  /**
+   * Testmenu: 's nachts krijgt een wachter in zijn toren zonder radio er meteen een (uit een wapenkamer); anders (sinds
+   * 0.47.0) een commandeur zonder radio.
+   */
   radioNaarWachter(): void {
-    const o = this.lijst.find((m) => m.inToren && !m.radio);
+    const o = this.lijst.find((m) => m.inToren && !m.radio) ?? this.lijst.find((m) => m.bevel && !m.radio && m.stand !== 'wacht' && m.leven > 0);
     if (o && this.neemRadio(null)) o.radio = true;
   }
 
@@ -1625,7 +1700,7 @@ export class Overlevenden {
     if (thuis < 0) return;
     const { wapen } = instellingen.overlevenden;
     // (Hoe ver: een instructie van de commandeur, sinds 0.36.0; zonder commandeur zoals altijd.)
-    const muurMeeloop = instellingen.overlevenden.muurMeeloop * this.afwijkFactor;
+    const muurMeeloop = instellingen.overlevenden.muurMeeloop * this.afwijkFactor(o);
     const max = Math.round(muurMeeloop / instellingen.kaart.vakjeGrootte);
     const z = this.zoekOnrust(post.stuk.x, post.stuk.y, muurMeeloop + wapen.bereik);
     let doel = thuis;
@@ -1905,8 +1980,9 @@ export class Overlevenden {
         bouwModus: o.bouwModus, lootModus: o.lootModus,
         // Verkenner (sinds 0.35.0): zijn kant, een geplande wissel, en of hij buiten de kaart is.
         verkent: o.verkent ?? undefined, geplandKant: o.geplandKant, buitenKaart: this.isBuiten(o) || undefined,
-        // Commandeur (sinds 0.36.0).
+        // Commandeur (sinds 0.36.0); sinds 0.47.0 ook of hij er een IS (ook als hij nog wacht of iets anders doet).
         bevel: o.bevel || undefined, geplandBevel: o.geplandBevel, specialiteit: o.specialiteit ?? undefined,
+        kanBevelen: o.kanBevelen || undefined,
       });
     }
     return uit;
@@ -1929,7 +2005,11 @@ export class Overlevenden {
       const tent = s.wacht ? null : tenten[s.tent] ?? null;
       // Zonder tent (die er niet meer is) kan hij niet in het kamp horen.
       if (!s.wacht && !tent) continue;
-      const o = this.maak(s.x, s.y, tent, s.plek);
+      // Is hij een commandeur (sinds 0.47.0)? In een ouder spel: wie toen commandeur was of zou worden, blijft het. (Een
+      // nieuw spel bewaart alleen "true"; wie zonder het veld toch commandeur is of wordt, komt dus uit een ouder spel.)
+      const oud = s.kanBevelen === undefined;
+      const cmd = s.kanBevelen === true || (oud && (s.bevel === true || s.geplandBevel === true));
+      const o = this.maak(s.x, s.y, tent, s.plek, cmd);
       o.naam = s.naam;
       o.honger.balk = s.honger.balk;
       o.honger.leeg = s.honger.leeg;
@@ -1939,6 +2019,11 @@ export class Overlevenden {
         const zit = this.zitPlek(s.plek);
         o.doel.x = zit.x;
         o.doel.y = zit.y;
+        // Een commandeur die nog wacht (sinds 0.47.0): zijn specialiteit en zijn gloed.
+        if (cmd) {
+          o.specialiteit = isSpecialiteit(s.specialiteit) ? s.specialiteit : this.kiesSpecialiteit(o);
+          this.zetGloed(o);
+        }
       } else {
         o.stand = 'loopt';
         o.naar = 'tent';
@@ -1976,7 +2061,10 @@ export class Overlevenden {
         // Commandeur (sinds 0.36.0; ontbreekt in oudere spellen).
         o.bevel = s.bevel === true;
         o.geplandBevel = typeof s.geplandBevel === 'boolean' ? s.geplandBevel : undefined;
-        o.specialiteit = isSpecialiteit(s.specialiteit) ? s.specialiteit : null;
+        o.specialiteit = isSpecialiteit(s.specialiteit) ? s.specialiteit : cmd ? this.kiesSpecialiteit(o) : null;
+        // Een commandeur uit een ouder spel krijgt een radio (sinds 0.47.0 werkt een commandeur alleen met een radio; zo
+        // blijft hij werken zoals hij deed).
+        if (oud && cmd) o.radio = true;
         if (o.bevel) {
           o.verkent = null;
           o.werkGebouw = null;
@@ -2015,6 +2103,7 @@ export class Overlevenden {
     o.hamer = null;
     o.wapen = null;
     o.leven = 0; // zombies die op hem afgingen, laten hem los
+    this.haalGloedWeg(o);
     o.beeld.destroy();
     o.hongerTeken.destroy();
     o.drager?.destroy();
@@ -2039,6 +2128,8 @@ export class Overlevenden {
     this.spelTijd += dt;
     // De commandeur (sinds 0.36.0): met Leiding lopen bewakers 's nachts sneller, met Zuinig zakt de honger langzamer.
     const leiding = nacht && this.specialiteitActief('leiding') ? instellingen.commandeur.leidingSnelheid : 1;
+    // (Alleen de bewakers die geleid worden; sinds 0.47.0.)
+    const geleid = leiding !== 1 ? this.geleideBewakers() : null;
     const hongerTempo = this.hongerTempo;
     // Hoe hoog iemand staat (sinds 0.38.0): om de 8 beelden één op de 8 mensen bekijken (zuinig).
     this.hoogTeller = (this.hoogTeller + 1) % 8;
@@ -2084,7 +2175,7 @@ export class Overlevenden {
       // Lopen: elk beeld (alleen wie loopt). Komt hij aan bij de proviand, dan eet hij (als er eten is).
       // (Wie door het alarm gewekt werd, loopt en werkt de dag erna langzamer; sinds 0.32.0, verborgen.)
       const tempo = werkTempo(o.moe);
-      const vlug = leiding !== 1 && this.baan(o) === 'bewaker' ? leiding : 1;
+      const vlug = geleid?.has(o) ? leiding : 1;
       // (Sinds 0.41.0 sneller met hardloopschoenen.)
       const aan = o.stand === 'loopt' && this.loop(o, dt, snelheid * tempo * vlug * schoenenKeer(o.kleding.schoenen));
       if (aan && o.taak === 'kogels') this.vulAan(o);
@@ -2353,8 +2444,9 @@ export class Overlevenden {
       if (!o.slaapt) this.naarBuiten(o);
       return;
     }
-    // De commandeur (sinds 0.36.0) vecht niet: hij staat 's nachts bij het vuur (weggeduwd? terug naar zijn plek).
-    if (!magEten && baan === 'commandeur') {
+    // De commandeur (sinds 0.36.0) vecht niet: hij staat 's nachts bij het vuur (weggeduwd? terug naar zijn plek). Sinds
+    // 0.47.0 alleen met een radio (zonder radio slaapt hij, zoals wie geen taak heeft).
+    if (!magEten && baan === 'commandeur' && o.radio) {
       if (o.taak !== 'vuur' || o.slaapt) this.naarBevelPost(o);
       else if (o.stand === 'thuis' && Math.hypot(o.x - o.doel.x, o.y - o.doel.y) > 12) o.stand = 'loopt';
       return;
@@ -2424,8 +2516,9 @@ export class Overlevenden {
       return;
     }
     // Een wachter zonder radio (sinds 0.31.0): ligt er een in een wapenkamer, dan haalt hij die overdag op (ook als hij
-    // al sliep). Kan hij er niet komen, dan probeert hij het morgen weer.
-    if (magEten && baan === 'wachter' && !o.radio && o.naar === 'tent') {
+    // al sliep). Kan hij er niet komen, dan probeert hij het morgen weer. Sinds 0.47.0 een commandeur ook.
+    const wilRadio = magEten && (baan === 'wachter' || baan === 'commandeur') && !o.radio;
+    if (wilRadio && o.naar === 'tent') {
       const wk = this.wapenkamerMetRadio(o);
       if (wk && !o.overslaan.has(wk)) {
         this.zetSlaap(o, false);
@@ -2434,7 +2527,7 @@ export class Overlevenden {
       }
     }
     if (o.naar === 'radio') {
-      const wk = magEten && baan === 'wachter' && !o.radio ? this.wapenkamerMetRadio(o) : null;
+      const wk = wilRadio ? this.wapenkamerMetRadio(o) : null;
       if (wk && o.geenWeg) o.overslaan.add(wk);
       if (wk && !o.geenWeg) {
         const plek = this.voorWapenkamer(wk, o);
@@ -2588,6 +2681,7 @@ export class Overlevenden {
   private zetBeeld(o: Overlevende): void {
     o.beeld.setPosition(o.x, o.y);
     o.drager?.setPosition(o.x, o.y).setRotation(o.beeld.rotation).setVisible(o.beeld.visible);
+    o.gloed?.setPosition(o.x, o.y).setVisible(o.beeld.visible);
     o.hongerTeken.setPosition(o.x, o.y - 30);
     o.levenBalk.beeld.setPosition(o.x, o.y - 23);
   }
