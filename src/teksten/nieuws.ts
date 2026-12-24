@@ -10,6 +10,11 @@ export interface Nieuws {
 
 export const nieuws: readonly Nieuws[] = [
   {
+    versie: '0.53.0',
+    nl: ['Nieuw bij Overig: de val, een kuil met houten spiesen (4 hout). Een bouwer met een schep graaft hem uit. De meeste zombies die erin lopen, zijn meteen dood (niets te looten). Na 5 zombies is hij vol; overdag maakt een bouwer hem leeg en zet nieuwe spiesen. Jij en je overlevenden lopen eromheen.'],
+    en: ['New under Other: the trap, a pit with wooden spikes (4 wood). A builder with a shovel digs it. Most zombies that walk into it die on the spot (nothing to loot). After 5 zombies it is full; by day a builder empties it and sets new spikes. You and your survivors walk around it.'],
+  },
+  {
     versie: '0.52.0',
     nl: ['Zuiniger \'s nachts: met veel zombies doet het spel minder rekenwerk, dus je telefoon blijft koeler en de batterij gaat langer mee. Er ziet niets anders uit.'],
     en: ['More efficient at night: with lots of zombies the game does less work, so your phone stays cooler and the battery lasts longer. Nothing looks different.'],
