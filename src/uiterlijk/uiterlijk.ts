@@ -82,11 +82,16 @@ export interface Vakje {
   zetZeldKleur(kleur: number | null): void;
 }
 
-/** Een zombie. */
+/**
+ * Een zombie. Sinds 0.52.0 één plaatje (geen houder met delen): met 200 zombies scheelt dat veel tekenwerk. Het
+ * oplichten is een los laagje dat de zombie zelf meeneemt (Zombie.teken).
+ */
 export interface ZombieBeeld {
-  beeld: Phaser.GameObjects.Container;
+  beeld: Phaser.GameObjects.Image;
   /** Laagje dat kort licht opflitst bij een treffer (begint onzichtbaar). */
   oplicht: Laagje;
+  /** De schaal van het plaatje bij grootte 1 (het is fijner geschilderd dan het getoond wordt). */
+  schaal: number;
 }
 
 /** De muntenteller bovenin: een blikje met munten en het getal ernaast. */

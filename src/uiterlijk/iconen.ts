@@ -11,7 +11,7 @@
 // - Daarnaast: het vakje achter een voorraad (ook één keer per maat getekend).
 
 import Phaser from 'phaser';
-import { palet, doorzichtig } from '../stijl/palet';
+import { palet, doorzichtig, type Kleur } from '../stijl/palet';
 import { scherm } from '../scherm';
 
 /** Zoveel keer fijner tekenen we de vakjes (scherp op telefoons met veel beeldpunten). */
@@ -136,4 +136,79 @@ export function vakjeTextuur(scene: Phaser.Scene, breedte: number, hoogte: numbe
   ctx.stroke();
   doek.refresh();
   return sleutel;
+}
+
+/** Een vlak met ronde hoeken (een cirkel: hoek = de halve breedte), in beeldpunten van de HUD. */
+export interface RondVlak {
+  x: number;
+  y: number;
+  b: number;
+  h: number;
+  hoek: number;
+  vul?: { kleur: Kleur; alpha: number };
+  rand?: { kleur: Kleur; alpha: number; dikte: number };
+}
+
+/** Een pad met ronde hoeken (met arcTo: werkt ook in oude browsers). */
+function rondPad(ctx: CanvasRenderingContext2D, x: number, y: number, b: number, h: number, hoek: number): void {
+  const r = Math.max(0, Math.min(hoek, b / 2, h / 2));
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + b, y, x + b, y + h, r);
+  ctx.arcTo(x + b, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + b, y, r);
+  ctx.closePath();
+}
+
+let tijdelijkTeller = 0;
+
+/**
+ * Vlakken met ronde hoeken (en cirkels) als één vast plaatje (sinds 0.52.0, zuinig). Een Graphics met ronde hoeken of
+ * cirkels rekent Phaser elk beeld opnieuw uit: honderd punten per hoek, en dan nog driehoeken zoeken. Eén zo'n knopje
+ * kostte 0,17 ms per beeld; een plaatje kost bijna niets. Het plaatje ligt precies waar de vlakken liggen (de randen
+ * steken half buiten het vlak uit, zoals bij een Graphics). Scherp op echte schermpixels.
+ * - `sleutel`: één plaatje per sleutel (hergebruikt). Zonder sleutel (null): een tijdelijk plaatje, dat weer verdwijnt
+ *   als het beeld verdwijnt (voor bordjes met steeds een andere maat).
+ * - `maxScherp`: hooguit zo scherp (grote bordjes: een vlak met een randje is op 2 keer al scherp genoeg, en het scheelt
+ *   geheugen).
+ */
+export function rondPlaatje(scene: Phaser.Scene, sleutel: string | null, vlakken: readonly RondVlak[], maxScherp = 3): Phaser.GameObjects.Image {
+  let links = Infinity;
+  let boven = Infinity;
+  let rechts = -Infinity;
+  let onder = -Infinity;
+  for (const v of vlakken) {
+    const uit = (v.rand ? v.rand.dikte / 2 : 0) + 1;
+    links = Math.min(links, v.x - uit);
+    boven = Math.min(boven, v.y - uit);
+    rechts = Math.max(rechts, v.x + v.b + uit);
+    onder = Math.max(onder, v.y + v.h + uit);
+  }
+  const scherp = Math.min(maxScherp, Math.max(2, Math.ceil(scherm.scherpte)));
+  const naam = sleutel ? `rond-${sleutel}-${scherp}` : `rond-tijdelijk-${++tijdelijkTeller}`;
+  if (!scene.textures.exists(naam)) {
+    const doek = scene.textures.createCanvas(naam, Math.ceil((rechts - links) * scherp), Math.ceil((onder - boven) * scherp));
+    const ctx = doek?.getContext();
+    if (doek && ctx) {
+      ctx.scale(scherp, scherp);
+      ctx.translate(-links, -boven);
+      for (const v of vlakken) {
+        rondPad(ctx, v.x, v.y, v.b, v.h, v.hoek);
+        if (v.vul) {
+          ctx.fillStyle = doorzichtig(v.vul.kleur, v.vul.alpha);
+          ctx.fill();
+        }
+        if (v.rand) {
+          ctx.strokeStyle = doorzichtig(v.rand.kleur, v.rand.alpha);
+          ctx.lineWidth = v.rand.dikte;
+          ctx.stroke();
+        }
+      }
+      doek.refresh();
+    }
+  }
+  const beeld = scene.add.image(links, boven, naam).setOrigin(0).setScale(1 / scherp);
+  if (!sleutel) beeld.once(Phaser.GameObjects.Events.DESTROY, () => scene.textures.remove(naam));
+  return beeld;
 }

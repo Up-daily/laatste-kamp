@@ -24,7 +24,9 @@ export class Rotsen {
       // Een vaste, kleine verschuiving per rots (zodat ze niet precies op het raster liggen).
       const dx = ((i * 37) % 17) - 8;
       const dy = ((i * 53) % 15) - 7;
-      const beeld = uiterlijk.rots(scene, i).setDepth(diepte).setPosition(p.x + dx, p.y + dy).setRotation(((i * 71) % 628) / 100);
+      // Per soort rots (4 plaatjes) een eigen laagje (sinds 0.52.0, zuinig): dan worden de rotsen per plaatje na elkaar
+      // getekend. Door elkaar kostte elke wissel een extra tekenbeurt (23 in plaats van 4).
+      const beeld = uiterlijk.rots(scene, i).setDepth(diepte + (i % 4) * 0.001).setPosition(p.x + dx, p.y + dy).setRotation(((i * 71) % 628) / 100);
       this.lijst.push({ x: p.x + dx, y: p.y + dy, slagen: 0, beeld });
     });
   }

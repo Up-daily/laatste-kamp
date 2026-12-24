@@ -19,7 +19,7 @@ import { bewaarOudeOpslag, leesOpslag, wisOpslag, type Opgeslagen } from '../sys
 import { bewaar, lees } from '../systemen/opslag';
 import { uiterlijk, type KleineBalk, type Levensbalk, type MuntenTeller, type Teller, type Vakje } from '../uiterlijk/uiterlijk';
 import { tekenPistool } from '../uiterlijk/vormen';
-import { icoon, icoonTextuur, type IcoonNaam } from '../uiterlijk/iconen';
+import { icoon, icoonTextuur, rondPlaatje, type IcoonNaam } from '../uiterlijk/iconen';
 import { VERBRUIK, type Verbruik } from '../systemen/verbruik';
 import { BOUW_MODI, LOOT_MODI } from '../systemen/werkModus';
 import { klokTekst, klokStap } from '../systemen/klok';
@@ -235,11 +235,14 @@ export class HudScene extends Phaser.Scene {
   private tutHoogte = 0;
   private tutId: string | null = null;
   private tutPijl!: Phaser.GameObjects.Image;
-  private tutRing!: Phaser.GameObjects.Graphics;
-  private tutRingVak = '';
-  private tutDuim!: Phaser.GameObjects.Graphics;
+  /** De gloed om een knop (sinds 0.52.0 een vast plaatje in een houder; een nieuw plaatje alleen bij een andere maat). */
+  private tutRing!: Phaser.GameObjects.Container;
+  private tutRingMaat = '';
+  /** De duim: een kring en een stip die heen en weer schuift (vaste plaatjes, sinds 0.52.0). */
+  private tutDuim!: Phaser.GameObjects.Container;
+  private tutDuimStip!: Phaser.GameObjects.Image;
   private tutBouwKnop!: Phaser.GameObjects.Container;
-  private tutBouwGloed: Phaser.GameObjects.Graphics | null = null;
+  private tutBouwGloed: Phaser.GameObjects.Container | null = null;
   private tutKnopTekst!: Phaser.GameObjects.Text;
   private meldingTekst!: Phaser.GameObjects.Text;
   private dagKnoppen!: Phaser.GameObjects.Container;
@@ -1013,9 +1016,10 @@ export class HudScene extends Phaser.Scene {
     const breedte = 176;
     const regel = 22;
     const hoog = regels.length * regel + 12;
-    const plank = this.add.graphics();
-    plank.fillStyle(palet.nachtzwart.getal, 0.75).fillRoundedRect(-breedte / 2, 0, breedte, hoog, 6);
-    plank.lineStyle(2, zeldzaamheidKleur[z].getal, 0.9).strokeRoundedRect(-breedte / 2, 0, breedte, hoog, 6);
+    // (Sinds 0.52.0 een tijdelijk vast plaatje: als Graphics met ronde hoeken werd het elk beeld opnieuw uitgerekend.)
+    const plank = rondPlaatje(this, null, [
+      { x: -breedte / 2, y: 0, b: breedte, h: hoog, hoek: 6, vul: { kleur: palet.nachtzwart, alpha: 0.75 }, rand: { kleur: zeldzaamheidKleur[z], alpha: 0.9, dikte: 2 } },
+    ], 2);
     const delen: Phaser.GameObjects.GameObject[] = [plank];
     regels.forEach((e, i) => {
       const y = 6 + regel / 2 + i * regel;
@@ -1383,9 +1387,10 @@ export class HudScene extends Phaser.Scene {
     const rijHoogte = 26;
     const breedte = kolomBreedte * kolommen + 30;
     const hoogte = 70 + perKolom * rijHoogte;
-    const plank = this.add.graphics();
-    plank.fillStyle(palet.nachtzwart.getal, 0.85).fillRoundedRect(-breedte / 2, -hoogte / 2, breedte, hoogte, 8);
-    plank.lineStyle(2, palet.hout.getal, 1).strokeRoundedRect(-breedte / 2, -hoogte / 2, breedte, hoogte, 8);
+    // (Sinds 0.52.0 een tijdelijk vast plaatje: als Graphics met ronde hoeken werd het elk beeld opnieuw uitgerekend.)
+    const plank = rondPlaatje(this, null, [
+      { x: -breedte / 2, y: -hoogte / 2, b: breedte, h: hoogte, hoek: 8, vul: { kleur: palet.nachtzwart, alpha: 0.85 }, rand: { kleur: palet.hout, alpha: 1, dikte: 2 } },
+    ], 2);
     const delen: Phaser.GameObjects.GameObject[] = [plank];
     // Het eten: een blikje en het getal.
     const blik = icoon(this, 'eten');
@@ -1786,8 +1791,14 @@ export class HudScene extends Phaser.Scene {
     // Onder de borden en de gewone meldingen; niet aan te tikken (de joystick werkt er gewoon doorheen).
     this.tutBord = uiterlijk.bord(this, this.tutBreedte, this.tutHoogte, this.tutTekst).setDepth(47).setVisible(false);
     this.tutPijl = uiterlijk.tutorialPijl(this).setDepth(52).setVisible(false);
-    this.tutRing = this.add.graphics().setDepth(52).setVisible(false);
-    this.tutDuim = this.add.graphics().setDepth(52).setVisible(false);
+    // Gloed en duim als vaste plaatjes (sinds 0.52.0, zuinig): als Graphics met ronde hoeken en cirkels rekende Phaser
+    // ze elk beeld opnieuw uit (honderden punten), juist in de eerste nacht van een nieuwe speler.
+    this.tutRing = this.add.container(0, 0).setDepth(52).setVisible(false);
+    const r = instellingen.joystick.straal;
+    const stip = r * 0.42;
+    const kring = rondPlaatje(this, `tut-duim-kring-${r}`, [{ x: -r, y: -r, b: 2 * r, h: 2 * r, hoek: r, rand: { kleur: palet.oudPapier, alpha: 0.55, dikte: 3 } }]);
+    this.tutDuimStip = rondPlaatje(this, `tut-duim-stip-${r}`, [{ x: -stip, y: -stip, b: 2 * stip, h: 2 * stip, hoek: stip, vul: { kleur: palet.gloed, alpha: 0.65 } }]);
+    this.tutDuim = this.add.container(0, 0, [kring.setOrigin(0.5).setPosition(0, 0), this.tutDuimStip.setOrigin(0.5).setPosition(0, 0)]).setDepth(52).setVisible(false);
   }
 
   /** De tekst van de tutorial: het bordje past zich aan (breder tot vlak bij de schermrand, hoger bij meer regels). */
@@ -1850,10 +1861,17 @@ export class HudScene extends Phaser.Scene {
     }
   }
 
-  /** Een gloed (twee lijnen in het geel van de meldingen) om een knop: x en y het midden, w en h de maat. */
-  private tekenGloed(g: Phaser.GameObjects.Graphics, x: number, y: number, w: number, h: number): void {
-    g.lineStyle(6, palet.gloed.getal, 0.35).strokeRoundedRect(x - w / 2 - 7, y - h / 2 - 7, w + 14, h + 14, 12);
-    g.lineStyle(3, palet.gloed.getal, 1).strokeRoundedRect(x - w / 2 - 5, y - h / 2 - 5, w + 10, h + 10, 10);
+  /**
+   * Een gloed (twee lijnen in het geel van de meldingen) om een knop van w bij h, met het midden op (x, y). Sinds 0.52.0
+   * een (tijdelijk) vast plaatje: als Graphics met ronde hoeken werd hij elk beeld opnieuw uitgerekend.
+   */
+  private gloedPlaatje(x: number, y: number, w: number, h: number): Phaser.GameObjects.Image {
+    return rondPlaatje(this, null, [
+      { x: -w / 2 - 7, y: -h / 2 - 7, b: w + 14, h: h + 14, hoek: 12, rand: { kleur: palet.gloed, alpha: 0.35, dikte: 6 } },
+      { x: -w / 2 - 5, y: -h / 2 - 5, b: w + 10, h: h + 10, hoek: 10, rand: { kleur: palet.gloed, alpha: 1, dikte: 3 } },
+    ])
+      .setOrigin(0.5)
+      .setPosition(x, y);
   }
 
   /** Waar de knop Bouwen op het scherm staat (midden en maat), of null als hij niet te zien is. */
@@ -1929,27 +1947,21 @@ export class HudScene extends Phaser.Scene {
     if (pijl) this.tutPijl.setPosition(pijl.x, pijl.y).setRotation(pijl.hoek);
     if (this.tutRing.visible !== !!ring) this.tutRing.setVisible(!!ring);
     if (ring) {
-      // Alleen opnieuw tekenen als de knop ergens anders staat.
-      const sleutel = `${Math.round(ring.x)},${Math.round(ring.y)},${Math.round(ring.w)},${Math.round(ring.h)}`;
-      if (sleutel !== this.tutRingVak) {
-        this.tutRingVak = sleutel;
-        this.tutRing.clear();
-        this.tekenGloed(this.tutRing, ring.x, ring.y, ring.w, ring.h);
+      // Alleen een nieuw plaatje als de knop een andere maat heeft (het oude verdwijnt dan).
+      const maat = `${Math.round(ring.w)}x${Math.round(ring.h)}`;
+      if (maat !== this.tutRingMaat) {
+        this.tutRingMaat = maat;
+        this.tutRing.removeAll(true);
+        this.tutRing.add(this.gloedPlaatje(0, 0, Math.round(ring.w), Math.round(ring.h)));
       }
-      this.tutRing.setAlpha(0.7 + 0.3 * Math.sin(t * 5));
+      this.tutRing.setPosition(ring.x, ring.y).setAlpha(0.7 + 0.3 * Math.sin(t * 5));
     }
     if (this.tutDuim.visible !== duim) this.tutDuim.setVisible(duim);
     if (duim) {
       // Een duim die heen en weer schuift, zoals de joystick (die verschijnt waar je je duim neerzet).
       const r = instellingen.joystick.straal;
-      const cx = scherm.breedte / 2;
-      const cy = scherm.hoogte * 0.7;
-      this.tutDuim
-        .clear()
-        .lineStyle(3, palet.oudPapier.getal, 0.55)
-        .strokeCircle(cx, cy, r)
-        .fillStyle(palet.gloed.getal, 0.65)
-        .fillCircle(cx + Math.sin(t * 2.2) * r * 0.6, cy, r * 0.42);
+      this.tutDuim.setPosition(scherm.breedte / 2, scherm.hoogte * 0.7);
+      this.tutDuimStip.setX(Math.sin(t * 2.2) * r * 0.6);
     }
     // De gloed op het bouwbord pulseert mee.
     if (this.tutBouwGloed?.active) this.tutBouwGloed.setAlpha(0.7 + 0.3 * Math.sin(t * 5));
@@ -2895,7 +2907,7 @@ export class HudScene extends Phaser.Scene {
     this.toonBouwLaag();
     // De tutorial (sinds 0.45.0): een gloed om het tabblad, en in de goede groep om de knop.
     const tut = this.tutorialBouw();
-    const gloed = tut ? this.add.graphics() : null;
+    const gloed = tut ? this.add.container(0, 0) : null;
     const t = teksten.bouwen;
     const bouw = this.spel.bouw;
     const kop = this.tekst(t.kop, letters.marker, 30, palet.gloed.hex).setShadow(1, 2, palet.nachtzwart.hex, 0, false, true);
@@ -2921,7 +2933,7 @@ export class HudScene extends Phaser.Scene {
       }).setPosition(x + w / 2, top + 92);
       if (groep !== this.bouwGroep) tab.setAlpha(0.5);
       delen.push(tab);
-      if (gloed && tut && groep === tut.groep && groep !== this.bouwGroep) this.tekenGloed(gloed, x + w / 2, top + 92, w, 38);
+      if (gloed && tut && groep === tut.groep && groep !== this.bouwGroep) gloed.add(this.gloedPlaatje(x + w / 2, top + 92, w, 38));
       x += w + 4;
     });
     const knopBreedte = 164;
@@ -3006,7 +3018,7 @@ export class HudScene extends Phaser.Scene {
       if (k.plaatje) this.metIcoon(knop, k.plaatje, knopBreedte, 34);
       if (!k.kan) knop.setAlpha(0.35).disableInteractive();
       delen.push(knop);
-      if (gloed && tut && tut.groep === this.bouwGroep && k.naam === tut.naam && k.kan) this.tekenGloed(gloed, kx, ky, knopBreedte, 46);
+      if (gloed && tut && tut.groep === this.bouwGroep && k.naam === tut.naam && k.kan) gloed.add(this.gloedPlaatje(kx, ky, knopBreedte, 46));
       if (k.prijs) {
         const prijs = this.tekst(k.prijs, letters.marker, 12, palet.oudPapier.hex)
           .setOrigin(0.5, 0)

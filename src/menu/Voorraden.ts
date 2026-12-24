@@ -9,7 +9,7 @@ import Phaser from 'phaser';
 import { instellingen } from '../config/instellingen';
 import { palet } from '../stijl/palet';
 import type { Teller } from '../uiterlijk/uiterlijk';
-import { vakjeTextuur, icoon } from '../uiterlijk/iconen';
+import { vakjeTextuur, icoon, rondPlaatje } from '../uiterlijk/iconen';
 
 /** Zoveel vakjes staan er in de eerste rij. */
 const PER_RIJ = 5;
@@ -74,8 +74,13 @@ export class Voorraden {
       this.vakjes.push(vakje);
     }
     if (voorraden.length > PER_RIJ) {
-      const g = scene.add.graphics();
-      const knop = scene.add.container(0, 0, [g]).setDepth(diepte).setSize(22, HOOGTE).setInteractive();
+      // Het knopje is een vast plaatje met een pijltje erop (sinds 0.52.0, zuinig: als Graphics met ronde hoeken werd het
+      // elk beeld opnieuw uitgerekend, en dat kostte 0,17 ms per beeld). Het pijltje is één driehoek (goedkoop).
+      const achter = rondPlaatje(scene, 'voorraden-knopje', [
+        { x: -11, y: -HOOGTE / 2, b: 22, h: HOOGTE, hoek: 5, vul: { kleur: palet.nachtzwart, alpha: 0.55 }, rand: { kleur: palet.hout, alpha: 0.9, dikte: 1.5 } },
+      ]);
+      const pijl = scene.add.graphics();
+      const knop = scene.add.container(0, 0, [achter, pijl]).setDepth(diepte).setSize(22, HOOGTE).setInteractive();
       knop.on(Phaser.Input.Events.GAMEOBJECT_POINTER_DOWN, () => {
         this.uitgeklapt = !this.uitgeklapt;
         this.tekenKnopje();
@@ -86,13 +91,15 @@ export class Voorraden {
     }
 
     // Het bordje met de verdeling: een held met zijn getal, en een tentje met het getal van het kamp.
-    const plank = scene.add.graphics();
-    plank.fillStyle(palet.nachtzwart.getal, 0.82).fillRoundedRect(-42, 0, 84, 54, 5);
-    plank.lineStyle(2, palet.hout.getal, 1).strokeRoundedRect(-42, 0, 84, 54, 5);
+    // (Het plankje met ronde hoeken is sinds 0.52.0 een vast plaatje: zie rondPlaatje.)
+    const plank = rondPlaatje(scene, 'voorraden-verdeelbord', [
+      { x: -42, y: 0, b: 84, h: 54, hoek: 5, vul: { kleur: palet.nachtzwart, alpha: 0.82 }, rand: { kleur: palet.hout, alpha: 1, dikte: 2 } },
+    ]);
     // De held: een vierkantje in zijn kleur met een donker driehoekje (zoals in het spel).
-    plank.fillStyle(palet.bot.getal, 1).fillRect(-34, 7, 14, 14);
-    plank.fillStyle(palet.nachtzwart.getal, 1).fillTriangle(-30, 10, -30, 18, -23, 14);
-    plank.lineStyle(1, palet.nachtzwart.getal, 0.8).strokeRect(-34, 7, 14, 14);
+    const heldje = scene.add.graphics();
+    heldje.fillStyle(palet.bot.getal, 1).fillRect(-34, 7, 14, 14);
+    heldje.fillStyle(palet.nachtzwart.getal, 1).fillTriangle(-30, 10, -30, 18, -23, 14);
+    heldje.lineStyle(1, palet.nachtzwart.getal, 0.8).strokeRect(-34, 7, 14, 14);
     // Het kamp: een tentje, of (bij eten) de proviandkist: een open houten kistje met een blikje erin.
     const tentje = scene.add.graphics();
     tentje.fillStyle(palet.oudPapier.getal, 1).fillTriangle(-36, 47, -18, 47, -27, 31);
@@ -111,7 +118,7 @@ export class Voorraden {
     this.wapenkamer = icoon(scene, 'wapenkamer', 22).setPosition(-27, 40);
     // Lappen (sinds 0.23.0): de opslag.
     this.opslag = icoon(scene, 'opslag', 22).setPosition(-27, 40);
-    this.verdeelBord = scene.add.container(0, 0, [plank, tentje, kistje, this.wapenkamer, this.opslag, this.bijJeTekst, this.inKampTekst]).setDepth(diepte + 2).setVisible(false);
+    this.verdeelBord = scene.add.container(0, 0, [plank, heldje, tentje, kistje, this.wapenkamer, this.opslag, this.bijJeTekst, this.inKampTekst]).setDepth(diepte + 2).setVisible(false);
   }
 
   /** Zet de vakjes neer: de eerste rij begint op hoogte `boven`, over de hele breedte (met `rand` aan de kanten). */
@@ -209,11 +216,9 @@ export class Voorraden {
 
   /** Het knopje voor de tweede rij: een pijltje omlaag (dicht) of omhoog (open). */
   private tekenKnopje(): void {
-    const g = this.knopje?.list[0] as Phaser.GameObjects.Graphics | undefined;
+    const g = this.knopje?.list[1] as Phaser.GameObjects.Graphics | undefined;
     if (!g) return;
     g.clear();
-    g.fillStyle(palet.nachtzwart.getal, 0.55).fillRoundedRect(-11, -HOOGTE / 2, 22, HOOGTE, 5);
-    g.lineStyle(1.5, palet.hout.getal, 0.9).strokeRoundedRect(-11, -HOOGTE / 2, 22, HOOGTE, 5);
     g.fillStyle(palet.oudPapier.getal, 1);
     if (this.uitgeklapt) g.fillTriangle(-5, 3, 5, 3, 0, -4);
     else g.fillTriangle(-5, -3, 5, -3, 0, 4);

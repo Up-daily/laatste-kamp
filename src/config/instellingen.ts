@@ -991,6 +991,7 @@ export const instellingen = {
     maxTegelijk: 80, //         nooit meer zombies tegelijk op de kaart (voor oude telefoons)
     duwKracht: 0.5, //          hoe hard zombies elkaar opzij duwen (0 = niet, 1 = meteen helemaal)
     zichtSeconden: 0.25, //     zo vaak kijkt een zombie of er een muur tussen hem en de held staat (sinds 0.16.0)
+    verBuitenBeeld: 300, //     zuinig (sinds 0.52.0): zo ver buiten beeld (beeldpunten) wordt een zombie maar om het beeld bijgewerkt
     verschijnSeconden: 0.4, //  zo lang duurt het verschijnen van een nieuwe zombie
     maxLichamen: 200, //        nooit meer lichamen tegelijk op de grond (de oudste verdwijnt dan)
     /**
