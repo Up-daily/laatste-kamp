@@ -112,46 +112,63 @@ export function duwUitDeel(t: VastDeel, p: Punt, straal: number): boolean {
  * minst omloopt. Geeft het punt om naartoe te lopen, of null als er niets in de weg staat.
  */
 export function omwegVan(delen: readonly VastDeel[], p: Punt, doel: Punt, straal: number): Punt | null {
-  const marge = straal + 6;
   for (const t of delen) {
-    // Alleen als hij er vlakbij is (het omhulsel van het gedraaide gebouw).
-    if (p.x < t.ax - marge - 80 || p.x > t.bx + marge + 80 || p.y < t.ay - marge - 80 || p.y > t.by + marge + 80) continue;
-    // Verder rekenen in het eigen assenstelsel; het antwoord draaien we terug.
-    const d = t.draai;
-    const pl = lokaal(p.x, p.y, d);
-    const dl = lokaal(doel.x, doel.y, d);
-    const links = d.lax - marge;
-    const rechts = t.vastLbx + marge;
-    const boven = d.lay - marge;
-    const onder = d.lby + marge;
-    // (Een paar beeldpunten speling: wie langs de rand of over een hoek gaat, telt niet als "door het gebouw".)
-    if (!lijnDoorVlak(pl.x, pl.y, dl.x, dl.y, links + 6, boven + 6, rechts - 6, onder - 6)) continue;
-    // De hoeken rondom (in volgorde, zodat buren naast elkaar liggen). Via één hoek, of via twee naast elkaar.
-    const hoeken: [number, number][] = [[links, boven], [rechts, boven], [rechts, onder], [links, onder]];
-    const door = (x1: number, y1: number, x2: number, y2: number) => lijnDoorVlak(x1, y1, x2, y2, links + 6, boven + 6, rechts - 6, onder - 6);
-    const beste: { punt: Punt | null } = { punt: null };
-    let besteWeg = Infinity;
-    hoeken.forEach(([hx, hy], i) => {
-      // De hoek waar hij nu al staat telt niet (dan gaat hij door naar de volgende), en een hoek waar je vanaf
-      // hier niet bij kunt zonder door het gebouw te gaan ook niet.
-      if (Math.hypot(hx - pl.x, hy - pl.y) < 8 || door(pl.x, pl.y, hx, hy)) return;
-      let weg = Infinity;
-      if (!door(hx, hy, dl.x, dl.y)) weg = Math.hypot(hx - pl.x, hy - pl.y) + Math.hypot(dl.x - hx, dl.y - hy);
-      else {
-        for (const j of [(i + 1) % 4, (i + 3) % 4]) {
-          const [jx, jy] = hoeken[j];
-          if (door(jx, jy, dl.x, dl.y)) continue;
-          weg = Math.min(weg, Math.hypot(hx - pl.x, hy - pl.y) + Math.hypot(jx - hx, jy - hy) + Math.hypot(dl.x - jx, dl.y - jy));
-        }
-      }
-      if (weg < besteWeg) {
-        besteWeg = weg;
-        beste.punt = { x: hx, y: hy };
-      }
-    });
-    return beste.punt ? wereld(beste.punt.x, beste.punt.y, d) : doel;
+    const om = omwegOm(t, p, doel, straal);
+    if (om) return om;
   }
   return null;
+}
+
+/**
+ * Hetzelfde voor één gebouw (sinds 0.54.0 apart, zodat zombies per gebouw kunnen beslissen): null als het niet in de weg
+ * staat; is er geen weg omheen (het doel ligt in het gebouw), dan het doel zelf.
+ */
+export function omwegOm(t: VastDeel, p: Punt, doel: Punt, straal: number): Punt | null {
+  const marge = straal + 6;
+  // Alleen als hij er vlakbij is (het omhulsel van het gedraaide gebouw).
+  if (p.x < t.ax - marge - 80 || p.x > t.bx + marge + 80 || p.y < t.ay - marge - 80 || p.y > t.by + marge + 80) return null;
+  // Verder rekenen in het eigen assenstelsel; het antwoord draaien we terug.
+  const d = t.draai;
+  const pl = lokaal(p.x, p.y, d);
+  const dl = lokaal(doel.x, doel.y, d);
+  const links = d.lax - marge;
+  const rechts = t.vastLbx + marge;
+  const boven = d.lay - marge;
+  const onder = d.lby + marge;
+  // (Een paar beeldpunten speling: wie langs de rand of over een hoek gaat, telt niet als "door het gebouw".)
+  if (!lijnDoorVlak(pl.x, pl.y, dl.x, dl.y, links + 6, boven + 6, rechts - 6, onder - 6)) return null;
+  // De hoeken rondom (in volgorde, zodat buren naast elkaar liggen). Via één hoek, of via twee naast elkaar.
+  const hoeken: [number, number][] = [[links, boven], [rechts, boven], [rechts, onder], [links, onder]];
+  const door = (x1: number, y1: number, x2: number, y2: number) => lijnDoorVlak(x1, y1, x2, y2, links + 6, boven + 6, rechts - 6, onder - 6);
+  const beste: { punt: Punt | null } = { punt: null };
+  let besteWeg = Infinity;
+  hoeken.forEach(([hx, hy], i) => {
+    // De hoek waar hij nu al staat telt niet (dan gaat hij door naar de volgende), en een hoek waar je vanaf
+    // hier niet bij kunt zonder door het gebouw te gaan ook niet.
+    if (Math.hypot(hx - pl.x, hy - pl.y) < 8 || door(pl.x, pl.y, hx, hy)) return;
+    let weg = Infinity;
+    if (!door(hx, hy, dl.x, dl.y)) weg = Math.hypot(hx - pl.x, hy - pl.y) + Math.hypot(dl.x - hx, dl.y - hy);
+    else {
+      for (const j of [(i + 1) % 4, (i + 3) % 4]) {
+        const [jx, jy] = hoeken[j];
+        if (door(jx, jy, dl.x, dl.y)) continue;
+        weg = Math.min(weg, Math.hypot(hx - pl.x, hy - pl.y) + Math.hypot(jx - hx, jy - hy) + Math.hypot(dl.x - jx, dl.y - jy));
+      }
+    }
+    if (weg < besteWeg) {
+      besteWeg = weg;
+      beste.punt = { x: hx, y: hy };
+    }
+  });
+  return beste.punt ? wereld(beste.punt.x, beste.punt.y, d) : doel;
+}
+
+/** Hoe ver staat p van het vaste deel van dit gebouw (0 als hij erin staat; sinds 0.54.0)? */
+export function afstandTotDeel(t: VastDeel, p: Punt): number {
+  const q = lokaal(p.x, p.y, t.draai);
+  const dx = Math.max(t.draai.lax - q.x, 0, q.x - t.vastLbx);
+  const dy = Math.max(t.draai.lay - q.y, 0, q.y - t.draai.lby);
+  return Math.hypot(dx, dy);
 }
 
 /** Ligt het punt (x, y) in het vaste deel van een van deze gebouwen (sinds 0.26.0, voor de stromingskaart)? */

@@ -93,6 +93,8 @@ export interface BewaardeTent {
   leven: number;
   /** Een houten hut (sinds 0.33.0). */
   hut?: boolean;
+  /** Kapotgeslagen door zombies (sinds 0.54.0): er ligt een tekening op zijn plek (bij de bouwwerken). */
+  kapot?: boolean;
 }
 
 export interface BewaardeOverlevende {
@@ -253,7 +255,8 @@ export interface Opgeslagen {
   lichamen: BewaardLichaam[];
   tenten: BewaardeTent[];
   /** (De keuken sinds 0.44.0.) */
-  proviand: { soort: 'kist' | 'hut' | 'keuken'; cx: number; cy: number; hoek: number; eten: number; leven: number };
+  /** `verplaatst` (sinds 0.54.0): de kist staat op de plek van een kapotte hut of keuken. */
+  proviand: { soort: 'kist' | 'hut' | 'keuken'; cx: number; cy: number; hoek: number; eten: number; leven: number; verplaatst?: boolean };
   bouw: BewaardStuk[];
   overlevenden: BewaardeOverlevende[];
   naamTeller: number;

@@ -4,12 +4,14 @@
 //   lopen eromheen.
 // - Na ongeveer 5 zombies is de val vol en lopen de volgende eroverheen. Overdag maakt een bouwer hem leeg en zet nieuwe
 //   spiesen (weer hout).
-// - Een kolos valt erin maar klimt eruit; de baas loopt eroverheen. De held en overlevenden lopen eromheen.
+// - Een kolos valt erin, verliest een kwart van zijn leven (sinds 0.54.0) en klimt eruit; de baas loopt eroverheen. De held
+//   en overlevenden lopen eromheen.
+// - Sinds 0.54.0 staat hij op het bouwbord bij Verdediging (dat bord groeit mee met het aantal knoppen).
 import { describe, expect, it } from 'vitest';
 import { startSpel, type TestSpel } from './spel';
 import { instellingen } from '../src/config/instellingen';
 import { ontleed, type Opgeslagen } from '../src/systemen/bewaren';
-import { leesValInhoud, moetLeeg, valErbij, valReactie, valWerkt } from '../src/systemen/vallen';
+import { kolosSchade, leesValInhoud, moetLeeg, valErbij, valReactie, valWerkt } from '../src/systemen/vallen';
 import { losDeel } from '../src/systemen/zombiesoorten';
 import { nachtVan } from '../src/scenes/SpelScene';
 import { teksten as nl } from '../src/teksten/nl';
@@ -118,6 +120,9 @@ describe('Deel J 0.53.0: de regels van de val (zonder spel)', () => {
     expect(moetLeeg({ af: true, inhoud: vl.vol }, vl.vol)).toBe(true);
     expect(moetLeeg({ af: true, inhoud: vl.vol - 1 }, vl.vol)).toBe(false);
     expect(moetLeeg({ af: false, inhoud: vl.vol }, vl.vol)).toBe(false);
+    // Een kolos verliest een kwart van zijn volle leven (sinds 0.54.0, op één plek in de instellingen).
+    expect(vl.kolosSchade).toBe(0.25);
+    expect(kolosSchade(400, vl.kolosSchade)).toBe(100);
     expect(leesValInhoud(3, vl.vol)).toBe(3);
     expect(leesValInhoud(99, vl.vol)).toBe(vl.vol);
     expect(leesValInhoud(-2, vl.vol)).toBe(0);
@@ -152,11 +157,15 @@ describe('Deel J 0.53.0: de val in het spel', () => {
     expect(val.inhoud).toBe(vl.vol);
   });
 
-  it('een kolos valt erin, zit even vast en klimt eruit; de val blijft zoals hij was', async () => {
+  it('een kolos valt erin, verliest een kwart van zijn leven, zit even vast en klimt eruit; de val blijft zoals hij was', async () => {
     const { t, s, val, start } = await nachtMetVal();
     const z = zombieOp(s, 'kolos', start.x, start.y);
+    const vol = z.leven;
+    expect(z.volLeven).toBe(vol);
     for (let i = 0; i < 400 && !z.inVal; i++) t.stap(5);
     expect(z.inVal).toBe(val);
+    // Eén keer, niet elk beeld (sinds 0.54.0).
+    expect(z.leven).toBeCloseTo(vol * 0.75, 5);
     expect(Math.hypot(z.x - val.x, z.y - val.y)).toBeLessThan(1);
     // Een seconde later zit hij er nog.
     t.stap(60);
@@ -169,6 +178,20 @@ describe('Deel J 0.53.0: de val in het spel', () => {
     expect(z.inVal).toBe(null);
     expect(z.x).toBeLessThan(val.x - 40);
     expect(val.inhoud).toBe(0);
+    expect(z.leven).toBeCloseTo(vol * 0.75, 5);
+  });
+
+  it('een kolos die al bijna dood is, haalt de spiesen niet: hij blijft in de val liggen en telt mee', async () => {
+    const { t, s, val, start } = await nachtMetVal();
+    const z = zombieOp(s, 'kolos', start.x, start.y);
+    z.leven = z.volLeven * vl.kolosSchade - 1;
+    const verslagen = s.verslagen;
+    const lichamen = s.lichamen.lijst.length;
+    for (let i = 0; i < 400 && z.actief; i++) t.stap(5);
+    expect(z.actief).toBe(false);
+    expect(val.inhoud).toBe(1);
+    expect(s.verslagen).toBe(verslagen + 1);
+    expect(s.lichamen.lijst.length).toBe(lichamen);
   });
 
   it('de baas loopt eroverheen', async () => {
@@ -302,19 +325,37 @@ describe('Deel J 0.53.0: de val in het spel', () => {
     expect(s.bouw.vallenVast.length).toBe(1);
   });
 
-  it('op het bouwbord bij Overig: de val (4 hout), met een melding wie hem uitgraaft', async () => {
+  it('op het bouwbord bij Verdediging: de val (4 hout), met een melding wie hem uitgraaft; het bord groeit mee', async () => {
     const t = await startSpel();
     naarDag(t);
     const hud = t.hud as Ding;
     t.binnen.geefBijl();
-    hud.bouwGroep = 'overig';
-    hud.openBouwBord();
-    const tekst = teksten(hud.bouwBord);
-    expect(tekst).toContain(nl.bouwen.val);
-    expect(tekst).toContain(nl.bouwen.hout(vl.hout));
-    hud.sluitBouwBord();
-    // De andere dingen van Overig staan er nog (hooguit 8 per groep: dit zijn er 7).
-    for (const naam of [nl.bouwen.brug, nl.bouwen.omroepmast, nl.bouwen.straat, nl.bouwen.gracht, nl.bouwen.tunnel, nl.bouwen.weghalen]) expect(tekst).toContain(naam);
+    // (Sinds 0.54.0 bij Verdediging, net als de gracht; was bij Overig.)
+    const knoppen = (): Ding[] => hud.bouwBord.list.filter((d: Ding) => Array.isArray(d.list));
+    const onderste = () => Math.max(...knoppen().map((d: Ding) => d.y));
+    /** De tabbladen: de rij bovenaan, zoals ze op het scherm staan. */
+    const tabY = () => hud.bouwBord.y + Math.min(...knoppen().filter((d: Ding) => d.y !== 0).map((d: Ding) => d.y)) * hud.bouwBord.scaleY;
+    const tabs: number[] = [];
+    for (const [groep, namen] of [
+      ['overig', [nl.bouwen.brug, nl.bouwen.omroepmast, nl.bouwen.straat, nl.bouwen.tunnel, nl.bouwen.weghalen]],
+      ['verdediging', [nl.bouwen.val, nl.bouwen.hout(vl.hout), nl.bouwen.gracht, nl.bouwen.munitiekist, nl.bouwen.fakkel, nl.bouwen.muur, nl.bouwen.poort]],
+      ['wonen', [nl.bouwen.tent, nl.bouwen.keuken]],
+      ['werk', [nl.bouwen.opslag, nl.bouwen.radiostation]],
+    ] as [string, string[]][]) {
+      hud.bouwGroep = groep;
+      hud.openBouwBord();
+      const tekst = teksten(hud.bouwBord);
+      for (const naam of namen) expect(tekst, groep).toContain(naam);
+      if (groep === 'overig') expect(tekst).not.toContain(nl.bouwen.gracht);
+      // Alles past op het bord, en het bord past op het scherm.
+      expect(onderste(), groep).toBeLessThan(hud.bouwBordHoog / 2 - 20);
+      expect(hud.bouwBord.y + (hud.bouwBordHoog / 2) * hud.bouwBord.scaleY).toBeLessThanOrEqual(844 - 8 + 0.01);
+      expect(hud.bouwBord.y - (hud.bouwBordHoog / 2) * hud.bouwBord.scaleY).toBeGreaterThanOrEqual(8 - 0.01);
+      tabs.push(tabY());
+      hud.sluitBouwBord();
+    }
+    // De tabbladen staan bij elke groep op dezelfde plek.
+    for (const y of tabs) expect(y).toBeCloseTo(tabs[0], 3);
     hud.startBouwstand('val');
     expect(teksten(hud.melding)).toContain(nl.bouwen.valHier.split('\n')[0]);
   });

@@ -3,8 +3,10 @@
 // - Een raster over de hele kaart (vakjes van instellingen.stroming.cel). Vanaf het kampvuur rekenen we voor elk
 //   vakje uit hoe ver het lopen is (Dijkstra). Een zombie die niet recht naar het vuur kan, stapt steeds naar het
 //   buurvakje dat dichter bij het vuur ligt: zo loopt hij om rivier en bergen heen, naar een opening of een poort.
-// - Rivier (zonder brug), berg en vaste gebouwen (tenten en dergelijke): daar loopt hij omheen. Muren en dichte poorten kunnen wel, maar zijn duur:
-//   hoe meer leven het stuk nog heeft, hoe duurder. Is de weg om de muur heen niet veel verder, dan loopt hij
+// - Rivier (zonder brug), berg en wat nooit kapotgaat (je eigen tent en woning, de proviandkist, rotsen): daar loopt hij
+//   omheen. De andere gebouwen staan sinds 0.54.0 niet meer op deze kaart: over een gebouw dat op zijn weg staat, beslist
+//   een zombie zelf (gebouwAanval.ts). Op de kaart van de sluipers staan alle gebouwen: zij lopen eromheen.
+//   Muren en dichte poorten kunnen wel, maar zijn duur: hoe meer leven het stuk nog heeft, hoe duurder. Is de weg om de muur heen niet veel verder, dan loopt hij
 //   eromheen; anders slaat hij zich door het zwakste of dichtstbijzijnde stuk. Bomen houden niemand tegen.
 // - Alleen opnieuw uitrekenen als er iets verandert: een stuk muur af, kapot of weg, een poort erbij of weg, een brug.
 //   (Een poort telt altijd als dicht; open gaat hij alleen even voor mensen, en dan glipt een zombie er soms mee door.)
@@ -40,7 +42,7 @@ export interface StroomLand {
   readonly versie: number;
 }
 
-/** De vaste gebouwen (tenten, proviand, wapenkamer, taakgebouwen): zombies lopen eromheen, slaan ze niet kapot. */
+/** De gebouwen waar zombies op deze kaart omheen lopen (voor gewone zombies sinds 0.54.0 alleen wat nooit kapotgaat). */
 export interface StroomGebouwen {
   /**
    * Alle vakjes onder een vast gebouw: roep `markeer(vx, vy)` aan voor elk vakje (van `cel` groot) waarvan het

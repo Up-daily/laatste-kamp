@@ -87,25 +87,31 @@ describe('0.24.1: testnotities', () => {
     for (let i = 0; i < 200; i++) expect(volgVoortgang(s, 0, 0, false, 100, 1 / 60)).toBe(false);
   });
 
-  test('een zombie die vastzit achter een gebouw komt er toch omheen', async () => {
+  // (Sinds 0.54.0 je woning: die gaat nooit kapot. Door andere gebouwen op zijn weg slaat hij zich heen, zie gebouwen-054.)
+  test('een zombie die vastzit achter een gebouw dat niet kapot kan, komt er toch omheen', async () => {
     const t = await startSpel();
     t.dag(4);
     const s = t.binnen;
     s.zombieSchade = false;
-    // Een gebouw tussen de zombie en het vuur, met de zombie er pal achter.
-    const wk = bouwMeteen(t, 'werkplaats', 0, -260);
+    s.held.kogels = 0;
+    // (Geen overlevenden: liep er toevallig een langs, dan ging de zombie daarachteraan.)
+    s.overlevenden.ruimOp();
+    // Je woning tussen de zombie en het vuur, met de zombie er pal achter.
+    const huis = s.bouw.testWoning({ x: s.vuur.x, y: s.vuur.y - 260 });
+    expect(huis.af).toBe(true);
     s.startNacht();
     s.zombies.ruimOp();
     s.extraZombies(1, true);
     const z = s.zombies.lijst.find((x: { actief: boolean }) => x.actief);
     expect(z).toBeTruthy();
     alsLoper(s, z);
-    z.x = wk.draai.cx;
-    z.y = wk.draai.cy - (wk.draai.lby - wk.draai.lay) / 2 - 14;
+    z.x = huis.draai.cx;
+    z.y = huis.draai.cy - (huis.draai.lby - huis.draai.lay) / 2 - 14;
     const start = Math.hypot(z.x - s.vuur.x, z.y - s.vuur.y);
     t.stap(60 * 12);
     const eind = Math.hypot(z.x - s.vuur.x, z.y - s.vuur.y);
     expect(eind).toBeLessThan(start - 120);
+    expect(huis.af).toBe(true);
   });
 
   test('een overlevende die geen bewaker is en wordt geslagen, rent weg naar een vrije plek en gaat later verder', async () => {

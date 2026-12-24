@@ -284,6 +284,7 @@ export const teksten: Teksten = {
     val: 'Trap',
     valHier: 'A builder with a shovel digs it\nDumb zombies walk into it',
     valInhoud: (zombies: number, max: number) => `Trap: ${zombies} of ${max} zombies`,
+    kapotgeslagen: (naam: string) => `Destroyed: ${naam}`,
   },
   omroep: {
     alarm: 'Alarm',

@@ -133,6 +133,14 @@ export class Herstellen {
     return beste;
   }
 
+  /** Een zombie sloeg op een tent of de proviand (sinds 0.54.0): even oplichten in roest, daarna zie je de schade. */
+  klap(d: Tent | Proviand): void {
+    this.tintContainer(this.isProviand(d) ? d.plaatje : d.beeld.beeld, palet.roest.getal);
+    this.scene.time.delayedCall(120, () => {
+      if (this.geldig(d)) this.markeer(d);
+    });
+  }
+
   /** Een klap of schade gehad (of een tik in het testmenu): onthouden en tonen. */
   markeer(d: HerstelDoel): void {
     if (this.geldig(d) && this.heelheid(d).leven < this.heelheid(d).max) this.beschadigd.add(d);

@@ -66,8 +66,9 @@ const balans = {
 
 /**
  * Leven van bouwwerken (sinds 0.43.0, deel D): alles op één plek. Een poort: per deur (een poort heeft er twee). De
- * proviandhut telt als houten hut. Zombies slaan (nog) alleen muren, poorten, torens, bruggen en losse fakkels; de rest
- * kun je beschadigen met het testmenu en herstellen. De stenen toren komt in deel I.
+ * proviandhut telt als houten hut. Zombies slaan op muren, poorten, torens, bruggen, munitiekisten en losse fakkels, en
+ * sinds 0.54.0 ook op de andere gebouwen, als die op hun weg naar het vuur staan (gebouwAanval.ts). Nooit op je eigen
+ * tent, je woning en de proviandkist. De stenen toren komt in deel I.
  */
 export const gebouwLeven = {
   fakkel: 10,
@@ -479,7 +480,7 @@ export const instellingen = {
   /**
    * De val (sinds 0.53.0, deel J): een kuil met houten spiesen. Een bouwer met een schep graaft hem uit en zet er spiesen
    * in (hout). Domme zombies lopen erin en gaan dood (geen lichaam: niets te looten); slimme zombies (sluipers van een
-   * afleiding) lopen eromheen. Een kolos valt erin maar klimt er weer uit; de baas loopt eroverheen. De held en
+   * afleiding) lopen eromheen. Een kolos valt erin, raakt gewond en klimt er weer uit; de baas loopt eroverheen. De held en
    * overlevenden lopen eromheen. Na `vol` zombies is hij vol en lopen de volgende eroverheen; overdag maakt een bouwer
    * met een schep hem leeg en zet nieuwe spiesen (weer hout).
    */
@@ -491,6 +492,7 @@ export const instellingen = {
     valStraal: 15, //      staat het midden van een zombie zo dicht bij het midden, dan valt hij erin
     vol: 5, //             na zoveel zombies is hij vol
     kolosKlimSeconden: 4, // zo lang zit een kolos erin voor hij eruit geklommen is
+    kolosSchade: 0.25, //  zoveel van zijn volle leven kosten de spiesen een kolos, elke keer dat hij erin valt (0.25 = een kwart)
   },
   munitiekist: {
     hout: 4, //      zoveel hout kost hij
@@ -1005,6 +1007,10 @@ export const instellingen = {
 
   /** Wat voor alle zombies geldt. Per soort staan de eigenschappen hieronder bij "zombieSoorten". */
   zombies: {
+    // Sinds 0.54.0 (deel A): een gebouw op zijn weg naar het vuur. Moet hij er meer dan zoveel beeldpunten voor uitwijken,
+    // dan slaat hij zich erdoorheen; anders loopt hij eromheen. (Hij loopt met zijn eigen straal plus 6 langs de hoek; dat
+    // telt mee.) Hoger = zombies slaan minder gebouwen kapot.
+    gebouwOpzij: 30,
     straal: 12, //              hoe groot een loper is bij botsen (een andere soort: keer zijn maat)
     maxTegelijk: 80, //         nooit meer zombies tegelijk op de kaart (voor oude telefoons)
     duwKracht: 0.5, //          hoe hard zombies elkaar opzij duwen (0 = niet, 1 = meteen helemaal)
@@ -1274,7 +1280,7 @@ export const instellingen = {
    * niets in de opslag, dan zie je een rode "-0" en herstelt er niets. De regels staan in systemen/herstel.ts.
    */
   herstel: {
-    tentLeven: gebouwLeven.tent, //         zoveel leven heeft een tent (zombies vallen tenten nog niet aan)
+    tentLeven: gebouwLeven.tent, //         zoveel leven heeft een tent
     hutLeven: gebouwLeven.hut, //           zoveel leven heeft een houten hut (sinds 0.33.0)
     proviandLeven: gebouwLeven.proviand, // de proviandkist
     proviandHutLeven: gebouwLeven.hut, //   de proviandhut (een houten hut)

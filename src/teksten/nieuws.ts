@@ -10,6 +10,17 @@ export interface Nieuws {
 
 export const nieuws: readonly Nieuws[] = [
   {
+    versie: '0.54.0',
+    nl: [
+      'Pas op je gebouwen: staat een tent, opslag of ander gebouw midden op de weg naar het vuur, dan slaan zombies het kapot. Er blijft een tekening liggen om het weer op te bouwen, en wat erin lag raak je niet kwijt. Je eigen tent en je woning gaan nooit kapot.',
+      'Een kolos die in een val loopt, raakt nu flink gewond. De val en de gracht staan voortaan bij Verdediging.',
+    ],
+    en: [
+      'Watch your buildings: if a tent, woodpile or other building stands right on the way to the fire, zombies smash it. A plan stays behind so you can rebuild it, and you keep what was inside. Your own tent and your home never break.',
+      'A brute that walks into a trap now gets badly hurt. The trap and the moat are now under Defence.',
+    ],
+  },
+  {
     versie: '0.53.0',
     nl: ['Nieuw bij Overig: de val, een kuil met houten spiesen (4 hout). Een bouwer met een schep graaft hem uit. De meeste zombies die erin lopen, zijn meteen dood (niets te looten). Na 5 zombies is hij vol; overdag maakt een bouwer hem leeg en zet nieuwe spiesen. Jij en je overlevenden lopen eromheen.'],
     en: ['New under Other: the trap, a pit with wooden spikes (4 wood). A builder with a shovel digs it. Most zombies that walk into it die on the spot (nothing to loot). After 5 zombies it is full; by day a builder empties it and sets new spikes. You and your survivors walk around it.'],

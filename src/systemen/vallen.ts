@@ -2,8 +2,8 @@
 //  DE VAL (sinds 0.53.0, deel J): de spelregels, los van het tekenen (afspraak punt 10).
 //  Een kuil met houten spiesen, gegraven door een bouwer met een schep. Wat een zombie bij een val doet, hangt af van
 //  zijn soort: een domme zombie loopt erin en gaat dood, een sluiper (slim, van een afleiding) loopt eromheen, een kolos
-//  valt erin maar klimt eruit, de baas loopt eroverheen. Is de val vol (of nog niet af), dan lopen ze er allemaal
-//  overheen. Zonder Phaser, zodat het later ook op een server kan draaien (multiplayer, docs/MULTIPLAYER.md deel 5b).
+//  valt erin, verliest een deel van zijn leven (sinds 0.54.0) en klimt eruit, de baas loopt eroverheen. Is de val vol (of
+//  nog niet af), dan lopen ze er allemaal overheen. Zonder Phaser, zodat het later ook op een server kan draaien (multiplayer, docs/MULTIPLAYER.md deel 5b).
 // ============================================================================
 
 import type { ZombieNaam } from '../config/zombies';
@@ -34,6 +34,11 @@ export function valReactie(soort: ZombieNaam, sluip: boolean, val: ValStaat, vol
   if (sluip) return 'om';
   if (val.inhoud >= vol) return 'over';
   return soort === 'kolos' ? 'klimt' : 'dood';
+}
+
+/** Zoveel leven kosten de spiesen een kolos (sinds 0.54.0): een vast deel van zijn volle leven, hoe gewond hij ook al is. */
+export function kolosSchade(volLeven: number, deel: number): number {
+  return volLeven * deel;
 }
 
 /** Een zombie viel erin en ging dood: de val heeft er één meer (hooguit vol). */

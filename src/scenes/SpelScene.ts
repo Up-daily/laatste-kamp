@@ -55,7 +55,9 @@ import { icoonTextuur, laadIconen, type IcoonNaam } from '../uiterlijk/iconen';
 import { geluid } from '../systemen/Geluid';
 import type { Stam } from '../systemen/Stammen';
 import { besturing } from '../systemen/invoer';
-import { lijnDoorDelen, puntInDeel } from '../systemen/vastVlak';
+import { lijnDoorDelen, puntInDeel, type VastDeel } from '../systemen/vastVlak';
+import { wereld } from '../systemen/draai';
+import { kwetsbaarGebouw, SlaLijst } from '../systemen/gebouwAanval';
 import { OPSLAG_VERSIE, heeftOpslag, schrijfOpslag, wisOpslag, type Opgeslagen } from '../systemen/bewaren';
 import { gewogen, isNachtPlan } from '../systemen/nachtplan';
 import { versie } from '../systemen/versie';
@@ -136,6 +138,8 @@ export const NIEUWE_ZOMBIEKAART = 'nieuwe-zombiekaart';
 export const HAMER_NODIG = 'hamer-nodig';
 /** Het is 18:00 (sinds 0.44.0, deel E): de dagwerkers stoppen, iedereen eet en gaat rond het vuur zitten. */
 export const AVOND_BEGONNEN = 'avond-begonnen';
+/** Zombies sloegen een gebouw kapot (sinds 0.54.0, deel A): de soort (zoals op het bouwbord). */
+export const GEBOUW_KAPOT = 'gebouw-kapot';
 /** Je kamp is gegroeid (sinds 0.49.0, deel I: je woning is een niveau hoger): de bouwgrens is groter. */
 export const KAMP_GEGROEID = 'kamp-gegroeid';
 
@@ -472,18 +476,50 @@ export class SpelScene extends Phaser.Scene {
     const bouw = this.bouw;
     // (Vaste lijsten: één keer gemaakt, niet per beeld.)
     const delenLijst = [this.tenten.lijst, this.proviand.vast, this.bouw.vast];
-    const gebouwDelen = () => delenLijst;
-    const gebouwKenmerk = () => {
+    const kenmerkVan = (lijsten: readonly (readonly VastDeel[])[]) => {
       let k = 0;
-      for (const delen of gebouwDelen()) for (const d of delen) k += d.ax * 3 + d.ay * 7 + d.bx * 11 + d.by * 13 + 1;
+      for (const delen of lijsten) for (const d of delen) k += d.ax * 3 + d.ay * 7 + d.bx * 11 + d.by * 13 + 1;
       return k;
+    };
+    // Wat zombies nooit kapotslaan (sinds 0.54.0, deel A): je eigen tent, je woning en de proviandkist.
+    const harde: VastDeel[] = [];
+    const hardeLijst = [harde];
+    const hardeDelen = () => {
+      harde.length = 0;
+      for (const t of this.tenten.lijst) if (t.eigen) harde.push(t);
+      if (this.proviand.soort === 'kist') harde.push(this.proviand.vast[0]);
+      for (const d of bouw.vast) if (!kwetsbaarGebouw(d.van.soort)) harde.push(d);
+      return hardeLijst;
+    };
+    // Al het andere wel, als het op hun weg naar het vuur staat (de regels staan in gebouwAanval.ts). De lijst wordt alleen
+    // opnieuw gemaakt als er een gebouw bij komt, kapotgaat of weggaat.
+    const slaLijst = new SlaLijst<Bouwwerk | Tent | Proviand>();
+    const slaBron = [this.tenten.lijst, this.proviand.vast, bouw.vast, bouw.kogelVast];
+    let slaKenmerk = NaN;
+    this.zombies.gebouwen = slaLijst;
+    this.zombies.kijkGebouwen = () => {
+      const k = kenmerkVan(slaBron) + (this.proviand.soort === 'kist' ? 0.5 : 0);
+      if (k === slaKenmerk) return;
+      slaKenmerk = k;
+      const raakbaar: { deel: VastDeel; doel: Bouwwerk | Tent | Proviand }[] = [];
+      for (const t of this.tenten.lijst) if (!t.eigen) raakbaar.push({ deel: t, doel: t });
+      if (this.proviand.soort !== 'kist') raakbaar.push({ deel: this.proviand.vast[0], doel: this.proviand });
+      for (const d of [...bouw.vast, ...bouw.kogelVast]) if (kwetsbaarGebouw(d.van.soort)) raakbaar.push({ deel: d, doel: d.van });
+      slaLijst.zet(raakbaar, hardeDelen()[0]);
+    };
+    this.zombies.raakGebouw = (g, schade) => {
+      if (g.weg || !this.raakGebouw(g.doel as Bouwwerk | Tent | Proviand, schade)) return;
+      g.weg = true;
+      slaKenmerk = NaN;
     };
     const murenVoorRoute = function* () {
       for (const b of bouw.lijst) if (b.soort === 'muur') yield b;
     };
-    const gebouwenVoorRoute: StroomGebouwen = {
+    // Twee kaarten: sluipers lopen om elk gebouw heen; voor de andere zombies telt alleen wat nooit kapotgaat (over de rest
+    // beslissen ze zelf, van dichtbij; sinds 0.54.0).
+    const routeGebouwen = (lijsten: () => readonly (readonly VastDeel[])[]): StroomGebouwen => ({
       vakken: (cel, markeer) => {
-        for (const delen of gebouwDelen()) {
+        for (const delen of lijsten()) {
           for (const d of delen) {
             const x0 = Math.floor(Math.min(d.ax, d.bx) / cel);
             const x1 = Math.floor(Math.max(d.ax, d.bx) / cel);
@@ -512,11 +548,11 @@ export class SpelScene extends Phaser.Scene {
           }
         }
       },
-      kenmerk: gebouwKenmerk,
-    };
+      kenmerk: () => kenmerkVan(lijsten()),
+    });
     // Droge grachten (sinds 0.50.0, extra deel B): begaanbaar, maar duur (zombies klimmen er langzaam doorheen).
     const traagVoorRoute = { vakken: (cel: number, markeer: (vx: number, vy: number, kost: number) => void) => bouw.traagVakken(cel, markeer), kenmerk: () => bouw.graafKenmerk };
-    this.stroming = new Stroming(this.vuur, landschap, murenVoorRoute, gebouwenVoorRoute, undefined, traagVoorRoute);
+    this.stroming = new Stroming(this.vuur, landschap, murenVoorRoute, routeGebouwen(hardeDelen), undefined, traagVoorRoute);
     this.zombies.stroming = this.stroming;
     // De route van sluipers (sinds 0.34.0, verborgen): dezelfde kaart, maar in het zicht van een uitkijktoren is lopen
     // duurder. Alleen uitgerekend als er een sluiper om vraagt.
@@ -525,7 +561,7 @@ export class SpelScene extends Phaser.Scene {
       for (const d of bouw.lijst) if (d.soort === 'uitkijktoren' && d.af) k += 1 + d.x * 3 + d.y * 7;
       return k;
     };
-    this.sluipStroming = new Stroming(this.vuur, landschap, murenVoorRoute, gebouwenVoorRoute, {
+    this.sluipStroming = new Stroming(this.vuur, landschap, murenVoorRoute, routeGebouwen(() => delenLijst), {
       vakken: (cel, markeer) => {
         const kost = instellingen.nachtplan.zichtKost;
         for (const d of bouw.lijst) {
@@ -567,12 +603,7 @@ export class SpelScene extends Phaser.Scene {
     const loopRondjes = [{ x: this.vuur.x, y: this.vuur.y, r: instellingen.kampvuur.botsStraal }, ...rotsRondjes];
     // (Sinds 0.53.0 ook de vallen: mensen lopen eromheen. Niet in de routekaart van zombies: die lopen erin.)
     const mensDelenLijst = [...delenLijst, this.bouw.vallenVast];
-    const mensKenmerk = () => {
-      let k = 0;
-      for (const delen of mensDelenLijst) for (const d of delen) k += d.ax * 3 + d.ay * 7 + d.bx * 11 + d.by * 13 + 1;
-      return k;
-    };
-    this.muurloop.vast = { delen: () => mensDelenLijst, rondjes: () => loopRondjes, kenmerk: mensKenmerk };
+    this.muurloop.vast = { delen: () => mensDelenLijst, rondjes: () => loopRondjes, kenmerk: () => kenmerkVan(mensDelenLijst) };
     this.held.klim = this.muurloop;
     // Een brug af, kapot of weg (sinds 0.26.0): routes, binnenkant van een ommuring en het looprooster opnieuw.
     this.bouw.bruggenVeranderd = () => {
@@ -607,19 +638,30 @@ export class SpelScene extends Phaser.Scene {
     this.herstellen = new Herstellen(this, this.bouw, this.tenten, this.proviand);
     this.bouw.naSchade = (b) => this.herstellen.markeer(b);
     this.bouw.proviandAf = (x, y, hoek) => this.proviand.wordtHut(x, y, hoek);
-    this.bouw.magProviandhut = () => this.proviand.soort === 'kist';
+    // (Sinds 0.54.0 ook niet als er een keuken getekend ligt: een kapotte keuken bouw je weer op als keuken.)
+    this.bouw.magProviandhut = () => this.proviand.soort === 'kist' && !this.bouw.keukenGepland;
     // De keuken (sinds 0.44.0, deel E): de proviandhut uitgebouwd.
     this.bouw.keukenAf = (x, y, hoek) => this.proviand.wordtKeuken(x, y, hoek);
     this.bouw.magKeuken = () => this.proviand.soort === 'hut';
     // B6: een tent van lappen die af is, wordt een echte tent; een weggehaalde tent-tekening geeft de lappen terug.
-    this.bouw.tentAf = (x, y, hoek) => this.tenten.nieuw(x, y, hoek);
+    this.bouw.tentAf = (x, y, hoek) => this.slaapplekAf(x, y, hoek, false);
     // Een houten hut (sinds 0.33.0): nieuw, of een tent die een hut wordt (wie erin sliep, blijft erin slapen).
     this.bouw.hutAf = (x, y, hoek, overTent) => {
       const tent = overTent ? this.tenten.op(x, y) : null;
       if (tent && !tent.eigen) {
         this.tenten.wordHut(tent);
         this.herstellen.toon(tent);
-      } else this.tenten.nieuw(x, y, hoek, true);
+      } else this.slaapplekAf(x, y, hoek, true);
+    };
+    // Sinds 0.54.0 (deel A): een gebouw kapotgeslagen, en de tekening van een kapotte tent weggehaald (dan is die tent echt
+    // weg: wie erin sliep, zoekt een andere plek of vertrekt).
+    this.bouw.gebouwKapot = (b) => this.gebouwKapot(b);
+    this.bouw.tentTekeningWeg = (x, y) => {
+      const t = this.tenten.kapotOp(x, y);
+      if (!t) return;
+      this.tenten.vergeet(t);
+      const vertrokken = this.overlevenden.tentWeg(t);
+      if (vertrokken > 0) this.events.emit(OVERLEVENDEN_WEG, vertrokken);
     };
     this.bouw.lappenTerug = (aantal) => this.geefLappenAanKamp(aantal, this.held);
     // Kogels uit een munitiekist die je weghaalt zonder wapenkamer (sinds 0.51.0): de held neemt ze mee.
@@ -629,6 +671,7 @@ export class SpelScene extends Phaser.Scene {
     this.zombies.tenten = this.tenten;
     // Sinds 0.53.0 (deel J): een zombie die in een val viel, telt mee (zonder lichaam: niets te looten).
     this.zombies.valDood = (z) => this.zombieInVal(z);
+    this.zombies.valGewond = (z) => geluid.speel('geraakt', z);
     // Overlevenden (B7): onder de held, boven de zombies.
     this.overlevenden = new Overlevenden(this, this.tenten, this.proviand, DIEPTE.zombies + 1);
     this.overlevenden.bos = this.bos;
@@ -660,7 +703,8 @@ export class SpelScene extends Phaser.Scene {
       const over = aantal - this.bouw.legInWapenkamers('kogels', aantal, bij, undefined, true);
       if (over > 0) this.held.kogelsMee += over;
     };
-    ov.zoekOnrust = (x, y, bereik) => this.zombies.dichtstbij(x, y, bereik, (z) => !!z.muur) ?? this.zombies.dichtstbij(x, y, bereik);
+    // (Eerst waar ze op een muur slaan; sinds 0.54.0 ook op een gebouw.)
+    ov.zoekOnrust = (x, y, bereik) => this.zombies.dichtstbij(x, y, bereik, (z) => !!z.muur || z.slaatGebouw) ?? this.zombies.dichtstbij(x, y, bereik);
     ov.verschijnPlek = () => this.zombies.verschijnPlek();
     // Verkenners (sinds 0.35.0): hun uitgang aan hun kant, en een grote groep van hun kant is gemeld.
     ov.uitgang = (kant) => this.uitgangVan(kant);
@@ -1794,6 +1838,82 @@ export class SpelScene extends Phaser.Scene {
     const inHanden = Math.min(aantal, instellingen.eten.dragen - this.held.eten);
     this.held.eten += inHanden;
     this.proviand.leg(aantal - inHanden);
+  }
+
+  // ---------------------------------------------------------------- gebouwen kapotslaan (sinds 0.54.0, deel A)
+
+  /** Een tent of hut is af: een nieuwe, of een kapotte die weer opgebouwd is (wie erin sliep, slaapt er weer). */
+  private slaapplekAf(x: number, y: number, hoek: number, hut: boolean): void {
+    const kapot = this.tenten.kapotOp(x, y);
+    if (kapot) this.tenten.maakHeel(kapot, hut);
+    else this.tenten.nieuw(x, y, hoek, hut);
+    this.overlevenden.nieuwePlek();
+  }
+
+  /** Een zombie slaat op een gebouw dat op zijn weg staat. Geeft true als het kapot is. */
+  private raakGebouw(doel: Bouwwerk | Tent | Proviand, schade: number): boolean {
+    if (doel instanceof Proviand) {
+      if (doel.soort === 'kist') return true;
+      doel.heel.leven -= schade;
+      if (doel.heel.leven > 0) {
+        this.herstellen.klap(doel);
+        return false;
+      }
+      this.proviandKapot();
+      return true;
+    }
+    if ('slaapplekken' in doel) {
+      if (doel.eigen || !this.tenten.lijst.includes(doel)) return true;
+      doel.leven -= schade;
+      if (doel.leven > 0) {
+        this.herstellen.klap(doel);
+        return false;
+      }
+      this.tentKapot(doel);
+      return true;
+    }
+    return this.bouw.raak(doel, schade);
+  }
+
+  /** Een tent of hut is kapot: er ligt weer een tekening, en wie erin sliep, zoekt een andere plek of staat op. */
+  private tentKapot(t: Tent): void {
+    this.tenten.slaKapot(t);
+    this.bouw.tekenOpnieuw(t.hut ? 'hut' : 'tent', t.draai);
+    this.overlevenden.tentKapot(t);
+    geluid.speel('houtLeggen', t);
+    this.events.emit(GEBOUW_KAPOT, t.hut ? 'hut' : 'tent');
+  }
+
+  /** De proviandhut of keuken is kapot: weer een kist op die plek, met een tekening. Wat niet in de kist past, ligt ernaast. */
+  private proviandKapot(): void {
+    const p = this.proviand;
+    const soort = p.soort === 'keuken' ? 'keuken' : 'proviand';
+    const { draai } = p;
+    const over = p.slaKapot();
+    if (over > 0) {
+      const naast = p.standPlek(0);
+      this.lichamen.legBundel(naast.x, naast.y, { eten: over });
+    }
+    // (Ligt er ergens al een keuken getekend, dan bouw je die: er is maar één proviand.)
+    if (!this.bouw.keukenGepland && !this.bouw.proviandhutGepland) this.bouw.tekenOpnieuw(soort, draai);
+    geluid.speel('houtLeggen', p.midden);
+    this.events.emit(GEBOUW_KAPOT, soort);
+  }
+
+  /**
+   * Een ander gebouw is kapot (het is weer een tekening). Kogels en lappen liggen als bundeltje voor de deur, gereedschap
+   * en wapens gaan naar de rest van de voorraad. Een omroepmast en een radiostation houden hun radio en schroot: opnieuw
+   * opbouwen kost alleen hout.
+   */
+  private gebouwKapot(b: Bouwwerk): void {
+    const kogels = b.soort === 'wapenkamer' ? b.inhoud : 0;
+    const lappen = b.lapVoorraad ?? 0;
+    if (kogels + lappen > 0) {
+      const p = b.draai ? wereld(b.draai.lbx + 6, 0, b.draai) : b;
+      this.lichamen.legBundel(p.x, p.y, { kogels, lappen });
+    }
+    if (b.soort !== 'omroepmast' && b.soort !== 'radiostation') for (const v of b.voorwerpen.splice(0)) this.legInVoorraad(v);
+    this.events.emit(GEBOUW_KAPOT, b.soort);
   }
 
   /** Een tent die af is afbreken (sinds 0.12.1): de helft van de lappen komt terug (naar beneden afgerond). */
@@ -3346,7 +3466,7 @@ export class SpelScene extends Phaser.Scene {
       tenten: this.tenten.bewaar(),
       proviand: this.proviand.bewaar(),
       bouw: this.bouw.bewaar(),
-      overlevenden: this.overlevenden.bewaar(this.tenten.lijst, this.bouw.lijst),
+      overlevenden: this.overlevenden.bewaar(this.tenten.alle, this.bouw.lijst),
       naamTeller: this.overlevenden.volgendeNaam,
     };
   }
@@ -3384,6 +3504,8 @@ export class SpelScene extends Phaser.Scene {
     const tenten = this.tenten.laad(d.tenten);
     this.proviand.laad(d.proviand);
     this.bouw.laad(d.bouw);
+    // (Sinds 0.54.0: een kapotte tent heeft altijd een tekening op zijn plek; ontbreekt die, dan komt hij er weer.)
+    for (const t of this.tenten.kapot) if (!this.bouw.tentTekeningOp(t.x, t.y)) this.bouw.tekenOpnieuw(t.hut ? 'hut' : 'tent', t.draai);
     for (const t of this.tenten.lijst) if (t.leven < t.max) this.herstellen.markeer(t);
     if (this.proviand.heel.leven < this.proviand.heel.max) this.herstellen.markeer(this.proviand);
     this.muntenTotaal = d.munten;
@@ -3462,7 +3584,7 @@ export class SpelScene extends Phaser.Scene {
       // (Sinds 0.42.0: 's nachts staan alleen neergelegde bundeltjes in het opgeslagen spel.)
       this.lichamen.laad(d.lichamen, true);
       // Ging het alarm al deze nacht (sinds 0.32.0)? Dan is iedereen nog wakker en vecht mee (zonder nieuwe sirene).
-      if (this.alarmNacht === this.nacht && this.bouw.omroepmast?.af) this.overlevenden.alarm();
+      if (this.alarmNacht === this.nacht) this.overlevenden.alarm();
     } else if (d.fase === 'ochtend') {
       // Bewaard tijdens het bord "De zon komt op": meteen de dag in (iedereen gaat eten, zoals elke ochtend).
       this.lichamen.laad(d.lichamen);

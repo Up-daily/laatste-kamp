@@ -2,7 +2,9 @@
 // Je begint met je eigen tentje naast het kampvuur; dat blijft altijd staan, ook bij game over (besluit 15).
 // Later (B6) maak je zelf tenten van lappen; die komen dan ook in deze lijst.
 // Sinds 0.15.0 zijn tenten alleen om te slapen: eten gaat in de proviand (Proviand.ts).
-// Een tent is vast (sinds 0.11.0): de held en zombies lopen er omheen, niet doorheen. Zombies vallen hem (nog) niet aan.
+// Een tent is vast (sinds 0.11.0): de held en zombies lopen er omheen, niet doorheen. Sinds 0.54.0 slaan zombies een tent
+// (of hut) kapot als hij op hun weg naar het vuur staat (gebouwAanval.ts); je eigen tent niet. Een kapotte tent staat in
+// `kapot`: er ligt een tekening, wie erin sliep houdt zijn plek, en is de tekening af, dan staat de tent er weer.
 // Alleen de tent zelf is vast (0.12.0): tot aan de ingang kun je lopen.
 // De strook vóór de ingang hoort wel bij de tent als het om bouwen gaat: daar kan niets anders staan (vrije ingang).
 // Een tent kan in elke hoek staan (sinds 0.14.0). Wegduwen en omlopen staan in vastVlak.ts (gedeeld met de proviand);
@@ -26,7 +28,7 @@ export interface Tent extends VastDeel {
   /** De eigen tent van de held (blijft altijd staan). */
   eigen: boolean;
   beeld: TentBeeld;
-  /** Leven (sinds 0.24.0, voor herstellen; zombies vallen tenten nog niet aan). */
+  /** Leven (sinds 0.24.0, voor herstellen; sinds 0.54.0 slaan zombies erop als hij in de weg staat). */
   leven: number;
   max: number;
   /** Een houten hut (sinds 0.33.0): sterker, ander plaatje, evenveel slaapplekken. */
@@ -35,6 +37,8 @@ export interface Tent extends VastDeel {
 
 export class Tenten {
   readonly lijst: Tent[] = [];
+  /** Kapotgeslagen tenten en hutten (sinds 0.54.0), tot hun tekening weer af is. Niet vast, en niemand kan erin slapen. */
+  readonly kapot: Tent[] = [];
   /** De andere vaste gebouwen (de proviand), voor wegduwen en omlopen. */
   ook: () => readonly VastDeel[] = () => [];
   /** Nog meer vaste gebouwen (sinds 0.18.1 de wapenkamer). */
@@ -134,6 +138,44 @@ export class Tenten {
     t.max = max;
   }
 
+  /** Zombies sloegen hem kapot (sinds 0.54.0): het plaatje is weg, de tent staat in `kapot`. Niet de eigen tent. */
+  slaKapot(t: Tent): void {
+    if (t.eigen || !this.lijst.includes(t)) return;
+    t.beeld.beeld.destroy();
+    this.lijst.splice(this.lijst.indexOf(t), 1);
+    t.leven = 0;
+    this.kapot.push(t);
+  }
+
+  /** De kapotte tent met zijn midden op (x, y) (sinds 0.54.0), of null. */
+  kapotOp(x: number, y: number): Tent | null {
+    return this.kapot.find((t) => Math.abs(t.x - x) < 1 && Math.abs(t.y - y) < 1) ?? null;
+  }
+
+  /** Een kapotte tent is opnieuw gebouwd (sinds 0.54.0): dezelfde tent staat er weer, heel (of als hut). */
+  maakHeel(t: Tent, hut: boolean): void {
+    const plek = this.kapot.indexOf(t);
+    if (plek < 0) return;
+    this.kapot.splice(plek, 1);
+    const nieuw = this.maak(t.x, t.y, false, t.draai.hoek, hut);
+    t.beeld = nieuw.beeld;
+    t.slaapplekken = nieuw.slaapplekken;
+    t.leven = t.max = nieuw.max;
+    t.hut = hut || undefined;
+    this.lijst.push(t);
+  }
+
+  /** De tekening van een kapotte tent is weggehaald (sinds 0.54.0): de tent komt niet meer terug. */
+  vergeet(t: Tent): void {
+    const plek = this.kapot.indexOf(t);
+    if (plek >= 0) this.kapot.splice(plek, 1);
+  }
+
+  /** Alle tenten waar iemand bij hoort (sinds 0.54.0): wat er staat, en daarna wat kapot is. In deze volgorde bewaard. */
+  get alle(): Tent[] {
+    return [...this.lijst, ...this.kapot];
+  }
+
   /** Een tent die je kunt weghalen (niet de eigen tent) binnen `bereik` van p, of null. */
   bij(p: { x: number; y: number }, bereik: number): Tent | null {
     return this.lijst.find((t) => !t.eigen && totGedraaid(p.x, p.y, t.draai) <= bereik) ?? null;
@@ -146,9 +188,12 @@ export class Tenten {
     this.lijst.splice(this.lijst.indexOf(t), 1);
   }
 
-  /** Opslaan (sinds 0.25.0): alle tenten (ook de eigen tent, voor zijn leven), in volgorde. */
+  /** Opslaan (sinds 0.25.0): alle tenten (ook de eigen tent, voor zijn leven; sinds 0.54.0 ook de kapotte), in volgorde. */
   bewaar(): BewaardeTent[] {
-    return this.lijst.map((t) => ({ x: t.x, y: t.y, hoek: t.draai.hoek, eigen: t.eigen, leven: t.leven, ...(t.hut ? { hut: true } : {}) }));
+    const een = (t: Tent, kapot: boolean): BewaardeTent => ({
+      x: t.x, y: t.y, hoek: t.draai.hoek, eigen: t.eigen, leven: t.leven, ...(t.hut ? { hut: true } : {}), ...(kapot ? { kapot: true } : {}),
+    });
+    return [...this.lijst.map((t) => een(t, false)), ...this.kapot.map((t) => een(t, true))];
   }
 
   /**
@@ -161,6 +206,7 @@ export class Tenten {
     return lijst.map((s) => {
       const t = s.eigen && eigen ? eigen : this.nieuw(s.x, s.y, s.hoek, !!s.hut);
       t.leven = Math.min(t.max, Math.max(1, s.leven));
+      if (s.kapot === true) this.slaKapot(t);
       return t;
     });
   }
@@ -172,6 +218,7 @@ export class Tenten {
       t.beeld.beeld.destroy();
       this.lijst.splice(this.lijst.indexOf(t), 1);
     }
+    this.kapot.length = 0;
   }
 
   private maak(x: number, y: number, eigen: boolean, hoek = 0, hut = false): Tent {

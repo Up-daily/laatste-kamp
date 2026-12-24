@@ -57,6 +57,7 @@ import { WegRooster } from './straat';
 import { duwUitStukken, kanalen as kanaalStukken, meetTunnel, tunnelPast } from './graven';
 import { geldigNiveau, HOOGSTE_NIVEAU, kampNiveau, kostenNaar, woningMag } from './woning';
 import { leesValInhoud, moetLeeg, valErbij, valWerkt } from './vallen';
+import { kwetsbaarGebouw } from './gebouwAanval';
 
 /** Het geschilderde plaatje van je eigen woning bij dit niveau (sinds 0.49.0, deel I). */
 function woningVerf(niveau: number): GeschilderdSoort {
@@ -79,6 +80,11 @@ function koppelTellers(b: Bouwwerk): void {
       configurable: true,
     });
   }
+}
+
+/** Een gebouw als vlak, met het bouwwerk erbij (sinds 0.54.0). */
+export interface GebouwDeel extends VastDeel {
+  van: Bouwwerk;
 }
 
 export type BouwSoort = 'muur' | 'opslag' | 'tent' | 'hut' | 'proviand' | 'keuken' | HuisSoort | 'fakkel' | 'brug' | 'muurtoren' | 'uitkijktoren' | 'straat' | 'gracht' | 'tunnel' | 'munitiekist' | 'val';
@@ -988,6 +994,13 @@ export class Bouwwerken implements VerschijnVerbod {
 
   /** Een taakgebouw (of de wapenkamer) is weggehaald (sinds 0.21.0): SpelScene laat de werkers los. */
   gebouwWeg: (b: Bouwwerk) => void = () => {};
+  /**
+   * Zombies sloegen een gebouw kapot (sinds 0.54.0, deel A). SpelScene haalt eruit wat erin lag (het hout en de steen van
+   * een opslag liggen dan al op de grond) en meldt het. Er blijft een lege tekening staan.
+   */
+  gebouwKapot: (b: Bouwwerk) => void = () => {};
+  /** Een tekening van een tent of hut is weggehaald (sinds 0.54.0): hoorde er een kapotte tent bij, dan is die nu ook weg. */
+  tentTekeningWeg: (x: number, y: number) => void = () => {};
 
   /**
    * De omroepmast betalen (sinds 0.32.0): een radio (bij de held of uit een wapenkamer) en `schroot` schroot. Geeft false
@@ -3430,6 +3443,31 @@ export class Bouwwerken implements VerschijnVerbod {
     return this.lijst.find((b) => b.tentOmbouw && b.draai && Math.abs(b.draai.cx - t.x) < 1 && Math.abs(b.draai.cy - t.y) < 1) ?? null;
   }
 
+  /**
+   * Een tent, hut, proviandhut of keuken is kapotgeslagen (sinds 0.54.0, deel A): er ligt weer een lege tekening op dezelfde
+   * plek, voor de volle prijs. Zonder de regels voor plaatsen: wat er stond, mocht er staan. Lag er al een hut-tekening over
+   * de tent, dan wordt dat de tekening (nu van een hele nieuwe hut).
+   */
+  tekenOpnieuw(soort: 'tent' | 'hut' | 'proviand' | 'keuken', plek: { cx: number; cy: number; hoek: number }): Bouwwerk {
+    const over = soort === 'tent' ? this.hutOver({ x: plek.cx, y: plek.cy }) : null;
+    if (over) {
+      over.tentOmbouw = false;
+      over.nodig = instellingen.hut.hout;
+      over.plan.setDepth(this.diepte - 0.1);
+      over.echt.setDepth(this.diepte);
+      this.toonVoortgang(over);
+      return over;
+    }
+    const nodig =
+      soort === 'tent' ? instellingen.lappen.perTent : soort === 'hut' ? instellingen.hut.hout : soort === 'keuken' ? instellingen.proviand.keuken.hout : instellingen.proviand.hut.hout;
+    return this.maak(soort, this.gebouwDraai(soort, plek.cx / this.vakje, plek.cy / this.vakje, plek.hoek), nodig, levenVan({ soort }));
+  }
+
+  /** De tekening van een tent of hut met zijn midden op (x, y) (sinds 0.54.0), of null. */
+  tentTekeningOp(x: number, y: number): Bouwwerk | null {
+    return this.lijst.find((b) => (b.soort === 'tent' || b.soort === 'hut') && !!b.draai && Math.abs(b.draai.cx - x) < 1 && Math.abs(b.draai.cy - y) < 1) ?? null;
+  }
+
   /** Een hut-tekening ligt over een tent (die even diep ligt): de tekening en de groeiende hut erboven. */
   private overTent(b: Bouwwerk): void {
     b.tentOmbouw = true;
@@ -4014,6 +4052,7 @@ export class Bouwwerken implements VerschijnVerbod {
     const plek = this.lijst.indexOf(b);
     if (plek < 0) return;
     this.lijst.splice(plek, 1);
+    if ((b.soort === 'tent' || b.soort === 'hut') && b.draai) this.tentTekeningWeg(b.draai.cx, b.draai.cy);
     if (b.soort === 'tent') {
       // Een tent-tekening: de lappen die er al lagen, gaan terug naar de held.
       this.verwijderBeeld(b);
@@ -4180,16 +4219,19 @@ export class Bouwwerken implements VerschijnVerbod {
 
   // ---------------------------------------------------------------- botsen en kapotslaan
 
-  /** De vaste gebouwen hiervan (sinds 0.18.1 de wapenkamer, sinds 0.21.0 ook de taakgebouwen, als ze af zijn): je loopt eromheen. */
-  readonly vast: VastDeel[] = [];
+  /**
+   * De vaste gebouwen hiervan (sinds 0.18.1 de wapenkamer, sinds 0.21.0 ook de taakgebouwen, als ze af zijn): je loopt
+   * eromheen. Sinds 0.54.0 met het bouwwerk erbij (zombies kunnen het kapotslaan).
+   */
+  readonly vast: GebouwDeel[] = [];
   /** De vallen die af zijn (sinds 0.53.0, deel J), als vlak: mensen en sluipers lopen eromheen. */
   readonly vallenVast: VastDeel[] = [];
 
   /**
    * De opslagplaatsen die af zijn, als vlak (sinds 0.23.0). Tot 0.24.0 hielden ze kogels tegen; sinds 0.24.1 niet meer
-   * (een laag hekje: kogels gaan erover). De lijst blijft bijgehouden, voor wie later weten moet waar een opslag staat.
+   * (een laag hekje: kogels gaan erover). Sinds 0.54.0 weten zombies hiermee waar een opslag staat die op hun weg ligt.
    */
-  readonly kogelVast: VastDeel[] = [];
+  readonly kogelVast: GebouwDeel[] = [];
 
   private werkVastBij(): void {
     this.werkBruggenBij();
@@ -4197,11 +4239,11 @@ export class Bouwwerken implements VerschijnVerbod {
     this.kogelVast.length = 0;
     for (const b of this.lijst) {
       if (b.soort !== 'opslag' || !b.af || !b.draai) continue;
-      this.kogelVast.push({ ...omhulsel(b.draai), draai: b.draai, vastLbx: b.draai.lbx });
+      this.kogelVast.push({ ...omhulsel(b.draai), draai: b.draai, vastLbx: b.draai.lbx, van: b });
     }
     for (const b of this.lijst) {
       if (!isHuis(b.soort) || !b.af || !b.draai) continue;
-      this.vast.push({ ...omhulsel(b.draai), draai: b.draai, vastLbx: maatVan(b.soort).diep / 2 });
+      this.vast.push({ ...omhulsel(b.draai), draai: b.draai, vastLbx: maatVan(b.soort).diep / 2, van: b });
     }
     // De vallen die af zijn (sinds 0.53.0, deel J): de held en overlevenden lopen eromheen (zombies niet: die vallen erin).
     this.vallenVast.length = 0;
@@ -4336,6 +4378,22 @@ export class Bouwwerken implements VerschijnVerbod {
       if (!toren) b.nodig = instellingen.steen.muurHout;
       b.max = levenVan(b);
     }
+    // Een gebouw (sinds 0.54.0, deel A): wat erin lag, komt eruit.
+    const gebouw = kwetsbaarGebouw(b.soort);
+    if (gebouw) {
+      if (b.soort === 'opslag') {
+        const stammen = Math.floor(b.inhoud / instellingen.dragen.houtPerStam);
+        if (stammen > 0) this.legStammen(b.x, b.y, stammen);
+        if (b.steenVoorraad) this.legSteenBlokken(b.x, b.y, b.steenVoorraad);
+        b.inhoud = 0;
+        b.steenVoorraad = 0;
+      }
+      // (Eerst niet meer af: anders ging gereedschap terug in deze kapotte wapenkamer.)
+      b.af = false;
+      this.gebouwKapot(b);
+      b.inhoud = 0;
+      b.lapVoorraad = 0;
+    }
     b.af = false;
     b.hout = 0;
     b.lappen = 0;
@@ -4353,6 +4411,11 @@ export class Bouwwerken implements VerschijnVerbod {
     this.werkMuurVakBij();
     // Een brug kapot: weer water (werkMuurVakBij werkt de bruggen bij); geen muur, geen trap.
     if (b.soort === 'brug') return true;
+    // (Een gebouw ook niet: er valt niemand van een muur, en de routes kijken zelf wat er nog staat.)
+    if (gebouw) {
+      geluid.speel('houtLeggen', b);
+      return true;
+    }
     this.muurStaat(b, true);
     if (b.poort) this.poortVeranderd();
     // Een stuk muur kapot: de muurtoren erop valt mee (sinds 0.29.0; ook weer een tekening).
