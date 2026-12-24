@@ -253,10 +253,32 @@ export const teksten: Teksten = {
     werkplaats: 'Workshop',
     barak: 'Barracks',
     verzamelpost: 'Salvage post',
+    // Since 0.49.0 (part I): the quarry, the stone tower, roads and your own home.
+    steengroeve: 'Quarry',
+    stenenToren: 'Stone tower',
+    straat: 'Road',
+    woning: 'Your home',
+    woningVerbeteren: 'Improve home',
+    woningNiveaus: ['Just the fire', 'Bench', 'Tent', 'Wooden hut', 'Big house'],
+    woningNu: (naam: string) => `Now: ${naam}`,
+    woningVolgende: (naam: string) => `Next: ${naam}`,
+    woningVerbeter: 'Improve',
+    woningHoogste: 'Highest level',
+    woningBezig: 'Being improved',
+    steen: (steen: number) => `${steen} stone`,
+    prijs: (hout: number, lappen: number, steen: number) =>
+      [hout > 0 ? `${hout} wood` : '', lappen > 0 ? `${lappen} ${lappen === 1 ? 'rag' : 'rags'}` : '', steen > 0 ? `${steen} stone` : ''].filter(Boolean).join(', '),
+    steengroeveHier: 'Place the quarry near rocks',
+    woningHier: 'Place your home next to the fire',
+    woningNietWeg: 'You cannot remove your own home',
+    stenenTorenTik: 'Tap a wooden wall tower',
   },
   omroep: {
     alarm: 'Alarm',
     melding: 'Alarm! Everyone fights',
+  },
+  kamp: {
+    gegroeid: 'Your camp has grown!\nYou can build further out.',
   },
   // Since 0.48.0 (part H): the radio station and the trader.
   radiostation: {
@@ -414,6 +436,10 @@ export const teksten: Teksten = {
     schrootErbij: (aantal: number) => `Give ${aantal} scrap`,
     bouwMast: 'Build siren mast',
     bouwRadiostation: 'Build radio station',
+    torensSteen: 'Stone towers',
+    bouwSteengroeve: 'Build quarry',
+    kampNiveau: 'Camp one level up',
+    bouwWeg: 'Build a road',
     haalbaarheid: 'Feasibility test',
     etenErbij: (aantal: number) => `+${aantal} food`,
     lappenErbij: (aantal: number) => `+${aantal} rags`,

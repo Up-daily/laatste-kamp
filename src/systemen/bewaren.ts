@@ -76,6 +76,8 @@ export interface BewaardStuk {
   ombouw?: { nodig: number; steen: number };
   /** De tekening van een hut over een bestaande tent (sinds 0.33.0): als hij af is, wordt die tent een hut. */
   tentOmbouw?: boolean;
+  /** Je eigen woning (sinds 0.49.0, deel I): het niveau van het kamp dat hij geeft (2 tot en met 5). */
+  woningNiveau?: number;
 }
 
 export interface BewaardeTent {

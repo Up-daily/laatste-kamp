@@ -48,13 +48,14 @@ export const GELADEN = [
   'taak-bewaken',
   // Sinds 0.41.0 (deel B): hamer, schep en hardloopschoenen (de laarzen) als voorwerp.
   'hamer', 'schep', 'laarzen',
+  // Sinds 0.49.0 (deel I): het houweel voor de steengroeve.
+  'houweel',
 ] as const;
 
 /** Klaar voor later: ze staan in public/iconen/, maar worden nog niet geladen. */
 export const LATER = [
   // Sinds 0.18.0 niet meer op de knoppen (alleen tekst): knop-held, knop-geluid, knop-muziek, knop-level.
   'knop-held', 'knop-geluid', 'knop-muziek', 'knop-level',
-  'houweel',
   'taak-fakkels', 'taak-hakken', 'taak-looten',
   'kogelriem', 'jas', 'helm', 'verband',
 ] as const;

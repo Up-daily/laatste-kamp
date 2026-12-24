@@ -146,6 +146,8 @@ export class Held {
   bos: Bos | null = null;
   /** Muren: hij kan er niet doorheen (een poort komt later, K13). */
   muren: { duwWeg(p: Punt, straal: number): unknown } | null = null;
+  /** Op een weg loopt hij sneller (sinds 0.49.0, deel I): zoveel keer sneller op (x, y). De scène vult dit in. */
+  wegFactor: (x: number, y: number) => number = () => 1;
   /**
    * Op de muur lopen (sinds 0.16.0): na het lopen kijkt Muurloop of hij een trap op of af gaat. Staat hij boven,
    * dan houden muren, tenten, bomen en het vuur hem niet tegen.
@@ -623,7 +625,8 @@ export class Held {
 
     const { straal, draaiSnelheid, richtHoek } = instellingen.held;
     // (Sinds 0.41.0 sneller met hardloopschoenen.)
-    const snelheid = instellingen.held.snelheid * this.snelheidKeer * schoenenKeer(this.uit.schoenen) * (1 - (1 - instellingen.honger.heldSnelheid) * this.zwakte);
+    // (Sinds 0.49.0 ook sneller op een weg.)
+    const snelheid = instellingen.held.snelheid * this.snelheidKeer * schoenenKeer(this.uit.schoenen) * (1 - (1 - instellingen.honger.heldSnelheid) * this.zwakte) * this.wegFactor(this.x, this.y);
     const vx = besturing.x * snelheid;
     const vy = besturing.y * snelheid;
     this.x += vx * dt;

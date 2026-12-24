@@ -40,7 +40,8 @@ import { meting, zetRust } from '../systemen/zuinig';
 import { meetGeheugen } from '../systemen/geheugen';
 import type { Bouwwerk, GebouwSoort, Vorm } from '../systemen/Bouwwerken';
 import type { Tent } from '../systemen/Tenten';
-import { isTaak, isWerkplek, TAAK_SOORTEN } from '../systemen/taaksoort';
+import { isTaak, isWerkplek, TAAK_SOORTEN, type WerkSoort } from '../systemen/taaksoort';
+import { HOOGSTE_NIVEAU, kostenNaar } from '../systemen/woning';
 import { kanAlarm, kanMastBouwen } from '../systemen/omroep';
 import { kanStationBouwen } from '../systemen/radiostation';
 import { scherm, isDwars, SCHERM_VERANDERD, zetToetsenbordOpen } from '../scherm';
@@ -52,6 +53,7 @@ import {
   ALARM,
   HAMER_NODIG,
   AVOND_BEGONNEN,
+  KAMP_GEGROEID,
   BUIT,
   ETEN_GELEGD,
   GEGETEN,
@@ -90,8 +92,16 @@ import { zombieTextuur } from '../uiterlijk/zombieVerf';
 const FEEDBACK_BREED = 300;
 const FEEDBACK_HOOG = 470;
 
-/** De bouwstanden: muren trekken, een gebouw slepen, weghalen, of tikken op een stuk muur (poort, muurtoren). */
-type BouwModus = 'muur' | GebouwSoort | 'weg' | 'poort' | 'muurtoren';
+/**
+ * De bouwstanden: muren trekken (sinds 0.49.0 ook wegen: dan staat bouw.straatModus aan), een gebouw slepen, weghalen,
+ * of tikken op een stuk muur (poort, muurtoren) of (sinds 0.49.0) op een houten muurtoren (die wordt van steen).
+ */
+type BouwModus = 'muur' | GebouwSoort | 'weg' | 'poort' | 'muurtoren' | 'steentoren';
+
+/** Het icoon van een werkplek (sinds 0.49.0: de steengroeve heeft het houweel; de andere hun eigen icoon). */
+function werkIcoon(soort: WerkSoort): IcoonNaam {
+  return soort === 'steengroeve' ? 'houweel' : soort;
+}
 
 /** Is deze bouwstand een gebouw (tent, opslag of proviandhut) dat je als geheel sleept en draait? */
 function isGebouw(modus: BouwModus): modus is GebouwSoort {
@@ -107,6 +117,7 @@ function isGebouw(modus: BouwModus): modus is GebouwSoort {
     modus === 'uitkijktoren' ||
     modus === 'omroepmast' ||
     modus === 'radiostation' ||
+    modus === 'woning' ||
     isTaak(modus)
   );
 }
@@ -465,6 +476,7 @@ export class HudScene extends Phaser.Scene {
       [VERBRUIK, this.toonVerbruik],
       [HAMER_NODIG, this.hamerNodig],
       [AVOND_BEGONNEN, this.avondBegint],
+      [KAMP_GEGROEID, this.kampGegroeid],
     ];
     for (const [naam, actie] of seintjes) this.spel.events.on(naam, actie, this);
     this.schik();
@@ -668,6 +680,57 @@ export class HudScene extends Phaser.Scene {
   /** De handelaar komt uit het bos (sinds 0.48.0, deel H): een korte melding. */
   private handelaarKomt(): void {
     this.toonMelding(teksten.handelaar.komt);
+  }
+
+  /** Je kamp is gegroeid (sinds 0.49.0, deel I): je mag verder bouwen. */
+  private kampGegroeid(): void {
+    this.toonMelding(teksten.kamp.gegroeid);
+  }
+
+  /**
+   * Het bordje van je eigen woning (sinds 0.49.0, deel I): wat het nu is, wat het volgende niveau is en wat dat kost, met
+   * "Verbeteren" (grijs zonder hakbijl of als je het niet hebt). Ligt er al een tekening, dan staat er dat hij wordt
+   * verbeterd. Zonder uitleg.
+   */
+  private toonWoningBord(): void {
+    this.sluitAfbreekBord();
+    this.joystick.loslaten();
+    this.toonBouwLaag();
+    const bouw = this.spel.bouw;
+    const t = teksten.bouwen;
+    const niveau = bouw.kampNiveau;
+    const k = kostenNaar(niveau);
+    const bezig = !!bouw.woningPlan;
+    const hoogte = k && !bezig ? 260 : 200;
+    const titel = this.tekst(t.woning, letters.marker, 26, palet.gloed.hex).setShadow(1, 2, palet.nachtzwart.hex, 0, false, true);
+    const bord = uiterlijk.bord(this, 320, hoogte, titel);
+    let y = -hoogte / 2 + 34;
+    titel.setY(y);
+    y += 44;
+    const delen: Phaser.GameObjects.GameObject[] = [bord];
+    const regel = (tekst: string, kleur: string) => {
+      delen.push(this.pasIn(this.tekst(tekst, letters.marker, 20, kleur).setOrigin(0.5).setPosition(0, y), 280));
+      y += 30;
+    };
+    regel(t.woningNu(t.woningNiveaus[niveau - 1] ?? ''), palet.oudPapier.hex);
+    if (bezig) regel(t.woningBezig, palet.gloed.hex);
+    else if (!k || niveau >= HOOGSTE_NIVEAU) regel(t.woningHoogste, palet.gloed.hex);
+    else {
+      regel(t.woningVolgende(t.woningNiveaus[niveau] ?? ''), palet.oudPapier.hex);
+      regel(t.prijs(k.hout, k.lappen, k.steen), palet.gloed.hex);
+      const bijl = this.spel.held.heeft('bijl') || this.spel.bijlGehad;
+      const knop = this.knop(t.woningVerbeter, 200, 46, 18, () => {
+        if (bouw.verbeterWoning()) geluid.speel('houtLeggen');
+        this.sluitAfbreekBord();
+      }).setPosition(0, y + 14);
+      if (!bijl && !bouw.directBouwen) knop.setAlpha(0.35).disableInteractive();
+      delen.push(knop);
+      y += 56;
+    }
+    y += 16;
+    delen.push(this.knop(t.terug, 140, 46, 18, () => this.sluitAfbreekBord()).setPosition(0, y));
+    const { breedte, hoogte: h } = scherm;
+    this.afbreekBord = this.add.container(breedte / 2, h / 2, delen).setDepth(99).setScale(this.bordSchaal());
   }
 
   private toonAangesloten(x: number, y: number): void {
@@ -1233,6 +1296,11 @@ export class HudScene extends Phaser.Scene {
     }
     if (this.spel.bouw.radiostationBij(plek, instellingen.taken.tikBereik / this.spel.zoom)) {
       this.toonMelding(teksten.radiostation.tik);
+      return;
+    }
+    // Je eigen woning (sinds 0.49.0, deel I): het bordje met het niveau en "Verbeteren".
+    if (this.spel.bouw.woningBij(plek, instellingen.taken.tikBereik / this.spel.zoom)) {
+      this.toonWoningBord();
       return;
     }
     // Een wapenkamer (sinds 0.23.0): kogels meenemen of erin leggen.
@@ -2011,7 +2079,8 @@ export class HudScene extends Phaser.Scene {
     const toren = b.soort === 'uitkijktoren';
     const vol = werkers.length >= plekken;
     const kandidaten = ov.lijst.filter((o) => o.stand !== 'wacht' && !werkers.includes(o));
-    const hut = b.soort === 'houthakkershut';
+    // (De steengroeve, sinds 0.49.0: ook een hakbijl per werkplek.)
+    const hut = b.soort === 'houthakkershut' || b.soort === 'steengroeve';
     const barak = b.soort === 'barak';
     // De verzamelpost (sinds 0.35.0): bovenaan een knop naar het bord Verkenners. De barak (sinds 0.36.0): naar het bord
     // Commandeur.
@@ -2152,7 +2221,7 @@ export class HudScene extends Phaser.Scene {
   private hoekIcoon(delen: Phaser.GameObjects.GameObject[], o: Overlevende, kx: number, ky: number): void {
     const ov = this.spel.overlevenden;
     const werk = ov.doelGebouw(o);
-    const naam: IcoonNaam | null = ov.doelBevel(o) ? 'taak-bewaken' : ov.doelKant(o) !== null ? 'taak-verkennen' : werk && isWerkplek(werk.soort) ? werk.soort : null;
+    const naam: IcoonNaam | null = ov.doelBevel(o) ? 'taak-bewaken' : ov.doelKant(o) !== null ? 'taak-verkennen' : werk && isWerkplek(werk.soort) ? werkIcoon(werk.soort) : null;
     if (!naam) return;
     const hoek = this.add.circle(kx + 42, ky - 15, 12, palet.nachtzwart.getal, 0.85).setStrokeStyle(2, palet.gloed.getal, 1);
     delen.push(hoek, icoon(this, naam, 20).setPosition(kx + 42, ky - 15));
@@ -2376,9 +2445,9 @@ export class HudScene extends Phaser.Scene {
     const werk = o.werkGebouw;
     const wy = boven + 104;
     // (Een verkenner, sinds 0.35.0: het kompas en "Verkenner noord".)
-    const werkIcoon: IcoonNaam | null = o.bevel ? 'taak-bewaken' : o.verkent !== null ? 'taak-verkennen' : werk && isWerkplek(werk.soort) ? werk.soort : null;
-    if (werkIcoon) {
-      delen.push(icoon(this, werkIcoon, 34).setPosition(-breedte / 2 + 44, wy));
+    const werkPlaatje: IcoonNaam | null = o.bevel ? 'taak-bewaken' : o.verkent !== null ? 'taak-verkennen' : werk && isWerkplek(werk.soort) ? werkIcoon(werk.soort) : null;
+    if (werkPlaatje) {
+      delen.push(icoon(this, werkPlaatje, 34).setPosition(-breedte / 2 + 44, wy));
       delen.push(this.pasIn(this.tekst(this.taakNaam(o, false), letters.marker, 22, palet.oudPapier.hex).setOrigin(0, 0.5).setPosition(-breedte / 2 + 70, wy), breedte - 100));
     } else {
       delen.push(this.tekst(t.geenTaak, letters.marker, 22, palet.oudPapier.hex).setAlpha(0.6).setOrigin(0.5).setPosition(0, wy));
@@ -2863,12 +2932,21 @@ export class HudScene extends Phaser.Scene {
       rij(t.proviandhut, bijl && this.spel.proviand.soort === 'kist' && !bouw.proviandhutGepland, () => this.startBouwstand('proviand'), 'proviand', this.prijsVan('proviand'));
       // De keuken (0.44.0, deel E): de proviandhut uitbouwen, met tafels voor 8. Eén keer: pas als de hut er staat.
       rij(t.keuken, bijl && this.spel.proviand.soort === 'hut' && !bouw.keukenGepland, () => this.startBouwstand('keuken'), 'proviand', this.prijsVan('keuken'));
+      // Je eigen woning (0.49.0, deel I): eerst neerzetten naast het vuur; daarna een niveau hoger via het bordje.
+      if (!bouw.woning && !bouw.woningPlan) rij(t.woning, bijl, () => this.startBouwstand('woning'), 'hut', this.prijsVan('woning'));
+      else {
+        const k = kostenNaar(bouw.kampNiveau);
+        rij(t.woningVerbeteren, bijl && !!bouw.woning && !bouw.woningPlan && !!k, () => {
+          this.sluitBouwBord();
+          this.toonWoningBord();
+        }, 'hut', k ? t.prijs(k.hout, k.lappen, k.steen) : t.woningHoogste);
+      }
     } else if (this.bouwGroep === 'werk') {
       rij(t.opslag, bijl, () => this.startBouwstand('opslag'), 'opslag', this.prijsVan('opslag'));
       // De wapenkamer (0.18.0), met de hakbijl. Sinds 0.23.0 mag je er meer bouwen.
       rij(t.wapenkamer, bijl, () => this.startBouwstand('wapenkamer'), 'wapenkamer', this.prijsVan('wapenkamer'));
       // De taakgebouwen (0.21.0), van hout.
-      for (const soort of TAAK_SOORTEN) rij(t[soort], bijl, () => this.startBouwstand(soort), soort, this.prijsVan(soort));
+      for (const soort of TAAK_SOORTEN) rij(t[soort], bijl, () => this.startBouwstand(soort), werkIcoon(soort), this.prijsVan(soort));
       // Het radiostation (0.48.0, deel H): hout, schroot en een radio. Eén per kamp. (Geen eigen icoon: de radio.)
       const stationKan = kanStationBouwen({
         bijl,
@@ -2886,6 +2964,8 @@ export class HudScene extends Phaser.Scene {
       rij(t.poort, bijl && metMuur, () => this.startBouwstand('poort'), 'poort', this.prijsVan('poort'));
       // De torens (0.29.0, K17): een muurtoren zet je met een tik op een stuk muur; een uitkijktoren sleep je los neer.
       rij(t.muurtoren, bijl && bouw.lijst.some((b) => b.soort === 'muur' && !b.poort && !b.trap), () => this.startBouwstand('muurtoren'), 'muurtoren', this.prijsVan('muurtoren'));
+      // De stenen toren (0.49.0, deel I): tik op een houten muurtoren die af is; hij wordt van steen.
+      rij(t.stenenToren, bijl && bouw.lijst.some((b) => b.soort === 'muurtoren' && bouw.kanOmbouwen(b)), () => this.startBouwstand('steentoren'), 'muurtoren', this.prijsVan('steentoren'));
       rij(t.uitkijktoren, bijl, () => this.startBouwstand('uitkijktoren'), 'uitkijktoren', this.prijsVan('uitkijktoren'));
       // De losse fakkel (0.19.0): 1 hout en 1 lap, dus pas met de hakbijl.
       rij(t.fakkel, bijl, () => this.startBouwstand('fakkel'), 'fakkel', this.prijsVan('fakkel'));
@@ -2901,6 +2981,8 @@ export class HudScene extends Phaser.Scene {
         direct: bouw.directBouwen,
       });
       rij(t.omroepmast, mastKan, () => this.startBouwstand('omroepmast'), 'omroepmast', this.prijsVan('omroepmast'));
+      // Wegen (0.49.0, deel I): trekken zoals een muur; een stuk kost steen.
+      rij(t.straat, bijl, () => this.startBouwstand('muur', false, true), 'steen', t.perStuk(t.steen(instellingen.straat.steen)));
       rij(t.weghalen, bouw.lijst.length > 0 || this.spel.tenten.lijst.some((x) => !x.eigen), () => this.startBouwstand('weg'));
     }
     knoppen.forEach((k, i) => {
@@ -2943,6 +3025,12 @@ export class HudScene extends Phaser.Scene {
     if (modus === 'radiostation') return t.mastKosten(instellingen.radiostation.hout, instellingen.radiostation.schroot);
     if (modus === 'uitkijktoren') return t.hout(instellingen.uitkijktoren.hout);
     if (modus === 'muurtoren') return t.hout(instellingen.muurtoren.hout);
+    // Sinds 0.49.0 (deel I): de stenen toren (alleen steen: het hout zit al in de houten toren) en je woning (het bankje).
+    if (modus === 'steentoren') return t.steen(instellingen.muurtoren.steen);
+    if (modus === 'woning') {
+      const k = kostenNaar(1);
+      return k ? t.prijs(k.hout, k.lappen, k.steen) : '';
+    }
     // Een poort heeft twee deuren (poort.hout per deur).
     if (modus === 'poort') return t.hout(2 * instellingen.poort.hout);
     if (isTaak(modus)) {
@@ -2962,12 +3050,18 @@ export class HudScene extends Phaser.Scene {
   }
 
   /** De bouwstand aan: uitzoomen naar het kamp, een balk met knoppen onderin, en tekenen met één duim. */
-  private startBouwstand(modus: BouwModus, steen = false): void {
+  private startBouwstand(modus: BouwModus, steen = false, straat = false): void {
     this.sluitBouwBord();
-    // Een stenen muur (sinds 0.26.0): de muren die nu getrokken worden, zijn van steen.
-    this.spel.bouw.steenModus = steen && modus === 'muur';
-    // Een gebouw (de opslag) mag overal op de kaart; alleen bij muren is de bouwgrens zichtbaar.
-    if (!this.spel.startBouwen(modus === 'muur')) return;
+    // Een stenen muur (sinds 0.26.0): de muren die nu getrokken worden, zijn van steen. Een weg (sinds 0.49.0): wat je
+    // trekt is een weg.
+    this.spel.bouw.steenModus = steen && modus === 'muur' && !straat;
+    this.spel.bouw.straatModus = straat && modus === 'muur';
+    // Een gebouw (de opslag) mag overal op de kaart; alleen bij muren (en wegen, en je woning) is de bouwgrens zichtbaar.
+    if (!this.spel.startBouwen(modus === 'muur' || modus === 'woning')) return;
+    // Sinds 0.49.0 (deel I): kort zeggen waar het moet.
+    if (modus === 'steengroeve') this.toonMelding(teksten.bouwen.steengroeveHier);
+    else if (modus === 'woning') this.toonMelding(teksten.bouwen.woningHier);
+    else if (modus === 'steentoren') this.toonMelding(teksten.bouwen.stenenTorenTik);
     this.joystick.loslaten();
     this.verberg(this.dagKnoppen);
     const t = teksten.bouwen;
@@ -2989,7 +3083,9 @@ export class HudScene extends Phaser.Scene {
     }
     const balk = this.add.container(0, 0, knoppen).setDepth(50);
     const label = this.tekst('', letters.marker, 20, palet.gloed.hex).setOrigin(0.5, 1).setShadow(1, 2, palet.nachtzwart.hex, 0, false, true).setDepth(52).setVisible(false);
-    const plek = this.spel.bouw.beginPlekGebouw(isGebouw(modus) ? modus : 'opslag', this.spel.held);
+    // (Je woning begint naast het vuur; de steengroeve bij de rots die het dichtst bij de held ligt; sinds 0.49.0.)
+    const bij = modus === 'woning' ? this.spel.vuur : modus === 'steengroeve' ? (this.spel.bouw.rotsDichtbij(this.spel.held) ?? this.spel.held) : this.spel.held;
+    const plek = this.spel.bouw.beginPlekGebouw(isGebouw(modus) ? modus : 'opslag', bij);
     this.bouwStand = { modus, vlak, balk, label, vinger: null, start: { x: 0, y: 0 }, startScherm: { x: 0, y: 0 }, spoor: [], muurVuil: false, duim: { x: 0, y: 0 }, stukken: [], kan: [], opslag: plek, opslagStart: plek, gezet: [], vorigScherm: { x: 0, y: 0 }, sleept: false, hoek: 0, gebaar: null, sleeptTekening: false };
     this.schikBouwen();
     if (isGebouw(modus)) this.toonOpslag();
@@ -3006,6 +3102,7 @@ export class HudScene extends Phaser.Scene {
     s.label.destroy();
     this.sluitAfbreekBord();
     this.spel.stopBouwen();
+    this.spel.bouw.straatModus = false;
     if (!this.spel.isOver) this.toon(this.dagKnoppen);
   }
 
@@ -3111,7 +3208,7 @@ export class HudScene extends Phaser.Scene {
         gy: Phaser.Math.Clamp(s.opslagStart.gy + (kaart.y - s.start.y) / v, 2, vakjesHoog - 2),
       };
       this.toonOpslag();
-    } else if (s.modus === 'weg' || s.modus === 'poort' || s.modus === 'muurtoren' || isGebouw(s.modus)) {
+    } else if (s.modus === 'weg' || s.modus === 'poort' || s.modus === 'muurtoren' || s.modus === 'steentoren' || isGebouw(s.modus)) {
       // Weghalen (sinds 0.11.0): slepen schuift het beeld (de kaart volgt je duim), zodat je ook gebouwen ver
       // buiten de bouwgrens kunt weghalen. Een korte tik zonder slepen kiest wat je wilt weghalen.
       if (!s.sleept && Math.hypot(hier.x - s.startScherm.x, hier.y - s.startScherm.y) > 16) s.sleept = true;
@@ -3157,7 +3254,8 @@ export class HudScene extends Phaser.Scene {
         // Een korte tik op een stuk muur of een muurtoren: een bordje met de fakkel aan of uit (sinds 0.38.0) en, voor
         // een houten muur (sinds 0.33.0), "Maak van steen" (de hele muur die in één keer getrokken is; grijs zonder
         // hakbijl, want steen hak je met de bijl).
-        const stuk = s.modus === 'muur' ? bouw.bij(this.opKaart(hier.x, hier.y), 26 / this.spel.zoom) : null;
+        // (Niet bij het trekken van een weg, sinds 0.49.0.)
+        const stuk = s.modus === 'muur' && !bouw.straatModus ? bouw.bij(this.opKaart(hier.x, hier.y), 26 / this.spel.zoom) : null;
         if (stuk && (bouw.kanFakkel(stuk) || bouw.kanOmbouwen(stuk))) {
           s.stukken = [];
           s.spoor = [];
@@ -3171,7 +3269,8 @@ export class HudScene extends Phaser.Scene {
     if (s.modus === 'muur') {
       if (s.muurVuil) this.werkMuurBij();
       // Alleen neerzetten als het hele stuk kan; anders gebeurt er niets (de rode tekening verdwijnt).
-      if (s.stukken.length > 0 && s.kan.every(Boolean)) s.gezet.push(bouw.plaatsMuren(s.stukken));
+      // (Een weg, sinds 0.49.0: dezelfde regel.)
+      if (s.stukken.length > 0 && s.kan.every(Boolean)) s.gezet.push(bouw.straatModus ? bouw.plaatsStraten(s.stukken) : bouw.plaatsMuren(s.stukken));
       s.stukken = [];
       s.spoor = [];
       bouw.verbergVoorbeeld();
@@ -3192,6 +3291,15 @@ export class HudScene extends Phaser.Scene {
       // (Een tik op een toren die af is: zijn fakkel aan of uit; sinds 0.38.0.)
       else if (ding?.soort === 'muurtoren') this.openMuurBord(ding);
       else if (ding && bouw.plaatsMuurtoren(ding)) geluid.speel('houtLeggen');
+    } else if (s.modus === 'steentoren') {
+      // Een stenen toren (sinds 0.49.0): een korte tik op een houten muurtoren die af is. Een tik op een toren die al van
+      // steen wordt, haalt die tekening weer weg (de houten toren blijft).
+      const hier = this.cameras.main.getWorldPoint(p.x, p.y);
+      if (s.sleept || Math.hypot(hier.x - s.startScherm.x, hier.y - s.startScherm.y) > 16) return;
+      const ding = bouw.bij(this.opKaart(hier.x, hier.y), 26 / this.spel.zoom);
+      if (ding?.soort === 'muurtoren' && ding.ombouw) bouw.stopOmbouw(ding);
+      else if (ding?.soort === 'muurtoren' && bouw.kanOmbouwen(ding) && bouw.maakVanSteen(ding) > 0) geluid.speel('houtLeggen');
+      else this.toonMelding(teksten.bouwen.stenenTorenTik);
     } else if (s.modus === 'weg') {
       const hier = this.cameras.main.getWorldPoint(p.x, p.y);
       if (s.sleept || Math.hypot(hier.x - s.startScherm.x, hier.y - s.startScherm.y) > 16) return;
@@ -3206,6 +3314,8 @@ export class HudScene extends Phaser.Scene {
       }
       // Een houten stuk dat van steen wordt (sinds 0.33.0): eerst alleen die tekening weg (het hout blijft staan).
       if (ding.ombouw) bouw.stopOmbouw(ding);
+      // Je eigen woning (sinds 0.49.0) blijft staan; een tekening van het volgende niveau mag wel weg.
+      else if (ding.soort === 'woning' && ding.af) this.toonMelding(teksten.bouwen.woningNietWeg);
       else if (ding.af) this.openAfbreekBord(() => bouw.lijst.includes(ding) && bouw.weg(ding));
       else bouw.weg(ding);
     }
@@ -3243,16 +3353,22 @@ export class HudScene extends Phaser.Scene {
     s.muurVuil = false;
     const bouw = this.spel.bouw;
     const kaart = this.opKaart(s.duim.x, s.duim.y);
-    s.stukken = bouw.muurUitSpoor([...s.spoor, kaart], instellingen.muur.aansluitBeeldpunten / this.spel.zoom);
-    s.kan = bouw.kanMuren(s.stukken);
+    // (Een weg, sinds 0.49.0: zijn eigen spoor en regels.)
+    const straat = bouw.straatModus;
+    const spoor = [...s.spoor, kaart];
+    const aansluiten = instellingen.muur.aansluitBeeldpunten / this.spel.zoom;
+    s.stukken = straat ? bouw.straatUitSpoor(spoor, aansluiten) : bouw.muurUitSpoor(spoor, aansluiten);
+    s.kan = straat ? bouw.kanStraten(s.stukken) : bouw.kanMuren(s.stukken);
     bouw.toonMuurVoorbeeld(s.stukken, s.kan);
     // Het benodigde hout boven je duim (zo zie je het, ook met je duim op het scherm).
     const goed = s.kan.every(Boolean);
     s.label
       .setText(
-        this.spel.bouw.steenModus
-          ? teksten.bouwen.steenKosten(s.stukken.length * instellingen.steen.muurSteen, s.stukken.length * instellingen.steen.muurHout, s.stukken.length * instellingen.muur.lappenPerStuk)
-          : teksten.bouwen.houtEnLappen(s.stukken.length * instellingen.muur.houtPerStuk, s.stukken.length * instellingen.muur.lappenPerStuk),
+        straat
+          ? teksten.bouwen.steen(s.stukken.length * instellingen.straat.steen)
+          : this.spel.bouw.steenModus
+            ? teksten.bouwen.steenKosten(s.stukken.length * instellingen.steen.muurSteen, s.stukken.length * instellingen.steen.muurHout, s.stukken.length * instellingen.muur.lappenPerStuk)
+            : teksten.bouwen.houtEnLappen(s.stukken.length * instellingen.muur.houtPerStuk, s.stukken.length * instellingen.muur.lappenPerStuk),
       )
       .setColor(goed ? palet.gloed.hex : palet.roest.hex)
       .setPosition(s.duim.x, s.duim.y - 48)
@@ -3335,7 +3451,8 @@ export class HudScene extends Phaser.Scene {
     const t = teksten.bouwen;
     const steen = bouw.kanOmbouwen(stuk);
     const hoogte = steen ? 250 : 190;
-    const titel = this.tekst(stuk.soort === 'muurtoren' ? t.muurtoren : t.muur, letters.marker, 26, palet.gloed.hex).setShadow(1, 2, palet.nachtzwart.hex, 0, false, true);
+    // (Een stenen toren, sinds 0.49.0: zijn eigen naam.)
+    const titel = this.tekst(stuk.soort === 'muurtoren' ? (stuk.stenen ? t.stenenToren : t.muurtoren) : t.muur, letters.marker, 26, palet.gloed.hex).setShadow(1, 2, palet.nachtzwart.hex, 0, false, true);
     const bord = uiterlijk.bord(this, 320, hoogte, titel);
     let y = -hoogte / 2 + 34;
     titel.setY(y);
@@ -4573,6 +4690,13 @@ export class HudScene extends Phaser.Scene {
         enDicht(t.bouwMast, () => this.spel.bouwOmroepmast()),
         // Sinds 0.48.0 (deel H): een radiostation, meteen af.
         enDicht(t.bouwRadiostation, () => this.spel.bouwRadiostation()),
+        // Sinds 0.49.0 (deel I): stenen torens, de steengroeve, je woning een niveau hoger en een weg.
+        enDicht(t.torensSteen, () => {
+          if (this.spel.torensSteen() === 0) this.toonMelding(teksten.bouwen.stenenTorenTik);
+        }),
+        enDicht(t.bouwSteengroeve, () => this.spel.bouwSteengroeve()),
+        enDicht(t.kampNiveau, () => this.spel.kampNiveauHoger()),
+        enDicht(t.bouwWeg, () => this.spel.bouwWeg()),
         // Alle bouwwerken op de helft van hun leven, om herstellen te testen.
         enDicht(t.allesBeschadigen, () => this.spel.herstellen.allesBeschadigen()),
         // Sinds 0.43.0: de bessenstruiken (alle weer vol; de held naar de dichtstbijzijnde).

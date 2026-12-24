@@ -293,6 +293,26 @@ export const teksten = {
     werkplaats: 'Werkplaats',
     barak: 'Barak',
     verzamelpost: 'Verzamelpost',
+    // Sinds 0.49.0 (deel I): de steengroeve, de stenen toren, wegen en je eigen woning.
+    steengroeve: 'Steengroeve',
+    stenenToren: 'Stenen toren',
+    straat: 'Weg',
+    woning: 'Eigen woning',
+    woningVerbeteren: 'Woning verbeteren',
+    woningNiveaus: ['Alleen het vuur', 'Bankje', 'Tent', 'Houten hut', 'Groot huis'],
+    woningNu: (naam: string) => `Nu: ${naam}`,
+    woningVolgende: (naam: string) => `Volgende: ${naam}`,
+    woningVerbeter: 'Verbeteren',
+    woningHoogste: 'Hoogste niveau',
+    woningBezig: 'Wordt verbeterd',
+    steen: (steen: number) => `${steen} steen`,
+    /** Hout, lappen en steen samen (alleen wat erbij hoort). */
+    prijs: (hout: number, lappen: number, steen: number) =>
+      [hout > 0 ? `${hout} hout` : '', lappen > 0 ? `${lappen} ${lappen === 1 ? 'lap' : 'lappen'}` : '', steen > 0 ? `${steen} steen` : ''].filter(Boolean).join(', '),
+    steengroeveHier: 'Zet de steengroeve bij rotsen',
+    woningHier: 'Zet je woning naast het vuur',
+    woningNietWeg: 'Je eigen woning kun je niet weghalen',
+    stenenTorenTik: 'Tik op een houten muurtoren',
   },
   /** Taken (sinds 0.21.0): het aanstel-bord van een taakgebouw. Kort, zonder uitleg. */
   /** Het wapenkamerbord (sinds 0.23.0). */
@@ -300,6 +320,10 @@ export const teksten = {
   omroep: {
     alarm: 'Alarm',
     melding: 'Alarm! Iedereen vecht mee',
+  },
+  /** Je eigen woning (sinds 0.49.0, deel I): een niveau hoger. */
+  kamp: {
+    gegroeid: 'Je kamp is gegroeid!\nJe mag verder bouwen.',
   },
   // Sinds 0.48.0 (deel H): het radiostation en de handelaar.
   radiostation: {
@@ -468,6 +492,11 @@ export const teksten = {
     schrootErbij: (aantal: number) => `Geef ${aantal} schroot`,
     bouwMast: 'Bouw omroepmast',
     bouwRadiostation: 'Bouw radiostation',
+    // Sinds 0.49.0 (deel I).
+    torensSteen: 'Torens van steen',
+    bouwSteengroeve: 'Bouw steengroeve',
+    kampNiveau: 'Kamp een niveau hoger',
+    bouwWeg: 'Bouw een weg',
     haalbaarheid: 'Haalbaarheidstest',
     etenErbij: (aantal: number) => `+${aantal} eten`,
     lappenErbij: (aantal: number) => `+${aantal} lappen`,

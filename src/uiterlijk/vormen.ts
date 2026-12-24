@@ -10,7 +10,7 @@ import type { LandschapBeeld, ProviandBeeld, TentBeeld, Uiterlijk, Voorwerp } fr
 import type { Landschap } from '../systemen/landschap';
 import { isHuis, isTaak, type HuisSoort } from '../systemen/taaksoort';
 import { gebakkenLandschap } from './landschapVerf';
-import { gebouwBeeld, lapBundelTextuur, VERF } from './gebouwVerf';
+import { gebouwBeeld, gebouwPlaatje, lapBundelTextuur, VERF } from './gebouwVerf';
 import { zombieTextuur, ZOMBIE_FIJN, ZOMBIE_MAAT, ZOMBIE_MIDDEN } from './zombieVerf';
 import type { ZombieNaam } from '../config/zombies';
 import { maatVan } from '../systemen/gebouwMaat';
@@ -222,8 +222,85 @@ function brugTextuur(scene: Phaser.Scene, stijl: PoortStijl): string {
   return sleutel;
 }
 
-function bouwTextuur(scene: Phaser.Scene, soort: 'muur' | 'opslag' | 'tent' | 'hut' | 'proviand' | 'keuken' | HuisSoort | 'poort' | 'fakkel' | 'brug' | 'muurtoren' | 'uitkijktoren', stijl: PoortStijl): string {
+/**
+ * Een stuk weg (sinds 0.49.0, deel I): gelegde keien van boven. Het plaatje is één vakje lang plus aan elke kant een
+ * ronde kop van losse keien (zonder ondergrond). Zo vallen de koppen van twee stukken over elkaar zonder naad: op de
+ * plek waar ze samenkomen liggen gewoon wat meer keien. Een tekening (plan, fout) is alleen het middenstuk, met een
+ * stippellijn langs de randen (anders worden de koppen dubbel zo donker).
+ */
+function straatTextuur(scene: Phaser.Scene, stijl: PoortStijl): string {
+  const sleutel = `${BOUW}-straat-${stijl}`;
+  if (scene.textures.exists(sleutel)) return sleutel;
+  const marge = 3;
+  const breed = instellingen.straat.breedte;
+  const r = breed / 2;
+  const lang = MUUR_LENGTE + breed;
+  const doek = scene.textures.createCanvas(sleutel, (lang + marge * 2) * FIJN, (breed + marge * 2) * FIJN);
+  if (!doek) return sleutel;
+  const ctx = doek.getContext();
+  ctx.scale(FIJN, FIJN);
+  ctx.translate(marge, marge);
+  if (stijl === 'plan' || stijl === 'fout') {
+    const kleur = stijl === 'plan' ? palet.blauwdruk : palet.roest;
+    ctx.fillStyle = doorzichtig(kleur, 0.32);
+    ctx.fillRect(r, 2, lang - breed, breed - 4);
+    ctx.strokeStyle = doorzichtig(kleur, 0.95);
+    ctx.lineWidth = 2;
+    ctx.setLineDash([4, 3]);
+    for (const y of [2, breed - 2]) {
+      ctx.beginPath();
+      ctx.moveTo(r, y);
+      ctx.lineTo(lang - r, y);
+      ctx.stroke();
+    }
+    ctx.setLineDash([]);
+  } else {
+    let zaad = 11;
+    const toeval = () => ((zaad = (zaad * 16807) % 2147483647) / 2147483647);
+    // De ondergrond (alleen het middenstuk): aangestampt gruis, met donkere randen langs de lange kanten.
+    ctx.fillStyle = meng(palet.aarde, palet.beton, 0.45);
+    ctx.fillRect(r, 1, lang - breed, breed - 2);
+    ctx.fillStyle = doorzichtig(palet.nachtzwart, 0.28);
+    ctx.fillRect(r, 1, lang - breed, 2);
+    ctx.fillRect(r, breed - 3, lang - breed, 2);
+    // De keien: rijen dwars over de weg, verspringend, met een rafelige rand (de koppen zijn rond).
+    const tinten = [meng(palet.beton, palet.oudPapier, 0.2), palet.beton.hex, meng(palet.beton, palet.aarde, 0.35), meng(palet.bot, palet.beton, 0.5), meng(palet.mosgrauw, palet.beton, 0.5)];
+    const kei = 7;
+    for (let y = 1.5, rij = 0; y < breed - 2; y += kei, rij++) {
+      for (let x = -kei + (rij % 2) * (kei / 2); x < lang; x += kei) {
+        const w = kei - 1.2 + (toeval() - 0.5) * 1.6;
+        const h = kei - 1.4 + (toeval() - 0.5) * 1.2;
+        const sx = x + (toeval() - 0.5) * 1.4;
+        const sy = y + (toeval() - 0.5) * 1.0;
+        const cx = sx + w / 2;
+        const cy = sy + h / 2;
+        const dx = cx < r ? cx - r : cx > lang - r ? cx - (lang - r) : 0;
+        if (Math.hypot(dx, cy - r) > r - 2 - toeval() * 3) continue;
+        ctx.fillStyle = doorzichtig(palet.nachtzwart, 0.35);
+        ctx.fillRect(sx + 0.6, sy + 0.9, w, h);
+        ctx.fillStyle = tinten[Math.floor(toeval() * tinten.length)];
+        ctx.beginPath();
+        ctx.roundRect(sx, sy, w, h, 1.8);
+        ctx.fill();
+        ctx.fillStyle = doorzichtig(palet.oudPapier, 0.16);
+        ctx.fillRect(sx + 1, sy + 0.5, w - 2, 1.1);
+        ctx.fillStyle = doorzichtig(palet.nachtzwart, 0.18);
+        ctx.fillRect(sx + 1, sy + h - 1.4, w - 2, 1);
+      }
+    }
+    // Een paar plukjes gras tussen de keien.
+    for (let i = 0; i < 5; i++) {
+      ctx.fillStyle = doorzichtig(palet.zombiegroen, 0.35);
+      ctx.fillRect(r + toeval() * (lang - breed), 4 + toeval() * (breed - 8), 1.6, 1.6);
+    }
+  }
+  doek.refresh();
+  return sleutel;
+}
+
+function bouwTextuur(scene: Phaser.Scene, soort: 'muur' | 'opslag' | 'tent' | 'hut' | 'proviand' | 'keuken' | HuisSoort | 'poort' | 'fakkel' | 'brug' | 'muurtoren' | 'uitkijktoren' | 'straat', stijl: PoortStijl): string {
   if (soort === 'brug') return brugTextuur(scene, stijl);
+  if (soort === 'straat') return straatTextuur(scene, stijl);
   // Een hut (sinds 0.33.0) is zo groot als een tent, met dezelfde strook: dezelfde tekening.
   if (soort === 'hut') return bouwTextuur(scene, 'tent', stijl);
   const sleutel = `${BOUW}-${soort}-${stijl}`;
@@ -1821,6 +1898,10 @@ export const vormen: Uiterlijk = {
 
   gebouw(scene, soort, hoek) {
     return gebouwBeeld(scene, soort, hoek);
+  },
+
+  gebouwTextuur(scene, soort, hoek) {
+    return gebouwPlaatje(scene, soort, hoek).sleutel;
   },
 
   lapBundel(scene) {

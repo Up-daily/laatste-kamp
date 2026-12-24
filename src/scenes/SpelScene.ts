@@ -136,6 +136,8 @@ export const NIEUWE_ZOMBIEKAART = 'nieuwe-zombiekaart';
 export const HAMER_NODIG = 'hamer-nodig';
 /** Het is 18:00 (sinds 0.44.0, deel E): de dagwerkers stoppen, iedereen eet en gaat rond het vuur zitten. */
 export const AVOND_BEGONNEN = 'avond-begonnen';
+/** Je kamp is gegroeid (sinds 0.49.0, deel I: je woning is een niveau hoger): de bouwgrens is groter. */
+export const KAMP_GEGROEID = 'kamp-gegroeid';
 
 /** Een lege groep mensen (voor de poort, als de held dood is). */
 const GEEN_MENSEN: readonly { x: number; y: number }[] = [];
@@ -440,6 +442,15 @@ export class SpelScene extends Phaser.Scene {
     this.bouw.hoogDiepte = DIEPTE.bomen;
     this.zombies.muren = this.bouw;
     this.bouw.legSteenBlokken = (x, y, n) => this.stammen.legSteen(x, y, n);
+    // Sinds 0.49.0 (deel I): wegen liggen op de grond (onder de snippers en de stammen); op een weg loopt de held
+    // sneller; je woning zet het niveau van het kamp (de bouwgrens).
+    this.bouw.grondDiepte = DIEPTE.snippers - 1;
+    this.held.wegFactor = (x, y) => this.bouw.wegFactor(x, y);
+    this.bouw.heldPlek = () => (this.held.levend ? this.held : null);
+    this.bouw.kampNiveauVeranderd = (niveau, gegroeid) => {
+      this.kamp.niveau = niveau;
+      if (gegroeid) this.events.emit(KAMP_GEGROEID, niveau);
+    };
     // Een nieuw spel begint zonder bruggen (het landschap is gedeeld; sinds 0.26.0).
     landschap.zetBruggen([]);
     this.zombies.verboden.push(this.bouw);
@@ -667,6 +678,9 @@ export class SpelScene extends Phaser.Scene {
       // Sinds 0.41.0 (deel B): de voorraad voorwerpen (kist en wapenkamers); looters leggen hun vondsten erin.
       bakken: () => this.voorraadPlekken,
       bewaarVoorwerp: (v) => this.legInVoorraad(v),
+      // Sinds 0.49.0 (deel I): de steenhouwer hakt steen uit de rotsen.
+      rotsen: () => this.rotsen.lijst,
+      hakRots: (rots, van) => this.hakRots(rots, van),
     });
     taken.mensen = () => ov.lijst;
     ov.taken = taken;
@@ -927,7 +941,7 @@ export class SpelScene extends Phaser.Scene {
   }
 
   /** Eén slag op een rots: steensplinters, en na een paar slagen valt er een blok steen naast. */
-  private hakRots(rots: Rots, van: { x: number; y: number } = this.held): void {
+  private hakRots(rots: Rots, van: { x: number; y: number } = this.held): boolean {
     const hoek = Math.atan2(rots.y - van.y, rots.x - van.x);
     const { snippersBlijvenSeconden, snippersVervaagSeconden } = instellingen.raakgevoel;
     this.houtsnippers.strooi(rots.x - Math.cos(hoek) * 18, rots.y - Math.sin(hoek) * 18, hoek + Math.PI, {
@@ -936,10 +950,12 @@ export class SpelScene extends Phaser.Scene {
       vervagen: snippersVervaagSeconden,
     });
     geluid.speel('bijl', rots);
-    if (!this.rotsen.hak(rots, this)) return;
+    if (!this.rotsen.hak(rots, this)) return false;
     geluid.speel('houtLeggen', rots);
     this.stammen.legSteen(rots.x - Math.cos(hoek) * 6, rots.y - Math.sin(hoek) * 6, 1);
-    this.eersteKeer('steen');
+    // (Alleen de held krijgt de eerste-keer-melding; sinds 0.49.0 hakt ook een steenhouwer.)
+    if (van === this.held) this.eersteKeer('steen');
+    return true;
   }
 
   /** Eén slag met de bijl op een boom: houtsnippers, de boom schudt, en na een paar slagen valt hij om (stammen erbij). */
@@ -2169,8 +2185,8 @@ export class SpelScene extends Phaser.Scene {
   }
 
   geefBijlAan(hut: Bouwwerk): boolean {
-    // Alle werkplekken hebben al een bijl: hij houdt de zijne.
-    if (hut.soort !== 'houthakkershut' || this.hutBijlen(hut).every((b) => b)) return false;
+    // Alle werkplekken hebben al een bijl: hij houdt de zijne. (Sinds 0.49.0 ook aan de steengroeve.)
+    if ((hut.soort !== 'houthakkershut' && hut.soort !== 'steengroeve') || this.hutBijlen(hut).every((b) => b)) return false;
     const z = this.held.zeld.bijl;
     if (!this.held.verlies('bijl')) return false;
     // (Sinds 0.41.0 met zijn kleur.)
@@ -2930,10 +2946,42 @@ export class SpelScene extends Phaser.Scene {
   bouwTaakgebouwen(): void {
     const v = this.vuur;
     const r = instellingen.testmenu.taakgebouwenAfstand;
-    TAAK_SOORTEN.forEach((soort, i) => {
+    // (De steengroeve, sinds 0.49.0, staat bij de rotsen: die heeft een eigen knop.)
+    TAAK_SOORTEN.filter((s) => s !== 'steengroeve').forEach((soort, i) => {
       const hoek = Math.PI / 4 + (i * Math.PI) / 2;
       this.bouw.testGebouw(soort, { x: v.x + Math.cos(hoek) * r, y: v.y + Math.sin(hoek) * r });
     });
+  }
+
+  // ---------------------------------------------------------------- testmenu deel I (sinds 0.49.0)
+
+  /** Testmenu: een steengroeve bij de rots die het dichtst bij het vuur ligt, meteen af. */
+  bouwSteengroeve(): Bouwwerk | null {
+    let rots: Rots | null = null;
+    for (const r of this.rotsen.lijst) if (!rots || Math.hypot(r.x - this.vuur.x, r.y - this.vuur.y) < Math.hypot(rots.x - this.vuur.x, rots.y - this.vuur.y)) rots = r;
+    if (!rots) return null;
+    // Een stukje van de rots af, naar het vuur toe.
+    const d = Math.hypot(this.vuur.x - rots.x, this.vuur.y - rots.y) || 1;
+    const a = Math.min(d / 2, 130);
+    return this.bouw.testGebouw('steengroeve', { x: rots.x + ((this.vuur.x - rots.x) / d) * a, y: rots.y + ((this.vuur.y - rots.y) / d) * a });
+  }
+
+  /** Testmenu: het kamp een niveau hoger (je woning naast het vuur, of een niveau hoger), meteen af. */
+  kampNiveauHoger(): Bouwwerk | null {
+    return this.bouw.testWoning({ x: this.vuur.x, y: this.vuur.y + 150 });
+  }
+
+  /** Testmenu: een rechte weg vanaf het vuur naar rechts (tot vlak bij de bouwgrens), meteen af. Geeft het aantal stukken. */
+  bouwWeg(): number {
+    const v = this.vuur;
+    const begin = instellingen.kampvuur.botsStraal + instellingen.straat.breedte;
+    const eind = this.kamp.bouwgrens - instellingen.straat.breedte;
+    return this.bouw.testStraat({ x: v.x + begin, y: v.y + 40 }, { x: v.x + eind, y: v.y + 40 });
+  }
+
+  /** Testmenu: alle houten muurtorens meteen van steen. Geeft hoeveel. */
+  torensSteen(): number {
+    return this.bouw.testTorensSteen();
   }
 
   /** Game over en "Opnieuw": alles terug naar nacht 1 met de startmunten en startkogels. */

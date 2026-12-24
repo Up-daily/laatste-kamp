@@ -1,6 +1,7 @@
 // Het kamp rond het kampvuur: zijn niveau en de bouwgrens.
 // - De bouwgrens is het gebied rond het vuur waarbinnen de speler later muren mag bouwen. Hoe hoger het niveau
-//   van het kamp, hoe groter (instellingen.kamp.bouwgrens). Nu is het altijd niveau 1.
+//   van het kamp, hoe groter (instellingen.kamp.bouwgrens). Sinds 0.49.0 (deel I) is het niveau dat van je eigen woning
+//   naast het vuur (zie woning.ts; Bouwwerken zet het via de scène).
 // - Zombies verschijnen nooit binnen de bouwgrens plus een vaste extra afstand (instellingen.zombies.verschijnBuitenGrens).
 // - De bouwgrens wordt niet getekend (ook niet in testmodus). Hij wordt pas zichtbaar als de speler een bouwtekening
 //   gaat plaatsen (latere stap).
