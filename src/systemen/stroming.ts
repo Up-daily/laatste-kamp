@@ -8,6 +8,8 @@
 //   eromheen; anders slaat hij zich door het zwakste of dichtstbijzijnde stuk. Bomen houden niemand tegen.
 // - Alleen opnieuw uitrekenen als er iets verandert: een stuk muur af, kapot of weg, een poort erbij of weg, een brug.
 //   (Een poort telt altijd als dicht; open gaat hij alleen even voor mensen, en dan glipt een zombie er soms mee door.)
+// - Sinds 0.50.0 (extra deel B): een droge gracht is begaanbaar maar duur (zombies klimmen er langzaam doorheen), een
+//   kanaal is hard (zoals de rivier: dat zegt het landschap), en een tunnel maakt de berg begaanbaar.
 //   Niet elk beeld. Zuinig: één raster voor alle zombies, en per zombie alleen een paar buurvakjes lezen.
 // - Puur rekenwerk, zonder Phaser (WERKAFSPRAKEN punt 10): later kan dit op een server draaien.
 
@@ -60,6 +62,17 @@ export interface StroomExtra {
   kenmerk(): number;
 }
 
+/**
+ * Trage vakjes (sinds 0.50.0): een droge gracht. Begaanbaar, maar duur (zoals een muur kost het extra; er wordt niet op
+ * geslagen). Ook een zombie die recht naar het vuur zou kunnen, volgt dan de routekaart (eromheen als dat korter is).
+ */
+export interface StroomTraag {
+  /** Roep `markeer(vx, vy, kost)` aan voor elk trage vakje (de extra kosten in tienden van een vakje). */
+  vakken(cel: number, markeer: (vx: number, vy: number, kost: number) => void): void;
+  /** Een getal dat verandert als de trage vakjes veranderen (goedkoop, elk beeld gevraagd). */
+  kenmerk(): number;
+}
+
 const ONBEREIKBAAR = 0xffffffff;
 /** Buren: rechts, links, onder, boven, en schuin. */
 const DX = [1, -1, 0, 0, 1, 1, -1, -1];
@@ -98,15 +111,24 @@ export class Stroming {
     private readonly muren: () => Iterable<StroomMuur>,
     private readonly gebouwen?: StroomGebouwen,
     private readonly extra?: StroomExtra,
+    private readonly traag?: StroomTraag,
   ) {
     this.extraKost = new Uint16Array(this.breed * this.hoog);
   }
 
   private gebouwKenmerk = NaN;
   private extraKenmerk = NaN;
+  private traagKenmerk = NaN;
 
   /** Elk beeld: is er een gebouw bij gekomen of weggegaan (of veranderden de extra kosten)? Dan bij de volgende vraag opnieuw uitrekenen. */
   kijkGebouwen(): void {
+    if (this.traag) {
+      const k = this.traag.kenmerk();
+      if (k !== this.traagKenmerk) {
+        this.traagKenmerk = k;
+        this.vuil = true;
+      }
+    }
     if (this.extra) {
       const e = this.extra.kenmerk();
       if (e !== this.extraKenmerk) {
@@ -359,6 +381,12 @@ export class Stroming {
         }
       }
     }
+    // Trage vakjes (sinds 0.50.0): een droge gracht. Waar ook een muur ligt, telt de muur.
+    this.traag?.vakken(cel, (vx, vy, k) => {
+      if (vx < 0 || vy < 0 || vx >= breed || vy >= hoog || k <= 0) return;
+      const i = vy * breed + vx;
+      if (kost[i] === 0) kost[i] = 2 + Math.round(k);
+    });
     // Extra kosten (sinds 0.34.0): alleen voor de route van sluipers.
     const extraKost = this.extraKost;
     if (this.extra) {

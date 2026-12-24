@@ -238,7 +238,7 @@ Elke stap past in één werksessie en is daarna speelbaar op de telefoon. De vol
 | K22 | **Tutorial. Klaar in 0.45.0** (zie "Versie 0.45.0"). De eerste 2 dagen worden een speelbare uitleg die stap voor stap laat zien wat je moet doen (bijvoorbeeld: hak een boom, bouw de opslag, loot een zombie). Details volgen later. | Begin een nieuw spel. Snap je zonder uitleg van buiten wat je moet doen? | Middel |
 
 **Later (niet in fase 1):**
-- het landschap aanpassen, zoals een kanaal graven: fase 3;
+- het landschap aanpassen, zoals een kanaal graven: fase 3 (grachten, kanalen en tunnels zijn er sinds 0.50.0);
 - overlevenden die hakken, voedsel verzamelen en looten, en poppetjes op posten: fase 2;
 - de opslag uitbreiden (upgrade);
 - slapen: idee voor later.
@@ -372,7 +372,7 @@ Elke stap past in één werksessie en is daarna speelbaar op de telefoon. De vol
 3. **Padzoeken (stap K16):**
    - Eén **stromingskaart** voor alle zombies samen. Vanaf het vuur rekenen we voor elk vakje uit welke kant het snelst naar het vuur leidt. Elke zombie kijkt alleen naar zijn eigen vakje en loopt die kant op. Dat is snel, ook met 80 zombies, en hoeft alleen opnieuw als er iets gebouwd of gesloopt wordt.
    - Een muur telt als "duur maar mogelijk", rivier en berg als "onmogelijk". Is de weg om de muur heen veel langer, dan slaan zombies zich door de muur heen. Anders lopen ze naar de poort of om de muur heen.
-   - Later (fase 3) kun je met een gegraven kanaal de stroming sturen. Dat werkt dan vanzelf, omdat de stromingskaart opnieuw wordt berekend.
+   - Later (fase 3) kun je met een gegraven kanaal de stroming sturen. Dat werkt dan vanzelf, omdat de stromingskaart opnieuw wordt berekend. (Sinds 0.50.0: een kanaal is hard, een droge gracht duur; zie "Versie 0.50.0".)
 
 ### 3.7 Eerste balans
 
@@ -810,6 +810,14 @@ Hier is alleen gelezen; er is niets gerepareerd. De volledige uitleg staat in he
   - **Testmenu** (Kamp): "Torens van steen", "Bouw steengroeve" (bij de dichtstbijzijnde rots), "Kamp een niveau hoger", "Bouw een weg".
   - **Meting** (testcomputer, verborgen paneel, ruwe meting): overdag met woning, steengroeve, ommuring met stenen torens, een weg en 6 overlevenden 0,5 ms per beeld (ook op 2x). 's Nachts met 200 zombies ongeveer 1,8 ms gemiddeld (2x: 2,2), waarvan het meeste in het tekenen zit met af en toe een uitschieter; zonder de uitschieters ongeveer 1,0 ms. De nieuwe gebouwen maken geen verschil (gemeten met en zonder). Zuiniger 's nachts komt in versie 0.52.0.
   - **Tests:** `tests/deel-i-049.test.ts`.
+- Versie 0.50.0: graven met de schep (deel B van de extra nachtopdracht van 23 december 2026). Regels in `src/systemen/graven.ts` (los van het tekenen); getallen in `instellingen.gracht` en `instellingen.tunnel`.
+  - **Gracht** (groep Overig, "Alleen tijd"): trek je zoals een weg; stukken van ongeveer een vakje, 40 breed, met ronde koppen. Begin of eindig je vlak bij het water, dan loopt hij er een stukje in. Binnen de bouwgrens, op land, niet door een berg, niet over het vuur, een boom, een gebouw, een muur, een weg of een tunnel; kruisen en aansluiten op een andere gracht mag, een brug erover ook. Een bouwer met een schep graaft hem uit (6 seconden per stuk). Een droge gracht die af is: zombies lopen er 0,45 keer zo snel doorheen (ze klimmen erdoor; niet op een brug), de held en overlevenden lopen eromheen of over een brug, en in de routekaart kost een vakje gracht 14 extra (begaanbaar, maar duur). Zombies slaan grachten niet kapot.
+  - **Kanaal:** een uitgegraven stuk gracht dat een rivier, meer of beek raakt, loopt vol; elk uitgegraven stuk dat daaraan vast zit, loopt mee vol. Een kanaal is hard zoals de rivier (niemand kan erdoor, alleen over een brug); de routekaart, het looprooster en wat bereikbaar is, worden opnieuw uitgerekend. Weghalen: het water is weg.
+  - **Tunnel** (groep Overig, 4 hout per stuk, pas met de hakbijl): een rechte lijn door een smal stuk berg (48 tot 448 beeldpunten berg), met beide uiteinden op het land, geen water onderweg, en minstens één uiteinde binnen de bouwgrens (het andere mag aan de overkant liggen). Hij wordt in stukken van ongeveer een vakje gegraven (20 seconden per stuk, plus het hout voor de stutten), vanaf het uiteinde waar je bij kunt: een stuk diep in de berg kan pas als de stukken ervoor af zijn. Een stuk dat af is, is een gang van 56 breed: iedereen kan erdoor (zombies ook), kogels en zicht ook, maar niet door de berg ernaast.
+  - **Bouwer met een schep:** een bouwer (werkplaats, op "Bouwen" of "Beide") die een stuk ziet dat gegraven moet worden, haalt eerst een schep uit de voorraad (kist of wapenkamer) als hij er geen heeft, en graaft dan (elke bouwer een eigen stuk; na repareren, vóór het halen van hout of lappen). Zonder schep graaft niemand. De schep gaat terug naar de voorraad als hij ander werk krijgt of sterft. De schep zelf is niet veranderd (zeldzaam, vanaf nacht 4, altijd wit).
+  - **Opslaan:** hoe ver een gracht of tunnel uitgegraven is (`graaf`, `graafNodig`) en de schep van een bouwer (`uit.schep`). Een kanaal rekent het spel bij het laden zelf uit. Een stuk zonder graafgegevens (ouder spel): wat af was, is helemaal uitgegraven.
+  - **Testmenu:** Spullen: "Geef schep". Kamp: "Bouw gracht" (onder het vuur), "Bouw kanaal" (naar het dichtstbijzijnde water) en "Bouw tunnel" (door het dichtstbijzijnde smalle stuk berg), meteen af.
+  - **Tests:** `tests/graven-050.test.ts`.
 - Versie 0.19.1 (deel E): Engelse vertaling. Alle teksten staan nu ook in `src/teksten/en.ts` (lappen = Rags); de code haalt ze uit `src/teksten/taal.ts`. Op het pauzebord de knop "Taal: Nederlands / Language: English", onthouden op het toestel, Nederlands is standaard. Wisselen kan midden in het spel: niets begint opnieuw, alles wat op het scherm staat wordt meteen omgezet. Een nieuwe tekst zet je in beide bestanden.
 - Versie 0.19.1 (deel D): zuiniger tekenen. De held (lijf, mes, bijl, vuurflits, zwaaispoor), de lichamen, het hongerteken en de levens- en lootbalkjes zijn vaste plaatjes (één keer gemaakt) in plaats van Graphics die elk beeld opnieuw werden opgebouwd. Balkjes werken alleen bij als ze zichtbaar veranderen. Er ziet niets anders uit.
 - Versie 0.19.1 (deel C): automatische tests (`npm run test`, Vitest, het echte spel zonder scherm, map `tests/`).

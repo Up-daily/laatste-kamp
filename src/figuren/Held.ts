@@ -145,7 +145,7 @@ export class Held {
   /** De bomen: hij loopt eronder door; alleen een stam duwt hem een klein stukje opzij. */
   bos: Bos | null = null;
   /** Muren: hij kan er niet doorheen (een poort komt later, K13). */
-  muren: { duwWeg(p: Punt, straal: number): unknown } | null = null;
+  muren: { duwWeg(p: Punt, straal: number): unknown; duwUitGracht?(p: Punt, straal: number): unknown } | null = null;
   /** Op een weg loopt hij sneller (sinds 0.49.0, deel I): zoveel keer sneller op (x, y). De scène vult dit in. */
   wegFactor: (x: number, y: number) => number = () => 1;
   /**
@@ -673,6 +673,8 @@ export class Held {
     this.tenten?.duwWeg(this, straal);
     // Niet door rivier of berg (sinds 0.26.0).
     landschap.duwUit(this, straal);
+    // Niet door een droge gracht (sinds 0.50.0; wel over een brug).
+    this.muren?.duwUitGracht?.(this, straal);
 
     // Niet door het kampvuur: duw hem terug naar de rand ervan (zo glijdt hij er langs).
     const dx = this.x - this.vuur.x;

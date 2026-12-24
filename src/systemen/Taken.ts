@@ -48,6 +48,8 @@ interface Punt {
 export type WerkStap =
   | { soort: 'bijlHalen'; van: VoorraadPlek }
   | { soort: 'hamerHalen'; van: VoorraadPlek }
+  | { soort: 'schepHalen'; van: VoorraadPlek }
+  | { soort: 'graven'; plan: Bouwwerk; klok: number }
   | { soort: 'hakken'; boom: Boom; klok: number }
   | { soort: 'rotsHakken'; rots: Rots; klok: number }
   | { soort: 'steenWegbrengen'; naar: Bouwwerk | null; klok: number }
@@ -214,10 +216,12 @@ export class Taken {
           break;
         case 'bijlHalen':
         case 'hamerHalen':
+        case 'schepHalen':
         case 'halen':
           o.overslaan.add(s.van);
           break;
         case 'bouwen':
+        case 'graven':
           o.overslaan.add(s.plan);
           o.voor = null;
           break;
@@ -257,11 +261,16 @@ export class Taken {
         return vol(s.struik);
       case 'bouwen':
         // (Een houten stuk dat van steen wordt, sinds 0.33.0, is al af maar heeft nog steen nodig.)
+        // (Een stuk tunnel, sinds 0.50.0, alleen als hij erbij kan: de stukken ervoor zijn uitgegraven.)
+        if (s.plan.soort === 'tunnel' && !this.w.bouw.graafPlek(s.plan)) return false;
         return (!s.plan.af || !!s.plan.ombouw) && this.w.bouw.lijst.includes(s.plan);
+      case 'graven':
+        return this.w.bouw.moetGraven(s.plan) && this.w.bouw.graafPlek(s.plan) !== null;
       case 'herstellen':
         return this.w.herstellen.nodig(s.doel) > 0;
       case 'bijlHalen':
       case 'hamerHalen':
+      case 'schepHalen':
         return this.bakken().includes(s.van) || this.w.bouw.lijst.includes(s.van as Bouwwerk);
       case 'halen':
         return this.w.bouw.lijst.includes(s.van);
@@ -301,6 +310,25 @@ export class Taken {
         const i = slechtste(s.van.voorwerpen, ['hamer']);
         if (i >= 0) o.hamer = s.van.voorwerpen.splice(i, 1)[0].zeld;
         return this.klaar(o);
+      }
+      case 'schepHalen': {
+        // Een bouwer haalt een schep (sinds 0.50.0, extra deel B): daarmee graaft hij grachten en tunnels.
+        const i = slechtste(s.van.voorwerpen, ['schep']);
+        if (i >= 0) o.schep = s.van.voorwerpen.splice(i, 1)[0].zeld;
+        return this.klaar(o);
+      }
+      case 'graven': {
+        // Graven (sinds 0.50.0): elke slag gaat er een stuk af; is het stuk uitgegraven (en bij een tunnel ook al het
+        // hout er), dan is het af.
+        s.klok += dt;
+        o.beeld.setRotation(Math.atan2(s.plan.y - o.y, s.plan.x - o.x));
+        if (s.klok < t.legSeconden) return;
+        const tijd = s.klok;
+        s.klok = 0;
+        if (o.schep === null) return this.klaar(o);
+        this.w.bouw.graaf(s.plan, tijd, o);
+        if (!this.w.bouw.moetGraven(s.plan)) this.klaar(o);
+        return;
       }
       case 'hakken': {
         s.klok += dt;
@@ -636,6 +664,8 @@ export class Taken {
     let afstand = Infinity;
     for (const b of this.w.bouw.lijst) {
       if ((b.af && !b.ombouw) || o.overslaan.has(b) || this.heeftNodig(b, stof) - this.onderweg(b, stof, o) <= 0) continue;
+      // Een stuk tunnel (sinds 0.50.0) pas als hij erbij kan (de stukken ervoor zijn uitgegraven).
+      if (b.soort === 'tunnel' && !this.w.bouw.graafPlek(b)) continue;
       const d = (b.x - bij.x) ** 2 + (b.y - bij.y) ** 2;
       if (d < afstand) {
         afstand = d;
@@ -715,6 +745,14 @@ export class Taken {
       const stap = this.kiesHerstellen(o, wp);
       if (stap) return stap;
     }
+    // Graven (sinds 0.50.0, extra deel B): een gracht of tunnel uitgraven, met een schep. Zonder schep: eerst er een halen
+    // (als er een ligt). Elke bouwer een eigen stuk.
+    const graafStuk = this.teGraven(o, wp);
+    if (graafStuk) {
+      if (o.schep !== null) return { soort: 'graven', plan: graafStuk, klok: 0 };
+      const plek = this.bakMet(['schep'], o);
+      if (plek) return { soort: 'schepHalen', van: plek };
+    }
     // Iets halen voor een tekening: eerst lappen (licht), dan hout.
     // (Sinds 0.23.0 liggen de lappen in de opslag: daar haalt hij ze.)
     const lapOpslag = this.w.lappen() > 0 ? this.w.bouw.dichtsteOpslag(wp, true) : null;
@@ -742,6 +780,28 @@ export class Taken {
     if (stam) return { soort: 'oppakken', stam, klok: 0 };
     o.voor = null;
     return null;
+  }
+
+  /**
+   * Het stuk gracht of tunnel dat deze bouwer gaat uitgraven (sinds 0.50.0): het dichtstbijzijnde dat nog gegraven moet
+   * worden, waar hij bij kan, en waar nog geen andere bouwer aan graaft. Null als er niets is.
+   */
+  private teGraven(o: Overlevende, bij: Punt): Bouwwerk | null {
+    const bouw = this.w.bouw;
+    let beste: Bouwwerk | null = null;
+    let afstand = Infinity;
+    for (const b of bouw.lijst) {
+      if (!bouw.moetGraven(b) || o.overslaan.has(b)) continue;
+      if (this.mensen().some((m) => m !== o && m.werk?.soort === 'graven' && m.werk.plan === b)) continue;
+      const plek = bouw.graafPlek(b, bij);
+      if (!plek) continue;
+      const d = (plek.x - bij.x) ** 2 + (plek.y - bij.y) ** 2;
+      if (d < afstand) {
+        afstand = d;
+        beste = b;
+      }
+    }
+    return beste;
   }
 
   /** Wat andere bouwers al naar dit beschadigde bouwwerk brengen (of gaan halen): stukken hout of steen. */
@@ -1096,7 +1156,14 @@ export class Taken {
     switch (s.soort) {
       case 'bijlHalen':
       case 'hamerHalen':
+      case 'schepHalen':
         return 'soort' in s.van ? this.voor(s.van as Bouwwerk, nummer) : { x: s.van.x + 16, y: s.van.y + 10 };
+      case 'graven': {
+        // Een tunnel: bij het uiteinde waar hij al bij kan. Een gracht: ernaast, aan zijn kant.
+        const b = s.plan;
+        if (b.soort === 'tunnel') return this.w.bouw.graafPlek(b, o);
+        return this.bijLijn(b, o, instellingen.gracht.breedte / 2 + 14);
+      }
       case 'hakken': {
         // Vlak naast de stam, aan zijn kant.
         const d = Math.hypot(o.x - s.boom.x, o.y - s.boom.y) || 1;
@@ -1119,6 +1186,8 @@ export class Taken {
       case 'bouwen': {
         const b = s.plan;
         if (b.soort === 'brug') return this.brugKant(b, o);
+        // (Een stuk tunnel, sinds 0.50.0: bij het uiteinde waar hij al bij kan; het hout vliegt erheen.)
+        if (b.soort === 'tunnel') return this.w.bouw.graafPlek(b, o);
         // (Een volgend niveau van je woning, sinds 0.49.0: de oude woning staat er nog en is vast; dus vóór de ingang.)
         if (b.soort === 'woning') return this.voor(b, nummer);
         if (b.soort !== 'muur') return { x: b.x, y: b.y };
@@ -1158,13 +1227,17 @@ export class Taken {
 
   /** Een stuk muur: het punt van de lijn het dichtst bij hem, een stukje ervoor (aan zijn kant). */
   private bijMuur(b: Bouwwerk, o: Overlevende): Punt {
+    return this.bijLijn(b, o, instellingen.muur.dikte / 2 + 12);
+  }
+
+  /** Naast een lijnvormig bouwwerk (een muur, of sinds 0.50.0 een gracht), aan zijn kant, `r` van het midden van de lijn. */
+  private bijLijn(b: Bouwwerk, o: Overlevende, r: number): Punt {
     const lx = b.bx - b.ax;
     const ly = b.by - b.ay;
     const t = Math.max(0, Math.min(1, ((o.x - b.ax) * lx + (o.y - b.ay) * ly) / (lx * lx + ly * ly || 1)));
     const px = b.ax + lx * t;
     const py = b.ay + ly * t;
     const d = Math.hypot(o.x - px, o.y - py) || 1;
-    const r = instellingen.muur.dikte / 2 + 12;
     return { x: px + ((o.x - px) / d) * r, y: py + ((o.y - py) / d) * r };
   }
 

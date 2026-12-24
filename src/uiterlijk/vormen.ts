@@ -9,7 +9,7 @@ import { scherm } from '../scherm';
 import type { LandschapBeeld, ProviandBeeld, TentBeeld, Uiterlijk, Voorwerp } from './uiterlijk';
 import type { Landschap } from '../systemen/landschap';
 import { isHuis, isTaak, type HuisSoort } from '../systemen/taaksoort';
-import { gebakkenLandschap } from './landschapVerf';
+import { gebakkenLandschap, maakKleuren } from './landschapVerf';
 import { gebouwBeeld, gebouwPlaatje, lapBundelTextuur, VERF } from './gebouwVerf';
 import { zombieTextuur, ZOMBIE_FIJN, ZOMBIE_MAAT, ZOMBIE_MIDDEN } from './zombieVerf';
 import type { ZombieNaam } from '../config/zombies';
@@ -45,6 +45,8 @@ const MUUR_DIKTE = instellingen.muur.dikte;
 export const MUUR_OVERLAP = 4;
 /** Zo lang is het plaatje van een naad in een bocht (sinds 0.18.0); het wordt uitgerekt tot de lengte die nodig is. */
 export const NAAD_LENGTE = 16;
+/** Zoveel langer dan het stuk zelf is het plaatje van een stuk tunnel (sinds 0.50.0): de stukken lopen in elkaar over. */
+export const TUNNEL_OVERLAP = 8;
 /** Een stam is zo lang en zo dik (in de wereld). */
 const STAM_LENGTE = 30;
 const STAM_DIKTE = 9;
@@ -298,9 +300,230 @@ function straatTextuur(scene: Phaser.Scene, stijl: PoortStijl): string {
   return sleutel;
 }
 
-function bouwTextuur(scene: Phaser.Scene, soort: 'muur' | 'opslag' | 'tent' | 'hut' | 'proviand' | 'keuken' | HuisSoort | 'poort' | 'fakkel' | 'brug' | 'muurtoren' | 'uitkijktoren' | 'straat', stijl: PoortStijl): string {
+/** Een kleur uit het landschap (rood, groen, blauw) als css-kleur. */
+function landKleur(c: readonly number[], a = 1): string {
+  return `rgba(${Math.round(c[0])}, ${Math.round(c[1])}, ${Math.round(c[2])}, ${a})`;
+}
+
+/** De tekening (plan of fout) van een lijnvormig stuk: een vlak met een stippellijn langs de lange kanten. */
+function lijnTekening(ctx: CanvasRenderingContext2D, x0: number, x1: number, breed: number, stijl: 'plan' | 'fout'): void {
+  const kleur = stijl === 'plan' ? palet.blauwdruk : palet.roest;
+  ctx.fillStyle = doorzichtig(kleur, 0.32);
+  ctx.fillRect(x0, 2, x1 - x0, breed - 4);
+  ctx.strokeStyle = doorzichtig(kleur, 0.95);
+  ctx.lineWidth = 2;
+  ctx.setLineDash([4, 3]);
+  for (const y of [2, breed - 2]) {
+    ctx.beginPath();
+    ctx.moveTo(x0, y);
+    ctx.lineTo(x1, y);
+    ctx.stroke();
+  }
+  ctx.setLineDash([]);
+}
+
+/**
+ * Een stuk gracht (sinds 0.50.0, extra deel B): een uitgegraven sleuf van boven, met hopen losse aarde langs de lange
+ * kanten. Even groot als een stuk weg (één vakje plus aan elke kant een ronde kop). De kop is alleen de bodem (zonder
+ * de hopen aarde): op een aansluiting valt hij precies over de bodem van het volgende stuk, zonder naad. `water`: een
+ * kanaal (de gracht liep vol). Een tekening (plan, fout) is het middenstuk met een stippellijn langs de randen.
+ */
+function grachtTextuur(scene: Phaser.Scene, stijl: PoortStijl | 'water'): string {
+  const sleutel = stijl === 'water' ? `${BOUW}-kanaal-echt` : `${BOUW}-gracht-${stijl}`;
+  if (scene.textures.exists(sleutel)) return sleutel;
+  const marge = 3;
+  const breed = instellingen.gracht.breedte;
+  const r = breed / 2;
+  const lang = MUUR_LENGTE + breed;
+  const doek = scene.textures.createCanvas(sleutel, (lang + marge * 2) * FIJN, (breed + marge * 2) * FIJN);
+  if (!doek) return sleutel;
+  const ctx = doek.getContext();
+  ctx.scale(FIJN, FIJN);
+  ctx.translate(marge, marge);
+  if (stijl === 'plan' || stijl === 'fout') {
+    lijnTekening(ctx, r, lang - r, breed, stijl);
+    doek.refresh();
+    return sleutel;
+  }
+  const k = maakKleuren();
+  const nat = stijl === 'water';
+  let zaad = nat ? 29 : 17;
+  const toeval = () => ((zaad = (zaad * 16807) % 2147483647) / 2147483647);
+  const rand = 7;
+  const w = r - rand;
+  // De bodem: een lange capsule (de koppen zijn rond). Van boven gezien licht aan de kanten en donker in het midden.
+  const bodem = ctx.createLinearGradient(0, r - w, 0, r + w);
+  if (nat) {
+    bodem.addColorStop(0, landKleur(k.waterOndiep));
+    bodem.addColorStop(0.5, landKleur(k.waterDiep));
+    bodem.addColorStop(1, landKleur(k.waterOndiep));
+  } else {
+    bodem.addColorStop(0, landKleur(k.aardeLicht));
+    bodem.addColorStop(0.5, landKleur(k.aardeDonker));
+    bodem.addColorStop(1, landKleur(k.aardeLicht));
+  }
+  ctx.fillStyle = bodem;
+  ctx.beginPath();
+  ctx.arc(r, r, w, Math.PI / 2, (Math.PI * 3) / 2);
+  ctx.lineTo(lang - r, r - w);
+  ctx.arc(lang - r, r, w, -Math.PI / 2, Math.PI / 2);
+  ctx.closePath();
+  ctx.fill();
+  if (nat) {
+    // Rimpels op het water.
+    for (let i = 0; i < 6; i++) {
+      const x = r + toeval() * (lang - breed);
+      const y = r - w * 0.6 + toeval() * w * 1.2;
+      ctx.fillStyle = landKleur(k.schuim, 0.16 + toeval() * 0.1);
+      ctx.fillRect(x, y, 4 + toeval() * 6, 1);
+    }
+  } else {
+    // Wat kluiten en stenen op de bodem.
+    for (let i = 0; i < 7; i++) {
+      const x = r + toeval() * (lang - breed);
+      const y = r - w * 0.7 + toeval() * w * 1.4;
+      ctx.fillStyle = landKleur(toeval() < 0.5 ? k.aardeLicht : k.rotsDonker, 0.7);
+      ctx.beginPath();
+      ctx.arc(x, y, 0.8 + toeval() * 1.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  // De hopen aarde langs de lange kanten (alleen het middenstuk, en een klein stukje verder: geen gat in een bocht).
+  const tinten = [landKleur(k.aardeLicht), landKleur(k.pad), landKleur(k.natZand), meng(palet.aarde, palet.mosgrauw, 0.3)];
+  for (const kant of [0, 1]) {
+    const yRand = kant === 0 ? 0 : breed - rand;
+    // Schaduw van de hoop op de bodem (aan de binnenkant).
+    ctx.fillStyle = doorzichtig(palet.nachtzwart, nat ? 0.22 : 0.3);
+    ctx.fillRect(r - 4, kant === 0 ? rand - 0.5 : breed - rand - 1.5, lang - breed + 8, 2);
+    for (let x = r - 4; x < lang - r + 4; x += 3.2) {
+      const kr = 2 + toeval() * 1.8;
+      const ky = yRand + rand / 2 + (toeval() - 0.5) * 3;
+      ctx.fillStyle = doorzichtig(palet.nachtzwart, 0.25);
+      ctx.beginPath();
+      ctx.arc(x + 0.6, ky + 0.8, kr, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = tinten[Math.floor(toeval() * tinten.length)];
+      ctx.beginPath();
+      ctx.arc(x, ky, kr, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // Een paar plukjes gras op de hoop.
+    for (let i = 0; i < 3; i++) {
+      ctx.fillStyle = landKleur(k.grasLicht, 0.7);
+      ctx.fillRect(r + toeval() * (lang - breed), yRand + 1 + toeval() * (rand - 3), 1.6, 1.6);
+    }
+  }
+  doek.refresh();
+  return sleutel;
+}
+
+/**
+ * Een stuk tunnel (sinds 0.50.0, extra deel B): een gang door de berg, van boven gezien. Aangestampte aarde, donker
+ * langs de wanden, en midden in het stuk een stut van hout (twee palen tegen de wanden en een balk eroverheen). Het
+ * plaatje is één vakje lang plus TUNNEL_OVERLAP: de stukken lopen in elkaar over.
+ */
+function tunnelTextuur(scene: Phaser.Scene, stijl: PoortStijl): string {
+  const sleutel = `${BOUW}-tunnel-${stijl}`;
+  if (scene.textures.exists(sleutel)) return sleutel;
+  const marge = 3;
+  const breed = instellingen.tunnel.breedte;
+  const lang = MUUR_LENGTE + TUNNEL_OVERLAP;
+  const doek = scene.textures.createCanvas(sleutel, (lang + marge * 2) * FIJN, (breed + marge * 2) * FIJN);
+  if (!doek) return sleutel;
+  const ctx = doek.getContext();
+  ctx.scale(FIJN, FIJN);
+  ctx.translate(marge, marge);
+  if (stijl === 'plan' || stijl === 'fout') {
+    lijnTekening(ctx, 0, lang, breed, stijl);
+    doek.refresh();
+    return sleutel;
+  }
+  const k = maakKleuren();
+  let zaad = 23;
+  const toeval = () => ((zaad = (zaad * 16807) % 2147483647) / 2147483647);
+  // De bodem, met de wanden in de schaduw.
+  ctx.fillStyle = landKleur(k.natZand);
+  ctx.fillRect(0, 0, lang, breed);
+  const wand = ctx.createLinearGradient(0, 0, 0, breed);
+  wand.addColorStop(0, doorzichtig(palet.nachtzwart, 0.7));
+  wand.addColorStop(0.22, doorzichtig(palet.nachtzwart, 0.18));
+  wand.addColorStop(0.5, doorzichtig(palet.nachtzwart, 0.08));
+  wand.addColorStop(0.78, doorzichtig(palet.nachtzwart, 0.18));
+  wand.addColorStop(1, doorzichtig(palet.nachtzwart, 0.7));
+  ctx.fillStyle = wand;
+  ctx.fillRect(0, 0, lang, breed);
+  // Gruis op de bodem.
+  for (let i = 0; i < 14; i++) {
+    ctx.fillStyle = landKleur(toeval() < 0.5 ? k.rots : k.rotsDonker, 0.55);
+    ctx.beginPath();
+    ctx.arc(toeval() * lang, 8 + toeval() * (breed - 16), 0.7 + toeval() * 1.3, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // De stut: een balk dwars over de gang, met een paal tegen elke wand.
+  const mx = lang / 2;
+  ctx.fillStyle = doorzichtig(palet.nachtzwart, 0.35);
+  ctx.fillRect(mx - 2, 1, 6, breed - 2);
+  ctx.fillStyle = meng(palet.hout, palet.nachtzwart, 0.2);
+  ctx.fillRect(mx - 3, 0, 6, breed);
+  ctx.fillStyle = doorzichtig(palet.oudPapier, 0.18);
+  ctx.fillRect(mx - 2.5, 0, 1.5, breed);
+  ctx.fillStyle = meng(palet.hout, palet.nachtzwart, 0.45);
+  for (const y of [0, breed - 8]) ctx.fillRect(mx - 4.5, y, 9, 8);
+  doek.refresh();
+  return sleutel;
+}
+
+/**
+ * De ingang van een tunnel (sinds 0.50.0): een donker gat in de rotswand met een houten lijst (twee palen en een balk
+ * erover) en wat losse stenen. In het plaatje loopt x van buiten (0) de berg in; y gaat dwars over de gang.
+ */
+function tunnelMondTextuur(scene: Phaser.Scene): string {
+  const sleutel = `${BOUW}-tunnelmond`;
+  if (scene.textures.exists(sleutel)) return sleutel;
+  const breed = instellingen.tunnel.breedte + 16;
+  const diep = 28;
+  const doek = scene.textures.createCanvas(sleutel, diep * FIJN, breed * FIJN);
+  if (!doek) return sleutel;
+  const ctx = doek.getContext();
+  ctx.scale(FIJN, FIJN);
+  const k = maakKleuren();
+  let zaad = 37;
+  const toeval = () => ((zaad = (zaad * 16807) % 2147483647) / 2147483647);
+  // Het gat: hoe verder de berg in, hoe donkerder.
+  const gat = ctx.createLinearGradient(6, 0, diep, 0);
+  gat.addColorStop(0, doorzichtig(palet.nachtzwart, 0.55));
+  gat.addColorStop(1, doorzichtig(palet.nachtzwart, 0.92));
+  ctx.fillStyle = gat;
+  ctx.beginPath();
+  ctx.roundRect(6, 8, diep - 6, breed - 16, [0, 10, 10, 0]);
+  ctx.fill();
+  // Losse stenen langs de rotswand.
+  for (let i = 0; i < 9; i++) {
+    const y = toeval() < 0.5 ? 1 + toeval() * 7 : breed - 8 + toeval() * 7;
+    ctx.fillStyle = landKleur(toeval() < 0.5 ? k.rots : k.rotsDonker, 0.95);
+    ctx.beginPath();
+    ctx.arc(3 + toeval() * (diep - 8), y, 1.6 + toeval() * 1.8, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // De houten lijst: twee palen tegen de wanden en een balk erover.
+  ctx.fillStyle = doorzichtig(palet.nachtzwart, 0.35);
+  ctx.fillRect(5, 4, 7, breed - 6);
+  ctx.fillStyle = meng(palet.hout, palet.nachtzwart, 0.15);
+  ctx.fillRect(4, 3, 6, breed - 6);
+  ctx.fillStyle = doorzichtig(palet.oudPapier, 0.2);
+  ctx.fillRect(4.5, 3, 1.5, breed - 6);
+  ctx.fillStyle = meng(palet.hout, palet.nachtzwart, 0.4);
+  for (const y of [3, breed - 12]) ctx.fillRect(3, y, 9, 9);
+  doek.refresh();
+  return sleutel;
+}
+
+function bouwTextuur(scene: Phaser.Scene, soort: 'muur' | 'opslag' | 'tent' | 'hut' | 'proviand' | 'keuken' | HuisSoort | 'poort' | 'fakkel' | 'brug' | 'muurtoren' | 'uitkijktoren' | 'straat' | 'gracht' | 'tunnel', stijl: PoortStijl): string {
   if (soort === 'brug') return brugTextuur(scene, stijl);
   if (soort === 'straat') return straatTextuur(scene, stijl);
+  // Sinds 0.50.0 (extra deel B): gracht en tunnel.
+  if (soort === 'gracht') return grachtTextuur(scene, stijl);
+  if (soort === 'tunnel') return tunnelTextuur(scene, stijl);
   // Een hut (sinds 0.33.0) is zo groot als een tent, met dezelfde strook: dezelfde tekening.
   if (soort === 'hut') return bouwTextuur(scene, 'tent', stijl);
   const sleutel = `${BOUW}-${soort}-${stijl}`;
@@ -1371,6 +1594,18 @@ export const vormen: Uiterlijk = {
 
   rots(scene, variant) {
     return scene.add.image(0, 0, rotsTextuur(scene, variant % 4)).setScale(1 / FIJN);
+  },
+
+  grachtTextuur(scene) {
+    return grachtTextuur(scene, 'hout');
+  },
+
+  kanaalTextuur(scene) {
+    return grachtTextuur(scene, 'water');
+  },
+
+  tunnelMond(scene) {
+    return scene.add.image(0, 0, tunnelMondTextuur(scene)).setOrigin(0, 0.5).setScale(1 / FIJN);
   },
 
   steenMuurTextuur(scene) {

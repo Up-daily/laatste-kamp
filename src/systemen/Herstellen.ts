@@ -170,7 +170,8 @@ export class Herstellen {
   /** Testmenu "Alles beschadigen": alles wat af is, op de helft van zijn leven. Geeft hoeveel. */
   allesBeschadigen(): number {
     // (Een weg, sinds 0.49.0, gaat niet kapot: die telt niet mee.)
-    const alles: HerstelDoel[] = [...this.bouw.lijst.filter((b) => b.af && b.soort !== 'straat'), ...this.tenten.lijst, this.proviand];
+    // (Een weg, gracht of tunnel herstel je niet: zombies slaan ze niet kapot.)
+    const alles: HerstelDoel[] = [...this.bouw.lijst.filter((b) => b.af && b.soort !== 'straat' && b.soort !== 'gracht' && b.soort !== 'tunnel'), ...this.tenten.lijst, this.proviand];
     for (const d of alles) {
       const h = this.heelheid(d);
       h.leven = Math.min(h.leven, Math.ceil(h.max / 2));
@@ -284,7 +285,7 @@ export class Herstellen {
         beste = d;
       }
     };
-    for (const b of this.bouw.lijst) if (b.af && b.soort !== 'straat') kijk(b);
+    for (const b of this.bouw.lijst) if (b.af && b.soort !== 'straat' && b.soort !== 'gracht' && b.soort !== 'tunnel') kijk(b);
     for (const t of this.tenten.lijst) kijk(t);
     kijk(this.proviand);
     return beste;

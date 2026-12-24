@@ -337,6 +337,27 @@ export class Muurloop {
         }
       }
     }
+    // Droge grachten (sinds 0.50.0): daar lopen mensen omheen (of over een brug). Een kanaal is al dicht (het landschap).
+    const gr = instellingen.gracht.breedte / 2 + cel * 0.6;
+    for (const b of this.bouw.droogGrachten) {
+      const x0 = Math.max(0, Math.floor((Math.min(b.ax, b.bx) - gr) / cel));
+      const x1 = Math.min(breed - 1, Math.floor((Math.max(b.ax, b.bx) + gr) / cel));
+      const y0 = Math.max(0, Math.floor((Math.min(b.ay, b.by) - gr) / cel));
+      const y1 = Math.min(hoog - 1, Math.floor((Math.max(b.ay, b.by) + gr) / cel));
+      const lx = b.bx - b.ax;
+      const ly = b.by - b.ay;
+      const l2 = lx * lx + ly * ly || 1;
+      for (let y = y0; y <= y1; y++) {
+        for (let x = x0; x <= x1; x++) {
+          const px = (x + 0.5) * cel;
+          const py = (y + 0.5) * cel;
+          const t = Phaser.Math.Clamp(((px - b.ax) * lx + (py - b.ay) * ly) / l2, 0, 1);
+          const ex = px - (b.ax + lx * t);
+          const ey = py - (b.ay + ly * t);
+          if (ex * ex + ey * ey <= gr * gr && !landschap.opBrug(px, py)) grond[y * breed + x] = 1;
+        }
+      }
+    }
     // Gebouwen, het vuur en de rotsen (sinds 0.26.4), met de maat van een overlevende erbij: een smal gat ertussen is
     // voor de route dicht (daar stuurt hij niemand in).
     if (this.vast) {

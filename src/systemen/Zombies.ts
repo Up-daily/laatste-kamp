@@ -412,8 +412,8 @@ export class Zombies {
       const omweg = volgVoortgang(z.voortgang, z.x, z.y, !z.slaat && !sloegMuur && afstand > ring + 4, z.snelheid, dt);
       if (!z.slaat && afstand > 0.01) {
         // Op een held met een felle lantaarn af: sneller (verborgen, sinds 0.30.0).
-        // (Op een weg sneller, sinds 0.49.0, deel I: zombies ook.)
-        const snel = (naarHeld ? z.snelheid * lokSnel : z.snelheid) * (this.muren ? this.muren.wegFactor(z.x, z.y) : 1);
+        // (Op een weg sneller, sinds 0.49.0, deel I: zombies ook. In een droge gracht trager, sinds 0.50.0: hij klimt erdoor.)
+        const snel = (naarHeld ? z.snelheid * lokSnel : z.snelheid) * (this.muren ? this.muren.zombieFactor(z.x, z.y) : 1);
         // Kan hij niet recht naar het vuur, dan langs de stromingskaart (om rivier, bergen en muren heen; sinds 0.26.0).
         let naar: Punt = doel;
         const st = z.sluip && this.sluipStroming ? this.sluipStroming : this.stroming;

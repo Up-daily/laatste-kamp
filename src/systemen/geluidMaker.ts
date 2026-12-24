@@ -205,6 +205,16 @@ const recepten = {
     tik(u, 0, [[240, 0.02, 1], [400, 0.012, 0.6], [660, 0.008, 0.3]], 0.6);
     stoot(u, 0, 0.02, 0.004, 0.6, 0.3, 111);
   },
+  /** Graven met een schep (sinds 0.50.0): een droge schraap in de aarde en een doffe plof. */
+  graven: (u) => {
+    const ruis = maakRuis(131);
+    const dof = laagdoorlaat(0.25);
+    for (let i = 0; i < u.length; i++) {
+      const t = i / METINGEN;
+      u[i] += dof(ruis()) * verval(t, 0.05) * aanloop(t, 0.012) * 0.9;
+    }
+    plof(u, 0.02, 120, 55, 0.05, 0.5);
+  },
   /** Een stuk is af: twee hamerslagen. */
   stukAf: (u) => {
     for (const b of [0, 0.17]) {
@@ -298,6 +308,7 @@ const duur: Record<CodeNaam, number> = {
   vondst_episch: 1.7,
   vondst_legendarisch: 2.1,
   houtLeggen: 0.12,
+  graven: 0.25,
   stukAf: 0.3,
   lap: 0.14,
   eten: 0.3,
