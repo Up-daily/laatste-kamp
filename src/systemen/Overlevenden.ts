@@ -216,11 +216,11 @@ export interface Overlevende {
   hamer: Zeldzaamheid | null;
   /** De schep van een bouwer (sinds 0.50.0, extra deel B): daarmee graaft hij grachten en tunnels (null: geen). */
   schep: Zeldzaamheid | null;
-  /** Kogels die een bouwer uit de wapenkamer naar een munitiekist brengt (sinds 0.51.0, extra deel C). */
+  /** Kogels die een bouwer (of 's avonds een bewaker, sinds 0.55.0) uit de wapenkamer naar een munitiekist brengt. */
   kistKogels: number;
   /**
-   * De munitiekist waar hij heen gaat (sinds 0.51.0): een bouwer die hem overdag aanvult, of een bewaker die er 's nachts
-   * kogels haalt. Anders null.
+   * De munitiekist waar hij heen gaat (sinds 0.51.0): een bouwer die hem overdag aanvult, of een bewaker die hem 's avonds
+   * aanvult (sinds 0.55.0) of er 's nachts kogels haalt. Anders null.
    */
   kogelKist: Bouwwerk | null;
   kleding: Record<Kleding, Zeldzaamheid | null>;
@@ -774,6 +774,8 @@ export class Overlevenden {
       const baan = this.baan(o);
       if (baan === 'bewaker') {
         this.zetSlaap(o, false);
+        // Was hij nog met kogels onderweg naar een munitiekist (sinds 0.55.0)? Die gaan terug naar de wapenkamer.
+        this.geefKistKogelsTerug(o);
       } else if (baan === 'wachter') {
         // Sinds 0.31.0: hij sliep in zijn uitkijktoren; nu staat hij boven op wacht (was hij ergens anders, dan loopt
         // hij erheen).
@@ -1484,14 +1486,17 @@ export class Overlevenden {
       o.schep = null;
     }
     // Sinds 0.51.0: kogels die hij naar een munitiekist bracht, terug naar de wapenkamer.
-    if (o.kistKogels > 0 && baan !== 'bouwer') {
-      this.kistKogelsTerug(o.kistKogels, o);
-      o.kistKogels = 0;
-      o.kogelKist = null;
-    }
+    if (baan !== 'bouwer') this.geefKistKogelsTerug(o);
     if (baan !== 'wachter') this.uitToren(o);
     // (Een commandeur houdt zijn radio: zonder radio werkt hij niet; sinds 0.47.0.)
     if (o.radio && baan !== 'wachter' && baan !== 'commandeur') this.geefRadioTerug(o);
+  }
+
+  /** Kogels die hij naar een munitiekist bracht, terug naar de wapenkamer (er verdwijnt niets). */
+  private geefKistKogelsTerug(o: Overlevende): void {
+    if (o.kistKogels > 0) this.kistKogelsTerug(o.kistKogels, o);
+    o.kistKogels = 0;
+    o.kogelKist = null;
   }
 
   private geefRadioTerug(o: Overlevende): void {
@@ -2691,8 +2696,16 @@ export class Overlevenden {
       o.doel.y = plek.y;
       return;
     }
-    // De avond (sinds 0.44.0): na het eten rond het vuur zitten (niet werken).
+    // De avond (sinds 0.44.0): na het eten rond het vuur zitten (niet werken). Een bewaker vult eerst nog de munitiekisten
+    // bij (sinds 0.55.0); daarna gaat hij zitten, en om 22:00 naar zijn post.
     if (magEten && o.taak === 'avond') {
+      if (baan === 'bewaker' && this.taken?.avondWerk(o)) {
+        if (o.inKeuken) {
+          this.uitKeuken(o);
+          this.taken.hervat(o);
+        }
+        return;
+      }
       this.beslisAvond(o);
       return;
     }

@@ -168,11 +168,20 @@ export class Handelaar {
     this.fase = 'staat';
     this.route.length = 0;
     this.beeld?.setRotation(Math.atan2(this.vuur.y - this.y, this.vuur.x - this.x));
+    this.zetBordje();
+  }
+
+  private zetBordje(): void {
     this.bordje?.destroy();
     this.bordje = uiterlijk
       .handelBordje(this.scene, teksten.handelaar.bordje)
       .setPosition(this.x + 56, this.y + 10)
       .setDepth(this.diepte + 0.5);
+  }
+
+  /** De speler koos een andere taal (sinds 0.55.0): staat het bordje er, dan komt er een nieuw in die taal. */
+  taalGewisseld(): void {
+    if (this.bordje) this.zetBordje();
   }
 
   private vertrek(): void {

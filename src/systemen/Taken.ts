@@ -10,6 +10,8 @@
 // - Looter (verzamelpost): doorzoekt de lichamen van de vorige nacht in de buurt van de post en brengt de buit weg:
 //   eten naar de proviand, kogels, wapens en gereedschap naar de wapenkamer, lappen en munten naar de verzamelpost
 //   (het kamp). Zonder wapenkamer laat hij kogels, wapens en gereedschap in het lichaam.
+// - Bewaker (barak, sinds 0.55.0): slaapt overdag, en vult tussen 18:00 en 22:00 (na het eten) de munitiekisten bij uit de
+//   wapenkamer. Overdag doet een bouwer dat.
 // - Steenhouwer (steengroeve, sinds 0.49.0): haalt een hakbijl (uit de groeve of de kist), hakt blokken steen uit de
 //   rotsen bij de groeve, pakt ze op (hooguit steengroeve.draagSteen) en brengt ze naar een opslag met plek voor steen.
 //   Is die er niet, dan legt hij ze bij de groeve neer; ligt daar al een stapeltje, dan wacht hij.
@@ -181,6 +183,11 @@ export class Taken {
     const g = o.werkGebouw;
     if (!g || !isTaak(g.soort)) return;
     const baan = baanVan[g.soort];
+    // Een bewaker werkt alleen 's avonds (sinds 0.55.0).
+    if (baan === 'bewaker') {
+      this.avondWerk(o);
+      return;
+    }
     // Zijn gebouw is kapotgeslagen (sinds 0.54.0): hij wacht ervoor tot het er weer staat. Een bouwer werkt door: die bouwt
     // alles weer op, ook zijn eigen werkplaats.
     if (!g.af && baan !== 'bouwer') {
@@ -206,6 +213,26 @@ export class Taken {
       if (poging >= KIES_POGINGEN) break;
     }
     this.zetDoel(o);
+  }
+
+  /**
+   * 's Avonds, tussen 18:00 en 22:00 (sinds 0.55.0): een bewaker vult de munitiekisten bij uit de wapenkamer, de
+   * dichtstbijzijnde eerst, voordat hij naar zijn post gaat. Geeft false als er niets te doen is.
+   */
+  avondWerk(o: Overlevende): boolean {
+    if (o.werk && o.werk.soort !== 'wachten' && this.geldig(o.werk)) return true;
+    for (let poging = 0; poging < KIES_POGINGEN; poging++) {
+      o.werk = (o.kistKogels > 0 ? this.kogelsWegbrengen(o) : null) ?? this.kistVullen(o, o);
+      if (!o.werk) return false;
+      if (this.kan(o, this.plekVoor(o, o.werk))) {
+        this.zetDoel(o);
+        return true;
+      }
+      // Geen weg naartoe: even overslaan, en een andere kist of wapenkamer kiezen.
+      this.slaOver(o, o.werk, instellingen.taken.geenWegOverslaan);
+    }
+    o.werk = null;
+    return false;
   }
 
   /** Is er een weg van hem naar deze plek (sinds 0.55.0)? */
@@ -863,13 +890,15 @@ export class Taken {
 
   /**
    * Een munitiekist aanvullen (sinds 0.51.0, extra deel C): de dichtstbijzijnde kist waar minstens vulVanaf kogels bij
-   * kunnen (en waar geen andere bouwer al mee bezig is), met kogels uit een wapenkamer. Null als er niets te doen is.
+   * kunnen (en waar geen ander al mee bezig is), met kogels uit een wapenkamer. Null als er niets te doen is. Overdag een
+   * bouwer, 's avonds een bewaker (sinds 0.55.0).
    */
   private kistVullen(o: Overlevende, bij: Punt): WerkStap | null {
     const bouw = this.w.bouw;
     if (bouw.kisten.length === 0) return null;
-    const bezig = (k: Bouwwerk) => this.mensen().some((m) => m !== o && m.kogelKist === k && (m.kistKogels > 0 || m.werk?.soort === 'kogelsHalen'));
-    const kist = bouw.kistDieKogelsNodig(bij, instellingen.munitiekist.vulVanaf, (k) => !o.overslaan.has(k) && !bezig(k));
+    // (Een bouwer die om 18:00 stopte met kogels in zijn handen, is er nu niet mee bezig.)
+    const bezig = (k: Bouwwerk) => this.mensen().some((m) => m !== o && ((m.werk?.soort === 'kogelsHalen' && m.werk.kist === k) || (m.werk?.soort === 'kogelsBrengen' && m.werk.naar === k)));
+    const kist = bouw.kistDieKogelsNodig(bij, instellingen.munitiekist.vulVanaf, (k) => !o.overslaan.has(k) && !bezig(k) && this.kan(o, k));
     if (!kist) return null;
     const wk = bouw.wapenkamerMet('kogels', bij);
     if (!wk || o.overslaan.has(wk)) return null;

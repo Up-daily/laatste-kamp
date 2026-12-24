@@ -343,6 +343,7 @@ export const instellingen = {
     hout: 20, //       zoveel hout kost hij
     zicht: 560, //     zo ver ziet hij (beeldpunten)
     zichtTonen: 3, //  een tik op de toren laat zijn zicht zoveel seconden zien
+    zichtPlaatje: 768, // zo groot (pixels) is het plaatje van een kwart van die cirkel (sinds 0.55.0; ruim 2 MB, alleen zolang je hem ziet)
   },
   /**
    * De wachter (sinds 0.31.0, deel F): een nachttaak in de uitkijktoren. Hij slaapt overdag in de toren (zijn eigen
@@ -499,7 +500,7 @@ export const instellingen = {
     max: 30, //      zoveel kogels passen erin
     maat: 26, //     zo groot is hij (vierkant, beeldpunten)
     bijMuur: 110, // zo dicht (rand tot rand) bij een stuk muur, een poort of een toren moet hij staan
-    vulVanaf: 6, //  een bouwer vult hem aan als er minstens zoveel kogels bij kunnen
+    vulVanaf: 6, //  een bouwer (overdag) of een bewaker (18:00 tot 22:00) vult hem aan als er minstens zoveel kogels bij kunnen
     reik: 70, //     een bewaker op de muur pakt kogels uit een kist binnen deze afstand (hij hoeft niet naar beneden)
   },
   handelaar: {
