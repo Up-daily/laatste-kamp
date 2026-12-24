@@ -99,6 +99,8 @@ export const gebouwLeven = {
   // Sinds 0.50.0 (extra deel B): een gracht en een tunnel (zombies slaan ze niet kapot; zoals een weg).
   gracht: 40,
   tunnel: 40,
+  // Sinds 0.51.0 (extra deel C): de munitiekist (zombies slaan hem kapot, zoals een losse fakkel; dan zijn de kogels weg).
+  munitiekist: 40,
 } as const;
 
 export const instellingen = {
@@ -465,6 +467,20 @@ export const instellingen = {
     minBerg: 48, //        minstens zoveel berg (anders is het geen tunnel)
     houtPerStuk: 4, //     zoveel hout voor de stutten per stuk (ongeveer één vakje)
     graafSeconden: 20, //  zoveel seconden graaft een bouwer aan één stuk
+  },
+  /**
+   * De munitiekist (sinds 0.51.0, extra deel C): een kleine kist kogels bij de verdediging (bij een stuk muur, een poort of
+   * een toren). Overdag vult een bouwer hem aan uit de wapenkamer; 's nachts halen bewakers hun kogels bij de
+   * dichtstbijzijnde kist met kogels in plaats van bij de wapenkamer. Je loopt eroverheen; zombies botsen ertegen en slaan
+   * hem kapot: dan zijn de kogels weg en blijft er een lege tekening (zoals bij een stuk muur).
+   */
+  munitiekist: {
+    hout: 4, //      zoveel hout kost hij
+    max: 30, //      zoveel kogels passen erin
+    maat: 26, //     zo groot is hij (vierkant, beeldpunten)
+    bijMuur: 110, // zo dicht (rand tot rand) bij een stuk muur, een poort of een toren moet hij staan
+    vulVanaf: 6, //  een bouwer vult hem aan als er minstens zoveel kogels bij kunnen
+    reik: 70, //     een bewaker op de muur pakt kogels uit een kist binnen deze afstand (hij hoeft niet naar beneden)
   },
   handelaar: {
     vanafDag: 3, //       de eerste keer op deze dag
@@ -1161,6 +1177,9 @@ export const instellingen = {
     grachtAfstand: 250,
     grachtLengte: 300,
     kanaalBegin: 150,
+    /** Sinds 0.51.0 (extra deel C): zoveel volle munitiekisten bij de ommuring, en zoveel fakkels in bomen rond het kamp. */
+    munitiekisten: 4,
+    boomFakkels: 5,
     extraSchroot: 10, //            knop "Geef schroot" (sinds 0.32.0)
     mastAfstand: 230, //            knop "Bouw omroepmast" (sinds 0.32.0): de mast zo ver linksboven het vuur
     groeiKeer: 30, //               knop "Bomen sneller laten groeien": zoveel keer zo snel
@@ -1204,6 +1223,12 @@ export const instellingen = {
     vuurVoorrang: 520, //    binnen deze afstand van het kampvuur gaat een zombie naar het vuur, niet naar een fakkel
     langsAfstand: 110, //    behalve een fakkel binnen deze afstand (hij loopt er vlak langs): die slaat hij toch
     muurAfstand: 230, //     om de zoveel beeldpunten zet het spel een fakkel op een muur (minstens één per getrokken muur). Sinds 0.19.1 in beeldpunten (was 3,5 trapafstanden, ongeveer 900): de testring van 23 stukken krijgt er nu 6
+    // Een fakkel in een boom (sinds 0.51.0, extra deel C): zet je hem neer vlak bij het midden van een boom, dan hangt hij
+    // in de boom. Verborgen: kleine domme zombies gaan eronder staan (hooguit onderBoom per fakkel), de rest loopt door.
+    // Alleen een kolos slaat hem eruit. Een boom met een fakkel wordt niet omgehakt.
+    boomGrijp: 30, //        zo dicht bij het midden van een boom hangt de fakkel in de boom (niet op de grond)
+    onderBoom: 3, //         hooguit zoveel kleine domme zombies onder één fakkel in een boom
+    onderAfstand: 24, //     zo ver van het midden van de boom blijven ze staan (onder de kruin)
   },
 
   /**

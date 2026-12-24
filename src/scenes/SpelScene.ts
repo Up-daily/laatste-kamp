@@ -152,6 +152,9 @@ export interface NachtVerslag {
 
 /** Diepte (wat ligt boven wat). */
 // De boomkruinen liggen boven de held, zombies en kogels: eronder zie je ze niet. Het balkje van de held ligt erboven.
+/** Een boom zonder fakkel erin (sinds 0.51.0): alleen die kun je omhakken. */
+const zonderFakkel = (b: Boom): boolean => !b.fakkel;
+
 const DIEPTE = { snippers: 5, lichamen: 6, stammen: 6, munten: 7, bouw: 8, vuur: 10, zombies: 15, kogels: 18, held: 20, bomen: 21, lootBalk: 22, houtsnippers: 22, heldBalk: 23, sfeer: 30 } as const;
 
 /** Onder deze naam onthoudt het toestel de zoomstand. */
@@ -609,6 +612,8 @@ export class SpelScene extends Phaser.Scene {
       } else this.tenten.nieuw(x, y, hoek, true);
     };
     this.bouw.lappenTerug = (aantal) => this.geefLappenAanKamp(aantal, this.held);
+    // Kogels uit een munitiekist die je weghaalt zonder wapenkamer (sinds 0.51.0): de held neemt ze mee.
+    this.bouw.kogelsTerug = (aantal) => (this.held.kogelsMee += aantal);
     // De tenten zijn vast: de held en zombies lopen er omheen (sinds 0.11.0).
     this.held.tenten = this.tenten;
     this.zombies.tenten = this.tenten;
@@ -635,6 +640,14 @@ export class SpelScene extends Phaser.Scene {
     // (Sinds 0.23.0 kunnen er meer wapenkamers zijn: ze halen het bij de dichtstbijzijnde met kogels.)
     ov.neemKogels = (aantal, bij) => this.bouw.neemUitWapenkamers('kogels', aantal, bij);
     ov.wapenkamer = (bij) => this.bouw.wapenkamerMet('kogels', bij) ?? this.bouw.wapenkamer;
+    // Sinds 0.51.0 (extra deel C): munitiekisten. Bewakers halen 's nachts hun kogels bij de dichtstbijzijnde kist met
+    // kogels; wat een bouwer nog voor een kist droeg, gaat bij een wissel terug naar de wapenkamer (of naar de held).
+    ov.kistMetKogels = (bij) => this.bouw.kistMetKogels(bij);
+    ov.neemUitKist = (kist, aantal) => this.bouw.neemUitKist(kist, aantal);
+    ov.kistKogelsTerug = (aantal, bij) => {
+      const over = aantal - this.bouw.legInWapenkamers('kogels', aantal, bij, undefined, true);
+      if (over > 0) this.held.kogelsMee += over;
+    };
     ov.zoekOnrust = (x, y, bereik) => this.zombies.dichtstbij(x, y, bereik, (z) => !!z.muur) ?? this.zombies.dichtstbij(x, y, bereik);
     ov.verschijnPlek = () => this.zombies.verschijnPlek();
     // Verkenners (sinds 0.35.0): hun uitgang aan hun kant, en een grote groep van hun kant is gemeld.
@@ -937,7 +950,8 @@ export class SpelScene extends Phaser.Scene {
     const h = this.held;
     if (!this.magWerken || h.gekozen !== 'bijl' || this.lootDoel || this.oppak || this.teOppakken) return null;
     if (this.zombies.dichtstbij(h.x, h.y, instellingen.bos.zombieVoorrang)) return null;
-    return this.bos.boomBij(h.x, h.y, instellingen.bos.hakBereik);
+    // (Een boom met een fakkel erin, sinds 0.51.0, niet.)
+    return this.bos.boomBij(h.x, h.y, instellingen.bos.hakBereik, zonderFakkel);
   }
 
   /** Steen hakken (K20): zoals hakken, maar bij een rots (er is nog geen houweel, dus met de hakbijl). */
@@ -1266,7 +1280,7 @@ export class SpelScene extends Phaser.Scene {
     const stam = this.stammen.dichtstbij(h.x, h.y, instellingen.dragen.oppakBereik);
     if (!stam) return null;
     if (h.gekozen === 'bijl') {
-      const boom = this.bos.boomBij(h.x, h.y, hakBereik);
+      const boom = this.bos.boomBij(h.x, h.y, hakBereik, zonderFakkel);
       if (boom && Math.hypot(boom.x - h.x, boom.y - h.y) < Math.hypot(stam.x - h.x, stam.y - h.y)) return null;
     }
     return stam;
@@ -2360,9 +2374,9 @@ export class SpelScene extends Phaser.Scene {
       case 'lichaam':
         return this.lichamen.dichtstbij(h.x, h.y, 4000, (l) => !l.doorzocht) ?? this.lichamen.dichtstbij(h.x, h.y, 4000);
       case 'boom':
-        return this.bos.boomBij(h.x, h.y, 1400);
+        return this.bos.boomBij(h.x, h.y, 1400, zonderFakkel);
       case 'stam':
-        return this.stammen.dichtstbij(h.x, h.y, 1600, true) ?? this.bos.boomBij(h.x, h.y, 1400);
+        return this.stammen.dichtstbij(h.x, h.y, 1600, true) ?? this.bos.boomBij(h.x, h.y, 1400, zonderFakkel);
       case 'opslag':
         return this.bouw.lijst.find((b) => b.soort === 'opslag' && !b.af) ?? this.bouw.lijst.find((b) => b.soort === 'opslag') ?? null;
       case 'hut':
@@ -2430,6 +2444,8 @@ export class SpelScene extends Phaser.Scene {
         i++;
         l.x = f.x;
         l.y = f.y;
+        // Een fakkel in een boom (sinds 0.51.0): het licht komt van onder de kruin.
+        l.ring = f.boom !== null;
         // Elke fakkel flakkert op zijn eigen manier (zijn plek bepaalt het ritme).
         l.straal = licht * (1 + Math.sin(this.time.now / 70 + f.x) * 0.04 + Math.sin(this.time.now / 23 + f.y) * 0.02);
         this.lichten.push(l);
@@ -2874,6 +2890,20 @@ export class SpelScene extends Phaser.Scene {
   /** Testmenu (sinds 0.16.0): een kleine, dichte ommuring rond het vuur, meteen af, met trappen aan de binnenkant. */
   ommuringRondVuur(): void {
     this.bouw.testRing(this.vuur.x, this.vuur.y, instellingen.testmenu.ringStraal);
+  }
+
+  /**
+   * Testmenu (sinds 0.51.0, extra deel C): volle munitiekisten aan de binnenkant van de muren (eerst een ommuring als er
+   * nog geen muur is). Geeft hoeveel er staan.
+   */
+  munitiekisten(): number {
+    if (!this.bouw.erZijnMuren) this.ommuringRondVuur();
+    return this.bouw.testMunitiekisten(instellingen.testmenu.munitiekisten);
+  }
+
+  /** Testmenu (sinds 0.51.0): fakkels in de bomen het dichtst bij het vuur, meteen af. Geeft hoeveel er hangen. */
+  boomFakkels(): number {
+    return this.bouw.testBoomFakkels(this.vuur.x, this.vuur.y, instellingen.testmenu.boomFakkels);
   }
 
   /** Testmenu (sinds 0.19.0): losse fakkels in een kring rond het kamp, meteen af. */

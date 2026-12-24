@@ -122,6 +122,8 @@ export interface Lichtje {
   x: number;
   y: number;
   straal: number;
+  /** Licht van onder een boom (sinds 0.51.0): in het midden houdt de kruin het tegen. */
+  ring?: boolean;
 }
 
 /** Dag en nacht over de hele wereld: donker met gaten van licht, of warm daglicht. */
@@ -173,7 +175,7 @@ export interface Uiterlijk {
    * Een bouwwerk (K9 en K10), met het midden in (0, 0). Een muur ligt horizontaal en is één vakje lang (plus een halve
    * paal aan elke kant): draai en rek hem langs het stuk muur. 'plan' = doorschijnende blauwe tekening, 'fout' = rood.
    */
-  bouwStuk(scene: Phaser.Scene, soort: 'muur' | 'opslag' | 'tent' | 'hut' | 'proviand' | 'keuken' | HuisSoort | 'fakkel' | 'brug' | 'muurtoren' | 'uitkijktoren' | 'straat' | 'gracht' | 'tunnel', stijl: 'hout' | 'plan' | 'fout'): Phaser.GameObjects.Image;
+  bouwStuk(scene: Phaser.Scene, soort: 'muur' | 'opslag' | 'tent' | 'hut' | 'proviand' | 'keuken' | HuisSoort | 'fakkel' | 'brug' | 'muurtoren' | 'uitkijktoren' | 'straat' | 'gracht' | 'tunnel' | 'munitiekist', stijl: 'hout' | 'plan' | 'fout'): Phaser.GameObjects.Image;
   /** Het plaatje (de textuursleutel) van een droge gracht die af is (sinds 0.50.0). */
   grachtTextuur(scene: Phaser.Scene): string;
   /** Het plaatje (de textuursleutel) van een kanaal: een gracht die vol water liep (sinds 0.50.0). */

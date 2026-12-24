@@ -230,6 +230,90 @@ function brugTextuur(scene: Phaser.Scene, stijl: PoortStijl): string {
  * plek waar ze samenkomen liggen gewoon wat meer keien. Een tekening (plan, fout) is alleen het middenstuk, met een
  * stippellijn langs de randen (anders worden de koppen dubbel zo donker).
  */
+/**
+ * De munitiekist (sinds 0.51.0, extra deel C), van boven gezien: een legergroene houten kist met touwhandvatten aan de
+ * zijkanten. Het deksel ligt half open: je ziet twee rijen koperen patronen. Als tekening: een stippelvierkant met drie
+ * patroontjes.
+ */
+function munitiekistTextuur(scene: Phaser.Scene, stijl: PoortStijl): string {
+  const sleutel = `${BOUW}-munitiekist-${stijl}`;
+  if (scene.textures.exists(sleutel)) return sleutel;
+  const marge = 3;
+  const maat = instellingen.munitiekist.maat;
+  const doek = scene.textures.createCanvas(sleutel, (maat + marge * 2) * FIJN, (maat + marge * 2) * FIJN);
+  if (!doek) return sleutel;
+  const ctx = doek.getContext();
+  ctx.scale(FIJN, FIJN);
+  ctx.translate(marge, marge);
+  const rondje = (x: number, y: number, r: number) => (ctx.beginPath(), ctx.arc(x, y, r, 0, Math.PI * 2), ctx.fill());
+  if (stijl === 'plan' || stijl === 'fout') {
+    const kleur = stijl === 'plan' ? palet.blauwdruk : palet.roest;
+    ctx.fillStyle = doorzichtig(kleur, 0.4);
+    ctx.fillRect(1, 1, maat - 2, maat - 2);
+    ctx.strokeStyle = doorzichtig(kleur, 1);
+    ctx.lineWidth = 2;
+    ctx.setLineDash([3, 2]);
+    ctx.strokeRect(1, 1, maat - 2, maat - 2);
+    ctx.setLineDash([]);
+    ctx.fillStyle = doorzichtig(kleur, 1);
+    for (const dx of [-5, 0, 5]) rondje(maat / 2 + dx, maat / 2, 1.8);
+    doek.refresh();
+    return sleutel;
+  }
+  // Schaduw rechtsonder (licht van linksboven), dan de kist: legergroen hout.
+  ctx.fillStyle = doorzichtig(palet.nachtzwart, 0.45);
+  ctx.fillRect(2, 2, maat, maat);
+  ctx.fillStyle = meng(palet.mosgrauw, palet.zombiegroen, 0.45);
+  ctx.fillRect(0, 0, maat, maat);
+  // Binnenin (het bovenste deel, het deksel is half open): donker, met twee rijen koperen patronen.
+  const rand = 3;
+  const binnenB = maat - rand * 2;
+  const binnenH = Math.round(binnenB * 0.55);
+  ctx.fillStyle = doorzichtig(palet.nachtzwart, 0.85);
+  ctx.fillRect(rand, rand, binnenB, binnenH);
+  for (let rij = 0; rij < 2; rij++) {
+    for (let i = 0; i < 5; i++) {
+      const x = rand + 2.3 + i * ((binnenB - 4.6) / 4);
+      const y = rand + 2.5 + rij * (binnenH - 5);
+      ctx.fillStyle = palet.kampvuur.hex;
+      rondje(x, y, 1.6);
+      ctx.fillStyle = palet.gloed.hex;
+      rondje(x - 0.4, y - 0.4, 0.7);
+    }
+  }
+  // Het deksel (onder), met naden tussen de planken en een gestencilde streep.
+  const dekselY = rand + binnenH;
+  ctx.fillStyle = meng(palet.mosgrauw, palet.zombiegroen, 0.6);
+  ctx.fillRect(1, dekselY, maat - 2, maat - dekselY - 1);
+  ctx.strokeStyle = doorzichtig(palet.nachtzwart, 0.55);
+  ctx.lineWidth = 0.7;
+  ctx.beginPath();
+  ctx.moveTo(1, dekselY);
+  ctx.lineTo(maat - 1, dekselY);
+  ctx.moveTo(1, dekselY + (maat - dekselY) / 2);
+  ctx.lineTo(maat - 1, dekselY + (maat - dekselY) / 2);
+  ctx.stroke();
+  ctx.fillStyle = doorzichtig(palet.oudPapier, 0.6);
+  ctx.fillRect(maat / 2 - 4.5, dekselY + 2, 9, 1.3);
+  // Touwhandvatten links en rechts.
+  ctx.strokeStyle = palet.aarde.hex;
+  ctx.lineWidth = 1.4;
+  for (const [x, kant] of [[0, -1], [maat, 1]] as const) {
+    ctx.beginPath();
+    ctx.arc(x, maat / 2, 3, kant < 0 ? Math.PI / 2 : -Math.PI / 2, kant < 0 ? Math.PI * 1.5 : Math.PI / 2);
+    ctx.stroke();
+  }
+  // Rand en een licht randje linksboven.
+  ctx.strokeStyle = doorzichtig(palet.nachtzwart, 0.75);
+  ctx.lineWidth = 1;
+  ctx.strokeRect(0.5, 0.5, maat - 1, maat - 1);
+  ctx.fillStyle = doorzichtig(palet.oudPapier, 0.18);
+  ctx.fillRect(0, 0, maat, 1.2);
+  ctx.fillRect(0, 0, 1.2, maat);
+  doek.refresh();
+  return sleutel;
+}
+
 function straatTextuur(scene: Phaser.Scene, stijl: PoortStijl): string {
   const sleutel = `${BOUW}-straat-${stijl}`;
   if (scene.textures.exists(sleutel)) return sleutel;
@@ -518,8 +602,10 @@ function tunnelMondTextuur(scene: Phaser.Scene): string {
   return sleutel;
 }
 
-function bouwTextuur(scene: Phaser.Scene, soort: 'muur' | 'opslag' | 'tent' | 'hut' | 'proviand' | 'keuken' | HuisSoort | 'poort' | 'fakkel' | 'brug' | 'muurtoren' | 'uitkijktoren' | 'straat' | 'gracht' | 'tunnel', stijl: PoortStijl): string {
+function bouwTextuur(scene: Phaser.Scene, soort: 'muur' | 'opslag' | 'tent' | 'hut' | 'proviand' | 'keuken' | HuisSoort | 'poort' | 'fakkel' | 'brug' | 'muurtoren' | 'uitkijktoren' | 'straat' | 'gracht' | 'tunnel' | 'munitiekist', stijl: PoortStijl): string {
   if (soort === 'brug') return brugTextuur(scene, stijl);
+  // Sinds 0.51.0 (extra deel C): de munitiekist.
+  if (soort === 'munitiekist') return munitiekistTextuur(scene, stijl);
   if (soort === 'straat') return straatTextuur(scene, stijl);
   // Sinds 0.50.0 (extra deel B): gracht en tunnel.
   if (soort === 'gracht') return grachtTextuur(scene, stijl);
@@ -2239,6 +2325,25 @@ export const vormen: Uiterlijk = {
     const rand = 96;
     const VLEK = 'vormen-lichtvlek';
     const VLEK_MAAT = 128;
+    // Licht van onder een boom (sinds 0.51.0, een fakkel in een boom): de kruin houdt een deel van het licht tegen (daar
+    // blijft het half donker); vlak onder de rand van de kruin is het meteen fel, en verder weg over de grond zachter.
+    // (De stappen zijn delen van het lichtbereik, 260: 0,115 is ongeveer 30 beeldpunten, de rand van een grote kruin.)
+    const RING = 'vormen-lichtring';
+    if (!scene.textures.exists(RING)) {
+      const doek = scene.textures.createCanvas(RING, VLEK_MAAT, VLEK_MAAT);
+      if (!doek) throw new Error('Lichtring niet gemaakt');
+      const ctx = doek.getContext();
+      const m = VLEK_MAAT / 2;
+      const verloop = ctx.createRadialGradient(m, m, 0, m, m, m);
+      verloop.addColorStop(0, doorzichtig(palet.nachtzwart, 0.5));
+      verloop.addColorStop(0.06, doorzichtig(palet.nachtzwart, 0.5));
+      verloop.addColorStop(0.115, doorzichtig(palet.nachtzwart, 1));
+      verloop.addColorStop(0.45, doorzichtig(palet.nachtzwart, 0.82));
+      verloop.addColorStop(1, doorzichtig(palet.nachtzwart, 0));
+      ctx.fillStyle = verloop;
+      ctx.fillRect(0, 0, VLEK_MAAT, VLEK_MAAT);
+      doek.refresh();
+    }
     if (!scene.textures.exists(VLEK)) {
       const doek = scene.textures.createCanvas(VLEK, VLEK_MAAT, VLEK_MAAT);
       if (!doek) throw new Error('Lichtvlek niet gemaakt');
@@ -2289,6 +2394,8 @@ export const vormen: Uiterlijk = {
           if (r <= 0) continue;
           const vlek = vlekken[teWissen.length] ?? scene.make.image({ key: VLEK }, false);
           vlekken[teWissen.length] = vlek;
+          const sleutel = l.ring ? RING : VLEK;
+          if (vlek.texture.key !== sleutel) vlek.setTexture(sleutel);
           vlek.setPosition((l.x - x) / DEEL, (l.y - y) / DEEL).setScale((r * 2) / VLEK_MAAT);
           teWissen.push(vlek);
         }

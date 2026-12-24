@@ -57,6 +57,8 @@ export interface BewaardStuk {
   trap?: { kant: 1 | -1; hand: 1 | -1 | null };
   poort?: { scharnierB: boolean; heel: boolean };
   fakkel?: boolean;
+  /** Een losse fakkel die in een boom hangt (sinds 0.51.0). */
+  inBoom?: boolean;
   gratis?: boolean;
   bijlen?: number;
   pistolen?: number;
@@ -121,6 +123,8 @@ export interface BewaardeOverlevende {
   radio?: boolean;
   /** Sinds 0.41.0: de kleur van zijn hakbijl, zijn vuurwapen, zijn hamer en zijn kleding. Sinds 0.50.0 ook zijn schep. */
   uit?: { bijl?: string; wapen?: { naam: string; zeld: string }; hamer?: string; schep?: string; rugtas?: string; schoenen?: string; pantser?: string };
+  /** Kogels die een bouwer naar een munitiekist brengt (sinds 0.51.0). */
+  kistKogels?: number;
   /** Gewekt door het alarm van de omroepmast (sinds 0.32.0): de dag erna werkt hij langzamer. */
   gewekt?: boolean;
   /** Sinds 0.43.0: bouwer repareren / bouwen / beide, looter zombies / bessen / beide. */

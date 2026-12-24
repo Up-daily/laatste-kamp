@@ -63,6 +63,8 @@ export class Zombie {
   doel: 'vuur' | 'held' | 'mens' | 'licht' = 'vuur';
   /** Het licht (een fakkel) waar hij heen loopt (doel 'licht', sinds 0.19.0); niet elk beeld opnieuw gezocht. */
   licht: FakkelLicht | null = null;
+  /** Hij staat stil onder een fakkel in een boom (sinds 0.51.0, verborgen): hij slaat niet en loopt niet. */
+  onderBoom = false;
   /** De overlevende op wie hij afgaat (alleen bij doel 'mens', sinds 0.17.0). */
   prooi: Prooi | null = null;
   /** Ziet (of ruikt) hij de held, of staat er een muur tussen (sinds 0.16.0)? Niet elk beeld opnieuw bekeken. */

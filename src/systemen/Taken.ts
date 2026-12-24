@@ -63,6 +63,8 @@ export type WerkStap =
   | { soort: 'afgeven'; naar: 'proviand' | 'post'; klok: number }
   | { soort: 'afgeven'; naar: 'wapenkamer'; wk: Bouwwerk; klok: number }
   | { soort: 'afgeven'; naar: 'opslag'; opslag: Bouwwerk; klok: number }
+  | { soort: 'kogelsHalen'; van: Bouwwerk; kist: Bouwwerk; klok: number }
+  | { soort: 'kogelsBrengen'; naar: Bouwwerk; klok: number }
   | { soort: 'wachten' };
 
 /** Wat een looter van een lichaam meeneemt. */
@@ -240,6 +242,16 @@ export class Taken {
         case 'afgeven':
           this.laatVallen(o, s.naar);
           break;
+        // Sinds 0.51.0.
+        case 'kogelsHalen':
+          o.overslaan.add(s.van);
+          o.overslaan.add(s.kist);
+          o.kogelKist = null;
+          break;
+        case 'kogelsBrengen':
+          o.overslaan.add(s.naar);
+          o.kogelKist = null;
+          break;
       }
     }
     o.werk = null;
@@ -280,6 +292,11 @@ export class Taken {
       case 'afgeven':
         if (s.naar === 'opslag') return this.w.bouw.lijst.includes(s.opslag);
         return s.naar !== 'wapenkamer' || this.w.bouw.lijst.includes(s.wk);
+      // Sinds 0.51.0: kogels voor een munitiekist (die moet er nog staan en af zijn).
+      case 'kogelsHalen':
+        return this.w.bouw.lijst.includes(s.van) && this.w.bouw.lijst.includes(s.kist) && s.kist.af;
+      case 'kogelsBrengen':
+        return this.w.bouw.lijst.includes(s.naar) && (s.naar.soort !== 'munitiekist' || s.naar.af);
       default:
         return true;
     }
@@ -459,6 +476,25 @@ export class Taken {
         }
         return this.klaar(o);
       }
+      case 'kogelsHalen': {
+        // Kogels voor een munitiekist (sinds 0.51.0): zoveel als er nog in passen.
+        s.klok += dt;
+        if (s.klok < t.legSeconden) return;
+        const plek = instellingen.munitiekist.max - s.kist.inhoud - o.kistKogels;
+        if (plek > 0) o.kistKogels += this.w.bouw.neemUitWapenkamers('kogels', plek, o, s.van);
+        o.kogelKist = s.kist;
+        return this.klaar(o);
+      }
+      case 'kogelsBrengen': {
+        // In de munitiekist (wat niet past, houdt hij: dat gaat naar een andere kist of terug), of terug in de wapenkamer.
+        s.klok += dt;
+        if (s.klok < t.legSeconden) return;
+        const bouw = this.w.bouw;
+        if (s.naar.soort === 'munitiekist') o.kistKogels -= bouw.legInKist(s.naar, o.kistKogels);
+        else o.kistKogels -= bouw.legInWapenkamers('kogels', o.kistKogels, o, s.naar, true);
+        o.kogelKist = null;
+        return this.klaar(o);
+      }
       case 'looten': {
         s.klok += dt;
         if (s.klok < t.lootSeconden) return;
@@ -503,7 +539,8 @@ export class Taken {
     if (!opslag && this.stapelBij(hut) >= 6) return null;
     const bezet = new Set<Boom>();
     for (const m of this.mensen()) if (m !== o && m.werk?.soort === 'hakken') bezet.add(m.werk.boom);
-    const boom = this.w.bos.boomBij(hut.x, hut.y, t.hakAfstand, (b) => !bezet.has(b) && !o.overslaan.has(b));
+    // (Een boom met een fakkel erin, sinds 0.51.0, hakt hij niet om.)
+    const boom = this.w.bos.boomBij(hut.x, hut.y, t.hakAfstand, (b) => !b.fakkel && !bezet.has(b) && !o.overslaan.has(b));
     return boom ? { soort: 'hakken', boom, klok: 0 } : null;
   }
 
@@ -677,6 +714,11 @@ export class Taken {
 
   private kiesBouwer(o: Overlevende, wp: Bouwwerk): WerkStap | null {
     const t = instellingen.taken;
+    // Kogels voor een munitiekist (sinds 0.51.0): eerst wegbrengen.
+    if (o.kistKogels > 0) {
+      const stap = this.kogelsWegbrengen(o);
+      if (stap) return stap;
+    }
     // Sinds 0.41.0: eerst een hamer halen als er een ligt (de slechtste). Zonder hamer bouwt hij gewoon (sinds 0.43.0:
     // herstellen kan alleen met een hamer).
     if (o.hamer === null && o.lappen + o.steen + o.stammen === 0) {
@@ -709,7 +751,8 @@ export class Taken {
         o.steen = 0;
       }
       if (o.stammen > 0) return { soort: 'wegbrengen', naar: this.opslagMetPlek(o, o), klok: 0 };
-      return herstellen ? this.kiesHerstellen(o, wp) : null;
+      // (Daarna een munitiekist aanvullen, sinds 0.51.0.)
+      return (herstellen ? this.kiesHerstellen(o, wp) : null) ?? this.kistVullen(o, wp);
     }
     if (o.lappen > 0) {
       const plan = o.voor && this.heeftNodig(o.voor, 'lappen') > 0 ? o.voor : this.tekeningDie('lappen', o, o);
@@ -745,6 +788,9 @@ export class Taken {
       const stap = this.kiesHerstellen(o, wp);
       if (stap) return stap;
     }
+    // Een munitiekist aanvullen (sinds 0.51.0, extra deel C): kogels uit de wapenkamer erheen brengen.
+    const vullen = this.kistVullen(o, wp);
+    if (vullen) return vullen;
     // Graven (sinds 0.50.0, extra deel B): een gracht of tunnel uitgraven, met een schep. Zonder schep: eerst er een halen
     // (als er een ligt). Elke bouwer een eigen stuk.
     const graafStuk = this.teGraven(o, wp);
@@ -779,6 +825,52 @@ export class Taken {
     const stam = this.losseStam(wp, false, o);
     if (stam) return { soort: 'oppakken', stam, klok: 0 };
     o.voor = null;
+    return null;
+  }
+
+  /**
+   * Een munitiekist aanvullen (sinds 0.51.0, extra deel C): de dichtstbijzijnde kist waar minstens vulVanaf kogels bij
+   * kunnen (en waar geen andere bouwer al mee bezig is), met kogels uit een wapenkamer. Null als er niets te doen is.
+   */
+  private kistVullen(o: Overlevende, bij: Punt): WerkStap | null {
+    const bouw = this.w.bouw;
+    if (bouw.kisten.length === 0) return null;
+    const bezig = (k: Bouwwerk) => this.mensen().some((m) => m !== o && m.kogelKist === k && (m.kistKogels > 0 || m.werk?.soort === 'kogelsHalen'));
+    const kist = bouw.kistDieKogelsNodig(bij, instellingen.munitiekist.vulVanaf, (k) => !o.overslaan.has(k) && !bezig(k));
+    if (!kist) return null;
+    const wk = bouw.wapenkamerMet('kogels', bij);
+    if (!wk || o.overslaan.has(wk)) return null;
+    o.kogelKist = kist;
+    return { soort: 'kogelsHalen', van: wk, kist, klok: 0 };
+  }
+
+  /**
+   * Kogels die hij voor een munitiekist draagt (sinds 0.51.0): naar die kist, of een andere die ze nodig heeft; anders
+   * terug naar de dichtstbijzijnde wapenkamer. Kan dat allemaal niet, dan gaan ze meteen terug (er verdwijnt niets).
+   */
+  private kogelsWegbrengen(o: Overlevende): WerkStap | null {
+    const bouw = this.w.bouw;
+    const max = instellingen.munitiekist.max;
+    const eigen = o.kogelKist;
+    const kist = eigen && bouw.kisten.includes(eigen) && eigen.inhoud < max && !o.overslaan.has(eigen) ? eigen : bouw.kistDieKogelsNodig(o, 1, (k) => !o.overslaan.has(k));
+    if (kist) {
+      o.kogelKist = kist;
+      return { soort: 'kogelsBrengen', naar: kist, klok: 0 };
+    }
+    o.kogelKist = null;
+    let wk: Bouwwerk | null = null;
+    let afstand = Infinity;
+    for (const w of bouw.wapenkamers) {
+      const d = Math.hypot(w.x - o.x, w.y - o.y);
+      if (!o.overslaan.has(w) && d < afstand) {
+        afstand = d;
+        wk = w;
+      }
+    }
+    if (wk) return { soort: 'kogelsBrengen', naar: wk, klok: 0 };
+    const over = o.kistKogels - bouw.legInWapenkamers('kogels', o.kistKogels, o, undefined, true);
+    if (over > 0) bouw.kogelsTerug(over);
+    o.kistKogels = 0;
     return null;
   }
 
@@ -1222,6 +1314,11 @@ export class Taken {
         return g ? this.voor(g, nummer) : null;
       case 'wachten':
         return g ? this.voor(g, nummer) : null;
+      // Sinds 0.51.0: vóór de wapenkamer; op de munitiekist (je loopt eroverheen).
+      case 'kogelsHalen':
+        return this.voor(s.van, nummer);
+      case 'kogelsBrengen':
+        return s.naar.soort === 'munitiekist' ? { x: s.naar.x, y: s.naar.y } : this.voor(s.naar, nummer);
     }
   }
 

@@ -10,7 +10,7 @@ import type { Kampvuur } from '../figuren/Kampvuur';
 import type { Held } from '../figuren/Held';
 import type { Bos } from './Bos';
 import type { Kamp, VerschijnVerbod } from './Kamp';
-import type { Bouwwerk, Bouwwerken } from './Bouwwerken';
+import type { Bouwwerk, Bouwwerken, FakkelLicht } from './Bouwwerken';
 import type { Tenten } from './Tenten';
 import { volgVoortgang, stuurRichting } from './vastzitten';
 import { landschap } from './landschap';
@@ -38,6 +38,8 @@ export class Zombies {
   /** Hulplijsten die elk beeld opnieuw gevuld worden (niet elk beeld nieuwe lijsten maken). */
   private readonly actief: Zombie[] = [];
   private readonly opVolgorde: Zombie[] = [];
+  /** Fakkels in bomen (sinds 0.51.0): hoeveel kleine zombies onder elke fakkel staan of erheen lopen (elk beeld geteld). */
+  private readonly onderBoomTel = new Map<Bouwwerk, number>();
   /** Hoeveel zombies van de golf nog moeten komen. */
   private nogTeGaan = 0;
   private golfKlok = 0;
@@ -352,8 +354,25 @@ export class Zombies {
     }
 
     const bos = this.bos;
+    // Fakkels in bomen (sinds 0.51.0, verborgen): hooguit onderBoom kleine domme zombies gaan onder zo'n fakkel staan; de
+    // rest loopt door. Alleen als er zulke fakkels zijn wordt er geteld (anders kost het niets).
+    const { onderBoom, onderAfstand } = instellingen.fakkel;
+    const tel = this.onderBoomTel;
+    tel.clear();
+    const boomFakkels = !!this.muren && this.muren.boomFakkels > 0;
+    if (boomFakkels) {
+      for (const z of actief) {
+        const l = z.licht;
+        if (l?.boom && l.los?.af && z.soort !== 'kolos') tel.set(l.los, (tel.get(l.los) ?? 0) + 1);
+      }
+    }
+    // Eén keer per beeld gemaakt (niet per zombie): mag hij naar dit licht? Een fakkel in een boom alleen als er nog plek
+    // is, of als hij er al heen liep.
+    let oudLos: Bouwwerk | null = null;
+    const magLicht = (l: FakkelLicht) => !l.boom || !l.los || l.los === oudLos || (tel.get(l.los) ?? 0) < onderBoom;
     // 1. Doel kiezen en er rechtdoor heen lopen (ook door het bos). Is het vuur uit, dan staat alles stil.
     for (const z of actief) {
+      z.onderBoom = false;
       if (!vuur.brandt) {
         z.slaat = false;
         continue;
@@ -386,7 +405,16 @@ export class Zombies {
         // Een sluiper (sinds 0.34.0) laat zich niet door licht lokken: hij wil juist niet gezien worden.
         if (this.muren && zombieSoorten[z.soort].lichtLokt && !z.sluip) {
           const vuurDichtbij = (vuur.x - z.x) ** 2 + (vuur.y - z.y) ** 2 < vuurVoorrang * vuurVoorrang;
-          z.licht = this.muren.lichtBij(z.x, z.y, vuurDichtbij ? langsAfstand : lokAfstand);
+          // (Een kolos gaat altijd naar een fakkel in een boom: hij slaat hem eruit. Sinds 0.51.0.)
+          const klein = boomFakkels && z.soort !== 'kolos';
+          const oud = z.licht;
+          oudLos = oud?.los ?? null;
+          z.licht = this.muren.lichtBij(z.x, z.y, vuurDichtbij ? langsAfstand : lokAfstand, klein ? magLicht : undefined);
+          if (klein && z.licht?.los !== oudLos) {
+            if (oud?.boom && oudLos) tel.set(oudLos, Math.max(0, (tel.get(oudLos) ?? 1) - 1));
+            const nieuw = z.licht?.boom ? z.licht.los : null;
+            if (nieuw) tel.set(nieuw, (tel.get(nieuw) ?? 0) + 1);
+          }
         } else z.licht = null;
         // Kan hij recht naar het vuur (sinds 0.26.0)? Zo niet, dan volgt hij de stromingskaart. Een sluiper (sinds 0.34.0)
         // volgt zijn eigen route zodra er uitkijktorens zijn (recht lopen zou hem door hun zicht kunnen brengen).
@@ -401,16 +429,25 @@ export class Zombies {
       const licht = !naarHeld && !prooi && z.licht && (z.licht.los ?? z.licht.stuk)?.af ? z.licht : null;
       z.doel = naarHeld ? 'held' : prooi ? 'mens' : licht ? 'licht' : 'vuur';
       const doel: Punt = naarHeld ? held : prooi ?? licht ?? vuur;
-      const ring = z.straal + (naarHeld ? heldStraal : prooi ? mensStraal : licht ? (licht.los ? fakkelHalf : -z.straal) : vuurBots);
+      // Een fakkel in een boom (sinds 0.51.0): een kleine zombie blijft eronder staan (onder de kruin); een kolos loopt tot
+      // de stam en slaat hem eruit.
+      const onder = !!licht?.boom && z.soort !== 'kolos';
+      const naarLicht = licht ? (licht.boom ? (onder ? onderAfstand - z.straal : 10) : licht.los ? fakkelHalf : -z.straal) : 0;
+      const ring = z.straal + (naarHeld ? heldStraal : prooi ? mensStraal : licht ? naarLicht : vuurBots);
       const dx = doel.x - z.x;
       const dy = doel.y - z.y;
       const afstand = Math.sqrt(dx * dx + dy * dy);
       // Sloeg hij vorig beeld op een muur, dan wil hij nu niet lopen (dat is geen vastzitten).
       const sloegMuur = z.muur !== null;
       z.slaat = afstand <= ring + 1.5;
+      // Onder een fakkel in een boom: stil blijven staan (niet slaan, niet lopen).
+      if (onder && z.slaat) {
+        z.slaat = false;
+        z.onderBoom = true;
+      }
       // Vastzitten (sinds 0.24.1): komt hij een tijdje nauwelijks vooruit, dan even schuin om het obstakel heen.
       const omweg = volgVoortgang(z.voortgang, z.x, z.y, !z.slaat && !sloegMuur && afstand > ring + 4, z.snelheid, dt);
-      if (!z.slaat && afstand > 0.01) {
+      if (!z.slaat && !z.onderBoom && afstand > 0.01) {
         // Op een held met een felle lantaarn af: sneller (verborgen, sinds 0.30.0).
         // (Op een weg sneller, sinds 0.49.0, deel I: zombies ook. In een droge gracht trager, sinds 0.50.0: hij klimt erdoor.)
         const snel = (naarHeld ? z.snelheid * lokSnel : z.snelheid) * (this.muren ? this.muren.zombieFactor(z.x, z.y) : 1);
@@ -536,7 +573,8 @@ export class Zombies {
       z.x = Phaser.Math.Clamp(z.x, straal, kaartMaat.breedte - straal);
       z.y = Phaser.Math.Clamp(z.y, straal, kaartMaat.hoogte - straal);
       // Niet door een muur: blijft ervoor staan en slaat erop (slim eromheen lopen komt later, K16).
-      z.muur = this.muren?.duwWeg(z, straal) ?? null;
+      // (Ook niet door een munitiekist, sinds 0.51.0: die slaat hij kapot. Mensen lopen eroverheen.)
+      z.muur = this.muren?.duwWeg(z, straal) ?? this.muren?.kistTegen(z, straal) ?? null;
       // Bij de held op de muur: ze slaan op het stuk onder hem.
       if (onderHeld && z.slaat && z.doel === 'held') z.muur ??= onderHeld;
       if (z.muur && !z.vluchtend) {
@@ -546,7 +584,7 @@ export class Zombies {
 
       const marge = 40;
       const inBeeld = z.x > zicht.x - marge && z.x < zicht.right + marge && z.y > zicht.y - marge && z.y < zicht.bottom + marge;
-      z.teken(dt, vuur.brandt && !z.slaat, inBeeld);
+      z.teken(dt, vuur.brandt && !z.slaat && !z.onderBoom, inBeeld);
       if (z.vluchtend) {
         // Aan de rand, of uit beeld: weg (geen lichaam, geen buit). Wat je niet ziet, hoeft niet helemaal tot de rand te lopen.
         const aanRand = z.x <= rand || z.y <= rand || z.x >= kaartMaat.breedte - rand || z.y >= kaartMaat.hoogte - rand;
@@ -569,8 +607,9 @@ export class Zombies {
       } else if (z.doel === 'mens' && z.prooi) {
         this.raakMens(z.prooi, z.schade, z);
       } else if (z.doel === 'licht') {
-        // Een losse fakkel kapotslaan. Bij een muurfakkel staat hij tegen de muur (z.muur, hierboven).
-        if (z.licht?.los) this.muren?.raak(z.licht.los, z.muurSchade);
+        // Een losse fakkel kapotslaan. Bij een muurfakkel staat hij tegen de muur (z.muur, hierboven). Een fakkel in een
+        // boom (sinds 0.51.0) slaat alleen een kolos eruit.
+        if (z.licht?.los && (!z.licht.boom || z.soort === 'kolos')) this.muren?.raak(z.licht.los, z.muurSchade);
       } else if (vuur.raak(z.schade)) {
         uitkomst.vuurGedoofd = true;
       }
