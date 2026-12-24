@@ -113,6 +113,7 @@ function isGebouw(modus: BouwModus): modus is GebouwSoort {
     modus === 'keuken' ||
     modus === 'wapenkamer' ||
     modus === 'fakkel' ||
+    modus === 'munitiekist' ||
     modus === 'brug' ||
     modus === 'uitkijktoren' ||
     modus === 'omroepmast' ||
@@ -1275,6 +1276,12 @@ export class HudScene extends Phaser.Scene {
     }
     if (this.spel.proviand.bij(plek, instellingen.proviand.tikBereik / this.spel.zoom)) {
       this.toonProviandBord();
+      return;
+    }
+    // Een munitiekist (sinds 0.51.0): hoeveel kogels erin liggen. (Hij is klein: alleen een tik er vlak op.)
+    const kist = this.spel.bouw.kistBij(plek, (instellingen.taken.tikBereik * 0.6) / this.spel.zoom);
+    if (kist) {
+      this.toonMelding(teksten.bouwen.munitiekistInhoud(kist.inhoud, instellingen.munitiekist.max));
       return;
     }
     // Een uitkijktoren (sinds 0.29.0): even zien hoe ver hij kijkt, en (sinds 0.31.0) wie er wachter is.
@@ -2969,6 +2976,9 @@ export class HudScene extends Phaser.Scene {
       rij(t.uitkijktoren, bijl, () => this.startBouwstand('uitkijktoren'), 'uitkijktoren', this.prijsVan('uitkijktoren'));
       // De losse fakkel (0.19.0): 1 hout en 1 lap, dus pas met de hakbijl.
       rij(t.fakkel, bijl, () => this.startBouwstand('fakkel'), 'fakkel', this.prijsVan('fakkel'));
+      // De munitiekist (0.51.0, extra deel C): bij een stuk muur of een toren, dus pas als die er is.
+      const verdediging = bouw.lijst.some((b) => b.soort === 'muur' || b.soort === 'muurtoren' || b.soort === 'uitkijktoren');
+      rij(t.munitiekist, bijl && verdediging, () => this.startBouwstand('munitiekist'), 'kogels', this.prijsVan('munitiekist'));
     } else {
       // De brug (0.26.0), van hout. (Nog geen eigen icoon.)
       rij(t.brug, bijl, () => this.startBouwstand('brug'), undefined, this.prijsVan('brug'));
@@ -3023,6 +3033,7 @@ export class HudScene extends Phaser.Scene {
     }
     if (modus === 'tent') return t.lappen(instellingen.lappen.perTent);
     if (modus === 'fakkel') return t.houtEnLappen(instellingen.fakkel.hout, instellingen.fakkel.lappen);
+    if (modus === 'munitiekist') return t.hout(instellingen.munitiekist.hout);
     if (modus === 'brug') return t.hout(instellingen.brug.hout);
     if (modus === 'hut') return t.hout(instellingen.hut.hout);
     if (modus === 'omroepmast') return t.mastKosten(instellingen.omroepmast.hout, instellingen.omroepmast.schroot);
@@ -3069,6 +3080,9 @@ export class HudScene extends Phaser.Scene {
     else if (modus === 'steentoren') this.toonMelding(teksten.bouwen.stenenTorenTik);
     else if (graaf === 'gracht') this.toonMelding(teksten.bouwen.grachtHier, 3.2);
     else if (graaf === 'tunnel') this.toonMelding(teksten.bouwen.tunnelHier, 3.2);
+    // Sinds 0.51.0 (extra deel C): de munitiekist bij de verdediging, een fakkel kan ook in een boom.
+    else if (modus === 'munitiekist') this.toonMelding(teksten.bouwen.munitiekistHier);
+    else if (modus === 'fakkel') this.toonMelding(teksten.bouwen.fakkelHier);
     this.joystick.loslaten();
     this.verberg(this.dagKnoppen);
     const t = teksten.bouwen;
@@ -4725,6 +4739,12 @@ export class HudScene extends Phaser.Scene {
         }),
         enDicht(t.bouwTunnel, () => {
           if (this.spel.bouwTunnel() === 0) this.toonMelding(t.geenTunnel);
+        }),
+        // Sinds 0.51.0 (extra deel C): volle munitiekisten bij de muur (eerst een ommuring als die er niet is), en fakkels
+        // in de bomen het dichtst bij het vuur.
+        enDicht(t.munitiekisten, () => this.spel.munitiekisten()),
+        enDicht(t.boomFakkels, () => {
+          if (this.spel.boomFakkels() === 0) this.toonMelding(t.geenBomen);
         }),
         // Alle bouwwerken op de helft van hun leven, om herstellen te testen.
         enDicht(t.allesBeschadigen, () => this.spel.herstellen.allesBeschadigen()),

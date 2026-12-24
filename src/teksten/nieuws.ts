@@ -10,6 +10,17 @@ export interface Nieuws {
 
 export const nieuws: readonly Nieuws[] = [
   {
+    versie: '0.51.0',
+    nl: [
+      'Nieuw bij Verdediging: de munitiekist, voor bij een muur of toren. Een bouwer vult de kist overdag met kogels uit de wapenkamer, en bewakers halen er \'s nachts hun kogels uit in plaats van helemaal naar de wapenkamer te lopen. Slaan zombies de kist kapot, dan zijn de kogels weg.',
+      'Een fakkel kun je nu ook in een boom hangen: zet de fakkel vlak bij een boom. Het licht valt onder de boom op de grond. Zo\'n fakkel hangt hoog en gaat minder snel kapot, en die boom wordt niet omgehakt.',
+    ],
+    en: [
+      'New under Defence: the ammo box, to place by a wall or tower. A builder fills it with bullets from the armory by day, and guards take their bullets from it at night instead of walking all the way to the armory. If zombies smash the box, the bullets are gone.',
+      'You can now hang a torch in a tree: place the torch right next to a tree. The light falls on the ground under the tree. A torch up there breaks less easily, and that tree is never chopped down.',
+    ],
+  },
+  {
     versie: '0.50.0',
     nl: [
       'Graven met de schep (bij Overig): trek een gracht zoals een weg. Een bouwer met een schep graaft hem uit. Zombies klimmen er langzaam doorheen; jij en je overlevenden lopen eromheen of over een brug.',

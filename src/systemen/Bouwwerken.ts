@@ -40,7 +40,7 @@ import { teksten } from '../teksten/taal';
 import { scherm } from '../scherm';
 import { geluid } from './Geluid';
 import { icoon, type IcoonNaam } from '../uiterlijk/iconen';
-import type { Bos } from './Bos';
+import type { Bos, Boom } from './Bos';
 import type { Kamp, VerschijnVerbod } from './Kamp';
 import { VOORWERP_NAMEN, type Voorwerp, type VoorwerpNaam } from './voorwerpen';
 import { leesVoorwerp, tel, zetAantal } from './uitrusting';
@@ -80,7 +80,7 @@ function koppelTellers(b: Bouwwerk): void {
   }
 }
 
-export type BouwSoort = 'muur' | 'opslag' | 'tent' | 'hut' | 'proviand' | 'keuken' | HuisSoort | 'fakkel' | 'brug' | 'muurtoren' | 'uitkijktoren' | 'straat' | 'gracht' | 'tunnel';
+export type BouwSoort = 'muur' | 'opslag' | 'tent' | 'hut' | 'proviand' | 'keuken' | HuisSoort | 'fakkel' | 'brug' | 'muurtoren' | 'uitkijktoren' | 'straat' | 'gracht' | 'tunnel' | 'munitiekist';
 
 /** Iets wat je graaft (sinds 0.50.0, extra deel B): een gracht of een tunnel. */
 export type GraafSoort = 'gracht' | 'tunnel';
@@ -93,8 +93,9 @@ export function isGraaf(soort: string): soort is GraafSoort {
  * Een gebouw dat je als geheel neerzet (geen muur). 'proviand' is de proviandhut (sinds 0.15.0), 'wapenkamer' sinds
  * 0.18.0, 'fakkel' (een losse fakkel, klein) sinds 0.19.0, de taakgebouwen sinds 0.21.0, de uitkijktoren sinds 0.29.0.
  * (De muurtoren is geen gebouw dat je sleept: die zet je met een tik op een stuk muur, zie plaatsMuurtoren.)
+ * De munitiekist (sinds 0.51.0, extra deel C) is klein, zoals een fakkel.
  */
-export type GebouwSoort = 'opslag' | 'tent' | 'hut' | 'proviand' | 'keuken' | HuisSoort | 'fakkel' | 'brug' | 'uitkijktoren';
+export type GebouwSoort = 'opslag' | 'tent' | 'hut' | 'proviand' | 'keuken' | HuisSoort | 'fakkel' | 'brug' | 'uitkijktoren' | 'munitiekist';
 
 /**
  * Licht van een fakkel (sinds 0.19.0): een losse fakkel (`los`, die zombies kapotslaan) of een fakkel op een stuk
@@ -105,6 +106,8 @@ export interface FakkelLicht {
   y: number;
   los: Bouwwerk | null;
   stuk: Bouwwerk | null;
+  /** Een losse fakkel die in een boom hangt (sinds 0.51.0): de boom; anders null. */
+  boom: Boom | null;
 }
 /** Waar een bouwwerk van gemaakt wordt. */
 export type Stof = 'hout' | 'lappen' | 'steen';
@@ -252,6 +255,8 @@ export interface Bouwwerk extends Vorm {
   graaf?: number;
   /** Een uitgegraven gracht die vol water liep (sinds 0.50.0): een kanaal. */
   kanaal?: boolean;
+  /** Een losse fakkel die in een boom hangt (sinds 0.51.0, extra deel C): die boom. Zo'n boom wordt niet omgehakt. */
+  boom?: Boom;
 }
 
 /** Afstand van p tot het lijnstuk a-b, en het dichtstbijzijnde punt erop. */
@@ -425,6 +430,8 @@ export class Bouwwerken implements VerschijnVerbod {
   magKeuken: () => boolean = () => false;
   /** Lappen die terugkomen (een tent-tekening weghalen): terug in de handen van de held. */
   lappenTerug: (aantal: number) => void = () => {};
+  /** Kogels uit een munitiekist die je weghaalt, als er geen wapenkamer is (sinds 0.51.0): naar de held. */
+  kogelsTerug: (aantal: number) => void = () => {};
   /** Een bouwwerk dat af is, kreeg een klap (sinds 0.24.0): Herstellen toont de schade en onthoudt het. */
   naSchade: (b: Bouwwerk) => void = () => {};
   /** Er kwamen muren bij of gingen er weg (sinds 0.16.0): de binnenkant en de trappen opnieuw uitrekenen. */
@@ -990,6 +997,20 @@ export class Bouwwerken implements VerschijnVerbod {
   }
 
   /** Het radiostation als het af is en bij p staat (binnen bereik), om erop te tikken. */
+  /** De munitiekist (af) het dichtst bij p, binnen `bereik` (sinds 0.51.0; om erop te tikken), of null. */
+  kistBij(p: Punt, bereik: number): Bouwwerk | null {
+    let beste: Bouwwerk | null = null;
+    let afstand = bereik;
+    for (const b of this.kisten) {
+      const d = this.afstandTot(b, p);
+      if (d <= afstand) {
+        afstand = d;
+        beste = b;
+      }
+    }
+    return beste;
+  }
+
   radiostationBij(p: Punt, bereik: number): Bouwwerk | null {
     const b = this.radiostation;
     return b && b.af && this.afstandTot(b, p) <= bereik ? b : null;
@@ -1736,8 +1757,8 @@ export class Bouwwerken implements VerschijnVerbod {
   gebouwDraai(soort: GebouwSoort, gx: number, gy: number, hoek = 0): Gedraaid {
     const cx = gx * this.vakje;
     const cy = gy * this.vakje;
-    if (soort === 'fakkel') {
-      const h = instellingen.fakkel.maat / 2;
+    if (soort === 'fakkel' || soort === 'munitiekist') {
+      const h = (soort === 'fakkel' ? instellingen.fakkel.maat : instellingen.munitiekist.maat) / 2;
       return { cx, cy, hoek, lax: -h, lay: -h, lbx: h, lby: h };
     }
     if (soort === 'brug') {
@@ -1783,6 +1804,14 @@ export class Bouwwerken implements VerschijnVerbod {
     const kaartB = instellingen.kaart.vakjesBreed * this.vakje;
     const kaartH = instellingen.kaart.vakjesHoog * this.vakje;
     if (v.ax < kaartRand || v.ay < kaartRand || v.bx > kaartB - kaartRand || v.by > kaartH - kaartRand) return false;
+    // Een fakkel precies in een boom (sinds 0.51.0, extra deel C): hij hangt hoog in de kruin, dus wat eronder staat telt
+    // niet; alleen mag er nog geen fakkel in die boom hangen.
+    if (soort === 'fakkel') {
+      const boom = this.boomOp(g.cx, g.cy);
+      if (boom) return !boom.fakkel;
+    }
+    // De munitiekist (sinds 0.51.0): bij de verdediging (een stuk muur, een poort of een toren).
+    if (soort === 'munitiekist' && !this.bijVerdediging(g.cx, g.cy)) return false;
     // Alles gemeten tegen het gedraaide gebouw zelf (niet tegen het omhulsel), zodat het ook schuin precies klopt.
     if (totGedraaid(this.vuur.x, this.vuur.y, g) < instellingen.kampvuur.botsStraal + instellingen.bouwen.vuurAfstand) return false;
     // Je eigen woning (sinds 0.49.0, deel I): één per kamp, naast het vuur.
@@ -1854,6 +1883,11 @@ export class Bouwwerken implements VerschijnVerbod {
    * volgt je vinger verder soepel; alleen vlak bij een buur springt hij het laatste stukje. Geeft de plek (gx, gy).
    */
   sluitAan(soort: GebouwSoort, gx: number, gy: number, hoek = 0): { gx: number; gy: number } {
+    // Een fakkel vlak bij het midden van een boom (sinds 0.51.0): hij springt in die boom.
+    if (soort === 'fakkel') {
+      const boom = this.boomVoorFakkel(gx * this.vakje, gy * this.vakje);
+      return boom ? { gx: boom.x / this.vakje, gy: boom.y / this.vakje } : { gx, gy };
+    }
     const rechts = this.vastRechts(soort);
     if (rechts === null) return { gx, gy };
     const g = vastDeelVan(this.gebouwDraai(soort, gx, gy, hoek), rechts);
@@ -2070,6 +2104,8 @@ export class Bouwwerken implements VerschijnVerbod {
       if (b.trap) s.trap = { kant: b.trap.kant, hand: b.trap.hand };
       if (b.poort) s.poort = { scharnierB: b.poort.scharnierB, heel: b.poort.heel };
       if (b.fakkel) s.fakkel = true;
+      // Een fakkel in een boom (sinds 0.51.0).
+      if (b.boom) s.inBoom = true;
       if (b.gratis) s.gratis = true;
       // (Sinds 0.41.0 de voorwerpen met hun kleur, in plaats van de tellers.)
       if (b.voorwerpen.length > 0) s.voorwerpen = b.voorwerpen.map((x) => ({ naam: x.naam, zeld: x.zeld }));
@@ -2183,6 +2219,16 @@ export class Bouwwerken implements VerschijnVerbod {
         this.toonPoort(b);
       }
       if (soort === 'opslag' || soort === 'wapenkamer' || isTaak(soort)) this.maakBordje(b);
+      // Sinds 0.51.0 (extra deel C): de munitiekist met zijn bordje (hooguit vol), en een fakkel in een boom. Staat die
+      // boom er niet (meer), dan staat de fakkel gewoon op de grond (er verdwijnt niets).
+      if (soort === 'munitiekist') {
+        this.maakKistBordje(b);
+        b.inhoud = Math.max(0, Math.min(instellingen.munitiekist.max, Math.floor(b.inhoud || 0)));
+      }
+      if (soort === 'fakkel' && s.inBoom) {
+        const boom = this.boomOp(b.x, b.y);
+        if (boom && !boom.fakkel) this.zetInBoom(b, boom);
+      }
       // Sinds 0.43.0 (deel D) heeft elk bouwwerk het leven uit gebouwLeven: in een ouder spel naar verhouding (wat heel
       // was, blijft heel).
       const max = levenVan(b);
@@ -2458,6 +2504,7 @@ export class Bouwwerken implements VerschijnVerbod {
   /** Een gebouw als bouwtekening neerzetten. */
   plaatsGebouw(soort: GebouwSoort, gx: number, gy: number, hoek = 0): Bouwwerk | null {
     if (soort === 'fakkel') return this.plaatsFakkel(gx, gy);
+    if (soort === 'munitiekist') return this.plaatsMunitiekist(gx, gy, hoek);
     if (soort === 'brug') return this.plaatsBrug(gx, gy, hoek);
     if (soort === 'uitkijktoren') return this.plaatsUitkijktoren(gx, gy, hoek);
     if (soort === 'proviand') return this.plaatsProviandhut(gx, gy, hoek);
@@ -2527,9 +2574,238 @@ export class Bouwwerken implements VerschijnVerbod {
   plaatsFakkel(gx: number, gy: number): Bouwwerk | null {
     if (!this.kanGebouw('fakkel', gx, gy)) return null;
     const { hout, leven } = instellingen.fakkel;
+    // Precies in een boom (sinds 0.51.0): dan hangt hij in de boom (sluitAan zet hem daar als je in de buurt bent).
+    const boom = this.boomOp(gx * this.vakje, gy * this.vakje);
     const b = this.maak('fakkel', this.gebouwDraai('fakkel', gx, gy), hout, leven);
+    if (boom) this.zetInBoom(b, boom);
     this.misschienMeteenAf(b);
     return b;
+  }
+
+  // ---------------------------------------------------------------- fakkels in bomen (sinds 0.51.0, extra deel C)
+
+  /** De boom (die er staat) met zijn midden precies op (x, y), of null. Voor een fakkel die in een boom hangt. */
+  private boomOp(x: number, y: number): Boom | null {
+    return this.bos.boomBij(x, y, 1.5);
+  }
+
+  /** De boom (die er staat, zonder fakkel) het dichtst bij (x, y), binnen fakkel.boomGrijp van zijn midden; of null. */
+  boomVoorFakkel(x: number, y: number): Boom | null {
+    return this.bos.boomBij(x, y, instellingen.fakkel.boomGrijp, (b) => !b.fakkel);
+  }
+
+  /**
+   * Een losse fakkel hangt in deze boom: hij hangt onder de kruin (hij is er half onder te zien) en de boom wordt niet
+   * meer omgehakt. Het licht komt van onder de boom (zie lichten).
+   */
+  private zetInBoom(b: Bouwwerk, boom: Boom): void {
+    b.boom = boom;
+    boom.fakkel = true;
+    // Aan een tak aan de rand van de kruin (half eronder uit), net onder de kruin zelf.
+    const tak = boom.kruin * 0.88;
+    b.echt.setPosition(boom.x + tak * 0.8, boom.y + tak * 0.6).setDepth(this.hoogDiepte - 0.05);
+    // De tekening ligt boven de bomen: die moet je kunnen zien zolang hij niet af is.
+    b.plan.setDepth(this.hoogDiepte + 0.2);
+  }
+
+  /**
+   * Testmenu (sinds 0.51.0): `aantal` fakkels in bomen rond (cx, cy), de dichtstbijzijnde bomen eerst (binnen `bereik`),
+   * meteen af. Geeft hoeveel er hangen.
+   */
+  testBoomFakkels(cx: number, cy: number, aantal: number, bereik = 900): number {
+    const bomen: Boom[] = [];
+    this.bos.rondom(cx, cy, bereik, (boom) => {
+      if (boom.staat === 'staat' && !boom.fakkel && (boom.x - cx) ** 2 + (boom.y - cy) ** 2 <= bereik * bereik) bomen.push(boom);
+    });
+    bomen.sort((a, b) => (a.x - cx) ** 2 + (a.y - cy) ** 2 - ((b.x - cx) ** 2 + (b.y - cy) ** 2));
+    const direct = this.directBouwen;
+    this.directBouwen = true;
+    let gezet = 0;
+    for (const boom of bomen) {
+      if (gezet >= aantal) break;
+      if (this.plaatsFakkel(boom.x / this.vakje, boom.y / this.vakje)) gezet++;
+    }
+    this.directBouwen = direct;
+    return gezet;
+  }
+
+  // ---------------------------------------------------------------- de munitiekist (sinds 0.51.0, extra deel C)
+
+  /** Staat (x, y) dicht genoeg bij de verdediging: een stuk muur of poort, een muurtoren of een uitkijktoren? */
+  bijVerdediging(x: number, y: number): boolean {
+    const p = { x, y };
+    const grens = instellingen.munitiekist.bijMuur;
+    for (const o of this.lijst) {
+      if (o.soort !== 'muur' && o.soort !== 'muurtoren' && o.soort !== 'uitkijktoren') continue;
+      // Een stuk muur: tot zijn rand (de muur is dik).
+      const rand = o.soort === 'muur' ? instellingen.muur.dikte / 2 : 0;
+      if (this.afstandTot(o, p) - rand <= grens) return true;
+    }
+    return false;
+  }
+
+  /** Een munitiekist als bouwtekening neerzetten (4 hout). Geeft hem, of null als het hier niet kan. */
+  plaatsMunitiekist(gx: number, gy: number, hoek = 0): Bouwwerk | null {
+    if (!this.kanGebouw('munitiekist', gx, gy, hoek)) return null;
+    const b = this.maak('munitiekist', this.gebouwDraai('munitiekist', gx, gy, hoek), instellingen.munitiekist.hout, levenVan({ soort: 'munitiekist' }));
+    this.maakKistBordje(b);
+    this.misschienMeteenAf(b);
+    return b;
+  }
+
+  /** Het kleine bordje boven een munitiekist: hoeveel kogels erin liggen. */
+  private maakKistBordje(b: Bouwwerk): void {
+    this.maakBordje(b);
+    b.bordje?.setFontSize(16);
+  }
+
+  /** Moet de lijst met munitiekisten opnieuw? (Als er een bijkomt, af is, kapot gaat of weg is.) */
+  private kistVuil = true;
+  private readonly kistLijst: Bouwwerk[] = [];
+  /** Het vlak rond alle munitiekisten die af zijn: een zombie daarbuiten hoeft niets te bekijken. */
+  private readonly kistVak = new Phaser.Geom.Rectangle();
+
+  /** De munitiekisten die af zijn. Niet elk beeld opnieuw uitgerekend. */
+  get kisten(): readonly Bouwwerk[] {
+    if (this.kistVuil) {
+      this.kistVuil = false;
+      this.kistLijst.length = 0;
+      let ax = Infinity;
+      let ay = Infinity;
+      let bx = -Infinity;
+      let by = -Infinity;
+      for (const b of this.lijst) {
+        if (b.soort !== 'munitiekist' || !b.af) continue;
+        this.kistLijst.push(b);
+        ax = Math.min(ax, b.ax);
+        ay = Math.min(ay, b.ay);
+        bx = Math.max(bx, b.bx);
+        by = Math.max(by, b.by);
+      }
+      const marge = 40;
+      if (this.kistLijst.length > 0) this.kistVak.setTo(ax - marge, ay - marge, bx - ax + marge * 2, by - ay + marge * 2);
+      else this.kistVak.setEmpty();
+    }
+    return this.kistLijst;
+  }
+
+  /**
+   * Een zombie tegen een munitiekist: hij blijft ervoor staan (geduwd zoals bij een muur) en slaat erop. Geeft de kist,
+   * of null. Mensen lopen er gewoon overheen (de held en overlevenden roepen dit niet aan).
+   */
+  kistTegen(p: Punt, straal: number): Bouwwerk | null {
+    const lijst = this.kisten;
+    if (lijst.length === 0 || !this.kistVak.contains(p.x, p.y)) return null;
+    const r = instellingen.munitiekist.maat * 0.55;
+    for (const b of lijst) {
+      const dx = p.x - b.x;
+      const dy = p.y - b.y;
+      const minimaal = r + straal;
+      const d2 = dx * dx + dy * dy;
+      if (d2 >= minimaal * minimaal) continue;
+      const d = Math.sqrt(d2);
+      const nx = d > 0.001 ? dx / d : 1;
+      const ny = d > 0.001 ? dy / d : 0;
+      p.x = b.x + nx * minimaal;
+      p.y = b.y + ny * minimaal;
+      return b;
+    }
+    return null;
+  }
+
+  /** De dichtstbijzijnde munitiekist (af) met kogels erin, of null. Voor een bewaker 's nachts. */
+  kistMetKogels(p: Punt): Bouwwerk | null {
+    let beste: Bouwwerk | null = null;
+    let afstand = Infinity;
+    for (const b of this.kisten) {
+      if (b.inhoud <= 0) continue;
+      const d = (b.x - p.x) ** 2 + (b.y - p.y) ** 2;
+      if (d < afstand) {
+        afstand = d;
+        beste = b;
+      }
+    }
+    return beste;
+  }
+
+  /**
+   * De dichtstbijzijnde munitiekist (af) waar minstens `vanaf` kogels bij kunnen (en die `mag`), of null. Voor een bouwer
+   * die overdag kogels uit de wapenkamer brengt.
+   */
+  kistDieKogelsNodig(p: Punt, vanaf: number, mag?: (b: Bouwwerk) => boolean): Bouwwerk | null {
+    let beste: Bouwwerk | null = null;
+    let afstand = Infinity;
+    const max = instellingen.munitiekist.max;
+    for (const b of this.kisten) {
+      if (max - b.inhoud < vanaf || (mag && !mag(b))) continue;
+      const d = (b.x - p.x) ** 2 + (b.y - p.y) ** 2;
+      if (d < afstand) {
+        afstand = d;
+        beste = b;
+      }
+    }
+    return beste;
+  }
+
+  /** Kogels uit een munitiekist nemen. Geeft hoeveel er echt waren. */
+  neemUitKist(b: Bouwwerk, aantal: number): number {
+    if (b.soort !== 'munitiekist' || !b.af) return 0;
+    const eruit = Math.max(0, Math.min(aantal, b.inhoud));
+    if (eruit <= 0) return 0;
+    b.inhoud -= eruit;
+    this.toonVoortgang(b);
+    return eruit;
+  }
+
+  /** Kogels in een munitiekist leggen. Geeft hoeveel er pasten (wat niet past, houdt de gever). */
+  legInKist(b: Bouwwerk, aantal: number): number {
+    if (b.soort !== 'munitiekist' || !b.af) return 0;
+    const erin = Math.max(0, Math.min(aantal, instellingen.munitiekist.max - b.inhoud));
+    if (erin <= 0) return 0;
+    b.inhoud += erin;
+    this.toonVoortgang(b);
+    return erin;
+  }
+
+  /**
+   * Testmenu (sinds 0.51.0): `aantal` volle munitiekisten aan de binnenkant van de muren (verdeeld over de stukken die af
+   * zijn), meteen af. Zonder muren: geen. Geeft hoeveel er staan.
+   */
+  testMunitiekisten(aantal: number): number {
+    const stukken = this.lijst.filter((b) => b.soort === 'muur' && b.af && !b.poort);
+    if (stukken.length === 0) return 0;
+    const direct = this.directBouwen;
+    this.directBouwen = true;
+    const gezet: Bouwwerk[] = [];
+    const stap = stukken.length / aantal;
+    for (let i = 0; i < aantal; i++) {
+      // Vanaf een stuk verderop langs de muur; kan het daar niet (een gebouw, een boom), dan bij het volgende stuk.
+      for (let j = 0; j < stukken.length && gezet.length <= i; j++) {
+        const s = stukken[(Math.floor(i * stap) + j) % stukken.length];
+        // Een stukje naar binnen (naar het vuur), loodrecht op het stuk.
+        const lengte = Math.hypot(s.bx - s.ax, s.by - s.ay) || 1;
+        let nx = -(s.by - s.ay) / lengte;
+        let ny = (s.bx - s.ax) / lengte;
+        if ((this.vuur.x - s.x) * nx + (this.vuur.y - s.y) * ny < 0) {
+          nx = -nx;
+          ny = -ny;
+        }
+        for (const d of [44, 60, 80]) {
+          const x = s.x + nx * d;
+          const y = s.y + ny * d;
+          // (Niet vlak naast een andere kist.)
+          if (gezet.some((k) => Math.hypot(k.x - x, k.y - y) < 90)) continue;
+          const b = this.plaatsMunitiekist(x / this.vakje, y / this.vakje, Math.atan2(ny, nx));
+          if (!b) continue;
+          b.inhoud = instellingen.munitiekist.max;
+          this.toonVoortgang(b);
+          gezet.push(b);
+          break;
+        }
+      }
+    }
+    this.directBouwen = direct;
+    return gezet.length;
   }
 
   /**
@@ -3082,7 +3358,8 @@ export class Bouwwerken implements VerschijnVerbod {
     // Een brug heeft (nog) geen eigen icoon.
     // (Een weg, sinds 0.49.0, ook niet: die is een lijn.)
     // (Een gracht en een tunnel, sinds 0.50.0, ook niet.)
-    if (soort === 'fakkel' || soort === 'muur' || soort === 'brug' || soort === 'straat' || isGraaf(soort)) return { teken: null, pijl: null };
+    // (De munitiekist, sinds 0.51.0, ook niet: hij is klein, zoals een fakkel.)
+    if (soort === 'fakkel' || soort === 'munitiekist' || soort === 'muur' || soort === 'brug' || soort === 'straat' || isGraaf(soort)) return { teken: null, pijl: null };
     // (De keuken, sinds 0.44.0, heeft geen eigen icoon: die van de proviand. Sinds 0.49.0: de steengroeve het houweel,
     // je woning de hut.)
     const naam = soort === 'keuken' ? 'proviand' : soort === 'steengroeve' ? 'houweel' : soort === 'woning' ? 'hut' : soort;
@@ -3142,13 +3419,15 @@ export class Bouwwerken implements VerschijnVerbod {
   /** Het houten plaatje groeit mee met het hout dat er al ligt; is het af, dan verdwijnt de tekening. */
   private toonVoortgang(b: Bouwwerk): void {
     this.lichtVuil = true;
+    if (b.soort === 'munitiekist') this.kistVuil = true;
     // Een stenen muur (sinds 0.26.0) groeit met hout en steen samen.
     // (Een gracht groeit met het graven, een tunnel met graven en hout samen; sinds 0.50.0.)
     const graaf = b.graafNodig ? Math.min(1, (b.graaf ?? 0) / b.graafNodig) : 0;
     const deel = b.af ? 1 : b.graafNodig ? (b.soort === 'tunnel' ? (graaf + b.hout / Math.max(1, b.nodig)) / 2 : graaf) : (b.hout + (b.steen ?? 0)) / (b.nodig + (b.steenNodig ?? 0));
     const w = b.echt.width;
     // Een losse fakkel is klein: hij staat er pas als hij af is (geen groeiend plaatje).
-    if (b.soort === 'fakkel') b.echt.setVisible(b.af);
+    // (De munitiekist, sinds 0.51.0, ook.)
+    if (b.soort === 'fakkel' || b.soort === 'munitiekist') b.echt.setVisible(b.af);
     else b.echt.setVisible(deel > 0).setCrop(b.vanB ? w * (1 - deel) : 0, 0, w * deel, b.echt.height);
     // Een houten stuk dat van steen wordt (sinds 0.33.0): de tekening erover, en het stenen plaatje groeit mee.
     const o = b.ombouw;
@@ -3181,6 +3460,8 @@ export class Bouwwerken implements VerschijnVerbod {
     }
     // De wapenkamer (sinds 0.18.0): het getal kogels dat erin ligt.
     if (b.soort === 'wapenkamer' && b.bordje) b.bordje.setVisible(b.af).setText(teksten.bouwen.wapenkamerInhoud(b.inhoud));
+    // De munitiekist (sinds 0.51.0): hoeveel kogels erin liggen, van het maximum.
+    if (b.soort === 'munitiekist' && b.bordje) b.bordje.setVisible(b.af).setText(teksten.bouwen.opslagInhoud(b.inhoud, instellingen.munitiekist.max));
   }
 
   /**
@@ -3264,9 +3545,11 @@ export class Bouwwerken implements VerschijnVerbod {
   toonGebouwVoorbeeld(soort: GebouwSoort, gx: number, gy: number, kan: boolean, hoek = 0): void {
     let vb = this.gebouwVoorbeeld.get(soort);
     if (!vb) {
+      // (Een fakkel boven de bomen, sinds 0.51.0: hij kan in een boom komen, en dan moet je hem zien.)
+      const diepte = soort === 'fakkel' ? this.hoogDiepte + 0.3 : this.diepte + 2;
       vb = {
-        plan: uiterlijk.bouwStuk(this.scene, soort, 'plan').setDepth(this.diepte + 2),
-        fout: uiterlijk.bouwStuk(this.scene, soort, 'fout').setDepth(this.diepte + 2),
+        plan: uiterlijk.bouwStuk(this.scene, soort, 'plan').setDepth(diepte),
+        fout: uiterlijk.bouwStuk(this.scene, soort, 'fout').setDepth(diepte),
         ...this.maakVoorkant(soort, this.diepte + 2.1),
       };
       this.gebouwVoorbeeld.set(soort, vb);
@@ -3582,6 +3865,13 @@ export class Bouwwerken implements VerschijnVerbod {
       this.lappenTerug(b.lapVoorraad ?? 0);
       b.lapVoorraad = 0;
     }
+    // De kogels in een munitiekist (sinds 0.51.0) gaan terug naar de wapenkamer; zonder wapenkamer naar de held.
+    if (b.soort === 'munitiekist' && b.inhoud > 0) {
+      const over = b.inhoud - this.legInWapenkamers('kogels', b.inhoud, b, undefined, true);
+      if (over > 0) this.kogelsTerug(over);
+      b.inhoud = 0;
+      this.kistVuil = true;
+    }
     const terug = b.gratis ? inhoud : (b.af ? Math.floor(b.nodig * instellingen.bouwen.afbreekTerug) : b.hout) + inhoud;
     // (Sinds 0.31.0 ook de uitkijktoren: daar kan een wachter wonen.)
     if (isHuis(b.soort) || b.soort === 'uitkijktoren') this.gebouwWeg(b);
@@ -3602,6 +3892,7 @@ export class Bouwwerken implements VerschijnVerbod {
     const steenTerug = (b.gratis ? steenInhoud : (b.af ? Math.floor((b.steenNodig ?? 0) * instellingen.bouwen.afbreekTerug) : (b.steen ?? 0)) + steenInhoud) + (b.ombouw?.steen ?? 0);
     if (steenTerug > 0) this.legSteenBlokken(b.x, b.y, steenTerug);
     this.lichtVuil = true;
+    this.kistVuil = true;
     // Sinds 0.49.0 (deel I): een stuk weg weg (het rooster opnieuw), of je woning weg (het kamp wordt kleiner).
     if (b.soort === 'straat' && b.af) this.werkWegenBij();
     if (b.soort === 'woning' && b.af) this.kampNiveauVeranderd(this.kampNiveau, false);
@@ -3610,6 +3901,11 @@ export class Bouwwerken implements VerschijnVerbod {
   }
 
   private verwijderBeeld(b: Bouwwerk): void {
+    // Een fakkel uit een boom (sinds 0.51.0; kapot, weggehaald of game over): de boom is weer een gewone boom.
+    if (b.boom) {
+      b.boom.fakkel = false;
+      b.boom = undefined;
+    }
     this.scene.tweens.killTweensOf(b.echt);
     b.plan.destroy();
     b.echt.destroy();
@@ -3639,6 +3935,7 @@ export class Bouwwerken implements VerschijnVerbod {
     for (const b of this.lijst) this.verwijderBeeld(b);
     this.lijst.length = 0;
     this.lichtVuil = true;
+    this.kistVuil = true;
     // (Sinds 0.49.0, deel I: geen wegen meer, en het kamp is weer niveau 1. Sinds 0.50.0 geen grachten en tunnels.)
     this.werkWegenBij();
     this.werkGravenBij();
@@ -3871,6 +4168,13 @@ export class Bouwwerken implements VerschijnVerbod {
     if (b.stenen) b.steen = o ? Math.min(b.steenNodig ?? 0, o.steen) : 0;
     b.gratis = false;
     b.leven = b.max;
+    // Een munitiekist kapot (sinds 0.51.0): de kogels erin zijn weg; er blijft een lege tekening (geen muur of trap).
+    if (b.soort === 'munitiekist') {
+      b.inhoud = 0;
+      this.toonVoortgang(b);
+      geluid.speel('houtLeggen', b);
+      return true;
+    }
     this.toonVoortgang(b);
     this.werkMuurVakBij();
     // Een brug kapot: weer water (werkMuurVakBij werkt de bruggen bij); geen muur, geen trap.
@@ -3947,28 +4251,41 @@ export class Bouwwerken implements VerschijnVerbod {
   /** Moet de lijst met fakkellicht opnieuw? (Alleen als er iets af, kapot, geplaatst of weggehaald is.) */
   private lichtVuil = true;
   private readonly fakkelLichten: FakkelLicht[] = [];
+  /** Hoeveel fakkels in bomen er branden (sinds 0.51.0; bijgehouden met de lijst hieronder). */
+  private boomLichten = 0;
+
+  /** Hoeveel fakkels in bomen er branden (sinds 0.51.0). Zonder zulke fakkels hoeven zombies niets te tellen. */
+  get boomFakkels(): number {
+    if (this.lichtVuil) void this.lichten;
+    return this.boomLichten;
+  }
 
   /** Al het fakkellicht: losse fakkels en fakkels op muren die af zijn. Niet elk beeld opnieuw uitgerekend. */
   get lichten(): readonly FakkelLicht[] {
     if (this.lichtVuil) {
       this.lichtVuil = false;
       this.fakkelLichten.length = 0;
+      this.boomLichten = 0;
       for (const b of this.lijst) {
         if (!b.af) continue;
-        if (b.soort === 'fakkel') this.fakkelLichten.push({ x: b.x, y: b.y, los: b, stuk: null });
-        else if (b.fakkel && !b.poort) this.fakkelLichten.push({ x: b.x, y: b.y, los: null, stuk: b });
+        if (b.boom) this.boomLichten++;
+        if (b.soort === 'fakkel') this.fakkelLichten.push({ x: b.x, y: b.y, los: b, stuk: null, boom: b.boom ?? null });
+        else if (b.fakkel && !b.poort) this.fakkelLichten.push({ x: b.x, y: b.y, los: null, stuk: b, boom: null });
       }
     }
     return this.fakkelLichten;
   }
 
-  /** Het dichtstbijzijnde fakkellicht binnen `bereik` van (x, y), of null. */
-  lichtBij(x: number, y: number, bereik: number): FakkelLicht | null {
+  /**
+   * Het dichtstbijzijnde fakkellicht binnen `bereik` van (x, y), of null. `mag` (sinds 0.51.0): alleen licht dat mag
+   * (een fakkel in een boom waar al genoeg zombies onder staan, telt niet).
+   */
+  lichtBij(x: number, y: number, bereik: number, mag?: (l: FakkelLicht) => boolean): FakkelLicht | null {
     let beste: FakkelLicht | null = null;
     let afstand = bereik * bereik;
     for (const l of this.lichten) {
       const d = (l.x - x) ** 2 + (l.y - y) ** 2;
-      if (d < afstand) {
+      if (d < afstand && (!mag || mag(l))) {
         afstand = d;
         beste = l;
       }

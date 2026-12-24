@@ -319,6 +319,11 @@ export const teksten = {
     alleenTijd: 'Alleen tijd',
     grachtHier: 'Een bouwer met een schep graaft hem uit\nRaakt hij water, dan wordt het een kanaal',
     tunnelHier: 'Trek een rechte lijn door een smalle berg\nEen bouwer met een schep graaft hem uit',
+    // Sinds 0.51.0 (extra deel C): de munitiekist en de fakkel in een boom.
+    munitiekist: 'Munitiekist',
+    munitiekistHier: 'Zet hem bij een muur of toren',
+    munitiekistInhoud: (kogels: number, max: number) => `Munitiekist: ${kogels} van ${max} kogels`,
+    fakkelHier: 'Zet hem op de grond of in een boom',
   },
   /** Taken (sinds 0.21.0): het aanstel-bord van een taakgebouw. Kort, zonder uitleg. */
   /** Het wapenkamerbord (sinds 0.23.0). */
@@ -510,6 +515,10 @@ export const teksten = {
     bouwTunnel: 'Bouw tunnel',
     geenWater: 'Geen water in de buurt',
     geenTunnel: 'Geen plek voor een tunnel',
+    // Sinds 0.51.0 (extra deel C).
+    munitiekisten: 'Munitiekisten',
+    boomFakkels: 'Fakkels in bomen',
+    geenBomen: 'Geen bomen in de buurt',
     haalbaarheid: 'Haalbaarheidstest',
     etenErbij: (aantal: number) => `+${aantal} eten`,
     lappenErbij: (aantal: number) => `+${aantal} lappen`,

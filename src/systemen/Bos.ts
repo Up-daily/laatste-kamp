@@ -39,6 +39,8 @@ export interface Boom {
   slagen: number;
   /** Omgehakt: zo lang wacht deze plek al op een nieuwe boom (seconden). */
   wachten: number;
+  /** Er hangt een fakkel in (sinds 0.51.0, extra deel C): dan wordt hij niet omgehakt. */
+  fakkel?: boolean;
 }
 
 interface Punt {
@@ -310,7 +312,8 @@ export class Bos {
    * Geeft true als hij hierdoor omvalt; dan valt hij weg van de held en is de plek leeg.
    */
   hak(boom: Boom, hoek: number): boolean {
-    if (boom.staat !== 'staat') return false;
+    // (Een boom met een fakkel erin, sinds 0.51.0, hak je niet om.)
+    if (boom.staat !== 'staat' || boom.fakkel) return false;
     boom.slagen++;
     // Uit beeld (een houthakker ver weg) heeft de boom geen plaatje: dan alleen de regels, zonder schudden of vallen.
     const beeld = boom.beeld;

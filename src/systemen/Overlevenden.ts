@@ -207,6 +207,13 @@ export interface Overlevende {
   hamer: Zeldzaamheid | null;
   /** De schep van een bouwer (sinds 0.50.0, extra deel B): daarmee graaft hij grachten en tunnels (null: geen). */
   schep: Zeldzaamheid | null;
+  /** Kogels die een bouwer uit de wapenkamer naar een munitiekist brengt (sinds 0.51.0, extra deel C). */
+  kistKogels: number;
+  /**
+   * De munitiekist waar hij heen gaat (sinds 0.51.0): een bouwer die hem overdag aanvult, of een bewaker die er 's nachts
+   * kogels haalt. Anders null.
+   */
+  kogelKist: Bouwwerk | null;
   kleding: Record<Kleding, Zeldzaamheid | null>;
   /** Een wachter die 's nachts boven in zijn uitkijktoren staat (sinds 0.31.0): veilig, zombies lopen eronder door. */
   inToren: boolean;
@@ -344,6 +351,12 @@ export class Overlevenden {
   gespot: (ogen: readonly Punt[], uit: Gespot) => Gespot = (_ogen, uit) => uit;
   kiesSpecialiteit: (o: Overlevende) => Specialiteit = () => 'leiding';
   wapenkamerMetKogels: (bij?: Punt) => Bouwwerk | null = () => null;
+  /** De dichtstbijzijnde munitiekist met kogels (sinds 0.51.0), of null. */
+  kistMetKogels: (bij: Punt) => Bouwwerk | null = () => null;
+  /** Kogels uit een munitiekist nemen (sinds 0.51.0). Geeft hoeveel er echt waren. */
+  neemUitKist: (kist: Bouwwerk, aantal: number) => number = () => 0;
+  /** Kogels die een bouwer nog voor een munitiekist droeg: terug naar de wapenkamer (sinds 0.51.0; wissel van taak, dood). */
+  kistKogelsTerug: (aantal: number, bij: Punt) => void = () => {};
   /** De instructies voor alle bewakers (op het bord van de commandeur; bewaard). */
   bevelen: Bevelen = standaardBevelen();
   private bevelKlok = 0;
@@ -504,7 +517,7 @@ export class Overlevenden {
       x, y, stand: 'wacht', tent, plek, honger: volleBalk(), wilEten: false, naar: 'tent', denk: Math.random() * 0.5, doel: { x, y }, beeld, hongerTeken,
       leven, max: leven, levenBalk, kogels: kogelsDragen, schietKlok: 0, taak: 'thuis', post: null, route: [], opMuur: false, doelZombie: null,
       buiten: 'zit', wachtDagen: 0, handmatig: false, toren: null, omMuur: null, muurKlok: 0, muurDoel: { x: 0, y: 0 }, geenWeg: false,
-      naam: teksten.namen[this.naamTeller++ % teksten.namen.length], werkGebouw: null, gepland: undefined, verkent: null, geplandKant: undefined, bevel: false, geplandBevel: undefined, specialiteit: null, kanBevelen: commandeur, gloed: null, rustVanaf: 0, slaapt: false, bijl: false, pistool: false, radio: false, bijlZeld: 'gewoon', wapen: null, hamer: null, schep: null, kleding: { rugtas: null, schoenen: null, pantser: null }, inToren: false, alarm: false, gewekt: false, moe: false,
+      naam: teksten.namen[this.naamTeller++ % teksten.namen.length], werkGebouw: null, gepland: undefined, verkent: null, geplandKant: undefined, bevel: false, geplandBevel: undefined, specialiteit: null, kanBevelen: commandeur, gloed: null, rustVanaf: 0, slaapt: false, bijl: false, pistool: false, radio: false, bijlZeld: 'gewoon', wapen: null, hamer: null, schep: null, kistKogels: 0, kogelKist: null, kleding: { rugtas: null, schoenen: null, pantser: null }, inToren: false, alarm: false, gewekt: false, moe: false,
       werk: null, voor: null, herstel: null, bouwModus: 'beide', lootModus: 'zombies', stammen: 0, steen: 0, lappen: 0, buit: null, drager: null, dragerStammen: 0, dragerBijl: null, dragerBundel: null, vastKlok: 0, vastBest: Infinity, vastDoel: { x: 0, y: 0 }, overslaan: new Set(),
       voortgang: nieuweVoortgang(x, y), vlucht: null, zit: null, inKeuken: false,
     };
@@ -1237,7 +1250,8 @@ export class Overlevenden {
     if (o.kogels <= 0) return true;
     const grens = this.kogelGrens(o);
     if (grens <= 0 || o.kogels >= grens) return false;
-    return this.spelTijd - o.rustVanaf >= instellingen.commandeur.rustSeconden && !!this.wapenkamerMetKogels(o);
+    // (Sinds 0.51.0 ook een munitiekist met kogels.)
+    return this.spelTijd - o.rustVanaf >= instellingen.commandeur.rustSeconden && (!!this.wapenkamerMetKogels(o) || !!this.kistMetKogels(o));
   }
 
   /**
@@ -1407,6 +1421,12 @@ export class Overlevenden {
     if (o.schep && baan !== 'bouwer') {
       this.geefTerug({ naam: 'schep', zeld: o.schep }, o);
       o.schep = null;
+    }
+    // Sinds 0.51.0: kogels die hij naar een munitiekist bracht, terug naar de wapenkamer.
+    if (o.kistKogels > 0 && baan !== 'bouwer') {
+      this.kistKogelsTerug(o.kistKogels, o);
+      o.kistKogels = 0;
+      o.kogelKist = null;
     }
     if (baan !== 'wachter') this.uitToren(o);
     // (Een commandeur houdt zijn radio: zonder radio werkt hij niet; sinds 0.47.0.)
@@ -1580,6 +1600,36 @@ export class Overlevenden {
     const terug = this.padVan(groep, this.dichtsteIndex(groep, o), groep.indexOf(post.trap.stuk)).map((p) => ({ ...p, boven: true }));
     const top = this.muurloop.trapTop(post.trap);
     return [...terug, { ...top, boven: true }, { ...this.muurloop.trapVoet(post.trap), boven: false }, { ...eind, boven: false }];
+  }
+
+  /**
+   * Kogels halen (een bewaker 's nachts): bij de dichtstbijzijnde munitiekist met kogels (sinds 0.51.0, extra deel C) als
+   * die dichterbij is dan een wapenkamer met kogels, anders bij de wapenkamer. Staat hij op de muur vlak bij zo'n kist,
+   * dan pakt hij ze meteen (hij hoeft niet naar beneden). Zonder kist en wapenkamer blijft hij waar hij is.
+   */
+  private gaKogelsHalen(o: Overlevende): void {
+    const kist = this.kistMetKogels(o);
+    if (kist && o.opMuur && Math.hypot(kist.x - o.x, kist.y - o.y) <= instellingen.munitiekist.reik) {
+      o.kogels += this.neemUitKist(kist, instellingen.overlevenden.kogelsDragen - o.kogels);
+      o.kogelKist = null;
+      return;
+    }
+    const wk = this.wapenkamerMetKogels(o);
+    const wkPlek = wk ? this.voorWapenkamer(wk, o) : null;
+    let plek: Punt | null = null;
+    o.kogelKist = null;
+    // (Je loopt over een munitiekist heen: hij gaat erop staan.)
+    if (kist && (!wkPlek || Math.hypot(kist.x - o.x, kist.y - o.y) <= Math.hypot(wkPlek.x - o.x, wkPlek.y - o.y))) {
+      plek = { x: kist.x, y: kist.y };
+      o.kogelKist = kist;
+    }
+    // (Ook een lege wapenkamer: daar wacht hij, zoals vroeger.)
+    plek ??= wkPlek ?? this.wapenkamerPlek(o);
+    if (!plek) return;
+    o.taak = 'kogels';
+    o.doelZombie = null;
+    o.route = this.routeNaarBeneden(o, plek);
+    o.stand = 'loopt';
   }
 
   /** Een plek bij de wapenkamer (om kogels te halen), per overlevende een andere kant; null zonder wapenkamer. */
@@ -1998,7 +2048,7 @@ export class Overlevenden {
         bijl: o.bijl, pistool: o.pistool, stammen: o.stammen, lappen: o.lappen, steen: o.steen, radio: o.radio || undefined,
         // Sinds 0.41.0: de kleur van zijn gereedschap en wapen, zijn hamer en zijn kleding.
         uit: { bijl: o.bijlZeld, wapen: o.wapen ? { naam: o.wapen.naam, zeld: o.wapen.zeld } : undefined, hamer: o.hamer ?? undefined, schep: o.schep ?? undefined, rugtas: o.kleding.rugtas ?? undefined, schoenen: o.kleding.schoenen ?? undefined, pantser: o.kleding.pantser ?? undefined },
-        gewekt: o.gewekt || undefined, moe: o.moe || undefined,
+        gewekt: o.gewekt || undefined, moe: o.moe || undefined, kistKogels: o.kistKogels > 0 ? o.kistKogels : undefined,
         // Sinds 0.43.0: zijn keuzes als bouwer en als looter.
         bouwModus: o.bouwModus, lootModus: o.lootModus,
         // Verkenner (sinds 0.35.0): zijn kant, een geplande wissel, en of hij buiten de kaart is.
@@ -2073,6 +2123,8 @@ export class Overlevenden {
         } else if (o.pistool) o.wapen = { naam: 'pistool', zeld: 'gewoon' };
         o.gewekt = s.gewekt === true;
         o.moe = s.moe === true;
+        // Sinds 0.51.0 (ontbreekt in oudere spellen: niets).
+        o.kistKogels = typeof s.kistKogels === 'number' && s.kistKogels > 0 ? Math.floor(s.kistKogels) : 0;
         // Sinds 0.43.0 (ontbreekt in oudere spellen: bouwer beide, looter zombies, zoals het altijd ging).
         o.bouwModus = leesModus(s.bouwModus, BOUW_MODI, 'beide');
         o.lootModus = leesModus(s.lootModus, LOOT_MODI, 'zombies');
@@ -2117,6 +2169,10 @@ export class Overlevenden {
     // Sinds 0.41.0: zijn hamer en kleding ook (niet bij game over).
     if (spullenTerug && o.hamer) this.geefTerug({ naam: 'hamer', zeld: o.hamer }, o);
     if (spullenTerug && o.schep) this.geefTerug({ naam: 'schep', zeld: o.schep }, o);
+    // (Sinds 0.51.0: kogels die hij naar een munitiekist bracht.)
+    if (spullenTerug && o.kistKogels > 0) this.kistKogelsTerug(o.kistKogels, o);
+    o.kistKogels = 0;
+    o.kogelKist = null;
     for (const k of KLEDING) {
       const z = o.kleding[k];
       if (spullenTerug && z) this.geefTerug({ naam: k, zeld: z }, o);
@@ -2436,7 +2492,16 @@ export class Overlevenden {
    */
   private vulAan(o: Overlevende): void {
     const nodig = instellingen.overlevenden.kogelsDragen - o.kogels;
-    if (nodig > 0) o.kogels += this.neemKogels(nodig, o);
+    // Bij een munitiekist (sinds 0.51.0): daaruit. Was een ander hem voor (leeg), dan opnieuw kiezen waar hij heen gaat.
+    const kist = o.kogelKist;
+    o.kogelKist = null;
+    if (kist) {
+      if (nodig > 0) o.kogels += this.neemUitKist(kist, nodig);
+      if (o.kogels <= 0 && (this.kistMetKogels(o) || this.wapenkamer())) {
+        this.gaKogelsHalen(o);
+        return;
+      }
+    } else if (nodig > 0) o.kogels += this.neemKogels(nodig, o);
     if (o.kogels <= 0 && this.wapenkamer()) return;
     // Terug naar zijn post op de muur; zonder post (sinds 0.32.0) terug naar het vuur (eerder ging hij dan slapen).
     if (o.post) {
@@ -2489,15 +2554,9 @@ export class Overlevenden {
       // 's Nachts: kogels op (of, met een commandeur, onder zijn grens terwijl het even rustig is)? Dan naar de
       // wapenkamer (eerst de muur af); zonder wapenkamer kan hij niet aanvullen en blijft hij op zijn plek. Anders een
       // doel kiezen (de gedeelde manier).
-      const plek = o.taak !== 'kogels' && this.moetKogels(o) ? this.wapenkamerPlek(o) : null;
-      if (plek) {
-        o.taak = 'kogels';
-        o.doelZombie = null;
-        o.route = this.routeNaarBeneden(o, plek);
-        o.stand = 'loopt';
-      } else if (o.taak === 'kogels' && o.stand === 'thuis') {
-        this.vulAan(o);
-      }
+      // (Sinds 0.51.0 bij de dichtstbijzijnde munitiekist met kogels als die dichterbij is, zie gaKogelsHalen.)
+      if (o.taak !== 'kogels' && this.moetKogels(o)) this.gaKogelsHalen(o);
+      else if (o.taak === 'kogels' && o.stand === 'thuis') this.vulAan(o);
       if (o.kogels > 0) o.doelZombie = this.zoekZombie(o.x, o.y, overlevendeWapen(o.wapen).bereik, o.opMuur, this.doelKeuze(o));
       // Rust bijhouden (sinds 0.36.0): een zombie op schootsafstand, of (alleen nodig onder zijn kogelgrens) in de buurt.
       if (o.doelZombie) o.rustVanaf = this.spelTijd;
