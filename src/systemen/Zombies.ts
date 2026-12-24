@@ -17,6 +17,8 @@ import { landschap } from './landschap';
 import type { Stroming } from './stroming';
 import { gewogen, hoekVan, kantVan, KANTEN, losAantal, type Groep, type Kant, type NachtPlan } from './nachtplan';
 import { doelScore, type DoelKeuze } from './commandeur';
+import { valReactie } from './vallen';
+import { duwWegVan, omwegVan } from './vastVlak';
 
 interface Punt {
   x: number;
@@ -83,6 +85,11 @@ export class Zombies {
   raakMens: (wie: Prooi, schade: number, van: Punt) => void = () => {};
   /** De tenten: zombies lopen er omheen (sinds 0.11.0) en vallen ze (nog) niet aan. */
   tenten: Tenten | null = null;
+  /**
+   * Een zombie viel in een val en is dood (sinds 0.53.0, deel J): SpelScene telt hem (ervaring, verslagen), zonder lichaam.
+   * Daarna zakt hij de kuil in.
+   */
+  valDood: ((z: Zombie) => void) | null = null;
   /** Waar geen zombie mag verschijnen: de bouwgrens van het kamp, en later gebouwen en muren. */
   readonly verboden: VerschijnVerbod[] = [];
 
@@ -356,6 +363,9 @@ export class Zombies {
     }
 
     const bos = this.bos;
+    // Vallen (sinds 0.53.0, deel J): alleen als er een af is, wordt er gekeken (anders kost het niets).
+    const vallen = this.muren && this.muren.vallenVast.length > 0 ? this.muren.vallenVast : null;
+    const { vol: valVol, maat: valMaat, kolosKlimSeconden: kolosKlim } = instellingen.val;
     // Fakkels in bomen (sinds 0.51.0, verborgen): hooguit onderBoom kleine domme zombies gaan onder zo'n fakkel staan; de
     // rest loopt door. Alleen als er zulke fakkels zijn wordt er geteld (anders kost het niets).
     const { onderBoom, onderAfstand } = instellingen.fakkel;
@@ -413,6 +423,14 @@ export class Zombies {
         z.hoek = Math.atan2(richting.y, richting.x);
         z.slaat = false;
         continue;
+      }
+      // Een kolos in een val (sinds 0.53.0, deel J): tot hij eruit geklommen is, staat hij stil (en slaat niet).
+      if (z.inVal) {
+        z.klimKlok -= zdt;
+        z.slaat = false;
+        if (z.klimKlok > 0) continue;
+        z.uitVal = z.inVal;
+        z.inVal = null;
       }
       let naarHeld = held.levend && (held.x - z.x) ** 2 + (held.y - z.y) ** 2 < jaagAfstand * jaagAfstand;
       // Een paar keer per seconde (niet elk beeld): ziet hij de held, of staat er een muur tussen? En is er een
@@ -489,7 +507,9 @@ export class Zombies {
           if (z.routeGoed) naar = z.route;
         }
         // Staat er een tent in de weg, dan eerst naar een hoek ervan (om de tent heen).
-        const via = this.tenten ? this.tenten.omweg(z, naar, z.straal) : naar;
+        const langsTent = this.tenten ? this.tenten.omweg(z, naar, z.straal, false) : naar;
+        // Een sluiper (sinds 0.53.0, deel J) loopt om een val heen; een domme zombie loopt er gewoon in.
+        const via = z.sluip && vallen ? (omwegVan(vallen, z, langsTent, z.straal) ?? langsTent) : langsTent;
         if (via !== doel || omweg) {
           const vx = via.x - z.x;
           const vy = via.y - z.y;
@@ -576,9 +596,36 @@ export class Zombies {
       const rand = straal + 2;
       const vuurRing = vuurBots + straal;
       bos?.duwWeg(z);
-      this.tenten?.duwWeg(z, straal);
+      this.tenten?.duwWeg(z, straal, false);
       // Niet door rivier of berg (sinds 0.26.0).
       landschap.duwUit(z, straal);
+      // Een val (sinds 0.53.0, deel J): een domme zombie valt erin en is dood, een kolos valt erin en klimt eruit (stap 1),
+      // een sluiper loopt eromheen, de baas loopt eroverheen. Een volle val: iedereen loopt eroverheen.
+      if (vallen && this.muren && !z.vluchtend) {
+        if (z.inVal) {
+          z.x = z.inVal.x;
+          z.y = z.inVal.y;
+        } else if (z.sluip) {
+          duwWegVan(vallen, z, straal);
+        } else if (z.soort !== 'baas') {
+          if (z.uitVal && (z.uitVal.x - z.x) ** 2 + (z.uitVal.y - z.y) ** 2 > valMaat * valMaat) z.uitVal = null;
+          const val = this.muren.valOnder(z.x, z.y, z.uitVal);
+          const reactie = val ? valReactie(z.soort, z.sluip, val, valVol) : 'over';
+          if (val && reactie === 'dood') {
+            this.muren.valtErin(val);
+            this.valDood?.(z);
+            z.valIn(val.x, val.y);
+            continue;
+          }
+          if (val && reactie === 'klimt') {
+            z.inVal = val;
+            z.klimKlok = kolosKlim;
+            z.x = val.x;
+            z.y = val.y;
+            z.slaat = false;
+          }
+        }
+      }
       // Over een brug lopen slaat hem langzaam kapot (sinds 0.26.0): één klap per seconde, niet elk beeld.
       if (schadeAan && this.muren && landschap.aantalBruggen > 0 && landschap.opBrug(z.x, z.y)) {
         z.brugKlok += zdt;

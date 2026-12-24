@@ -507,6 +507,149 @@ function grachtTextuur(scene: Phaser.Scene, stijl: PoortStijl | 'water'): string
 }
 
 /**
+ * De val (sinds 0.53.0, deel J), van boven gezien: een vierkante kuil met een rand van losse aarde, donker in het midden,
+ * met negen aangepunte houten spiesen. `inhoud` zombies liggen erin (0 tot vol): bij een volle val zie je de spiesen bijna
+ * niet meer. Als tekening: een stippelvierkant met drie spiesjes.
+ */
+function valTextuur(scene: Phaser.Scene, stijl: PoortStijl | number): string {
+  const sleutel = `${BOUW}-val-${stijl}`;
+  if (scene.textures.exists(sleutel)) return sleutel;
+  const marge = 3;
+  const maat = instellingen.val.maat;
+  const doek = scene.textures.createCanvas(sleutel, (maat + marge * 2) * FIJN, (maat + marge * 2) * FIJN);
+  if (!doek) return sleutel;
+  const ctx = doek.getContext();
+  ctx.scale(FIJN, FIJN);
+  ctx.translate(marge, marge);
+  const spies = (x: number, y: number, s: number, kleur: string, punt: string) => {
+    // Van boven, een beetje schuin (naar rechtsboven gericht): een smalle driehoek met een lichte punt.
+    ctx.fillStyle = kleur;
+    ctx.beginPath();
+    ctx.moveTo(x - s * 0.5, y + s * 0.5);
+    ctx.lineTo(x + s * 0.55, y - s * 0.55);
+    ctx.lineTo(x + s * 0.5, y + s * 0.15);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = punt;
+    ctx.beginPath();
+    ctx.moveTo(x + s * 0.2, y - s * 0.1);
+    ctx.lineTo(x + s * 0.55, y - s * 0.55);
+    ctx.lineTo(x + s * 0.35, y);
+    ctx.closePath();
+    ctx.fill();
+  };
+  if (stijl === 'plan' || stijl === 'fout') {
+    const kleur = stijl === 'plan' ? palet.blauwdruk : palet.roest;
+    ctx.fillStyle = doorzichtig(kleur, 0.4);
+    ctx.fillRect(1, 1, maat - 2, maat - 2);
+    ctx.strokeStyle = doorzichtig(kleur, 1);
+    ctx.lineWidth = 2;
+    ctx.setLineDash([3, 2]);
+    ctx.strokeRect(1, 1, maat - 2, maat - 2);
+    ctx.setLineDash([]);
+    for (const dx of [-7, 0, 7]) spies(maat / 2 + dx, maat / 2, 6, doorzichtig(kleur, 1), doorzichtig(palet.oudPapier, 0.9));
+    doek.refresh();
+    return sleutel;
+  }
+  const inhoud = Math.max(0, Math.min(instellingen.val.vol, typeof stijl === 'number' ? Math.floor(stijl) : 0));
+  const k = maakKleuren();
+  let zaad = 41;
+  const toeval = () => ((zaad = (zaad * 16807) % 2147483647) / 2147483647);
+  const rand = 6;
+  const binnen = maat - rand * 2;
+  // De kuil: donker in het midden, iets lichter aan de randen.
+  const bodem = ctx.createRadialGradient(maat / 2, maat / 2, 1, maat / 2, maat / 2, binnen * 0.75);
+  bodem.addColorStop(0, doorzichtig(palet.nachtzwart, 0.95));
+  bodem.addColorStop(1, landKleur(k.aardeDonker));
+  ctx.fillStyle = bodem;
+  ctx.fillRect(rand - 1, rand - 1, binnen + 2, binnen + 2);
+  // Negen spiesen (drie rijen van drie), met een schaduw op de bodem.
+  const stap = binnen / 3;
+  for (let rij = 0; rij < 3; rij++) {
+    for (let i = 0; i < 3; i++) {
+      const x = rand + stap * (i + 0.5) + (toeval() - 0.5) * 1.2;
+      const y = rand + stap * (rij + 0.5) + (toeval() - 0.5) * 1.2;
+      ctx.fillStyle = doorzichtig(palet.nachtzwart, 0.5);
+      ctx.beginPath();
+      ctx.ellipse(x + 1, y + 1.2, 2.2, 1.3, -0.6, 0, Math.PI * 2);
+      ctx.fill();
+      spies(x, y, 5.2, meng(palet.hout, palet.aarde, 0.25), meng(palet.oudPapier, palet.hout, 0.35));
+    }
+  }
+  // De zombies die erin liggen: een lijf met een hoofd, elk in een andere richting, en wat donker bloed.
+  const plekken: readonly [number, number, number][] = [
+    [0.36, 0.38, 0.5],
+    [0.64, 0.62, 2.4],
+    [0.62, 0.34, -0.9],
+    [0.36, 0.66, 1.3],
+    [0.5, 0.5, 3.6],
+  ];
+  for (let n = 0; n < inhoud; n++) {
+    const [px, py, hoek] = plekken[n % plekken.length];
+    const x = rand + binnen * px;
+    const y = rand + binnen * py;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(hoek);
+    ctx.fillStyle = doorzichtig(palet.nachtzwart, 0.45);
+    ctx.beginPath();
+    ctx.ellipse(0.8, 1, 3.4, 6, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = doorzichtig(palet.roest, 0.55);
+    ctx.beginPath();
+    ctx.ellipse(1.5, 2.5, 3.2, 2.4, 0.4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = meng(palet.zombiegroen, palet.mosgrauw, 0.35 + (n % 2) * 0.2);
+    ctx.beginPath();
+    ctx.ellipse(0, 0.5, 3, 5.2, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = meng(palet.zombiegroen, palet.bot, 0.25);
+    ctx.beginPath();
+    ctx.arc(0, -5.6, 2.3, 0, Math.PI * 2);
+    ctx.fill();
+    // Armen opzij.
+    ctx.strokeStyle = meng(palet.zombiegroen, palet.mosgrauw, 0.5);
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(-2.4, -1.5);
+    ctx.lineTo(-4.8, 1.8);
+    ctx.moveTo(2.4, -1.5);
+    ctx.lineTo(4.6, -3.4);
+    ctx.stroke();
+    ctx.restore();
+  }
+  // De rand: hopen losse aarde rondom (de schaduw valt naar binnen), met hier en daar een plukje gras.
+  const tinten = [landKleur(k.aardeLicht), landKleur(k.pad), landKleur(k.natZand), meng(palet.aarde, palet.mosgrauw, 0.3)];
+  ctx.fillStyle = doorzichtig(palet.nachtzwart, 0.3);
+  ctx.fillRect(rand - 1, rand - 1, binnen + 2, 1.6);
+  ctx.fillRect(rand - 1, rand - 1, 1.6, binnen + 2);
+  const kluit = (x: number, y: number) => {
+    const r = 1.8 + toeval() * 1.6;
+    ctx.fillStyle = doorzichtig(palet.nachtzwart, 0.25);
+    ctx.beginPath();
+    ctx.arc(x + 0.6, y + 0.8, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = tinten[Math.floor(toeval() * tinten.length)];
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+  };
+  for (let d = 2; d <= maat - 2; d += 3) {
+    kluit(d, rand / 2 + (toeval() - 0.5) * 2);
+    kluit(d, maat - rand / 2 + (toeval() - 0.5) * 2);
+    kluit(rand / 2 + (toeval() - 0.5) * 2, d);
+    kluit(maat - rand / 2 + (toeval() - 0.5) * 2, d);
+  }
+  for (let i = 0; i < 5; i++) {
+    ctx.fillStyle = landKleur(k.grasLicht, 0.7);
+    const opRand = toeval() < 0.5;
+    ctx.fillRect(opRand ? toeval() * maat : toeval() * rand, opRand ? toeval() * rand : toeval() * maat, 1.6, 1.6);
+  }
+  doek.refresh();
+  return sleutel;
+}
+
+/**
  * Een stuk tunnel (sinds 0.50.0, extra deel B): een gang door de berg, van boven gezien. Aangestampte aarde, donker
  * langs de wanden, en midden in het stuk een stut van hout (twee palen tegen de wanden en een balk eroverheen). Het
  * plaatje is één vakje lang plus TUNNEL_OVERLAP: de stukken lopen in elkaar over.
@@ -607,10 +750,12 @@ function tunnelMondTextuur(scene: Phaser.Scene): string {
   return sleutel;
 }
 
-function bouwTextuur(scene: Phaser.Scene, soort: 'muur' | 'opslag' | 'tent' | 'hut' | 'proviand' | 'keuken' | HuisSoort | 'poort' | 'fakkel' | 'brug' | 'muurtoren' | 'uitkijktoren' | 'straat' | 'gracht' | 'tunnel' | 'munitiekist', stijl: PoortStijl): string {
+function bouwTextuur(scene: Phaser.Scene, soort: 'muur' | 'opslag' | 'tent' | 'hut' | 'proviand' | 'keuken' | HuisSoort | 'poort' | 'fakkel' | 'brug' | 'muurtoren' | 'uitkijktoren' | 'straat' | 'gracht' | 'tunnel' | 'munitiekist' | 'val', stijl: PoortStijl): string {
   if (soort === 'brug') return brugTextuur(scene, stijl);
   // Sinds 0.51.0 (extra deel C): de munitiekist.
   if (soort === 'munitiekist') return munitiekistTextuur(scene, stijl);
+  // Sinds 0.53.0 (deel J): de val (leeg, met spiesen).
+  if (soort === 'val') return valTextuur(scene, stijl === 'hout' ? 0 : stijl);
   if (soort === 'straat') return straatTextuur(scene, stijl);
   // Sinds 0.50.0 (extra deel B): gracht en tunnel.
   if (soort === 'gracht') return grachtTextuur(scene, stijl);
@@ -1685,6 +1830,10 @@ export const vormen: Uiterlijk = {
 
   rots(scene, variant) {
     return scene.add.image(0, 0, rotsTextuur(scene, variant % 4)).setScale(1 / FIJN);
+  },
+
+  valTextuur(scene, inhoud) {
+    return valTextuur(scene, inhoud);
   },
 
   grachtTextuur(scene) {

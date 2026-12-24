@@ -39,6 +39,8 @@ export class Tenten {
   ook: () => readonly VastDeel[] = () => [];
   /** Nog meer vaste gebouwen (sinds 0.18.1 de wapenkamer). */
   ookMeer: () => readonly VastDeel[] = () => [];
+  /** Wat alleen mensen tegenhoudt (sinds 0.53.0, deel J: de vallen; zombies vallen erin). */
+  alleenMensen: () => readonly VastDeel[] = () => [];
 
   constructor(
     private readonly scene: Phaser.Scene,
@@ -66,27 +68,40 @@ export class Tenten {
    * schuift niets.
    */
   raakt(p: { x: number; y: number }, straal: number): boolean {
-    for (const delen of [this.lijst, this.ook(), this.ookMeer()]) {
+    for (const delen of [this.lijst, this.ook(), this.ookMeer(), this.alleenMensen()]) {
       for (const t of delen) if (duwUitDeel(t, { x: p.x, y: p.y }, straal)) return true;
     }
     return false;
   }
 
-  /** Niemand loopt door een tent (of een ander vast gebouw): staat p erin, dan schuift hij naar de rand. */
-  duwWeg(p: { x: number; y: number }, straal: number): void {
+  /**
+   * Niemand loopt door een tent (of een ander vast gebouw): staat p erin, dan schuift hij naar de rand. Een mens (`mens`,
+   * sinds 0.53.0) ook niet door een val; een zombie wel (die valt erin).
+   */
+  duwWeg(p: { x: number; y: number }, straal: number, mens = true): void {
     duwWegVan(this.lijst, p, straal);
     duwWegVan(this.ook(), p, straal);
     duwWegVan(this.ookMeer(), p, straal);
+    if (mens) duwWegVan(this.alleenMensen(), p, straal);
   }
 
-  /** Staat p (met `straal` speling) vrij van alle tenten en vaste gebouwen (sinds 0.24.1)? */
+  /** Staat p (met `straal` speling) vrij van alle tenten en vaste gebouwen (sinds 0.24.1; sinds 0.53.0 ook van vallen)? */
   vrij(p: { x: number; y: number }, straal: number): boolean {
-    return vrijVan(this.lijst, p, straal) && vrijVan(this.ook(), p, straal) && vrijVan(this.ookMeer(), p, straal);
+    return vrijVan(this.lijst, p, straal) && vrijVan(this.ook(), p, straal) && vrijVan(this.ookMeer(), p, straal) && vrijVan(this.alleenMensen(), p, straal);
   }
 
-  /** Op weg naar `doel`: staat er een tent (of ander vast gebouw) tussen, dan eerst naar de beste hoek ervan. */
-  omweg(p: { x: number; y: number }, doel: { x: number; y: number }, straal: number): { x: number; y: number } {
-    return omwegVan(this.lijst, p, doel, straal) ?? omwegVan(this.ook(), p, doel, straal) ?? omwegVan(this.ookMeer(), p, doel, straal) ?? doel;
+  /**
+   * Op weg naar `doel`: staat er een tent (of ander vast gebouw) tussen, dan eerst naar de beste hoek ervan. Een mens
+   * (`mens`, sinds 0.53.0) loopt ook om een val heen.
+   */
+  omweg(p: { x: number; y: number }, doel: { x: number; y: number }, straal: number, mens = true): { x: number; y: number } {
+    return (
+      omwegVan(this.lijst, p, doel, straal) ??
+      omwegVan(this.ook(), p, doel, straal) ??
+      omwegVan(this.ookMeer(), p, doel, straal) ??
+      (mens ? omwegVan(this.alleenMensen(), p, doel, straal) : null) ??
+      doel
+    );
   }
 
   /** Een nieuwe tent (B6, gemaakt van lappen), met het midden van de tent zelf op (x, y). Sinds 0.33.0 ook een hut. */

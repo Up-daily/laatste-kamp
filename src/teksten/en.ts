@@ -281,6 +281,9 @@ export const teksten: Teksten = {
     munitiekistHier: 'Place it by a wall or tower',
     munitiekistInhoud: (kogels: number, max: number) => `Ammo box: ${kogels} of ${max} bullets`,
     fakkelHier: 'Place it on the ground or in a tree',
+    val: 'Trap',
+    valHier: 'A builder with a shovel digs it\nDumb zombies walk into it',
+    valInhoud: (zombies: number, max: number) => `Trap: ${zombies} of ${max} zombies`,
   },
   omroep: {
     alarm: 'Alarm',
@@ -458,6 +461,8 @@ export const teksten: Teksten = {
     munitiekisten: 'Ammo boxes',
     boomFakkels: 'Torches in trees',
     geenBomen: 'No trees nearby',
+    bouwVallen: 'Build traps',
+    vallenVol: 'Fill traps',
     haalbaarheid: 'Feasibility test',
     etenErbij: (aantal: number) => `+${aantal} food`,
     lappenErbij: (aantal: number) => `+${aantal} rags`,

@@ -1254,6 +1254,12 @@ export class Taken {
         // Een tunnel: bij het uiteinde waar hij al bij kan. Een gracht: ernaast, aan zijn kant.
         const b = s.plan;
         if (b.soort === 'tunnel') return this.w.bouw.graafPlek(b, o);
+        // Een val (sinds 0.53.0, deel J): vlak naast de kuil, aan zijn kant.
+        if (b.soort === 'val') {
+          const d = Math.hypot(o.x - b.x, o.y - b.y) || 1;
+          const r = instellingen.val.maat / 2 + 12;
+          return { x: b.x + ((o.x - b.x) / d) * r, y: b.y + ((o.y - b.y) / d) * r };
+        }
         return this.bijLijn(b, o, instellingen.gracht.breedte / 2 + 14);
       }
       case 'hakken': {

@@ -70,6 +70,13 @@ export class Zombie {
   groepKant = -1;
   /** Het stuk muur waar hij tegenaan staat (en op slaat), of null. */
   muur: Bouwwerk | null = null;
+  /**
+   * Een kolos in een val (sinds 0.53.0, deel J): de val, en hoe lang hij nog klimt voor hij eruit is. Daarna `uitVal`: in
+   * die val valt hij niet nog eens (tot hij er een stuk vandaan is).
+   */
+  inVal: Bouwwerk | null = null;
+  klimKlok = 0;
+  uitVal: Bouwwerk | null = null;
   /** Waar hij heen gaat: het vuur, of de held als die dichtbij is. */
   doel: 'vuur' | 'held' | 'mens' | 'licht' = 'vuur';
   /** Het licht (een fakkel) waar hij heen loopt (doel 'licht', sinds 0.19.0); niet elk beeld opnieuw gezocht. */
@@ -124,6 +131,9 @@ export class Zombie {
   wekOp(x: number, y: number, golf: GolfDeel): void {
     const soort = zombieSoorten[golf.soort];
     this.muur = null;
+    this.inVal = null;
+    this.klimKlok = 0;
+    this.uitVal = null;
     if (golf.soort !== this.soort) {
       // Andere soort: het uiterlijk van die soort.
       this.scene.tweens.killTweensOf(this.oplicht);
@@ -196,6 +206,23 @@ export class Zombie {
     this.slaat = false;
     this.scene.tweens.killTweensOf(this.beeld);
     this.scene.tweens.add({ targets: this.beeld, alpha: 0, duration: 300, onComplete: () => this.slaap() });
+  }
+
+  /**
+   * In een val gevallen en dood (sinds 0.53.0, deel J): hij zakt de kuil in (kleiner en weg), dan slaapt hij. Telt meteen
+   * niet meer mee; er blijft geen lichaam liggen.
+   */
+  valIn(x: number, y: number): void {
+    if (!this.actief) return;
+    this.actief = false;
+    this.slaat = false;
+    this.inVal = null;
+    this.x = x;
+    this.y = y;
+    this.scene.tweens.killTweensOf(this.beeld);
+    this.oplicht.setVisible(false).setAlpha(0);
+    this.beeld.setVisible(true).setPosition(x, y);
+    this.scene.tweens.add({ targets: this.beeld, alpha: 0, scale: this.beeld.scaleX * 0.55, duration: 280, ease: 'Quad.easeIn', onComplete: () => this.slaap() });
   }
 
   /** Geraakt door een kogel die in richting `hoek` vloog. Geeft true als hij hierdoor dood is. */

@@ -324,6 +324,10 @@ export const teksten = {
     munitiekistHier: 'Zet hem bij een muur of toren',
     munitiekistInhoud: (kogels: number, max: number) => `Munitiekist: ${kogels} van ${max} kogels`,
     fakkelHier: 'Zet hem op de grond of in een boom',
+    // Sinds 0.53.0 (deel J): de val.
+    val: 'Val',
+    valHier: 'Een bouwer met een schep graaft hem uit\nDomme zombies lopen erin',
+    valInhoud: (zombies: number, max: number) => `Val: ${zombies} van ${max} zombies`,
   },
   /** Taken (sinds 0.21.0): het aanstel-bord van een taakgebouw. Kort, zonder uitleg. */
   /** Het wapenkamerbord (sinds 0.23.0). */
@@ -519,6 +523,9 @@ export const teksten = {
     munitiekisten: 'Munitiekisten',
     boomFakkels: 'Fakkels in bomen',
     geenBomen: 'Geen bomen in de buurt',
+    // Sinds 0.53.0 (deel J).
+    bouwVallen: 'Bouw vallen',
+    vallenVol: 'Vallen vol',
     haalbaarheid: 'Haalbaarheidstest',
     etenErbij: (aantal: number) => `+${aantal} eten`,
     lappenErbij: (aantal: number) => `+${aantal} lappen`,

@@ -466,6 +466,8 @@ export class SpelScene extends Phaser.Scene {
     this.kist = new Kist(this, DIEPTE.bouw, this.tenten.lijst[0].draai);
     this.tenten.ook = () => this.proviand.vast;
     this.tenten.ookMeer = () => this.bouw.vast;
+    // Sinds 0.53.0 (deel J): de vallen houden alleen mensen tegen (zombies vallen erin).
+    this.tenten.alleenMensen = () => this.bouw.vallenVast;
     // De stromingskaart (sinds 0.26.0): alleen de stukken muur tellen (af; een poort telt altijd als dicht).
     const bouw = this.bouw;
     // (Vaste lijsten: één keer gemaakt, niet per beeld.)
@@ -556,13 +558,21 @@ export class SpelScene extends Phaser.Scene {
       this.proviand.midden,
       // Losse fakkels tellen niet: die staan vaak buiten, als lokaas (sinds 0.19.0). Torens ook niet (sinds 0.29.0): een
       // muurtoren staat op de muur zelf, een uitkijktoren vaak buiten.
-      // (Grachten en tunnels, sinds 0.50.0, ook niet: dat zijn lijnen in de grond.)
-      ...this.bouw.lijst.filter((b) => b.soort !== 'muur' && b.soort !== 'fakkel' && b.soort !== 'muurtoren' && b.soort !== 'uitkijktoren' && b.soort !== 'gracht' && b.soort !== 'tunnel'),
+      // (Grachten en tunnels, sinds 0.50.0, ook niet: dat zijn lijnen in de grond. Vallen, sinds 0.53.0, ook niet: die
+      // staan buiten, op de weg van de zombies.)
+      ...this.bouw.lijst.filter((b) => b.soort !== 'muur' && b.soort !== 'fakkel' && b.soort !== 'muurtoren' && b.soort !== 'uitkijktoren' && b.soort !== 'gracht' && b.soort !== 'tunnel' && b.soort !== 'val'),
     ], DIEPTE.bouw);
     this.muurloop.held = this.held;
     // Het looprooster van mensen (sinds 0.26.4): ook gebouwen, het vuur en de rotsen, zodat overlevenden er echt omheen lopen.
     const loopRondjes = [{ x: this.vuur.x, y: this.vuur.y, r: instellingen.kampvuur.botsStraal }, ...rotsRondjes];
-    this.muurloop.vast = { delen: gebouwDelen, rondjes: () => loopRondjes, kenmerk: gebouwKenmerk };
+    // (Sinds 0.53.0 ook de vallen: mensen lopen eromheen. Niet in de routekaart van zombies: die lopen erin.)
+    const mensDelenLijst = [...delenLijst, this.bouw.vallenVast];
+    const mensKenmerk = () => {
+      let k = 0;
+      for (const delen of mensDelenLijst) for (const d of delen) k += d.ax * 3 + d.ay * 7 + d.bx * 11 + d.by * 13 + 1;
+      return k;
+    };
+    this.muurloop.vast = { delen: () => mensDelenLijst, rondjes: () => loopRondjes, kenmerk: mensKenmerk };
     this.held.klim = this.muurloop;
     // Een brug af, kapot of weg (sinds 0.26.0): routes, binnenkant van een ommuring en het looprooster opnieuw.
     this.bouw.bruggenVeranderd = () => {
@@ -617,6 +627,8 @@ export class SpelScene extends Phaser.Scene {
     // De tenten zijn vast: de held en zombies lopen er omheen (sinds 0.11.0).
     this.held.tenten = this.tenten;
     this.zombies.tenten = this.tenten;
+    // Sinds 0.53.0 (deel J): een zombie die in een val viel, telt mee (zonder lichaam: niets te looten).
+    this.zombies.valDood = (z) => this.zombieInVal(z);
     // Overlevenden (B7): onder de held, boven de zombies.
     this.overlevenden = new Overlevenden(this, this.tenten, this.proviand, DIEPTE.zombies + 1);
     this.overlevenden.bos = this.bos;
@@ -1447,6 +1459,18 @@ export class SpelScene extends Phaser.Scene {
     // De eerste keer dat deze soort verslagen is (sinds 0.37.0): zijn kaart in de verzameling.
     if (verzameling.voegZombieToe(zombie.soort)) this.events.emit(NIEUWE_ZOMBIEKAART, zombie.soort);
     zombie.slaap();
+  }
+
+  /**
+   * Een zombie viel in een val en is dood (sinds 0.53.0, deel J): hij telt mee (verslagen, ervaring, de verzameling), maar
+   * er blijft geen lichaam liggen: zombies in een val kun je niet looten.
+   */
+  private zombieInVal(zombie: Zombie): void {
+    geluid.speel('geraakt', zombie);
+    geluid.speel('dood', zombie);
+    this.verslagen++;
+    this.geefXp(instellingen.ervaring.perZombie, zombie.x, zombie.y);
+    if (verzameling.voegZombieToe(zombie.soort)) this.events.emit(NIEUWE_ZOMBIEKAART, zombie.soort);
   }
 
   /**
@@ -2570,6 +2594,8 @@ export class SpelScene extends Phaser.Scene {
     // Sinds 0.43.0: wat lang genoeg geleden geplukt is, draagt weer bessen.
     this.bessen.nieuweDag(this.nacht);
     this.bouw.sluitPoorten();
+    // Sinds 0.53.0 (deel J): een volle val moet leeggemaakt worden en nieuwe spiesen krijgen (een bouwer met een schep).
+    this.bouw.vallenNaDeNacht();
     if (!this.held.levend) this.held.zetTerug();
     // Wie nog aan het vluchten is, vervaagt.
     this.zombies.laatVluchtersGaan();
@@ -2899,6 +2925,24 @@ export class SpelScene extends Phaser.Scene {
   munitiekisten(): number {
     if (!this.bouw.erZijnMuren) this.ommuringRondVuur();
     return this.bouw.testMunitiekisten(instellingen.testmenu.munitiekisten);
+  }
+
+  /** Testmenu (sinds 0.53.0, deel J): vallen in een kring rond het vuur, meteen af. Geeft hoeveel er staan. */
+  bouwVallen(): number {
+    const n = this.bouw.testVallen(instellingen.testmenu.vallen, instellingen.testmenu.vallenStraal);
+    this.bewaarNu();
+    return n;
+  }
+
+  /**
+   * Testmenu (sinds 0.53.0): alle vallen vol. Overdag moeten ze dan meteen leeggemaakt worden (zoals na een nacht).
+   * Geeft hoeveel vallen er vol zijn.
+   */
+  vallenVol(): number {
+    const n = this.bouw.vulVallen();
+    if (this.fase === 'dag') this.bouw.vallenNaDeNacht();
+    this.bewaarNu();
+    return n;
   }
 
   /** Testmenu (sinds 0.51.0): fakkels in de bomen het dichtst bij het vuur, meteen af. Geeft hoeveel er hangen. */
