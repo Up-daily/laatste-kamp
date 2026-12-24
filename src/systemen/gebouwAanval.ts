@@ -12,7 +12,7 @@
 
 import { isHuis } from './taaksoort';
 import { lokaal } from './draai';
-import { afstandTotDeel, omwegOm, type VastDeel } from './vastVlak';
+import { afstandTotDeel, inDeWeg, omwegOm, type VastDeel } from './vastVlak';
 
 interface Punt {
   x: number;
@@ -126,7 +126,7 @@ export class SlaLijst<T = unknown> {
     let dichtst: SlaDeel<T> | null = null;
     let afstand = Infinity;
     for (const e of this.raakbaar) {
-      if (!omwegOm(e.deel, z, naar, z.straal)) continue;
+      if (!inDeWeg(e.deel, z, naar, z.straal)) continue;
       const a = afstandTotDeel(e.deel, z);
       if (a < afstand) {
         afstand = a;

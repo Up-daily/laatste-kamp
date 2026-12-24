@@ -860,8 +860,9 @@ export const instellingen = {
     beginBreed: 704, //     bij het opstarten meteen geschilderd: zo ver links en rechts van het vuur...
     beginHoog: 1408, //     ...en zo ver erboven en eronder (het beeld in de bouwstand)
     vooruit: 192, //        ook zo ver rond het beeld wordt al geschilderd (waar je naartoe loopt)
-    verfMs: 2, //           zoveel ms per beeld mag het bijschilderen kosten...
-    verfHaastMs: 7, //      ...of zoveel, als er in beeld nog iets ontbreekt (dan eerst dat)
+    // (Sinds 0.56.0 minder tijd, was 2 en 7: het schilderen gaat bijna drie keer zo snel, dus het is nog steeds eerder af.)
+    verfMs: 1.2, //         zoveel ms per beeld mag het bijschilderen kosten...
+    verfHaastMs: 4, //      ...of zoveel, als er in beeld nog iets ontbreekt (dan eerst dat)
     waterBeweging: 14, //   zoveel lichte schittering die over de rivier drijft (in en rond het beeld)
   },
 

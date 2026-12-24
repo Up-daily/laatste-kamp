@@ -85,14 +85,6 @@ function vervaagd(veld: Veld, straal: number): Veld {
   return new Veld(n, veld.stap, a);
 }
 
-/** De richting naar het licht (-1 van het licht af, 1 naar het licht), uit de vervaagde kopie als die er is. */
-function lichtVan(veld: Veld, zacht: Veld | null, x: number, y: number): number {
-  const bron = zacht ?? veld;
-  bron.helling(x, y);
-  const g = Math.hypot(bron.hx, bron.hy) || 1;
-  return (bron.hx * LX + bron.hy * LY) / g;
-}
-
 /** Het geschilderde landschap, of null als het (nog) niet geschilderd is (bijvoorbeeld in de tests). */
 export function gebakkenLandschap(): GebakkenLandschap | null {
   return gebakken;
@@ -435,11 +427,21 @@ function tekenStruik(ctx: CanvasRenderingContext2D, k: Kleuren, bollen: readonly
 interface PadStuk {
   ax: number;
   ay: number;
-  bx: number;
-  by: number;
   ha: number;
   hb: number;
+  /** Van begin naar eind, en de lengte in het kwadraat. */
+  dx: number;
+  dy: number;
+  l2: number;
+  /** Buiten dit vlak is er niets van dit stukje te zien. */
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
 }
+
+/** Een zandplek: het midden en de straal. */
+type ZandPlek = Landschap['lijnen']['zand'][number];
 
 /** De stukjes van de paadjes die in (of vlak bij) dit vak liggen. */
 function padStukken(lijnen: readonly LijnStuk[][], x0: number, y0: number, x1: number, y1: number): PadStuk[] {
@@ -450,7 +452,22 @@ function padStukken(lijnen: readonly LijnStuk[][], x0: number, y0: number, x1: n
       const b = lijn[i + 1];
       const r = Math.max(a.h, b.h) + 10;
       if (Math.max(a.x, b.x) + r < x0 || Math.min(a.x, b.x) - r > x1 || Math.max(a.y, b.y) + r < y0 || Math.min(a.y, b.y) - r > y1) continue;
-      uit.push({ ax: a.x, ay: a.y, bx: b.x, by: b.y, ha: a.h, hb: b.h });
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const m = Math.max(a.h, b.h) + PAD_BEREIK;
+      uit.push({
+        ax: a.x,
+        ay: a.y,
+        ha: a.h,
+        hb: b.h,
+        dx,
+        dy,
+        l2: dx * dx + dy * dy || 1,
+        x0: Math.min(a.x, b.x) - m,
+        y0: Math.min(a.y, b.y) - m,
+        x1: Math.max(a.x, b.x) + m,
+        y1: Math.max(a.y, b.y) + m,
+      });
     }
   }
   return uit;
@@ -460,13 +477,12 @@ function padStukken(lijnen: readonly LijnStuk[][], x0: number, y0: number, x1: n
 function padAfstand(stukken: readonly PadStuk[], x: number, y: number): number {
   let beste = Infinity;
   for (const s of stukken) {
-    const dx = s.bx - s.ax;
-    const dy = s.by - s.ay;
-    const l2 = dx * dx + dy * dy || 1;
-    let t = ((x - s.ax) * dx + (y - s.ay) * dy) / l2;
+    let t = ((x - s.ax) * s.dx + (y - s.ay) * s.dy) / s.l2;
     if (t < 0) t = 0;
     else if (t > 1) t = 1;
-    const d = Math.hypot(x - s.ax - dx * t, y - s.ay - dy * t) - (s.ha + (s.hb - s.ha) * t);
+    const ex = x - s.ax - s.dx * t;
+    const ey = y - s.ay - s.dy * t;
+    const d = Math.sqrt(ex * ex + ey * ey) - (s.ha + (s.hb - s.ha) * t);
     if (d < beste) beste = d;
   }
   return beste;
@@ -513,221 +529,482 @@ class Verf {
   }
 }
 
-/**
- * Rij `r0` tot `r1` (beeldpunten plaatje) van een stuk schilderen in `beeld`: linksboven (bx, by) in de wereld, met
- * `scherp` beeldpunten plaatje per beeldpunt kaart. Sinds 0.46.0 in rijen, zodat een stuk over een paar beelden
- * verdeeld geschilderd kan worden.
- */
-function schilderRijen(land: Landschap, k: Kleuren, bx: number, by: number, scherp: number, paden: readonly PadStuk[], zand: readonly { x: number; y: number; r: number }[], beeld: ImageData, r0: number, r1: number): void {
-  const n = beeld.width;
-  const d = beeld.data;
-  const { berg, water, heuvelVeld } = land;
-  const v = new Verf();
-  const laag = new Verf();
-  // Zo breed (beeldpunten kaart) is de zachte overgang op een rand: één beeldpunt van het plaatje.
-  const zacht = 1 / scherp;
-  for (let py = r0; py < r1; py++) {
-    const y = by + (py + 0.5) / scherp;
-    for (let px = 0; px < n; px++) {
-      const x = bx + (px + 0.5) / scherp;
-      v.leeg();
-      const fw = water.waarde(x, y);
-      const fb = berg.waarde(x, y);
-      // Hoeveel van dit beeldpunt is rots, en hoeveel water (de rots gaat voor)?
-      const rots = fb > 4 ? 0 : fb < -4 ? 1 : helder(0.5 - berg.afstand(x, y) / zacht);
-      const nat = fw > 4 ? 0 : fw < -4 ? 1 - rots : helder(0.5 - water.afstand(x, y) / zacht) * (1 - rots);
-      if (rots + nat < 1) schilderGrond(v, k, land, x, y, fb, fw, heuvelVeld, paden, zand);
-      if (nat > 0) {
-        laag.leeg();
-        schilderWater(laag, k, water, x, y, fw);
-        v.samen(laag, nat / Math.max(1e-6, 1 - rots));
+// ---------------------------------------------------------------- snel rekenen (sinds 0.56.0)
+//
+// Een stuk schilderen vraagt per beeldpunt veel waarden aan de velden (rivier, berg, heuvel) en aan de ruis. Beeldpunten
+// naast elkaar liggen bijna altijd in hetzelfde vakje van zo'n veld of rooster: de hoeken daarvan onthouden we. En is er
+// in een heel vakje niets te schilderen (gewoon gras), dan slaan we het over. Het beeld blijft precies hetzelfde.
+
+/** Een veld op één rij beeldpunten: de waarden op de knopen van die rij. Tussen twee knopen loopt het in een rechte lijn. */
+class VeldRij {
+  /** Per knoop: de waarde op deze rij. */
+  readonly w: Float64Array;
+  /** Per knoop: hoeveel de waarde verandert tot de knoop eronder. */
+  readonly s: Float64Array;
+
+  constructor(readonly veld: Veld) {
+    this.w = new Float64Array(veld.knopen);
+    this.s = new Float64Array(veld.knopen);
+  }
+
+  /** Naar de rij op hoogte `y` (alleen de knopen i0 tot en met i1). */
+  zet(y: number, i0: number, i1: number): void {
+    const { knopen, stap, w } = this.veld;
+    const m = knopen - 1;
+    const fy = Math.min(m, Math.max(0, y / stap));
+    const j = Math.min(m - 1, Math.floor(fy));
+    const ty = fy - j;
+    const rij = j * knopen;
+    for (let i = i0; i <= i1; i++) {
+      const a = w[rij + i];
+      const verschil = w[rij + knopen + i] - a;
+      this.s[i] = verschil;
+      this.w[i] = a + verschil * ty;
+    }
+  }
+}
+
+/** Per beeldpunt van een rij: in welk vakje van de velden het ligt, en hoe ver daarin (0 tot 1). */
+class Kolommen {
+  readonly cel: Int32Array;
+  readonly deel: Float64Array;
+
+  constructor(
+    n: number,
+    private readonly schuif: number,
+  ) {
+    this.cel = new Int32Array(n);
+    this.deel = new Float64Array(n);
+  }
+
+  zet(bx: number, scherp: number, veld: Veld): void {
+    const m = veld.knopen - 1;
+    for (let px = 0; px < this.cel.length; px++) {
+      const f = Math.min(m, Math.max(0, (bx + (px + 0.5) / scherp - this.schuif) / veld.stap));
+      const i = Math.min(m - 1, Math.floor(f));
+      this.cel[px] = i;
+      this.deel[px] = f - i;
+    }
+  }
+}
+
+/** Ruis die de hoeken van het laatste vakje onthoudt (dezelfde uitkomst als `ruis` met dit zaadje). */
+class RuisPlek {
+  private i = NaN;
+  private j = NaN;
+  private a = 0;
+  private b = 0;
+  private c = 0;
+  private d = 0;
+
+  constructor(private readonly zaad: number) {}
+
+  op(x: number, y: number): number {
+    const i = Math.floor(x);
+    const j = Math.floor(y);
+    if (i !== this.i || j !== this.j) {
+      const volgende = j === this.j && i === this.i + 1;
+      this.a = volgende ? this.b : roosterToeval(i, j, this.zaad);
+      this.c = volgende ? this.d : roosterToeval(i, j + 1, this.zaad);
+      this.b = roosterToeval(i + 1, j, this.zaad);
+      this.d = roosterToeval(i + 1, j + 1, this.zaad);
+      this.i = i;
+      this.j = j;
+    }
+    const fx = x - i;
+    const fy = y - j;
+    const sx = fx * fx * (3 - 2 * fx);
+    const sy = fy * fy * (3 - 2 * fy);
+    const { a, b, c, d } = this;
+    return (a + (b - a) * sx + (c - a) * sy + (a - b - c + d) * sx * sy) * 2 - 1;
+  }
+}
+const ruisPlekken = (zaad: number, aantal: number) => Array.from({ length: aantal }, (_, i) => new RuisPlek(zaad + i));
+
+/** Zoals `mix`, maar in een kleur die er al is (geen afval bij elk beeldpunt). */
+function mixIn(uit: Kl, a: Kl, b: Kl, t: number): Kl {
+  uit[0] = a[0] + (b[0] - a[0]) * t;
+  uit[1] = a[1] + (b[1] - a[1]) * t;
+  uit[2] = a[2] + (b[2] - a[2]) * t;
+  return uit;
+}
+
+/** Verder dan dit van een paadje is er niets van te zien. */
+const PAD_BEREIK = 7;
+/** Verder dan dit van het water begint gewoon gras (de oever is hooguit 27 breed). */
+const OEVER_BEREIK = 30;
+/** Zo ver van een plateau valt zijn schaduw hooguit. */
+const BERG_BEREIK = 70;
+/** De schaduw van een heuvel valt zo ver naar rechtsonder. */
+const HEUVEL_SCHADUW_X = 11;
+const HEUVEL_SCHADUW_Y = 13;
+
+/** Schildert de beeldpunten van een stuk landschap (eerst zonder versiering). */
+class Penseel {
+  private readonly v = new Verf();
+  private readonly laag = new Verf();
+  private readonly kleur: Kl = [0, 0, 0];
+  private readonly rotsMidden: Kl;
+  private readonly waterRand: Kl;
+  // De velden op de rij die nu geschilderd wordt; die voor de schaduwen een stukje naar linksboven.
+  private readonly water: VeldRij;
+  private readonly berg: VeldRij;
+  private readonly heuvel: VeldRij;
+  private readonly bergSchaduw: VeldRij;
+  private readonly heuvelSchaduw: VeldRij;
+  private zachtBerg: VeldRij;
+  private zachtHeuvel: VeldRij;
+  // De beeldpunten van een rij: hun plek, en hun vakje in de velden.
+  private readonly x: Float64Array;
+  private readonly hier: Kolommen;
+  private readonly bijBerg: Kolommen;
+  private readonly bijHeuvel: Kolommen;
+  private kolomX = NaN;
+  // Wat er bij dit vakje in de buurt ligt.
+  private readonly paden: PadStuk[] = [];
+  private readonly rijPaden: PadStuk[] = [];
+  private readonly zand: ZandPlek[] = [];
+  private readonly ruis = {
+    wand: new RuisPlek(41),
+    oever: new RuisPlek(5),
+    pad: ruisPlekken(51, 2),
+    zandRand: new RuisPlek(53),
+    zandKorrel: new RuisPlek(54),
+    zandRafel: new RuisPlek(56),
+    zandGras: new RuisPlek(57),
+    oeverKorrel: new RuisPlek(55),
+    waterVlek: new RuisPlek(76),
+    streep: new RuisPlek(77),
+    golf: new RuisPlek(78),
+    streepFijn: new RuisPlek(79),
+    schuim: ruisPlekken(91, 2),
+    laagGrof: new RuisPlek(43),
+    laagFijn: new RuisPlek(48),
+    laagLicht: ruisPlekken(44, 16),
+    korrel: new RuisPlek(47),
+    naad: ruisPlekken(49, 16),
+    voet: new RuisPlek(45),
+    trede: new RuisPlek(61),
+    richel: ruisPlekken(63, 2),
+    richelFijn: ruisPlekken(65, 2),
+    richelLaag: new RuisPlek(67),
+  };
+
+  constructor(
+    land: Landschap,
+    private readonly k: Kleuren,
+    /** Zoveel beeldpunten breed is een stuk, en zoveel beeldpunten plaatje per beeldpunt kaart. */
+    private readonly breed: number,
+    private readonly scherp: number,
+  ) {
+    this.rotsMidden = mix(k.rotsDonker, k.rots, 0.5);
+    this.waterRand = mix(k.waterOndiep, k.schuim, 0.22);
+    this.water = new VeldRij(land.water);
+    this.berg = new VeldRij(land.berg);
+    this.heuvel = new VeldRij(land.heuvelVeld);
+    this.bergSchaduw = new VeldRij(land.berg);
+    this.heuvelSchaduw = new VeldRij(land.heuvelVeld);
+    this.zachtBerg = this.berg;
+    this.zachtHeuvel = this.heuvel;
+    this.x = new Float64Array(breed);
+    this.hier = new Kolommen(breed, 0);
+    this.bijBerg = new Kolommen(breed, SCHADUW_X);
+    this.bijHeuvel = new Kolommen(breed, HEUVEL_SCHADUW_X);
+  }
+
+  /** Een ander stuk (met de linkerkant op `bx`): waar liggen zijn beeldpunten in de velden? */
+  private kolommen(bx: number): void {
+    if (this.kolomX === bx) return;
+    this.kolomX = bx;
+    for (let px = 0; px < this.breed; px++) this.x[px] = bx + (px + 0.5) / this.scherp;
+    for (const k of [this.hier, this.bijBerg, this.bijHeuvel]) k.zet(bx, this.scherp, this.water.veld);
+    // (De vervaagde kopieën voor het licht zijn er pas als het landschap klaargezet wordt.)
+    if (lichtBerg && this.zachtBerg.veld !== lichtBerg) this.zachtBerg = new VeldRij(lichtBerg);
+    if (lichtHeuvel && this.zachtHeuvel.veld !== lichtHeuvel) this.zachtHeuvel = new VeldRij(lichtHeuvel);
+  }
+
+  /**
+   * Rij `r0` tot `r1` (beeldpunten plaatje) van een stuk schilderen in `beeld`: linksboven (bx, by) in de wereld. In
+   * rijen, zodat een stuk over een paar beelden verdeeld geschilderd kan worden.
+   */
+  rijen(bx: number, by: number, paden: readonly PadStuk[], zand: readonly ZandPlek[], beeld: ImageData, r0: number, r1: number): void {
+    this.kolommen(bx);
+    const { v, laag, hier, x, water, berg, heuvel, heuvelSchaduw } = this;
+    const n = this.breed;
+    const d = beeld.data;
+    const { cel, deel } = hier;
+    const eersteKnoop = Math.min(this.bijBerg.cel[0], this.bijHeuvel.cel[0]);
+    const laatsteKnoop = cel[n - 1] + 1;
+    const schaduwCel = this.bijHeuvel.cel;
+    // Zo breed (beeldpunten kaart) is de zachte overgang op een rand: één beeldpunt van het plaatje.
+    const zacht = 1 / this.scherp;
+    for (let py = r0; py < r1; py++) {
+      const y = by + (py + 0.5) / this.scherp;
+      water.zet(y, eersteKnoop, laatsteKnoop);
+      berg.zet(y, eersteKnoop, laatsteKnoop);
+      heuvel.zet(y, eersteKnoop, laatsteKnoop);
+      heuvelSchaduw.zet(y - HEUVEL_SCHADUW_Y, eersteKnoop, laatsteKnoop);
+      let schaduwen = false;
+      this.rijPaden.length = 0;
+      for (const s of paden) if (y > s.y0 && y < s.y1) this.rijPaden.push(s);
+      for (let px = 0; px < n; ) {
+        // Een vakje van de velden: daarbinnen ligt elke waarde tussen die op zijn twee knopen.
+        const c = cel[px];
+        let eind = px + 1;
+        while (eind < n && cel[eind] === c) eind++;
+        const minWater = Math.min(water.w[c], water.w[c + 1]);
+        const minBerg = Math.min(berg.w[c], berg.w[c + 1]);
+        const minHeuvel = Math.min(heuvel.w[c], heuvel.w[c + 1]);
+        let minSchaduw = Infinity;
+        for (let i = schaduwCel[px]; i <= schaduwCel[eind - 1] + 1; i++) if (heuvelSchaduw.w[i] < minSchaduw) minSchaduw = heuvelSchaduw.w[i];
+        this.zoekBij(x[px], x[eind - 1], y, zand);
+        // Alleen gras: niets te schilderen.
+        if (minWater > OEVER_BEREIK && minBerg > BERG_BEREIK && minHeuvel > 4 && minSchaduw > 8 && this.paden.length === 0 && this.zand.length === 0) {
+          px = eind;
+          continue;
+        }
+        if (!schaduwen) {
+          schaduwen = true;
+          this.bergSchaduw.zet(y - SCHADUW_Y, eersteKnoop, laatsteKnoop);
+          if (this.zachtBerg !== berg) this.zachtBerg.zet(y, eersteKnoop, laatsteKnoop);
+          if (this.zachtHeuvel !== heuvel) this.zachtHeuvel.zet(y, eersteKnoop, laatsteKnoop);
+        }
+        for (; px < eind; px++) {
+          const t = deel[px];
+          v.leeg();
+          const fw = water.w[c] + (water.w[c + 1] - water.w[c]) * t;
+          const fb = berg.w[c] + (berg.w[c + 1] - berg.w[c]) * t;
+          // Hoeveel van dit beeldpunt is rots, en hoeveel water (de rots gaat voor)?
+          const rots = fb > 4 ? 0 : fb < -4 ? 1 : helder(0.5 - this.afstand(berg, c, t, fb) / zacht);
+          const nat = fw > 4 ? 0 : fw < -4 ? 1 - rots : helder(0.5 - this.afstand(water, c, t, fw) / zacht) * (1 - rots);
+          if (rots + nat < 1) this.grond(px, y, c, t, fb, fw);
+          if (nat > 0) {
+            laag.leeg();
+            this.schilderWater(x[px], y, c, t, fw);
+            v.samen(laag, nat / Math.max(1e-6, 1 - rots));
+          }
+          if (rots > 0) {
+            laag.leeg();
+            this.schilderRots(x[px], y, c, t, fb);
+            v.samen(laag, rots);
+          }
+          if (v.a <= 0.002) continue;
+          const i = (py * n + px) * 4;
+          d[i] = v.r / v.a;
+          d[i + 1] = v.g / v.a;
+          d[i + 2] = v.b / v.a;
+          d[i + 3] = v.a * 255;
+        }
       }
-      if (rots > 0) {
-        laag.leeg();
-        schilderRots(laag, k, berg, x, y, fb);
-        v.samen(laag, rots);
+    }
+  }
+
+  /** De paadjes en het zand vlak bij de beeldpunten van `xa` tot `xb` op hoogte `y`. */
+  private zoekBij(xa: number, xb: number, y: number, zand: readonly ZandPlek[]): void {
+    this.paden.length = 0;
+    this.zand.length = 0;
+    for (const s of this.rijPaden) if (xb > s.x0 && xa < s.x1) this.paden.push(s);
+    for (const z of zand) {
+      const r = z.r * 1.5;
+      if (Math.abs(y - z.y) <= r && xb >= z.x - r && xa <= z.x + r) this.zand.push(z);
+    }
+  }
+
+  /** Ongeveer de afstand tot de rand van een veld (zoals Veld.afstand). */
+  private afstand(rij: VeldRij, c: number, t: number, waarde: number): number {
+    const { stap } = rij.veld;
+    const hx = (rij.w[c + 1] - rij.w[c]) / stap;
+    const hy = (rij.s[c] + (rij.s[c + 1] - rij.s[c]) * t) / stap;
+    const g = Math.sqrt(hx * hx + hy * hy);
+    return waarde / (g > 0.35 ? g : 0.35);
+  }
+
+  /** Water, in `laag`. */
+  private schilderWater(x: number, y: number, c: number, t: number, fw: number): void {
+    const { k, water, ruis: r } = this;
+    const v = this.laag;
+    const { stap } = water.veld;
+    const hx = (water.w[c + 1] - water.w[c]) / stap;
+    const hy = (water.s[c] + (water.s[c + 1] - water.s[c]) * t) / stap;
+    const g = Math.sqrt(hx * hx + hy * hy) || 1;
+    const nx = hx / g;
+    const ny = hy / g;
+    const diep = Math.max(0, -fw / g);
+    // Diep water is donker groenblauw, ondiep water lichter en groener (met wat grote, zachte vlekken).
+    const vlek = r.waterVlek.op(x / 110, y / 110);
+    const kleur = mixIn(this.kleur, k.waterOndiep, k.waterDiep, glad(diep / 46 + vlek * 0.12));
+    // Lange, zachte strepen met de stroom mee (de stroom loopt dwars op de helling).
+    const u = x * -ny + y * nx;
+    const w = x * nx + y * ny;
+    const streep = r.streep.op(u / 90, w / 7) + 0.5 * r.streepFijn.op(u / 40, w / 3.5);
+    v.over(kleur, 1, 1 + streep * 0.045);
+    if (diep > 6) {
+      const golf = r.golf.op(u / 75, w / 2.6);
+      if (golf > 0.58) v.over(k.waterOndiep, helder((golf - 0.58) * 4) * 0.35 * glad((diep - 6) / 14));
+    }
+    // De ondiepe rand: lichter, met schuim langs de oever.
+    if (diep < 14) v.tint(this.waterRand, (1 - diep / 14) * (1 - diep / 14) * 0.6);
+    if (diep < 8) {
+      const s = r.schuim[0].op(u / 9, w / 4) + 0.5 * r.schuim[1].op(x / 3, y / 3);
+      const drempel = -0.35 + (diep / 8) * 1.15;
+      if (s > drempel) v.over(k.schuim, helder((s - drempel) * 2.5) * 0.62 * (1 - diep / 9));
+    }
+    // De rand van het water: een donkere natte lijn.
+    if (diep < 1.6) v.over(k.lijn, helder(1.6 - diep) * 0.5);
+  }
+
+  /** Een plateau (de rotswand en de bovenkant), in `laag`. */
+  private schilderRots(x: number, y: number, c: number, t: number, fb: number): void {
+    const { k, berg, zachtBerg, ruis: r } = this;
+    const v = this.laag;
+    const { stap } = berg.veld;
+    const hx = (berg.w[c + 1] - berg.w[c]) / stap;
+    const hy = (berg.s[c] + (berg.s[c + 1] - berg.s[c]) * t) / stap;
+    const diep = -fb / (Math.sqrt(hx * hx + hy * hy) || 1);
+    const W = 38 + 18 * (0.5 + 0.5 * r.wand.op(x / 130, y / 130)); // (zoals wandBreedte)
+    // Licht en bovenrand uit de vervaagde kopie: op een scherpe hoek loopt het licht vloeiend om de hoek en blijft de
+    // bovenrand (waar het gras begint) rond, in plaats van een harde wig en een puntig sterretje. Aan een rechte wand is
+    // `boven` gelijk aan `diep`.
+    const zx = (zachtBerg.w[c + 1] - zachtBerg.w[c]) / stap;
+    const zy = (zachtBerg.s[c] + (zachtBerg.s[c + 1] - zachtBerg.s[c]) * t) / stap;
+    const fz = zachtBerg.w[c] + (zachtBerg.w[c + 1] - zachtBerg.w[c]) * t;
+    const licht = (zx * LX + zy * LY) / (Math.sqrt(zx * zx + zy * zy) || 1); // -1 (van het licht af) tot 1 (naar het licht)
+    // (Niet delen door de helling: op de hoek is die in de vervaagde kopie kleiner, en dan zou de rand juist scherp blijven.)
+    const top = Math.min(diep, -fz);
+    if (top < W) {
+      // De rotswand: licht aan de kant van linksboven, donker rechtsonder; lagen langs de rand.
+      const f = Math.min(1, diep / W);
+      const toon = helder(0.5 + 0.6 * licht);
+      const kleur = mixIn(this.kleur, this.rotsMidden, k.rotsLicht, toon * toon * (3 - 2 * toon));
+      // Lagen steen langs de wand (op ongelijke afstand, een beetje golvend), zodat je de hoogte ziet.
+      const hoogte = (diep + 5 * r.laagGrof.op(x / 34, y / 34) + 2 * r.laagFijn.op(x / 11, y / 11)) / (W / 4.6);
+      const nr = Math.floor(hoogte);
+      const deel = hoogte - nr;
+      const helderheid = (0.84 + 0.22 * f) * (1 + 0.08 * (r.laagLicht[nr]?.op(x / 55, y / 55) ?? ruis(x / 55, y / 55, 44 + nr)));
+      v.over(kleur, 1, helderheid);
+      // Korrel in de steen.
+      const korrel = r.korrel.op(x / 3.5, y / 3.5);
+      if (korrel > 0.35) v.tint(k.rotsLicht, (korrel - 0.35) * 0.25);
+      else if (korrel < -0.45) v.tint(k.rotsDonker, (-0.45 - korrel) * 0.3);
+      // De naad tussen twee lagen (soms onderbroken), met een licht randje erboven aan de kant van het licht.
+      if (nr > 0 && deel < 0.24) {
+        if (deel < 0.11 && (r.naad[nr]?.op(x / 24, y / 24) ?? ruis(x / 24, y / 24, 49 + nr)) > -0.45) v.tint(k.lijn, (0.11 - deel) * 5.8);
+        else if (licht > 0) v.tint(k.rotsLicht, licht * 0.35);
       }
-      if (v.a <= 0.002) continue;
-      const i = (py * n + px) * 4;
-      d[i] = v.r / v.a;
-      d[i + 1] = v.g / v.a;
-      d[i + 2] = v.b / v.a;
-      d[i + 3] = v.a * 255;
+      // Onderaan (aan de voet) wat donkerder.
+      if (diep < 7) v.tint(k.rotsDonker, (1 - diep / 7) * 0.3);
+      // De voet: een licht onregelmatige donkere omlijning (hooguit 3 breed).
+      if (diep < 3.6) {
+        const voet = 1.5 + 1.5 * (0.5 + 0.5 * r.voet.op(x / 46, y / 46));
+        if (diep < voet + 0.6) v.over(k.lijn, helder(voet + 0.5 - diep) * 0.92);
+      }
+      // De bovenrand.
+      const boven = Math.abs(top - W);
+      if (boven < 1.6) v.over(k.lijn, helder(1.6 - boven) * 0.72);
+      return;
+    }
+    // De bovenkant: gras (doorzichtig, het gras eronder komt erdoor), met een licht randje aan de kant van het licht.
+    const e = top - W;
+    v.over(k.grasTop, 0.36 * (glad(e / 70) - glad((e - 2) / 70)) + 0.1 * (1 - glad(e / 40)));
+    if (e < 1.6) v.over(k.lijn, helder(1.6 - e) * 0.72);
+    if (e < 14) {
+      if (licht > 0) v.over(k.grasLicht, licht * 0.42 * (1 - e / 14));
+      else v.over(k.schaduw, -licht * 0.2 * (1 - e / 14));
     }
   }
-}
 
-function schilderWater(v: Verf, k: Kleuren, water: Veld, x: number, y: number, fw: number): void {
-  water.helling(x, y);
-  const g = Math.hypot(water.hx, water.hy) || 1;
-  const nx = water.hx / g;
-  const ny = water.hy / g;
-  const diep = Math.max(0, -fw / g);
-  // Diep water is donker groenblauw, ondiep water lichter en groener (met wat grote, zachte vlekken).
-  const vlek = ruis(x / 110, y / 110, 76);
-  const kleur = mix(k.waterOndiep, k.waterDiep, glad(diep / 46 + vlek * 0.12));
-  // Lange, zachte strepen met de stroom mee (de stroom loopt dwars op de helling).
-  const u = x * -ny + y * nx;
-  const w = x * nx + y * ny;
-  const streep = ruis(u / 90, w / 7, 77) + 0.5 * ruis(u / 40, w / 3.5, 79);
-  v.over(kleur, 1, 1 + streep * 0.045);
-  const golf = ruis(u / 75, w / 2.6, 78);
-  if (golf > 0.58 && diep > 6) v.over(k.waterOndiep, helder((golf - 0.58) * 4) * 0.35 * glad((diep - 6) / 14));
-  // De ondiepe rand: lichter, met schuim langs de oever.
-  if (diep < 14) v.tint(mix(k.waterOndiep, k.schuim, 0.22), (1 - diep / 14) * (1 - diep / 14) * 0.6);
-  if (diep < 8) {
-    const s = ruis(u / 9, w / 4, 91) + 0.5 * ruis(x / 3, y / 3, 92);
-    const drempel = -0.35 + (diep / 8) * 1.15;
-    if (s > drempel) v.over(k.schuim, helder((s - drempel) * 2.5) * 0.62 * (1 - diep / 9));
-  }
-  // De rand van het water: een donkere natte lijn.
-  if (diep < 1.6) v.over(k.lijn, helder(1.6 - diep) * 0.5);
-}
-
-function schilderRots(v: Verf, k: Kleuren, berg: Veld, x: number, y: number, fb: number): void {
-  berg.helling(x, y);
-  const g = Math.hypot(berg.hx, berg.hy) || 1;
-  const diep = -fb / g;
-  const W = wandBreedte(x, y);
-  // Licht en bovenrand uit de vervaagde kopie: op een scherpe hoek loopt het licht vloeiend om de hoek en blijft de
-  // bovenrand (waar het gras begint) rond, in plaats van een harde wig en een puntig sterretje. Aan een rechte wand is
-  // `boven` gelijk aan `diep`.
-  const zacht = lichtBerg ?? berg;
-  const fz = zacht.helling(x, y);
-  const gz = Math.hypot(zacht.hx, zacht.hy) || 1;
-  const licht = (zacht.hx * LX + zacht.hy * LY) / gz; // -1 (van het licht af) tot 1 (naar het licht)
-  // (Niet delen door de helling: op de hoek is die in de vervaagde kopie kleiner, en dan zou de rand juist scherp blijven.)
-  const top = Math.min(diep, -fz);
-  if (top < W) {
-    // De rotswand: licht aan de kant van linksboven, donker rechtsonder; lagen langs de rand.
-    const f = Math.min(1, diep / W);
-    const toon = helder(0.5 + 0.6 * licht);
-    let kleur = mix(mix(k.rotsDonker, k.rots, 0.5), k.rotsLicht, toon * toon * (3 - 2 * toon));
-    // Lagen steen langs de wand (op ongelijke afstand, een beetje golvend), zodat je de hoogte ziet.
-    const laag = (diep + 5 * ruis(x / 34, y / 34, 43) + 2 * ruis(x / 11, y / 11, 48)) / (W / 4.6);
-    const nr = Math.floor(laag);
-    const deel = laag - nr;
-    const helderheid = (0.84 + 0.22 * f) * (1 + 0.08 * ruis(x / 55, y / 55, 44 + nr));
-    v.over(kleur, 1, helderheid);
-    // Korrel in de steen.
-    const korrel = ruis(x / 3.5, y / 3.5, 47);
-    if (korrel > 0.35) v.tint(k.rotsLicht, (korrel - 0.35) * 0.25);
-    else if (korrel < -0.45) v.tint(k.rotsDonker, (-0.45 - korrel) * 0.3);
-    // De naad tussen twee lagen (soms onderbroken), met een licht randje erboven aan de kant van het licht.
-    const doorgaand = ruis(x / 24, y / 24, 49 + nr) > -0.45;
-    if (deel < 0.11 && nr > 0 && doorgaand) v.tint(k.lijn, (0.11 - deel) * 5.8);
-    else if (deel < 0.24 && nr > 0 && licht > 0) v.tint(k.rotsLicht, licht * 0.35);
-    // Onderaan (aan de voet) wat donkerder.
-    if (diep < 7) v.tint(k.rotsDonker, (1 - diep / 7) * 0.3);
-    // De voet: een licht onregelmatige donkere omlijning.
-    const voet = 1.5 + 1.5 * (0.5 + 0.5 * ruis(x / 46, y / 46, 45));
-    if (diep < voet + 0.6) v.over(k.lijn, helder(voet + 0.5 - diep) * 0.92);
-    // De bovenrand.
-    kleur = k.lijn;
-    const boven = Math.abs(top - W);
-    if (boven < 1.6) v.over(kleur, helder(1.6 - boven) * 0.72);
-    return;
-  }
-  // De bovenkant: gras (doorzichtig, het gras eronder komt erdoor), met een licht randje aan de kant van het licht.
-  const e = top - W;
-  v.over(k.grasTop, 0.36 * (glad(e / 70) - glad((e - 2) / 70)) + 0.1 * (1 - glad(e / 40)));
-  if (e < 1.6) v.over(k.lijn, helder(1.6 - e) * 0.72);
-  if (e < 14) {
-    if (licht > 0) v.over(k.grasLicht, licht * 0.42 * (1 - e / 14));
-    else v.over(k.schaduw, -licht * 0.2 * (1 - e / 14));
-  }
-}
-
-function schilderGrond(
-  v: Verf,
-  k: Kleuren,
-  land: Landschap,
-  x: number,
-  y: number,
-  fb: number,
-  fw: number,
-  heuvel: Veld,
-  paden: readonly PadStuk[],
-  zand: readonly { x: number; y: number; r: number }[],
-): void {
-  // Paadjes van platgetrapt gras.
-  if (paden.length > 0) {
-    const dp = padAfstand(paden, x, y);
-    if (dp < 7) {
-      const breuk = 0.72 + 0.28 * ruis(x / 9, y / 9, 51);
-      v.over(k.pad, helder((5 - dp) / 7) * 0.62 * breuk, 0.95 + 0.1 * ruis(x / 4, y / 4, 52));
+  /** Wat er op het gras ligt (paadjes, zand, de oever, heuvels en schaduwen), in `v`. */
+  private grond(px: number, y: number, c: number, t: number, fb: number, fw: number): void {
+    const { v, k, ruis: r, heuvel } = this;
+    const x = this.x[px];
+    // Paadjes van platgetrapt gras.
+    if (this.paden.length > 0) {
+      const dp = padAfstand(this.paden, x, y);
+      if (dp < PAD_BEREIK) {
+        const breuk = 0.72 + 0.28 * r.pad[0].op(x / 9, y / 9);
+        v.over(k.pad, helder((5 - dp) / 7) * 0.62 * breuk, 0.95 + 0.1 * r.pad[1].op(x / 4, y / 4));
+      }
+    }
+    // Zandplekken.
+    for (const z of this.zand) {
+      const dx = x - z.x;
+      const dy = y - z.y;
+      if (Math.abs(dx) > z.r * 1.5 || Math.abs(dy) > z.r * 1.5) continue;
+      const dz = Math.sqrt(dx * dx + dy * dy) - z.r * (0.9 + 0.32 * r.zandRand.op(x / 46, y / 46) + 0.16 * r.zandRafel.op(x / 17, y / 17));
+      if (dz < 8) {
+        // Binnen wat plukjes gras (niet één egale vlek), aan de rand zacht en rafelig.
+        const plek = 0.75 + 0.25 * r.zandGras.op(x / 11, y / 11);
+        v.over(k.zand, helder((4 - dz) / 12) * 0.6 * plek, 0.93 + 0.14 * r.zandKorrel.op(x / 3, y / 3));
+      }
+    }
+    // De zandoever langs de rivier (nat bij het water).
+    if (fw < OEVER_BEREIK) {
+      const S = 8 + 15 * (0.5 + 0.5 * r.oever.op(x / 110, y / 110)); // (zoals oeverBreedte)
+      if (fw < S + 4) {
+        const kleur = fw < 5 ? mixIn(this.kleur, k.natZand, k.zand, fw / 5) : k.zand;
+        v.over(kleur, helder((S + 3 - fw) / 6) * 0.94, 0.94 + 0.12 * r.oeverKorrel.op(x / 2.6, y / 2.6));
+      }
+      // De rand van het water.
+      if (fw < 1.8) v.over(k.lijn, helder(1.8 - fw) * 0.55);
+    }
+    // Heuvels: zachte richels met gelaagde bruine randjes.
+    const fh = heuvel.w[c] + (heuvel.w[c + 1] - heuvel.w[c]) * t;
+    if (fh < 4) this.schilderHeuvel(x, y, c, t, fh);
+    // Zachte schaduw rechtsonder van een heuvel.
+    if (fh > -2) {
+      const sh = this.waarde(this.heuvelSchaduw, this.bijHeuvel, px);
+      if (sh < 8) v.over(k.schaduw, helder((8 - sh) / 22) * 0.32 * helder((fh + 2) / 6));
+    }
+    // De slagschaduw van een plateau, en donker aan zijn voet.
+    if (fb < BERG_BEREIK) {
+      const sb = this.waarde(this.bergSchaduw, this.bijBerg, px);
+      if (sb < 14) v.over(k.schaduw, helder((14 - sb) / 26) * 0.44);
+      if (fb < 16) v.over(k.schaduw, (1 - fb / 16) * (1 - fb / 16) * 0.3);
     }
   }
-  // Zandplekken.
-  for (const z of zand) {
-    const dx = x - z.x;
-    const dy = y - z.y;
-    if (Math.abs(dx) > z.r * 1.5 || Math.abs(dy) > z.r * 1.5) continue;
-    const dz = Math.hypot(dx, dy) - z.r * (0.9 + 0.32 * ruis(x / 46, y / 46, 53) + 0.16 * ruis(x / 17, y / 17, 56));
-    if (dz < 8) {
-      // Binnen wat plukjes gras (niet één egale vlek), aan de rand zacht en rafelig.
-      const plek = 0.75 + 0.25 * ruis(x / 11, y / 11, 57);
-      v.over(k.zand, helder((4 - dz) / 12) * 0.6 * plek, 0.93 + 0.14 * ruis(x / 3, y / 3, 54));
-    }
-  }
-  // De zandoever langs de rivier (nat bij het water).
-  if (fw < 30) {
-    const S = oeverBreedte(x, y);
-    if (fw < S + 4) {
-      const kleur = fw < 5 ? mix(k.natZand, k.zand, fw / 5) : k.zand;
-      v.over(kleur, helder((S + 3 - fw) / 6) * 0.94, 0.94 + 0.12 * ruis(x / 2.6, y / 2.6, 55));
-    }
-    // De rand van het water.
-    if (fw < 1.8) v.over(k.lijn, helder(1.8 - fw) * 0.55);
-  }
-  // Heuvels: zachte richels met gelaagde bruine randjes.
-  const fh = heuvel.waarde(x, y);
-  if (fh < 4) schilderHeuvel(v, k, heuvel, x, y, fh);
-  // Zachte schaduw rechtsonder van een heuvel.
-  if (fh > -2) {
-    const sh = heuvel.waarde(x - 11, y - 13);
-    if (sh < 8) v.over(k.schaduw, helder((8 - sh) / 22) * 0.32 * helder((fh + 2) / 6));
-  }
-  // De slagschaduw van een plateau, en donker aan zijn voet.
-  if (fb < 70) {
-    const sb = land.berg.waarde(x - SCHADUW_X, y - SCHADUW_Y);
-    if (sb < 14) v.over(k.schaduw, helder((14 - sb) / 26) * 0.44);
-    if (fb < 16) v.over(k.schaduw, (1 - fb / 16) * (1 - fb / 16) * 0.3);
-  }
-}
 
-function schilderHeuvel(v: Verf, k: Kleuren, heuvel: Veld, x: number, y: number, fh: number): void {
-  heuvel.helling(x, y);
-  const g = Math.hypot(heuvel.hx, heuvel.hy) || 1;
-  const diep = -fh / g;
-  if (diep < 0) return;
-  const licht = lichtVan(heuvel, lichtHeuvel, x, y);
-  // Een zachte bult: de helling licht aan de kant van linksboven, donkerder aan de kant van rechtsonder.
-  const helling = 1 - glad(diep / 48);
-  if (licht > 0) v.over(k.grasTop, licht * 0.24 * helling);
-  else v.over(k.schaduw, -licht * 0.22 * helling);
-  // Twee richels van blote aarde in laagjes (de voet en een trede hoger op), hier en daar onder het gras verdwenen;
-  // breder en donkerder aan de schaduwkant.
-  const treden = [0, 21 + 6 * ruis(x / 70, y / 70, 61)];
-  for (let t = 0; t < treden.length; t++) {
-    const breuk = ruis(x / 36, y / 36, 63 + t) + 0.35 * ruis(x / 13, y / 13, 65 + t);
-    const breed = (t === 0 ? 13 : 9) * (0.45 + 0.55 * (0.5 - 0.5 * licht)) * helder(0.55 + breuk);
-    if (breed < 1.2) continue;
-    const binnen = diep - treden[t]; // 0 aan de voet van de richel, `breed` aan de bovenkant
-    if (binnen < -0.8 || binnen > breed + 0.8) continue;
-    const f = helder(binnen / breed);
-    const laag = Math.floor(f * 3 + 0.25 * ruis(x / 9, y / 9, 67));
-    const kleur = mix(k.aardeDonker, k.aardeLicht, helder(0.3 + 0.45 * licht + 0.3 * f));
-    v.over(kleur, helder(binnen + 0.8) * helder(breed + 0.8 - binnen) * 0.92, 0.86 + 0.07 * laag);
-    // Een dun lijntje tussen de laagjes, en een donkere voet.
-    const tussen = f * 3 - Math.floor(f * 3);
-    if (laag > 0 && tussen < 0.18) v.tint(k.lijn, 0.35);
-    if (binnen < 1.2) v.over(k.lijn, (1.2 - Math.abs(binnen)) * 0.5);
-    // Bovenaan hangt het gras er een beetje overheen (een lichte, rafelige rand).
-    if (binnen > breed - 1.5) v.over(k.grasTop, 0.3 * helder(binnen - breed + 1.5));
-    return;
+  private waarde(rij: VeldRij, kolommen: Kolommen, px: number): number {
+    const c = kolommen.cel[px];
+    return rij.w[c] + (rij.w[c + 1] - rij.w[c]) * kolommen.deel[px];
   }
-  v.over(k.grasTop, glad((diep - 28) / 18) * 0.14);
+
+  private schilderHeuvel(x: number, y: number, c: number, t: number, fh: number): void {
+    const { v, k, heuvel, zachtHeuvel, ruis: r } = this;
+    const { stap } = heuvel.veld;
+    const hx = (heuvel.w[c + 1] - heuvel.w[c]) / stap;
+    const hy = (heuvel.s[c] + (heuvel.s[c + 1] - heuvel.s[c]) * t) / stap;
+    const diep = -fh / (Math.sqrt(hx * hx + hy * hy) || 1);
+    if (diep < 0) return;
+    const zx = (zachtHeuvel.w[c + 1] - zachtHeuvel.w[c]) / stap;
+    const zy = (zachtHeuvel.s[c] + (zachtHeuvel.s[c + 1] - zachtHeuvel.s[c]) * t) / stap;
+    const licht = (zx * LX + zy * LY) / (Math.sqrt(zx * zx + zy * zy) || 1);
+    // Een zachte bult: de helling licht aan de kant van linksboven, donkerder aan de kant van rechtsonder.
+    const helling = 1 - glad(diep / 48);
+    if (licht > 0) v.over(k.grasTop, licht * 0.24 * helling);
+    else v.over(k.schaduw, -licht * 0.22 * helling);
+    // Twee richels van blote aarde in laagjes (de voet en een trede hoger op), hier en daar onder het gras verdwenen;
+    // breder en donkerder aan de schaduwkant. (Verder dan 41 naar binnen is er geen richel meer.)
+    for (let nr = 0; nr < 2 && diep < 41; nr++) {
+      const trede = nr === 0 ? 0 : 21 + 6 * r.trede.op(x / 70, y / 70);
+      const binnen = diep - trede; // 0 aan de voet van de richel, `breed` aan de bovenkant
+      if (binnen < -0.8 || binnen > 13.8) continue;
+      const breuk = r.richel[nr].op(x / 36, y / 36) + 0.35 * r.richelFijn[nr].op(x / 13, y / 13);
+      const breed = (nr === 0 ? 13 : 9) * (0.45 + 0.55 * (0.5 - 0.5 * licht)) * helder(0.55 + breuk);
+      if (breed < 1.2 || binnen > breed + 0.8) continue;
+      const f = helder(binnen / breed);
+      const laagje = Math.floor(f * 3 + 0.25 * r.richelLaag.op(x / 9, y / 9));
+      const kleur = mixIn(this.kleur, k.aardeDonker, k.aardeLicht, helder(0.3 + 0.45 * licht + 0.3 * f));
+      v.over(kleur, helder(binnen + 0.8) * helder(breed + 0.8 - binnen) * 0.92, 0.86 + 0.07 * laagje);
+      // Een dun lijntje tussen de laagjes, en een donkere voet.
+      const tussen = f * 3 - Math.floor(f * 3);
+      if (laagje > 0 && tussen < 0.18) v.tint(k.lijn, 0.35);
+      if (binnen < 1.2) v.over(k.lijn, (1.2 - Math.abs(binnen)) * 0.5);
+      // Bovenaan hangt het gras er een beetje overheen (een lichte, rafelige rand).
+      if (binnen > breed - 1.5) v.over(k.grasTop, 0.3 * helder(binnen - breed + 1.5));
+      return;
+    }
+    v.over(k.grasTop, glad((diep - 28) / 18) * 0.14);
+  }
 }
 
 // ---------------------------------------------------------------- waas en plukjes
@@ -955,6 +1232,7 @@ interface Klus {
   ox: number;
   oy: number;
   paden: PadStuk[];
+  zand: ZandPlek[];
   /** De versiering (null: nog niet opgezocht) en hoeveel daarvan al op het plaatje staat (-1: plaatje nog niet gevuld). */
   versiering: Versiering[] | null;
   getekend: number;
@@ -1017,6 +1295,7 @@ export class LandschapSchilder {
   /** Eén werkplaatje voor de beeldpunten, steeds opnieuw gebruikt (er is maar één klus tegelijk): geen afval. */
   private werkBeeld: ImageData | null = null;
   private readonly boomVak: (x: number, y: number) => boolean;
+  private readonly penseel: Penseel;
 
   constructor(
     private readonly land: Landschap,
@@ -1029,6 +1308,7 @@ export class LandschapSchilder {
     this.maxVakken = vakken;
     this.vakVan = new Int16Array(this.per * this.per).fill(-1);
     this.staat = new Uint8Array(this.per * this.per);
+    this.penseel = new Penseel(land, k, this.cel, this.scherpte);
     // Waar staan bomen? Daar geen riet of struiken (die zouden onder een boom verdwijnen of er raar doorheen steken).
     this.boomVak = (x, y) => (kaartRaster[Math.floor(y / land.vak)] ?? '')[Math.floor(x / land.vak)] === 'B';
   }
@@ -1218,6 +1498,7 @@ export class LandschapSchilder {
       ox,
       oy,
       paden: padStukken(this.land.lijnen.paden, ox, oy, ox + eind, oy + eind),
+      zand: this.land.lijnen.zand.filter((z) => z.x + z.r * 1.5 >= ox && z.x - z.r * 1.5 <= ox + eind && z.y + z.r * 1.5 >= oy && z.y - z.r * 1.5 <= oy + eind),
       versiering: null,
       getekend: -1,
     };
@@ -1242,7 +1523,7 @@ export class LandschapSchilder {
     }
     while (klus.rij < n) {
       const tot = Math.min(n, klus.rij + RIJEN_PER_KEER);
-      schilderRijen(this.land, this.k, klus.ox, klus.oy, this.scherpte, klus.paden, this.land.lijnen.zand, klus.beeld, klus.rij, tot);
+      this.penseel.rijen(klus.ox, klus.oy, klus.paden, klus.zand, klus.beeld, klus.rij, tot);
       klus.rij = tot;
       if (this.klok() >= eind) return;
     }

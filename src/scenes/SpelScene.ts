@@ -69,6 +69,7 @@ import { commandeurBijGroep, isBevelen, kiesSpecialiteit, mengToeval, naamGetal,
 import { baasVan, golfVan, losDeel } from '../systemen/zombiesoorten';
 import { ZOMBIE_NAMEN, type ZombieNaam } from '../config/zombies';
 import { zombieTextuur } from '../uiterlijk/zombieVerf';
+import { alleenInBeeld } from '../uiterlijk/inBeeld';
 
 /** Een punt op de kaart. */
 interface Punt {
@@ -412,6 +413,7 @@ export class SpelScene extends Phaser.Scene {
   create(): void {
     const { breedte, hoogte } = kaartMaat;
     geluid.zetKlaar();
+    alleenInBeeld(this);
 
     uiterlijk.grond(this, breedte, hoogte, instellingen.kaart.vakjeGrootte);
     this.landBeeld = uiterlijk.landschap(this, landschap);
