@@ -19,9 +19,20 @@ export interface Prooi {
   opMuur: boolean;
 }
 
+/**
+ * Per soort een eigen laagje binnen de zombies (sinds 0.52.0, zuinig): zo worden alle zombies van één soort na elkaar
+ * getekend, met hetzelfde plaatje. Door elkaar kostte elke wissel van soort een extra tekenbeurt (tot 20 per beeld). De
+ * grotere soorten liggen bovenop. Het oplichten ligt boven alle zombies.
+ */
+const SOORT_LAAG: Record<ZombieNaam, number> = { loper: 0, renner: 0.01, kolos: 0.02, baas: 0.03 };
+const OPLICHT_LAAG = 0.05;
+
 export class Zombie {
-  beeld: Phaser.GameObjects.Container;
+  /** Zijn plaatje (sinds 0.52.0 één plaatje, geen houder). */
+  beeld: Phaser.GameObjects.Image;
   private oplicht: Laagje;
+  /** De schaal van het plaatje bij grootte 1 (zie uiterlijk.zombie). */
+  private schaal = 1;
   /** Welke soort (bepaalt de kleur en de klappen). */
   soort: ZombieNaam = 'loper';
   actief = false;
@@ -83,6 +94,16 @@ export class Zombie {
   readonly voortgang: Voortgang = nieuweVoortgang(0, 0);
   /** Tijd tot de volgende klap, in seconden. */
   klapKlok = 0;
+  /**
+   * Zuinig (sinds 0.52.0): ver buiten beeld wordt hij maar om het beeld bijgewerkt (Zombies.update). `nummer` verdeelt
+   * de zombies over de even en oneven beelden; `wachtTijd` is de tijd die hij nog in te halen heeft; `overgeslagen`: dit
+   * beeld niet bijgewerkt; `stapTijd`: de tijd waarmee hij dit beeld wel is bijgewerkt.
+   */
+  private static teller = 0;
+  readonly nummer = Zombie.teller++;
+  wachtTijd = 0;
+  overgeslagen = false;
+  stapTijd = 0;
   /** Eigen ritme voor het waggelen, zodat niet alle zombies gelijk lopen. */
   waggel = 0;
   /** Nog uit te voeren terugduw (na een treffer), in beeldpunten. */
@@ -94,8 +115,9 @@ export class Zombie {
     private readonly diepte: number,
   ) {
     const delen = uiterlijk.zombie(scene, this.soort);
-    this.beeld = delen.beeld.setVisible(false).setActive(false).setDepth(diepte);
-    this.oplicht = delen.oplicht;
+    this.beeld = delen.beeld.setVisible(false).setActive(false).setDepth(diepte + SOORT_LAAG[this.soort]);
+    this.oplicht = delen.oplicht.setDepth(diepte + OPLICHT_LAAG);
+    this.schaal = delen.schaal;
   }
 
   /** Opstaan op (x, y) als deze soort, zo sterk als de golf zegt. */
@@ -106,9 +128,11 @@ export class Zombie {
       // Andere soort: het uiterlijk van die soort.
       this.scene.tweens.killTweensOf(this.oplicht);
       this.beeld.destroy();
+      this.oplicht.destroy();
       const delen = uiterlijk.zombie(this.scene, golf.soort);
-      this.beeld = delen.beeld.setDepth(this.diepte);
-      this.oplicht = delen.oplicht;
+      this.beeld = delen.beeld.setDepth(this.diepte + SOORT_LAAG[golf.soort]);
+      this.oplicht = delen.oplicht.setDepth(this.diepte + OPLICHT_LAAG);
+      this.schaal = delen.schaal;
       this.soort = golf.soort;
     }
     this.actief = true;
@@ -139,15 +163,17 @@ export class Zombie {
     this.duwX = 0;
     this.duwY = 0;
     this.klapKlok = Math.random() / this.klappenPerSeconde;
+    this.wachtTijd = 0;
+    this.overgeslagen = false;
     this.waggel = Math.random() * Math.PI * 2;
     this.scene.tweens.killTweensOf(this.beeld);
     this.oplicht.setVisible(false).setAlpha(0);
     this.hoog = 1;
-    this.beeld.setPosition(x, y).setVisible(true).setActive(true).setAlpha(0).setScale(0.6);
+    this.beeld.setPosition(x, y).setVisible(true).setActive(true).setAlpha(0).setScale(0.6 * this.schaal);
     this.scene.tweens.add({
       targets: this.beeld,
       alpha: 1,
-      scale: 1,
+      scale: this.schaal,
       duration: instellingen.zombies.verschijnSeconden * 1000,
       ease: 'Back.easeOut',
     });
@@ -160,6 +186,7 @@ export class Zombie {
     this.scene.tweens.killTweensOf(this.beeld);
     this.scene.tweens.killTweensOf(this.oplicht);
     this.beeld.setVisible(false).setActive(false);
+    this.oplicht.setVisible(false).setAlpha(0);
   }
 
   /** Gevlucht (of de dag begint terwijl hij nog vlucht): rustig vervagen, dan slapen. Telt meteen niet meer mee. */
@@ -175,6 +202,7 @@ export class Zombie {
   raak(schade: number, hoek: number): boolean {
     const { oplichtSeconden, terugduw } = instellingen.raakgevoel;
     this.leven -= schade;
+    this.oplicht.setPosition(this.x, this.y).setScale(this.beeld.scaleX / this.schaal);
     lichtOp(this.scene, this.oplicht, oplichtSeconden);
     this.duwX += Math.cos(hoek) * terugduw;
     this.duwY += Math.sin(hoek) * terugduw;
@@ -203,7 +231,7 @@ export class Zombie {
 
   /** Een klap op zijn doel: even naar voren buigen. */
   klap(): void {
-    this.scene.tweens.add({ targets: this.beeld, scale: { from: 1.15 * this.hoog, to: this.hoog }, duration: 160, ease: 'Quad.easeOut' });
+    this.scene.tweens.add({ targets: this.beeld, scale: { from: 1.15 * this.hoog * this.schaal, to: this.hoog * this.schaal }, duration: 160, ease: 'Quad.easeOut' });
   }
 
   /** Zijn grootte door hoe hoog hij staat: op een heuvel iets groter (sinds 0.38.0). */
@@ -213,7 +241,7 @@ export class Zombie {
   zetHoog(hoog: number): void {
     if (hoog === this.hoog) return;
     this.hoog = hoog;
-    if (!this.scene.tweens.isTweening(this.beeld)) this.beeld.setScale(hoog);
+    if (!this.scene.tweens.isTweening(this.beeld)) this.beeld.setScale(hoog * this.schaal);
   }
 
   /**
@@ -226,5 +254,7 @@ export class Zombie {
     if (!inBeeld) return;
     const zwaai = loopt ? Math.sin(this.waggel) * 0.18 : 0;
     this.beeld.setPosition(this.x, this.y).setRotation(this.hoek + zwaai);
+    // Licht hij op (een treffer), dan gaat het oplichten met hem mee (het is een los laagje, sinds 0.52.0).
+    if (this.oplicht.visible) this.oplicht.setPosition(this.x, this.y).setScale(this.beeld.scaleX / this.schaal);
   }
 }

@@ -316,6 +316,8 @@ export class Zombies {
 
   /** Eén stap. dt in seconden. Met `schadeAan` uit (testmenu) slaan zombies zonder schade te doen. */
   private hoogTeller = 0;
+  /** Even of oneven beeld (zuinig, sinds 0.52.0: zombies ver buiten beeld om het beeld bijwerken). */
+  private beurt = 0;
 
   update(dt: number, held: Held, vuur: Kampvuur, schadeAan: boolean, zicht: Phaser.Geom.Rectangle): ZombieUitkomst {
     this.golf(dt);
@@ -370,20 +372,42 @@ export class Zombies {
     // is, of als hij er al heen liep.
     let oudLos: Bouwwerk | null = null;
     const magLicht = (l: FakkelLicht) => !l.boom || !l.los || l.los === oudLos || (tel.get(l.los) ?? 0) < onderBoom;
+    // Zuinig (sinds 0.52.0): een zombie ver buiten beeld wordt maar om het beeld bijgewerkt, met de tijd van twee beelden
+    // (de helft van zulke zombies het ene beeld, de andere helft het volgende). Dat zie je niet: hij is ver weg. Hij komt
+    // even snel vooruit en slaat even vaak; het scheelt rekenwerk zolang veel zombies nog onderweg zijn.
+    this.beurt ^= 1;
+    const ver = instellingen.zombies.verBuitenBeeld;
+    const verLinks = zicht.x - ver;
+    const verRechts = zicht.right + ver;
+    const verBoven = zicht.y - ver;
+    const verOnder = zicht.bottom + ver;
     // 1. Doel kiezen en er rechtdoor heen lopen (ook door het bos). Is het vuur uit, dan staat alles stil.
     for (const z of actief) {
-      z.onderBoom = false;
+      z.overgeslagen = false;
+      z.stapTijd = dt;
       if (!vuur.brandt) {
+        z.onderBoom = false;
         z.slaat = false;
         continue;
       }
+      if (((z.nummer + this.beurt) & 1) === 1 && (z.x < verLinks || z.x > verRechts || z.y < verBoven || z.y > verOnder)) {
+        // (Hij houdt wat hij deed: slaan, onder een boom staan.)
+        z.overgeslagen = true;
+        z.wachtTijd += dt;
+        continue;
+      }
+      z.onderBoom = false;
+      // De tijd voor deze stap: dit beeld, plus wat hij nog moest inhalen.
+      const zdt = dt + z.wachtTijd;
+      z.wachtTijd = 0;
+      z.stapTijd = zdt;
       if (z.vluchtend) {
         // Weg van het kamp, recht naar de rand.
         const wx = z.x - vuur.x;
         const wy = z.y - vuur.y;
         const lengte = Math.sqrt(wx * wx + wy * wy) || 1;
         const richting = { x: wx / lengte, y: wy / lengte };
-        const stap = z.snelheid * instellingen.zombies.vluchtSnelheid * dt;
+        const stap = z.snelheid * instellingen.zombies.vluchtSnelheid * zdt;
         z.x += richting.x * stap;
         z.y += richting.y * stap;
         z.hoek = Math.atan2(richting.y, richting.x);
@@ -393,7 +417,7 @@ export class Zombies {
       let naarHeld = held.levend && (held.x - z.x) ** 2 + (held.y - z.y) ** 2 < jaagAfstand * jaagAfstand;
       // Een paar keer per seconde (niet elk beeld): ziet hij de held, of staat er een muur tussen? En is er een
       // overlevende op de grond vlakbij die hij ziet?
-      z.zichtKlok -= dt;
+      z.zichtKlok -= zdt;
       if (z.zichtKlok <= 0) {
         z.zichtKlok += zichtSeconden;
         // Zicht gaat ook niet door een berg (sinds 0.26.0).
@@ -446,7 +470,7 @@ export class Zombies {
         z.onderBoom = true;
       }
       // Vastzitten (sinds 0.24.1): komt hij een tijdje nauwelijks vooruit, dan even schuin om het obstakel heen.
-      const omweg = volgVoortgang(z.voortgang, z.x, z.y, !z.slaat && !sloegMuur && afstand > ring + 4, z.snelheid, dt);
+      const omweg = volgVoortgang(z.voortgang, z.x, z.y, !z.slaat && !sloegMuur && afstand > ring + 4, z.snelheid, zdt);
       if (!z.slaat && !z.onderBoom && afstand > 0.01) {
         // Op een held met een felle lantaarn af: sneller (verborgen, sinds 0.30.0).
         // (Op een weg sneller, sinds 0.49.0, deel I: zombies ook. In een droge gracht trager, sinds 0.50.0: hij klimt erdoor.)
@@ -470,19 +494,19 @@ export class Zombies {
           const vx = via.x - z.x;
           const vy = via.y - z.y;
           const lengte = Math.sqrt(vx * vx + vy * vy) || 1;
-          const stap = Math.min(snel * dt, lengte);
+          const stap = Math.min(snel * zdt, lengte);
           const r = stuurRichting(z.voortgang, vx / lengte, vy / lengte);
           z.x += r.x * stap;
           z.y += r.y * stap;
           if (naar !== doel) z.hoek = Math.atan2(vy, vx);
         } else {
-          const stap = Math.min(snel * dt, afstand - ring);
+          const stap = Math.min(snel * zdt, afstand - ring);
           z.x += (dx / afstand) * stap;
           z.y += (dy / afstand) * stap;
         }
       }
       if (afstand > 0.01 && (z.vrijeWeg || z.doel !== 'vuur')) z.hoek = Math.atan2(dy, dx);
-      z.duw(dt);
+      z.duw(zdt);
     }
 
     // 2. Elkaar licht opzij duwen, zodat ze niet door elkaar heen lopen.
@@ -544,7 +568,10 @@ export class Zombies {
     }
 
     // 4. Een duwtje bij een stam, niet in het vuur en niet van de kaart. Daarna tekenen en slaan.
+    // (Een zombie die dit beeld is overgeslagen, ver buiten beeld, volgende keer.)
     for (const z of actief) {
+      if (z.overgeslagen) continue;
+      const zdt = z.stapTijd;
       const straal = z.straal;
       const rand = straal + 2;
       const vuurRing = vuurBots + straal;
@@ -554,7 +581,7 @@ export class Zombies {
       landschap.duwUit(z, straal);
       // Over een brug lopen slaat hem langzaam kapot (sinds 0.26.0): één klap per seconde, niet elk beeld.
       if (schadeAan && this.muren && landschap.aantalBruggen > 0 && landschap.opBrug(z.x, z.y)) {
-        z.brugKlok += dt;
+        z.brugKlok += zdt;
         if (z.brugKlok >= 1) {
           z.brugKlok -= 1;
           const brug = this.muren.brugOp(z.x, z.y);
@@ -584,17 +611,18 @@ export class Zombies {
 
       const marge = 40;
       const inBeeld = z.x > zicht.x - marge && z.x < zicht.right + marge && z.y > zicht.y - marge && z.y < zicht.bottom + marge;
-      z.teken(dt, vuur.brandt && !z.slaat && !z.onderBoom, inBeeld);
+      z.teken(zdt, vuur.brandt && !z.slaat && !z.onderBoom, inBeeld);
       if (z.vluchtend) {
         // Aan de rand, of uit beeld: weg (geen lichaam, geen buit). Wat je niet ziet, hoeft niet helemaal tot de rand te lopen.
         const aanRand = z.x <= rand || z.y <= rand || z.x >= kaartMaat.breedte - rand || z.y >= kaartMaat.hoogte - rand;
-        const uitBeeld = !Phaser.Geom.Rectangle.Overlaps(zicht, new Phaser.Geom.Rectangle(z.x - 30, z.y - 30, 60, 60));
+        // (Zonder elk beeld een nieuw vierkant te maken.)
+        const uitBeeld = z.x + 30 <= zicht.x || z.x - 30 >= zicht.right || z.y + 30 <= zicht.y || z.y - 30 >= zicht.bottom;
         if (aanRand || uitBeeld) z.verdwijn();
         continue;
       }
 
       if (!z.slaat) continue;
-      z.klapKlok -= dt;
+      z.klapKlok -= zdt;
       if (z.klapKlok > 0) continue;
       z.klapKlok += 1 / z.klappenPerSeconde;
       z.klap();

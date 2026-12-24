@@ -29,6 +29,11 @@ const STAM = 'vormen-stam';
 const PIJLTJE = 'vormen-pijltje';
 const MELDPIJL = 'vormen-meldpijl';
 const MELDTEKEN = 'vormen-meldteken';
+/**
+ * Een spijker van een bord (straal 3,5) als twaalfhoek (sinds 0.52.0). Een cirkel in een Graphics wordt elk beeld opnieuw
+ * in honderd stukjes gerekend; een twaalfhoek zo klein ziet er hetzelfde uit en kost bijna niets.
+ */
+const SPIJKER: readonly (readonly [number, number])[] = Array.from({ length: 12 }, (_, i) => [Math.cos((i * Math.PI) / 6) * 3.5, Math.sin((i * Math.PI) / 6) * 3.5] as const);
 const VUURPIJL = 'vormen-vuurpijl';
 const OVERLEVENDE = 'vormen-overlevende';
 const COMMANDEUR = 'vormen-commandeur';
@@ -2134,6 +2139,7 @@ export const vormen: Uiterlijk = {
   zombie(scene, soort: ZombieNaam) {
     // Sinds 0.37.0 geschilderd, per soort een eigen silhouet (src/uiterlijk/zombieVerf.ts): één vast plaatje per soort
     // (een vast plaatje tekent veel sneller dan een vorm die elk beeld opnieuw wordt opgebouwd).
+    // Sinds 0.52.0 zonder houder eromheen (zuiniger tekenen); het oplichten is een los rondje.
     const maat = instellingen.zombieSoorten[soort].maat;
     const g = scene.add
       .image(0, 0, zombieTextuur(scene, soort))
@@ -2141,7 +2147,7 @@ export const vormen: Uiterlijk = {
       .setScale(1 / ZOMBIE_FIJN);
     // Licht kort op bij een treffer: de lichtste kleur uit het palet.
     const oplicht = scene.add.circle(0, 0, 13 * maat, palet.oudPapier.getal).setAlpha(0).setVisible(false);
-    return { beeld: scene.add.container(0, 0, [g, oplicht]), oplicht };
+    return { beeld: g, oplicht, schaal: 1 / ZOMBIE_FIJN };
   },
 
   munt(scene) {
@@ -3008,7 +3014,7 @@ export const vormen: Uiterlijk = {
     // Spijkers in de hoeken.
     g.fillStyle(palet.beton.getal, 1);
     for (const [sx, sy] of [[links + 12, boven + 12], [-links - 12, boven + 12], [links + 12, -boven - 12], [-links - 12, -boven - 12]]) {
-      g.fillCircle(sx, sy, 3.5);
+      g.fillPoints(SPIJKER.map(([dx, dy]) => ({ x: sx + dx, y: sy + dy })), true, true);
     }
     tekst.setOrigin(0.5).setPosition(0, 0);
     return scene.add.container(0, 0, [g, tekst]);

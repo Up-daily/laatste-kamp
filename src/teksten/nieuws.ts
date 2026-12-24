@@ -10,6 +10,11 @@ export interface Nieuws {
 
 export const nieuws: readonly Nieuws[] = [
   {
+    versie: '0.52.0',
+    nl: ['Zuiniger \'s nachts: met veel zombies doet het spel minder rekenwerk, dus je telefoon blijft koeler en de batterij gaat langer mee. Er ziet niets anders uit.'],
+    en: ['More efficient at night: with lots of zombies the game does less work, so your phone stays cooler and the battery lasts longer. Nothing looks different.'],
+  },
+  {
     versie: '0.51.0',
     nl: [
       'Nieuw bij Verdediging: de munitiekist, voor bij een muur of toren. Een bouwer vult de kist overdag met kogels uit de wapenkamer, en bewakers halen er \'s nachts hun kogels uit in plaats van helemaal naar de wapenkamer te lopen. Slaan zombies de kist kapot, dan zijn de kogels weg.',

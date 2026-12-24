@@ -34,6 +34,7 @@ Een opdracht kan kort zijn: "Volg docs/WERKAFSPRAKEN.md". Dan gelden deze regels
    - Hooguit 60 beelden per seconde (`zuinig.beeldenPerSeconde`), gelijkmatig verdeeld over de beelden van het scherm (op 120 Hz precies elk tweede beeld).
    - Het rekenbudget per beeld staat in de instellingen (`zuinig.rekenBudgetMs`, gemiddeld, gemeten op de testcomputer). Het is zo gekozen dat 60 beelden per seconde op een telefoon haalbaar blijft: een telefoon is 3 à 4 keer trager en een beeld duurt daar 16,7 ms. Pieken mogen niet boven het dubbele van het budget komen. Komt een stap daarboven, dan waarschuw je.
    - Kies altijd de zuinigste oplossing die goed werkt.
+   - Geen cirkels, bogen of ronde hoeken (`fillCircle`, `fillRoundedRect`, `arc`) in een Graphics die in beeld blijft: Phaser rekent die elk beeld opnieuw uit (honderd stukjes per boog). Gebruik een vast plaatje (`rondPlaatje` in `src/uiterlijk/iconen.ts`) of een veelhoek. (Sinds 0.52.0: één klein knopje met ronde hoeken kostte ongeveer 0,6 ms per beeld.)
 9. **Afgekapt?** Controleer altijd of de opdracht eindigt met "EINDE OPDRACHT". Zo niet: stop en meld dat hij is afgekapt.
 10. **Rekening houden met multiplayer** (besluit Mike, december 2026; zie `docs/MULTIPLAYER.md`, deel 5b). Voor alle nieuwe code:
     1. Nieuwe spelregels in gewone TypeScript, zonder Phaser: het tekenen roept de regels aan, niet andersom. Een nieuwe regel moet te testen zijn zonder scherm.
