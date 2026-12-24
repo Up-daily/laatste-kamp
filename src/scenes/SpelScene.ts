@@ -59,7 +59,7 @@ import { lijnDoorDelen, puntInDeel } from '../systemen/vastVlak';
 import { OPSLAG_VERSIE, heeftOpslag, schrijfOpslag, wisOpslag, type Opgeslagen } from '../systemen/bewaren';
 import { gewogen, isNachtPlan } from '../systemen/nachtplan';
 import { versie } from '../systemen/versie';
-import { landschap } from '../systemen/landschap';
+import { BERG, landschap, RIVIER } from '../systemen/landschap';
 import { Stroming, type StroomGebouwen } from '../systemen/stroming';
 import { hoekVan, kantVan, KANTEN, maakNachtPlan, VerdedigingsMeter, type Kant, type NachtPlan, type Verdediging } from '../systemen/nachtplan';
 import { vastToeval } from '../systemen/ruis';
@@ -509,7 +509,9 @@ export class SpelScene extends Phaser.Scene {
       },
       kenmerk: gebouwKenmerk,
     };
-    this.stroming = new Stroming(this.vuur, landschap, murenVoorRoute, gebouwenVoorRoute);
+    // Droge grachten (sinds 0.50.0, extra deel B): begaanbaar, maar duur (zombies klimmen er langzaam doorheen).
+    const traagVoorRoute = { vakken: (cel: number, markeer: (vx: number, vy: number, kost: number) => void) => bouw.traagVakken(cel, markeer), kenmerk: () => bouw.graafKenmerk };
+    this.stroming = new Stroming(this.vuur, landschap, murenVoorRoute, gebouwenVoorRoute, undefined, traagVoorRoute);
     this.zombies.stroming = this.stroming;
     // De route van sluipers (sinds 0.34.0, verborgen): dezelfde kaart, maar in het zicht van een uitkijktoren is lopen
     // duurder. Alleen uitgerekend als er een sluiper om vraagt.
@@ -532,7 +534,7 @@ export class SpelScene extends Phaser.Scene {
         }
       },
       kenmerk: zichtKenmerk,
-    });
+    }, traagVoorRoute);
     this.zombies.sluipStroming = this.sluipStroming;
     this.bouw.poortVeranderd = () => {
       this.muurloop.grondVeranderd();
@@ -551,7 +553,8 @@ export class SpelScene extends Phaser.Scene {
       this.proviand.midden,
       // Losse fakkels tellen niet: die staan vaak buiten, als lokaas (sinds 0.19.0). Torens ook niet (sinds 0.29.0): een
       // muurtoren staat op de muur zelf, een uitkijktoren vaak buiten.
-      ...this.bouw.lijst.filter((b) => b.soort !== 'muur' && b.soort !== 'fakkel' && b.soort !== 'muurtoren' && b.soort !== 'uitkijktoren'),
+      // (Grachten en tunnels, sinds 0.50.0, ook niet: dat zijn lijnen in de grond.)
+      ...this.bouw.lijst.filter((b) => b.soort !== 'muur' && b.soort !== 'fakkel' && b.soort !== 'muurtoren' && b.soort !== 'uitkijktoren' && b.soort !== 'gracht' && b.soort !== 'tunnel'),
     ], DIEPTE.bouw);
     this.muurloop.held = this.held;
     // Het looprooster van mensen (sinds 0.26.4): ook gebouwen, het vuur en de rotsen, zodat overlevenden er echt omheen lopen.
@@ -560,6 +563,11 @@ export class SpelScene extends Phaser.Scene {
     this.held.klim = this.muurloop;
     // Een brug af, kapot of weg (sinds 0.26.0): routes, binnenkant van een ommuring en het looprooster opnieuw.
     this.bouw.bruggenVeranderd = () => {
+      this.routesVeranderd();
+      this.muurloop.vormVeranderd();
+    };
+    // Een gracht, kanaal of tunnel erbij of weg (sinds 0.50.0): ook.
+    this.bouw.graafVeranderd = () => {
       this.routesVeranderd();
       this.muurloop.vormVeranderd();
     };
@@ -2977,6 +2985,52 @@ export class SpelScene extends Phaser.Scene {
     const begin = instellingen.kampvuur.botsStraal + instellingen.straat.breedte;
     const eind = this.kamp.bouwgrens - instellingen.straat.breedte;
     return this.bouw.testStraat({ x: v.x + begin, y: v.y + 40 }, { x: v.x + eind, y: v.y + 40 });
+  }
+
+  // ---------------------------------------------------------------- testmenu extra deel B (sinds 0.50.0)
+
+  /** Testmenu: een schep in de voorraad (de kist of een wapenkamer): een bouwer haalt hem om te graven. */
+  geefSchep(): void {
+    verzameling.voegToe('schep', 'gewoon');
+    this.legInVoorraad({ naam: 'schep', zeld: 'gewoon' });
+  }
+
+  /** Testmenu: een rechte gracht onder het vuur langs, meteen uitgegraven. Geeft het aantal stukken. */
+  bouwGracht(): number {
+    const v = this.vuur;
+    const { grachtAfstand, grachtLengte } = instellingen.testmenu;
+    return this.bouw.testGracht({ x: v.x - grachtLengte / 2, y: v.y + grachtAfstand }, { x: v.x + grachtLengte / 2, y: v.y + grachtAfstand });
+  }
+
+  /**
+   * Testmenu: een gracht van vlak bij het vuur naar het dichtstbijzijnde water (binnen de bouwgrens), meteen af: hij
+   * loopt vol en wordt een kanaal. Geeft het aantal stukken (0 als er geen water in de buurt is).
+   */
+  bouwKanaal(): number {
+    const v = this.vuur;
+    const begin = instellingen.testmenu.kanaalBegin;
+    let beste: { ux: number; uy: number; r: number } | null = null;
+    for (let i = 0; i < 32; i++) {
+      const ux = Math.cos((i / 32) * Math.PI * 2);
+      const uy = Math.sin((i / 32) * Math.PI * 2);
+      for (let r = begin; r < this.kamp.bouwgrens; r += 8) {
+        const soort = landschap.op(v.x + ux * r, v.y + uy * r);
+        if (soort === BERG) break;
+        if (soort === RIVIER) {
+          if (!beste || r < beste.r) beste = { ux, uy, r };
+          break;
+        }
+      }
+    }
+    if (!beste) return 0;
+    const { ux, uy, r } = beste;
+    return this.bouw.testGracht({ x: v.x + ux * begin, y: v.y + uy * begin }, { x: v.x + ux * (r + 6), y: v.y + uy * (r + 6) });
+  }
+
+  /** Testmenu: een tunnel door het dichtstbijzijnde smalle stuk berg, meteen af. Geeft het aantal stukken (0: geen plek). */
+  bouwTunnel(): number {
+    const plek = this.bouw.tunnelPlek();
+    return plek ? this.bouw.testTunnel(plek.a, plek.b) : 0;
   }
 
   /** Testmenu: alle houten muurtorens meteen van steen. Geeft hoeveel. */

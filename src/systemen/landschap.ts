@@ -5,6 +5,8 @@
 //  - Kogels gaan over de rivier, niet door een berg. Zicht gaat niet door een berg.
 //  - Heuvel: iedereen loopt eroverheen; van bovenaf schiet je verder (verborgen regel).
 //  - Zombies verschijnen niet in, vlak naast of achter onbereikbare plekken.
+//  - Sinds 0.50.0 (extra deel B): een kanaal (een gracht vol water) is hard zoals de rivier (een brug maakt het daar
+//    begaanbaar), en een tunnel maakt de berg in zijn gang begaanbaar (ook voor kogels en zicht).
 //
 //  Hoe het werkt (sinds 0.27.0): de vormen uit src/config/kaart.ts (een lijn voor de rivier, veelhoeken voor de
 //  bergen) worden één keer omgerekend naar "afstandsvelden": per knoop (elke 8 beeldpunten) hoe ver het is tot de
@@ -16,6 +18,8 @@ import { instellingen } from '../config/instellingen';
 import { kaartRaster, landschapVormen, type LandschapVormen, type LijnPunt } from '../config/kaart';
 import { gelaagdeRuis } from './ruis';
 import type { VerschijnVerbod } from './Kamp';
+import { WegRooster } from './straat';
+import { afstandTussenStukken, duwUitStukken, raaktStukken, totStuk, type GraafStuk } from './graven';
 
 export const GRAS = 0;
 export const RIVIER = 1;
@@ -68,6 +72,9 @@ const EILAND_RUIS: readonly (readonly [number, number])[] = [
 /** Het raster voor "is het bereikbaar" (beeldpunten per vakje) en hoeveel ruimte er minstens moet zijn. */
 const BEREIK_CEL = 16;
 const BEREIK_MARGE = 10;
+/** Kanalen (sinds 0.50.0): het rooster om snel op te zoeken of iets in een kanaal staat, en hoe ver "vlakbij" reikt. */
+const KANAAL_ROOSTER = 8;
+const KANAAL_BIJ = 64;
 
 /**
  * Een afstandsveld: per knoop (elke `stap` beeldpunten) ongeveer de afstand tot de rand, negatief erbinnen. Tussen de
@@ -352,6 +359,14 @@ export class Landschap implements VerschijnVerbod {
   private readonly rij: Int32Array;
   private readonly bn: number;
   private bruggen: readonly BrugVlak[] = [];
+  /** Kanalen (sinds 0.50.0): stukken gracht vol water, elk `kanaalHalf` breed aan weerskanten van hun lijn. */
+  private kanalen: readonly GraafStuk[] = [];
+  private kanaalHalf = 0;
+  /** Snel opzoeken: in het water van een kanaal, en vlak bij een kanaal (alleen dan precies rekenen). */
+  private readonly kanaalRooster = new WegRooster(KANAAL_ROOSTER);
+  private readonly kanaalBij = new WegRooster(KANAAL_ROOSTER * 2);
+  /** Tunnels (sinds 0.50.0): een rechthoek per stuk tunnel (zoals een brug). Daarbinnen is de berg begaanbaar. */
+  private tunnels: readonly BrugVlak[] = [];
   /** Waar het vuur staat (beginpunt voor "bereikbaar"). */
   private readonly midden: Punt;
 
@@ -440,6 +455,8 @@ export class Landschap implements VerschijnVerbod {
   op(x: number, y: number): number {
     if (this.berg.waarde(x, y) < 0) return BERG;
     if (this.water.waarde(x, y) < 0) return RIVIER;
+    // Een kanaal (sinds 0.50.0) is water, zoals de rivier (er past een brug overheen).
+    if (this.kanalen.length > 0 && this.kanaalRooster.opWeg(x, y)) return RIVIER;
     if (this.heuvelVeld.waarde(x, y) < 0) return HEUVEL;
     return GRAS;
   }
@@ -450,10 +467,11 @@ export class Landschap implements VerschijnVerbod {
     return this.op((vx + 0.5) * this.vak, (vy + 0.5) * this.vak);
   }
 
-  /** Kan niemand op (x, y) staan? Berg, of water zonder brug op die plek. */
+  /** Kan niemand op (x, y) staan? Berg (niet in een tunnel), of water (ook een kanaal) zonder brug op die plek. */
   hard(x: number, y: number): boolean {
-    if (this.berg.waarde(x, y) < 0) return true;
-    return this.water.waarde(x, y) < 0 && !this.opBrug(x, y);
+    if (this.berg.waarde(x, y) < 0) return !(this.tunnels.length > 0 && this.inTunnel(x, y));
+    if (this.water.waarde(x, y) < 0) return !this.opBrug(x, y);
+    return this.kanalen.length > 0 && this.kanaalRooster.opWeg(x, y) && !this.opBrug(x, y);
   }
 
   /** Gaat omhoog als er iets aan de bruggen verandert (dan moet wie het landschap onthoudt, opnieuw kijken). */
@@ -503,6 +521,119 @@ export class Landschap implements VerschijnVerbod {
     return null;
   }
 
+  // ---------------------------------------------------------------- kanalen en tunnels (sinds 0.50.0)
+
+  /** De kanalen (stukken gracht vol water, elk `half` breed aan weerskanten). Bouwwerken meldt ze na elke verandering. */
+  zetKanalen(stukken: readonly GraafStuk[], half: number): void {
+    // (Geen kanalen en er waren er ook geen: niets te doen. Zo kost een nieuw spel zonder kanalen niets.)
+    if (stukken.length === 0 && this.kanalen.length === 0) return;
+    this.versie++;
+    this.kanalen = stukken.map((s) => ({ ax: s.ax, ay: s.ay, bx: s.bx, by: s.by }));
+    this.kanaalHalf = half;
+    this.kanaalRooster.zet(this.kanalen, half);
+    this.kanaalBij.zet(this.kanalen, half + KANAAL_BIJ);
+    this.vulBereikbaar();
+  }
+
+  get aantalKanalen(): number {
+    return this.kanalen.length;
+  }
+
+  /** Staat (x, y) in het water van een kanaal (ook onder een brug)? */
+  inKanaal(x: number, y: number): boolean {
+    return this.kanalen.length > 0 && this.kanaalRooster.opWeg(x, y);
+  }
+
+  /** De tunnels die af zijn: een rechthoek per stuk (Bouwwerken meldt ze na elke verandering). */
+  zetTunnels(tunnels: readonly BrugVlak[]): void {
+    if (tunnels.length === 0 && this.tunnels.length === 0) return;
+    this.versie++;
+    this.tunnels = tunnels.slice();
+    this.vulBereikbaar();
+  }
+
+  get aantalTunnels(): number {
+    return this.tunnels.length;
+  }
+
+  /** Staat (x, y) in (de gang van) een tunnel? */
+  inTunnel(x: number, y: number): boolean {
+    for (const t of this.tunnels) if (this.inBrug(t, x, y)) return true;
+    return false;
+  }
+
+  /** Raakt de cirkel op (x, y) met `straal` het water van een rivier, meer of beek (geen kanaal; bruggen tellen niet)? */
+  raaktWater(x: number, y: number, straal: number): boolean {
+    const ver = straal * STEIL + 2;
+    return this.water.waarde(x, y) < ver && this.water.afstand(x, y) < straal;
+  }
+
+  /** Het dichtstbijzijnde punt van een rivier, meer of beek binnen `max` van (x, y), of null. */
+  dichtstbijWater(x: number, y: number, max: number): Punt | null {
+    const v = this.water.waarde(x, y);
+    if (v <= 0) return { x, y };
+    if (v > max * STEIL + 2) return null;
+    const rand = this.naarRand(this.water, x, y);
+    return Math.hypot(rand.x - x, rand.y - y) <= max ? rand : null;
+  }
+
+  /**
+   * In een tunnel: houd p in de gang. Alleen aan de kanten waar berg is (aan het eind loopt de gang de berg uit, of gaat
+   * het volgende stuk tunnel verder). Geeft null als p in geen tunnel staat, anders of hij geschoven is.
+   */
+  private inTunnelHouden(p: Punt, straal: number): boolean | null {
+    for (const t of this.tunnels) {
+      if (!this.inBrug(t, p.x, p.y)) continue;
+      const c = Math.cos(t.hoek);
+      const s = Math.sin(t.hoek);
+      const dx = p.x - t.cx;
+      const dy = p.y - t.cy;
+      let langs = dx * c + dy * s;
+      let dwars = -dx * s + dy * c;
+      let geschoven = false;
+      const randDwars = Math.max(1, t.halfBreed - straal);
+      if (Math.abs(dwars) > randDwars) {
+        const w = Math.sign(dwars) * (t.halfBreed + 4);
+        if (this.hard(t.cx + langs * c - w * s, t.cy + langs * s + w * c)) {
+          dwars = Math.sign(dwars) * randDwars;
+          geschoven = true;
+        }
+      }
+      const randLangs = Math.max(1, t.halfLang - straal);
+      if (Math.abs(langs) > randLangs) {
+        const l = Math.sign(langs) * (t.halfLang + 4);
+        if (this.hard(t.cx + l * c - dwars * s, t.cy + l * s + dwars * c)) {
+          langs = Math.sign(langs) * randLangs;
+          geschoven = true;
+        }
+      }
+      if (geschoven) {
+        p.x = t.cx + langs * c - dwars * s;
+        p.y = t.cy + langs * s + dwars * c;
+      }
+      return geschoven;
+    }
+    return null;
+  }
+
+  /** Ligt er een kanaal (zonder brug op die plek) op de rechte lijn van a naar b? */
+  private kanaalTussen(ax: number, ay: number, bx: number, by: number): boolean {
+    const lengte = Math.hypot(bx - ax, by - ay);
+    if (lengte < 1) return false;
+    const lijn = { ax, ay, bx, by };
+    for (const s of this.kanalen) {
+      if (afstandTussenStukken(lijn, s) >= this.kanaalHalf) continue;
+      // Om de 6 beeldpunten kijken waar de lijn in dit stuk komt (een brug erover telt niet).
+      const n = Math.ceil(lengte / 6);
+      for (let i = 1; i < n; i++) {
+        const x = ax + ((bx - ax) * i) / n;
+        const y = ay + ((by - ay) * i) / n;
+        if (totStuk(x, y, s) < this.kanaalHalf && !this.opBrug(x, y)) return true;
+      }
+    }
+    return false;
+  }
+
   // ---------------------------------------------------------------- botsen
 
   /** Duw p (met `straal`) uit één veld: langs de helling naar buiten tot hij de rand net raakt. */
@@ -535,8 +666,14 @@ export class Landschap implements VerschijnVerbod {
    */
   duwUit(p: Punt, straal: number): boolean {
     this.rotsDuw?.(p, straal);
+    // In een tunnel (sinds 0.50.0): in de gang houden; de berg duwt daar niet.
+    if (this.tunnels.length > 0) {
+      const tunnel = this.inTunnelHouden(p, straal);
+      if (tunnel !== null) return tunnel;
+    }
     // Op of vlak naast een brug, boven water: op de brug houden (van de zijkant stap je niet in het water).
-    if (this.bruggen.length > 0 && this.water.waarde(p.x, p.y) < 0) {
+    // (Sinds 0.50.0 ook boven een kanaal.)
+    if (this.bruggen.length > 0 && (this.water.waarde(p.x, p.y) < 0 || this.inKanaal(p.x, p.y))) {
       const b = this.brugBij(p.x, p.y, straal + this.vak * 0.5);
       if (b) {
         if (this.inBrug(b, p.x, p.y)) return false;
@@ -571,14 +708,25 @@ export class Landschap implements VerschijnVerbod {
       // Tussen water en berg in: nog één keer van de berg af, zodat niemand de berg in geduwd wordt.
       this.duwVan(this.berg, p, straal);
     }
+    // Uit het water van een kanaal (sinds 0.50.0), behalve op een brug. Wie erin stond toen het vol liep, gaat naar de rand.
+    if (this.kanalen.length > 0 && this.kanaalBij.opWeg(p.x, p.y) && !(this.bruggen.length > 0 && this.brugBij(p.x, p.y, 0))) {
+      if (duwUitStukken(p, straal, this.kanalen, this.kanaalHalf)) {
+        geschoven = true;
+        this.duwVan(this.berg, p, straal);
+      }
+    }
     return geschoven;
   }
 
-  /** Raakt een cirkel op (x, y) met `straal` rivier of berg (zonder brug)? */
+  /**
+   * Raakt een cirkel op (x, y) met `straal` rivier of berg (zonder brug)? Sinds 0.50.0 ook een kanaal (zonder brug), en
+   * de berg niet als het midden in een tunnel ligt.
+   */
   raaktHard(x: number, y: number, straal: number): boolean {
     const ver = straal * STEIL + 2;
-    if (this.berg.waarde(x, y) < ver && this.berg.afstand(x, y) < straal) return true;
-    if (!(this.water.waarde(x, y) < ver && this.water.afstand(x, y) < straal)) return false;
+    if (this.berg.waarde(x, y) < ver && this.berg.afstand(x, y) < straal && !(this.tunnels.length > 0 && this.inTunnel(x, y))) return true;
+    const kanaal = this.kanalen.length > 0 && (straal > KANAAL_BIJ || this.kanaalBij.opWeg(x, y)) && raaktStukken(x, y, straal, this.kanalen, this.kanaalHalf);
+    if (!kanaal && !(this.water.waarde(x, y) < ver && this.water.afstand(x, y) < straal)) return false;
     return !(this.bruggen.length > 0 && this.brugBij(x, y, straal));
   }
 
@@ -679,7 +827,8 @@ export class Landschap implements VerschijnVerbod {
       const y = ay + uy * t;
       v = veld.waarde(x, y);
       if (v < 0) {
-        if (!(water && this.bruggen.length > 0 && this.opBrug(x, y))) return true;
+        // (Door een tunnel, sinds 0.50.0, gaat de lijn door de berg heen.)
+        if (!(water && this.bruggen.length > 0 && this.opBrug(x, y)) && !(!water && this.tunnels.length > 0 && this.inTunnel(x, y))) return true;
         t += 4;
         continue;
       }
@@ -688,9 +837,12 @@ export class Landschap implements VerschijnVerbod {
     return false;
   }
 
-  /** Ligt er iets hards (rivier zonder brug, of berg) op de rechte lijn van a naar b? (Lopen kan er dan niet recht.) */
+  /**
+   * Ligt er iets hards (rivier zonder brug, of berg) op de rechte lijn van a naar b? (Lopen kan er dan niet recht.) Sinds
+   * 0.50.0 ook een kanaal zonder brug; door een tunnel kan het wel.
+   */
   hardTussen(ax: number, ay: number, bx: number, by: number): boolean {
-    return this.lijnDoor(this.berg, ax, ay, bx, by, false) || this.lijnDoor(this.water, ax, ay, bx, by, true);
+    return this.lijnDoor(this.berg, ax, ay, bx, by, false) || this.lijnDoor(this.water, ax, ay, bx, by, true) || (this.kanalen.length > 0 && this.kanaalTussen(ax, ay, bx, by));
   }
 
   /** Staat er een berg tussen a en b? (Kogels en zicht gaan er niet doorheen.) */
@@ -742,5 +894,8 @@ export class Landschap implements VerschijnVerbod {
   }
 }
 
-/** Het landschap van de kaart (vast; alleen de bruggen veranderen, en die zet het spel bij elk begin opnieuw). */
+/**
+ * Het landschap van de kaart (vast; alleen de bruggen, kanalen en tunnels veranderen, en die zet het spel bij elk begin
+ * opnieuw).
+ */
 export const landschap = new Landschap();

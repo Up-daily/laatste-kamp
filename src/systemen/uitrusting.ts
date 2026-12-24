@@ -20,7 +20,7 @@ export const VAKKEN: readonly Vak[] = ['vuurwapen', 'demper', 'mes', 'bijl', 'ha
 export type Kleding = 'rugtas' | 'schoenen' | 'pantser';
 export const KLEDING: readonly Kleding[] = ['rugtas', 'schoenen', 'pantser'];
 
-/** In welk vakje van de held dit hoort (null: radio en schep, die zijn voor anderen of voor later). */
+/** In welk vakje van de held dit hoort (null: radio en schep, die zijn voor anderen: de radio voor een gebouw, de schep voor een bouwer). */
 export function vakVan(naam: VoorwerpNaam): Vak | null {
   if (isVuurwapen(naam)) return 'vuurwapen';
   if (naam === 'radio' || naam === 'schep') return null;

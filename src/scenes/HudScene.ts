@@ -38,7 +38,7 @@ import { Voorraden, VOORRADEN_SCHIK } from '../menu/Voorraden';
 import { geluid } from '../systemen/Geluid';
 import { meting, zetRust } from '../systemen/zuinig';
 import { meetGeheugen } from '../systemen/geheugen';
-import type { Bouwwerk, GebouwSoort, Vorm } from '../systemen/Bouwwerken';
+import type { Bouwwerk, GebouwSoort, GraafSoort, Vorm } from '../systemen/Bouwwerken';
 import type { Tent } from '../systemen/Tenten';
 import { isTaak, isWerkplek, TAAK_SOORTEN, type WerkSoort } from '../systemen/taaksoort';
 import { HOOGSTE_NIVEAU, kostenNaar } from '../systemen/woning';
@@ -2983,6 +2983,10 @@ export class HudScene extends Phaser.Scene {
       rij(t.omroepmast, mastKan, () => this.startBouwstand('omroepmast'), 'omroepmast', this.prijsVan('omroepmast'));
       // Wegen (0.49.0, deel I): trekken zoals een muur; een stuk kost steen.
       rij(t.straat, bijl, () => this.startBouwstand('muur', false, true), 'steen', t.perStuk(t.steen(instellingen.straat.steen)));
+      // Grachten en tunnels (0.50.0, extra deel B): trekken zoals een weg; een bouwer met een schep graaft ze uit. Een
+      // gracht kost alleen tijd; een tunnel hout voor de stutten (dus pas met de hakbijl).
+      rij(t.gracht, true, () => this.startBouwstand('muur', false, false, 'gracht'), 'schep', t.alleenTijd);
+      rij(t.tunnel, bijl, () => this.startBouwstand('muur', false, false, 'tunnel'), 'houweel', t.perStuk(t.hout(instellingen.tunnel.houtPerStuk)));
       rij(t.weghalen, bouw.lijst.length > 0 || this.spel.tenten.lijst.some((x) => !x.eigen), () => this.startBouwstand('weg'));
     }
     knoppen.forEach((k, i) => {
@@ -3050,18 +3054,21 @@ export class HudScene extends Phaser.Scene {
   }
 
   /** De bouwstand aan: uitzoomen naar het kamp, een balk met knoppen onderin, en tekenen met één duim. */
-  private startBouwstand(modus: BouwModus, steen = false, straat = false): void {
+  private startBouwstand(modus: BouwModus, steen = false, straat = false, graaf: GraafSoort | null = null): void {
     this.sluitBouwBord();
     // Een stenen muur (sinds 0.26.0): de muren die nu getrokken worden, zijn van steen. Een weg (sinds 0.49.0): wat je
-    // trekt is een weg.
-    this.spel.bouw.steenModus = steen && modus === 'muur' && !straat;
-    this.spel.bouw.straatModus = straat && modus === 'muur';
+    // trekt is een weg. Een gracht of tunnel (sinds 0.50.0): wat je trekt is dat.
+    this.spel.bouw.graafModus = modus === 'muur' ? graaf : null;
+    this.spel.bouw.steenModus = steen && modus === 'muur' && !straat && !graaf;
+    this.spel.bouw.straatModus = straat && modus === 'muur' && !graaf;
     // Een gebouw (de opslag) mag overal op de kaart; alleen bij muren (en wegen, en je woning) is de bouwgrens zichtbaar.
     if (!this.spel.startBouwen(modus === 'muur' || modus === 'woning')) return;
     // Sinds 0.49.0 (deel I): kort zeggen waar het moet.
     if (modus === 'steengroeve') this.toonMelding(teksten.bouwen.steengroeveHier);
     else if (modus === 'woning') this.toonMelding(teksten.bouwen.woningHier);
     else if (modus === 'steentoren') this.toonMelding(teksten.bouwen.stenenTorenTik);
+    else if (graaf === 'gracht') this.toonMelding(teksten.bouwen.grachtHier, 3.2);
+    else if (graaf === 'tunnel') this.toonMelding(teksten.bouwen.tunnelHier, 3.2);
     this.joystick.loslaten();
     this.verberg(this.dagKnoppen);
     const t = teksten.bouwen;
@@ -3103,6 +3110,7 @@ export class HudScene extends Phaser.Scene {
     this.sluitAfbreekBord();
     this.spel.stopBouwen();
     this.spel.bouw.straatModus = false;
+    this.spel.bouw.graafModus = null;
     if (!this.spel.isOver) this.toon(this.dagKnoppen);
   }
 
@@ -3255,7 +3263,8 @@ export class HudScene extends Phaser.Scene {
         // een houten muur (sinds 0.33.0), "Maak van steen" (de hele muur die in één keer getrokken is; grijs zonder
         // hakbijl, want steen hak je met de bijl).
         // (Niet bij het trekken van een weg, sinds 0.49.0.)
-        const stuk = s.modus === 'muur' && !bouw.straatModus ? bouw.bij(this.opKaart(hier.x, hier.y), 26 / this.spel.zoom) : null;
+        // (Ook niet bij een gracht of tunnel, sinds 0.50.0.)
+        const stuk = s.modus === 'muur' && !bouw.straatModus && !bouw.graafModus ? bouw.bij(this.opKaart(hier.x, hier.y), 26 / this.spel.zoom) : null;
         if (stuk && (bouw.kanFakkel(stuk) || bouw.kanOmbouwen(stuk))) {
           s.stukken = [];
           s.spoor = [];
@@ -3270,7 +3279,11 @@ export class HudScene extends Phaser.Scene {
       if (s.muurVuil) this.werkMuurBij();
       // Alleen neerzetten als het hele stuk kan; anders gebeurt er niets (de rode tekening verdwijnt).
       // (Een weg, sinds 0.49.0: dezelfde regel.)
-      if (s.stukken.length > 0 && s.kan.every(Boolean)) s.gezet.push(bouw.straatModus ? bouw.plaatsStraten(s.stukken) : bouw.plaatsMuren(s.stukken));
+      // (Een gracht of tunnel, sinds 0.50.0, ook.)
+      if (s.stukken.length > 0 && s.kan.every(Boolean)) {
+        const g = bouw.graafModus;
+        s.gezet.push(g === 'gracht' ? bouw.plaatsGrachten(s.stukken) : g === 'tunnel' ? bouw.plaatsTunnels(s.stukken) : bouw.straatModus ? bouw.plaatsStraten(s.stukken) : bouw.plaatsMuren(s.stukken));
+      }
       s.stukken = [];
       s.spoor = [];
       bouw.verbergVoorbeeld();
@@ -3357,14 +3370,20 @@ export class HudScene extends Phaser.Scene {
     const straat = bouw.straatModus;
     const spoor = [...s.spoor, kaart];
     const aansluiten = instellingen.muur.aansluitBeeldpunten / this.spel.zoom;
-    s.stukken = straat ? bouw.straatUitSpoor(spoor, aansluiten) : bouw.muurUitSpoor(spoor, aansluiten);
-    s.kan = straat ? bouw.kanStraten(s.stukken) : bouw.kanMuren(s.stukken);
+    // (Een gracht of tunnel, sinds 0.50.0, ook.)
+    const graaf = bouw.graafModus;
+    s.stukken = graaf === 'gracht' ? bouw.grachtUitSpoor(spoor, aansluiten) : graaf === 'tunnel' ? bouw.tunnelUitSpoor(spoor) : straat ? bouw.straatUitSpoor(spoor, aansluiten) : bouw.muurUitSpoor(spoor, aansluiten);
+    s.kan = graaf === 'gracht' ? bouw.kanGrachten(s.stukken) : graaf === 'tunnel' ? bouw.kanTunnels(s.stukken) : straat ? bouw.kanStraten(s.stukken) : bouw.kanMuren(s.stukken);
     bouw.toonMuurVoorbeeld(s.stukken, s.kan);
     // Het benodigde hout boven je duim (zo zie je het, ook met je duim op het scherm).
     const goed = s.kan.every(Boolean);
     s.label
       .setText(
-        straat
+        graaf === 'gracht'
+          ? teksten.bouwen.alleenTijd
+          : graaf === 'tunnel'
+            ? teksten.bouwen.hout(s.stukken.length * instellingen.tunnel.houtPerStuk)
+            : straat
           ? teksten.bouwen.steen(s.stukken.length * instellingen.straat.steen)
           : this.spel.bouw.steenModus
             ? teksten.bouwen.steenKosten(s.stukken.length * instellingen.steen.muurSteen, s.stukken.length * instellingen.steen.muurHout, s.stukken.length * instellingen.muur.lappenPerStuk)
@@ -4668,6 +4687,8 @@ export class HudScene extends Phaser.Scene {
         enDicht(t.geefPistool, () => this.spel.geefPistool()),
         enDicht(t.geefLantaarn, () => this.spel.geefLantaarn()),
         enDicht(t.geefRadio, () => this.spel.geefRadio()),
+        // Sinds 0.50.0 (extra deel B): een schep in de voorraad (een bouwer haalt hem om te graven).
+        enDicht(t.geefSchep, () => this.spel.geefSchep()),
         // Sinds 0.41.0: van elk voorwerp één (willekeurige kleur) in kist of wapenkamer, en het bord "Uitrusting".
         enDicht(t.geefVoorwerpen, () => {
           this.spel.geefVoorwerpen();
@@ -4697,6 +4718,14 @@ export class HudScene extends Phaser.Scene {
         enDicht(t.bouwSteengroeve, () => this.spel.bouwSteengroeve()),
         enDicht(t.kampNiveau, () => this.spel.kampNiveauHoger()),
         enDicht(t.bouwWeg, () => this.spel.bouwWeg()),
+        // Sinds 0.50.0 (extra deel B): een gracht, een kanaal (een gracht naar het water) en een tunnel, meteen af.
+        enDicht(t.bouwGracht, () => this.spel.bouwGracht()),
+        enDicht(t.bouwKanaal, () => {
+          if (this.spel.bouwKanaal() === 0) this.toonMelding(t.geenWater);
+        }),
+        enDicht(t.bouwTunnel, () => {
+          if (this.spel.bouwTunnel() === 0) this.toonMelding(t.geenTunnel);
+        }),
         // Alle bouwwerken op de helft van hun leven, om herstellen te testen.
         enDicht(t.allesBeschadigen, () => this.spel.herstellen.allesBeschadigen()),
         // Sinds 0.43.0: de bessenstruiken (alle weer vol; de held naar de dichtstbijzijnde).

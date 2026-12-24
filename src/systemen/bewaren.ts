@@ -78,6 +78,9 @@ export interface BewaardStuk {
   tentOmbouw?: boolean;
   /** Je eigen woning (sinds 0.49.0, deel I): het niveau van het kamp dat hij geeft (2 tot en met 5). */
   woningNiveau?: number;
+  /** Gracht en tunnel (sinds 0.50.0): zoveel seconden graven is nodig, en zoveel is er al gegraven. */
+  graafNodig?: number;
+  graaf?: number;
 }
 
 export interface BewaardeTent {
@@ -116,8 +119,8 @@ export interface BewaardeOverlevende {
   steen?: number;
   /** Een wachter met een radio (sinds 0.31.0). */
   radio?: boolean;
-  /** Sinds 0.41.0: de kleur van zijn hakbijl, zijn vuurwapen, zijn hamer en zijn kleding. */
-  uit?: { bijl?: string; wapen?: { naam: string; zeld: string }; hamer?: string; rugtas?: string; schoenen?: string; pantser?: string };
+  /** Sinds 0.41.0: de kleur van zijn hakbijl, zijn vuurwapen, zijn hamer en zijn kleding. Sinds 0.50.0 ook zijn schep. */
+  uit?: { bijl?: string; wapen?: { naam: string; zeld: string }; hamer?: string; schep?: string; rugtas?: string; schoenen?: string; pantser?: string };
   /** Gewekt door het alarm van de omroepmast (sinds 0.32.0): de dag erna werkt hij langzamer. */
   gewekt?: boolean;
   /** Sinds 0.43.0: bouwer repareren / bouwen / beide, looter zombies / bessen / beide. */

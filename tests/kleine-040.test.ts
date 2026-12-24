@@ -34,11 +34,13 @@ describe('kleine dingen (0.40.0)', () => {
     besturing.y = 0;
     t.stap(60 * 3);
     expect(h.last).toBe(0);
-    // Even weg en terug: dan wel.
-    const x = h.x;
+    // Even weg en terug: dan wel. (Terug bij een gevallen stam: ze vallen op 10 tot 32 beeldpunten, en hij pakt op binnen
+    // dragen.oppakBereik; zonder dit faalde de test af en toe door toeval.)
+    const stam = s.stammen.lijst.slice(voor).find((x: Ding) => !x.steen);
     h.x += 120;
     t.stap(2);
-    h.x = x;
+    h.x = stam.x;
+    h.y = stam.y;
     t.stap(60 * 3);
     expect(h.last).toBeGreaterThan(0);
   });

@@ -313,6 +313,12 @@ export const teksten = {
     woningHier: 'Zet je woning naast het vuur',
     woningNietWeg: 'Je eigen woning kun je niet weghalen',
     stenenTorenTik: 'Tik op een houten muurtoren',
+    // Sinds 0.50.0 (extra deel B): grachten en tunnels.
+    gracht: 'Gracht',
+    tunnel: 'Tunnel',
+    alleenTijd: 'Alleen tijd',
+    grachtHier: 'Een bouwer met een schep graaft hem uit\nRaakt hij water, dan wordt het een kanaal',
+    tunnelHier: 'Trek een rechte lijn door een smalle berg\nEen bouwer met een schep graaft hem uit',
   },
   /** Taken (sinds 0.21.0): het aanstel-bord van een taakgebouw. Kort, zonder uitleg. */
   /** Het wapenkamerbord (sinds 0.23.0). */
@@ -497,6 +503,13 @@ export const teksten = {
     bouwSteengroeve: 'Bouw steengroeve',
     kampNiveau: 'Kamp een niveau hoger',
     bouwWeg: 'Bouw een weg',
+    // Sinds 0.50.0 (extra deel B): graven met de schep.
+    geefSchep: 'Geef schep',
+    bouwGracht: 'Bouw gracht',
+    bouwKanaal: 'Bouw kanaal',
+    bouwTunnel: 'Bouw tunnel',
+    geenWater: 'Geen water in de buurt',
+    geenTunnel: 'Geen plek voor een tunnel',
     haalbaarheid: 'Haalbaarheidstest',
     etenErbij: (aantal: number) => `+${aantal} eten`,
     lappenErbij: (aantal: number) => `+${aantal} lappen`,

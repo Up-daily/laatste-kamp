@@ -10,6 +10,19 @@ export interface Nieuws {
 
 export const nieuws: readonly Nieuws[] = [
   {
+    versie: '0.50.0',
+    nl: [
+      'Graven met de schep (bij Overig): trek een gracht zoals een weg. Een bouwer met een schep graaft hem uit. Zombies klimmen er langzaam doorheen; jij en je overlevenden lopen eromheen of over een brug.',
+      'Raakt een gracht een rivier of meer, dan loopt hij vol en wordt het een kanaal: daar kan niemand door, alleen over een brug. Zo stuur je zombies een andere kant op.',
+      'Een tunnel door een smal stuk berg: een rechte lijn, hout voor de stutten en lang graven. Daarna kan iedereen erdoor, zombies ook.',
+    ],
+    en: [
+      'Digging with a shovel (under Other): draw a moat like a road. A builder with a shovel digs it. Zombies climb through slowly; you and your survivors walk around it or over a bridge.',
+      'If a moat touches a river or lake, it fills up and becomes a canal: nobody gets through, only over a bridge. That way you steer zombies elsewhere.',
+      'A tunnel through a thin ridge: a straight line, wood for the supports and a long dig. After that everyone can pass, zombies too.',
+    ],
+  },
+  {
     versie: '0.49.0',
     nl: [
       'Je eigen woning naast het vuur (bij Wonen) laat zien hoe ver je kamp is: van een bankje via een tent en een houten hut tot een groot huis. Elke stap maakt de bouwgrens groter.',

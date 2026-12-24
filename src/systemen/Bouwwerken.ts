@@ -25,11 +25,15 @@
 // - Sinds 0.16.0 zijn muren breed genoeg om erop te lopen. Bij elke getrokken muur zet het spel om de zoveel
 //   beeldpunten een trap (instellingen.muur.trapAfstand, minstens één). Welke kant de trap op staat en het lopen op
 //   de muur staan in Muurloop.ts; hier staan alleen de trap-gegevens per stuk en de meldingen als er iets verandert.
+// - Sinds 0.50.0 (extra deel B): grachten (trekken zoals een weg) en tunnels (een rechte lijn door een smal stuk berg).
+//   Een bouwer met een schep graaft ze uit (graafNodig en graaf); een tunnel heeft ook hout nodig voor de stutten. Een
+//   uitgegraven gracht die water raakt, wordt een kanaal (het landschap: hard zoals de rivier). Een droge gracht houdt
+//   de held en overlevenden tegen (niet op een brug) en maakt zombies trager. De regels staan in graven.ts.
 
 import Phaser from 'phaser';
 import { instellingen } from '../config/instellingen';
 import { uiterlijk } from '../uiterlijk/uiterlijk';
-import { MUUR_OVERLAP, NAAD_LENGTE } from '../uiterlijk/vormen';
+import { MUUR_OVERLAP, NAAD_LENGTE, TUNNEL_OVERLAP } from '../uiterlijk/vormen';
 import { letters } from '../stijl/letters';
 import { palet } from '../stijl/palet';
 import { teksten } from '../teksten/taal';
@@ -50,6 +54,7 @@ import { landschap, BERG, RIVIER } from './landschap';
 import { maatVan } from './gebouwMaat';
 import type { GeschilderdSoort } from '../uiterlijk/gebouwVerf';
 import { WegRooster } from './straat';
+import { duwUitStukken, kanalen as kanaalStukken, meetTunnel, tunnelPast } from './graven';
 import { geldigNiveau, HOOGSTE_NIVEAU, kampNiveau, kostenNaar, woningMag } from './woning';
 
 /** Het geschilderde plaatje van je eigen woning bij dit niveau (sinds 0.49.0, deel I). */
@@ -75,7 +80,15 @@ function koppelTellers(b: Bouwwerk): void {
   }
 }
 
-export type BouwSoort = 'muur' | 'opslag' | 'tent' | 'hut' | 'proviand' | 'keuken' | HuisSoort | 'fakkel' | 'brug' | 'muurtoren' | 'uitkijktoren' | 'straat';
+export type BouwSoort = 'muur' | 'opslag' | 'tent' | 'hut' | 'proviand' | 'keuken' | HuisSoort | 'fakkel' | 'brug' | 'muurtoren' | 'uitkijktoren' | 'straat' | 'gracht' | 'tunnel';
+
+/** Iets wat je graaft (sinds 0.50.0, extra deel B): een gracht of een tunnel. */
+export type GraafSoort = 'gracht' | 'tunnel';
+
+/** Is dit iets wat je graaft (gracht of tunnel)? */
+export function isGraaf(soort: string): soort is GraafSoort {
+  return soort === 'gracht' || soort === 'tunnel';
+}
 /**
  * Een gebouw dat je als geheel neerzet (geen muur). 'proviand' is de proviandhut (sinds 0.15.0), 'wapenkamer' sinds
  * 0.18.0, 'fakkel' (een losse fakkel, klein) sinds 0.19.0, de taakgebouwen sinds 0.21.0, de uitkijktoren sinds 0.29.0.
@@ -231,6 +244,14 @@ export interface Bouwwerk extends Vorm {
   woningNiveau?: number;
   /** Een volgend niveau van je woning (een tekening over de woning heen): de woning die het vervangt als het af is. */
   vervangt?: Bouwwerk;
+  /**
+   * Gracht en tunnel (sinds 0.50.0, extra deel B): zoveel seconden graven is nodig, en zoveel is er al gegraven (door een
+   * bouwer met een schep). Een tunnel heeft daarnaast hout nodig (de stutten).
+   */
+  graafNodig?: number;
+  graaf?: number;
+  /** Een uitgegraven gracht die vol water liep (sinds 0.50.0): een kanaal. */
+  kanaal?: boolean;
 }
 
 /** Afstand van p tot het lijnstuk a-b, en het dichtstbijzijnde punt erop. */
@@ -376,8 +397,8 @@ export class Bouwwerken implements VerschijnVerbod {
   readonly lijst: Bouwwerk[] = [];
   /** Plaatjes voor de tekening die je nu trekt (worden hergebruikt). */
   private readonly voorbeeld: Phaser.GameObjects.Image[] = [];
-  /** Van welke soort de plaatjes in `voorbeeld` zijn (een muur of, sinds 0.49.0, een weg). */
-  private voorbeeldSoort: 'muur' | 'straat' = 'muur';
+  /** Van welke soort de plaatjes in `voorbeeld` zijn (een muur of, sinds 0.49.0, een weg; sinds 0.50.0 gracht of tunnel). */
+  private voorbeeldSoort: 'muur' | 'straat' | GraafSoort = 'muur';
   private readonly gebouwVoorbeeld = new Map<GebouwSoort, { plan: Phaser.GameObjects.Image; fout: Phaser.GameObjects.Image } & Voorkant>();
   private grens: Phaser.GameObjects.Image | null = null;
   private grensStraal = 0;
@@ -438,7 +459,11 @@ export class Bouwwerken implements VerschijnVerbod {
     private readonly vuur: Punt,
     /** Hout dat terugkomt (afbreken, weghalen): als stammen op de grond. */
     private readonly legStammen: (x: number, y: number, aantal: number) => void,
-  ) {}
+  ) {
+    // Een nieuw kamp (sinds 0.50.0): nog geen kanalen of tunnels in het landschap (ook niet van een vorig spel).
+    landschap.zetKanalen([], instellingen.gracht.breedte / 2);
+    landschap.zetTunnels([]);
+  }
 
   /** Alle opslagplaatsen die af zijn (sinds 0.12.1 mag je er zoveel bouwen als je wilt). */
   get opslagen(): Bouwwerk[] {
@@ -563,6 +588,23 @@ export class Bouwwerken implements VerschijnVerbod {
   grondDiepte = 4;
   /** De wegen op een rooster (sinds 0.49.0, deel I): wie erop loopt, gaat sneller. */
   private readonly wegen = new WegRooster(instellingen.straat.rooster);
+  /** Wat je nu trekt, is een gracht of een tunnel (sinds 0.50.0, extra deel B; het bouwbord zet dit), anders null. */
+  graafModus: GraafSoort | null = null;
+  /** De droge grachten die af zijn (sinds 0.50.0), op een rooster: zombies worden er trager, mensen lopen eromheen. */
+  private droog: Bouwwerk[] = [];
+  private readonly grachten = new WegRooster(instellingen.gracht.rooster);
+  private readonly grachtBij = new WegRooster(instellingen.gracht.rooster * 2);
+  /** (Begint met iets wat nooit een echte sleutel is: zo zet het eerste bijwerken het landschap altijd goed.) */
+  private kanaalSleutel = '-';
+  private tunnelSleutel = '-';
+  /** De ingangen van de tunnels die af zijn (sinds 0.50.0): een plaatje waar een tunnel de berg in gaat. */
+  private tunnelMonden: Phaser.GameObjects.Image[] = [];
+  /** Even niet bijwerken (sinds 0.50.0): bij het neerzetten van veel stukken tegelijk één keer aan het eind. */
+  private stilGraven = false;
+  /** Gaat omhoog als er aan de grachten of tunnels iets verandert (voor de routekaart van zombies). */
+  graafKenmerk = 0;
+  /** Er kwam een gracht, kanaal of tunnel bij of ging er weg (de scène rekent routes en het looprooster opnieuw uit). */
+  graafVeranderd: () => void = () => {};
   /**
    * Het niveau van het kamp veranderde (sinds 0.49.0, deel I: je woning). `gegroeid`: er kwam een niveau bij (dan een
    * melding). De scène zet het niveau van het kamp (de bouwgrens).
@@ -572,6 +614,173 @@ export class Bouwwerken implements VerschijnVerbod {
   /** Zoveel keer sneller loopt iemand op (x, y): op een weg sneller (sinds 0.49.0, deel I), anders 1. */
   wegFactor(x: number, y: number): number {
     return this.wegen.factor(x, y, instellingen.straat.snelheid);
+  }
+
+  /**
+   * Zoveel keer sneller loopt een zombie op (x, y): op een weg sneller, en in een droge gracht trager (sinds 0.50.0: hij
+   * klimt erdoor; niet op een brug).
+   */
+  zombieFactor(x: number, y: number): number {
+    const f = this.wegen.factor(x, y, instellingen.straat.snelheid);
+    return this.grachten.opWeg(x, y) && !landschap.opBrug(x, y) ? f * instellingen.gracht.zombieTraag : f;
+  }
+
+  /** Staat (x, y) in een droge gracht die af is (sinds 0.50.0)? */
+  inGracht(x: number, y: number): boolean {
+    return this.grachten.opWeg(x, y);
+  }
+
+  /** De droge grachten die af zijn (sinds 0.50.0; voor het looprooster van overlevenden). */
+  get droogGrachten(): readonly Bouwwerk[] {
+    return this.droog;
+  }
+
+  /**
+   * De held en overlevenden lopen niet door een droge gracht (sinds 0.50.0), behalve over een brug. Zombies wel (die
+   * klimmen erdoor). Geeft true als p geschoven is.
+   */
+  duwUitGracht(p: Punt, straal: number): boolean {
+    if (this.droog.length === 0 || !this.grachtBij.opWeg(p.x, p.y) || landschap.opBrug(p.x, p.y)) return false;
+    return duwUitStukken(p, straal, this.droog, instellingen.gracht.breedte / 2);
+  }
+
+  /**
+   * De routekaart van zombies (sinds 0.50.0): elk vakje in een droge gracht kost extra (begaanbaar, maar traag). Niet
+   * onder een brug.
+   */
+  traagVakken(cel: number, markeer: (vx: number, vy: number, kost: number) => void): void {
+    const r = instellingen.gracht.breedte / 2 + cel * 0.25;
+    const kost = instellingen.gracht.routeKost;
+    for (const b of this.droog) {
+      const x0 = Math.floor((Math.min(b.ax, b.bx) - r) / cel);
+      const x1 = Math.floor((Math.max(b.ax, b.bx) + r) / cel);
+      const y0 = Math.floor((Math.min(b.ay, b.by) - r) / cel);
+      const y1 = Math.floor((Math.max(b.ay, b.by) + r) / cel);
+      for (let y = y0; y <= y1; y++) {
+        for (let x = x0; x <= x1; x++) {
+          const px = (x + 0.5) * cel;
+          const py = (y + 0.5) * cel;
+          if (totLijn(px, py, b.ax, b.ay, b.bx, b.by).d <= r && !landschap.opBrug(px, py)) markeer(x, y, kost);
+        }
+      }
+    }
+  }
+
+  /** Moet hier nog gegraven worden (een gracht of tunnel die nog niet helemaal uitgegraven is; sinds 0.50.0)? */
+  moetGraven(b: Bouwwerk): boolean {
+    return isGraaf(b.soort) && !b.af && (b.graaf ?? 0) < (b.graafNodig ?? 0) && this.lijst.includes(b);
+  }
+
+  /**
+   * Waar een bouwer bij een stuk tunnel kan staan (sinds 0.50.0): het uiteinde dat al begaanbaar is (het gras bij de
+   * ingang, of een stuk tunnel dat al af is), een stukje ervoor. Null als hij er nog niet bij kan (de stukken ervoor
+   * zijn nog niet uitgegraven). Een ander bouwwerk: zijn midden.
+   */
+  graafPlek(b: Bouwwerk, bij?: Punt): Punt | null {
+    if (b.soort !== 'tunnel') return { x: b.x, y: b.y };
+    const lengte = Math.hypot(b.bx - b.ax, b.by - b.ay) || 1;
+    const ux = (b.bx - b.ax) / lengte;
+    const uy = (b.by - b.ay) / lengte;
+    const plekken: Punt[] = [];
+    // (Alleen een plek die je vanaf het kamp kunt bereiken: de overkant pas als er een weg naartoe is.)
+    for (const [ex, ey, r] of [[b.ax, b.ay, -1], [b.bx, b.by, 1]]) {
+      if (landschap.hard(ex + r * ux * 6, ey + r * uy * 6)) continue;
+      const p = { x: ex + r * ux * 14, y: ey + r * uy * 14 };
+      if (landschap.bereikbaar(p.x, p.y)) plekken.push(p);
+    }
+    if (plekken.length === 0) return null;
+    if (!bij || plekken.length === 1) return plekken[0];
+    const d = (p: Punt) => (p.x - bij.x) ** 2 + (p.y - bij.y) ** 2;
+    return d(plekken[0]) <= d(plekken[1]) ? plekken[0] : plekken[1];
+  }
+
+  /**
+   * Een bouwer graaft `seconden` aan deze gracht of tunnel (sinds 0.50.0). Is alles gegraven (en ligt bij een tunnel ook
+   * al het hout er), dan is het stuk af.
+   */
+  graaf(b: Bouwwerk, seconden: number, van?: Punt): void {
+    if (!this.moetGraven(b)) return;
+    b.graaf = Math.min(b.graafNodig ?? 0, (b.graaf ?? 0) + seconden);
+    geluid.speel('graven', van ?? { x: b.x, y: b.y });
+    this.toonVoortgang(b);
+    if ((b.graaf ?? 0) >= (b.graafNodig ?? 0)) this.misschienAf(b, { x: b.x, y: b.y });
+  }
+
+  /**
+   * De ingangen van de tunnels (sinds 0.50.0): waar een stuk tunnel dat af is van het land de berg in gaat (of eruit
+   * komt), een donker gat met een houten lijst. Alleen opnieuw als er aan de tunnels iets verandert.
+   */
+  private zetTunnelMonden(tunnels: readonly Bouwwerk[]): void {
+    for (const m of this.tunnelMonden) m.destroy();
+    this.tunnelMonden = [];
+    for (const b of tunnels) {
+      const lengte = Math.hypot(b.bx - b.ax, b.by - b.ay);
+      if (lengte < 1) continue;
+      const ux = (b.bx - b.ax) / lengte;
+      const uy = (b.by - b.ay) / lengte;
+      let vorig = landschap.op(b.ax, b.ay) === BERG;
+      for (let d = 4; d < lengte; d += 4) {
+        const nu = landschap.op(b.ax + ux * d, b.ay + uy * d) === BERG;
+        if (nu !== vorig) {
+          // De berg in: de lijst kijkt naar buiten (tegen de richting van de tunnel in), en andersom.
+          const hoek = nu ? Math.atan2(uy, ux) : Math.atan2(-uy, -ux);
+          const x = b.ax + ux * (d - (nu ? 6 : 2));
+          const y = b.ay + uy * (d - (nu ? 6 : 2));
+          this.tunnelMonden.push(uiterlijk.tunnelMond(this.scene).setPosition(x, y).setRotation(hoek).setDepth(this.grondDiepte + 0.05));
+        }
+        vorig = nu;
+      }
+    }
+  }
+
+  /** Raakt dit stuk gracht een rivier, meer of beek (dan loopt het vol)? */
+  private raaktWater(s: Vorm, half: number): boolean {
+    return landschap.raaktWater(s.ax, s.ay, half) || landschap.raaktWater(s.bx, s.by, half) || landschap.raaktWater((s.ax + s.bx) / 2, (s.ay + s.by) / 2, half);
+  }
+
+  /**
+   * Na een verandering aan grachten of tunnels (sinds 0.50.0): welke grachten een kanaal zijn (en hun plaatje), de droge
+   * grachten op het rooster, en de kanalen en tunnels voor het landschap (alleen als die echt veranderden: dan rekent het
+   * landschap uit wat bereikbaar is).
+   */
+  private werkGravenBij(): void {
+    const half = instellingen.gracht.breedte / 2;
+    const af = this.lijst.filter((b) => b.soort === 'gracht' && b.af);
+    // (Twee grachten die elkaar raken, delen hun water: hun middenlijnen liggen dichter bij elkaar dan twee keer de halve breedte.)
+    const nat = kanaalStukken(af, (s) => this.raaktWater(s, half), half * 2 - 4);
+    af.forEach((b, i) => {
+      if (!!b.kanaal === nat[i]) return;
+      b.kanaal = nat[i];
+      b.echt.setTexture(nat[i] ? uiterlijk.kanaalTextuur(this.scene) : uiterlijk.grachtTextuur(this.scene));
+      this.zetNeer(b.echt, b);
+      this.toonVoortgang(b);
+    });
+    this.droog = af.filter((b) => !b.kanaal);
+    this.grachten.zet(this.droog, half);
+    this.grachtBij.zet(this.droog, half + 40);
+    const kanalen = af.filter((b) => b.kanaal);
+    const ks = kanalen.map((b) => `${b.ax},${b.ay},${b.bx},${b.by}`).join('|');
+    if (ks !== this.kanaalSleutel) {
+      this.kanaalSleutel = ks;
+      landschap.zetKanalen(kanalen, half);
+    }
+    const tunnels = this.lijst.filter((b) => b.soort === 'tunnel' && b.af);
+    const ts = tunnels.map((b) => `${b.ax},${b.ay},${b.bx},${b.by}`).join('|');
+    if (ts !== this.tunnelSleutel) {
+      this.tunnelSleutel = ts;
+      this.zetTunnelMonden(tunnels);
+      landschap.zetTunnels(
+        tunnels.map((b) => ({
+          cx: (b.ax + b.bx) / 2,
+          cy: (b.ay + b.by) / 2,
+          hoek: Math.atan2(b.by - b.ay, b.bx - b.ax),
+          halfLang: Math.hypot(b.bx - b.ax, b.by - b.ay) / 2,
+          halfBreed: instellingen.tunnel.breedte / 2,
+        })),
+      );
+    }
+    this.graafKenmerk++;
+    this.graafVeranderd();
   }
 
   /** Staat (x, y) op een weg die af is? */
@@ -932,9 +1141,20 @@ export class Bouwwerken implements VerschijnVerbod {
   straatUitSpoor(spoor: readonly Punt[], aansluiten: number): Vorm[] {
     if (spoor.length < 2) return [];
     const punten = spoor.map((p) => ({ ...p }));
+    const uiteinden = this.losseUiteinden('straat');
+    const begin = this.uiteindeBij(uiteinden, punten[0], aansluiten);
+    if (begin) punten[0] = { ...begin };
+    const n = punten.length - 1;
+    const eind = this.uiteindeBij(uiteinden, punten[n], aansluiten, begin ?? undefined);
+    if (eind) punten[n] = { ...eind };
+    return this.stukkenLangs(punten);
+  }
+
+  /** De losse uiteinden van alle stukken van deze soort (waar maar één stuk ophoudt): daar sluit een nieuw stuk op aan. */
+  private losseUiteinden(soort: 'straat' | 'gracht'): Punt[] {
     const tel = new Map<string, { x: number; y: number; n: number }>();
     for (const b of this.lijst) {
-      if (b.soort !== 'straat') continue;
+      if (b.soort !== soort) continue;
       for (const [x, y] of [[b.ax, b.ay], [b.bx, b.by]]) {
         const k = puntSleutel(x, y);
         const p = tel.get(k) ?? { x, y, n: 0 };
@@ -942,13 +1162,221 @@ export class Bouwwerken implements VerschijnVerbod {
         tel.set(k, p);
       }
     }
-    const uiteinden = [...tel.values()].filter((p) => p.n === 1).map(({ x, y }) => ({ x, y }));
+    return [...tel.values()].filter((p) => p.n === 1).map(({ x, y }) => ({ x, y }));
+  }
+
+  // ---------------------------------------------------------------- grachten en tunnels (sinds 0.50.0, extra deel B)
+
+  /**
+   * Een gracht uit het spoor van je vinger: zoals een weg (stukken van ongeveer één vakje, glad gestreken; aansluiten op
+   * het losse uiteinde van een andere gracht). Begint of eindigt hij vlak bij het water, dan loopt hij er een stukje in
+   * door: zo raakt hij het water en loopt hij vol (een kanaal).
+   */
+  grachtUitSpoor(spoor: readonly Punt[], aansluiten: number): Vorm[] {
+    if (spoor.length < 2) return [];
+    const punten = spoor.map((p) => ({ ...p }));
+    const uiteinden = this.losseUiteinden('gracht');
     const begin = this.uiteindeBij(uiteinden, punten[0], aansluiten);
     if (begin) punten[0] = { ...begin };
     const n = punten.length - 1;
     const eind = this.uiteindeBij(uiteinden, punten[n], aansluiten, begin ?? undefined);
     if (eind) punten[n] = { ...eind };
+    if (!begin) punten[0] = this.naarWater(punten[0], punten[Math.min(1, n)], aansluiten);
+    if (!eind) punten[n] = this.naarWater(punten[n], punten[Math.max(0, n - 1)], aansluiten);
     return this.stukkenLangs(punten);
+  }
+
+  /** Een uiteinde vlak bij het water (binnen `max`): net in het water (zodat de gracht het raakt). Anders gewoon p. */
+  private naarWater(p: Punt, binnen: Punt, max: number): Punt {
+    const w = landschap.dichtstbijWater(p.x, p.y, max);
+    if (!w || (w.x === p.x && w.y === p.y)) return p;
+    const dx = w.x - binnen.x;
+    const dy = w.y - binnen.y;
+    const l = Math.hypot(dx, dy) || 1;
+    return { x: w.x + (dx / l) * 6, y: w.y + (dy / l) * 6 };
+  }
+
+  /** Kan elk van deze stukken gracht hier? */
+  kanGrachten(stukken: readonly Vorm[]): boolean[] {
+    return stukken.map((s) => this.grachtPast(s));
+  }
+
+  /** Zo breed (de helft) is dit lijnvormige bouwwerk: een muur, weg, gracht of tunnel. */
+  private halfVan(b: Bouwwerk): number {
+    if (b.soort === 'straat') return instellingen.straat.breedte / 2;
+    if (b.soort === 'gracht') return instellingen.gracht.breedte / 2;
+    if (b.soort === 'tunnel') return instellingen.tunnel.breedte / 2;
+    return instellingen.muur.dikte / 2;
+  }
+
+  /**
+   * Past dit stuk gracht hier? Binnen de bouwgrens, niet door een berg, het water alleen met een uiteinde (daar loopt hij
+   * vol), niet bij het vuur of op een boom, niet over een gebouw, muur, weg of tunnel, en niet bovenop een gracht die er
+   * al ligt (aansluiten en kruisen mag). Onder een brug door mag wel.
+   */
+  private grachtPast(s: Vorm): boolean {
+    const half = instellingen.gracht.breedte / 2;
+    if (!this.kamp.binnenBouwgrens(s.ax, s.ay) || !this.kamp.binnenBouwgrens(s.bx, s.by)) return false;
+    for (let i = 0; i <= 8; i++) {
+      const x = s.ax + ((s.bx - s.ax) * i) / 8;
+      const y = s.ay + ((s.by - s.ay) * i) / 8;
+      if (landschap.op(x, y) === BERG) return false;
+      if (i >= 3 && i <= 5 && landschap.raaktWater(x, y, half * 0.5)) return false;
+    }
+    if (totLijn(this.vuur.x, this.vuur.y, s.ax, s.ay, s.bx, s.by).d < instellingen.kampvuur.botsStraal + instellingen.bouwen.vuurAfstand + half) return false;
+    if (this.opBoom((x, y) => totLijn(x, y, s.ax, s.ay, s.bx, s.by).d, half, s)) return false;
+    const mx = (s.ax + s.bx) / 2;
+    const my = (s.ay + s.by) / 2;
+    for (const o of this.lijst) {
+      if (o.soort === 'gracht') {
+        if (totLijn(mx, my, o.ax, o.ay, o.bx, o.by).d < half) return false;
+        continue;
+      }
+      if (o.soort === 'brug') continue;
+      if (o.soort === 'muur' || o.soort === 'straat' || o.soort === 'tunnel') {
+        if (lijnTotLijn(s, o) < half + this.halfVan(o) + 2) return false;
+        continue;
+      }
+      if ((o.draai ? lijnTotGedraaid(s, o.draai) : lijnTotVlak(s, o)) < half + 2) return false;
+    }
+    for (const g of this.extraBezet()) if (lijnTotGedraaid(s, g) < half + 2) return false;
+    return true;
+  }
+
+  /** Stukken gracht als tekening neerzetten (alleen de stukken die kunnen). Een gracht kost alleen tijd (graven). */
+  plaatsGrachten(stukken: readonly Vorm[]): Bouwwerk[] {
+    const kan = this.kanGrachten(stukken);
+    const nieuw: Bouwwerk[] = [];
+    this.stilGraven = true;
+    stukken.forEach((s, i) => {
+      if (!kan[i]) return;
+      const b = this.maak('gracht', s, 0, levenVan({ soort: 'gracht' }));
+      b.graafNodig = instellingen.gracht.graafSeconden;
+      b.graaf = 0;
+      nieuw.push(b);
+      this.toonVoortgang(b);
+      this.misschienMeteenAf(b);
+    });
+    this.stilGraven = false;
+    if (nieuw.some((b) => b.af)) this.werkGravenBij();
+    return nieuw;
+  }
+
+  /** Een tunnel uit het spoor van je vinger: een rechte lijn van het begin naar het eind, in stukken van ongeveer één vakje. */
+  tunnelUitSpoor(spoor: readonly Punt[]): Vorm[] {
+    if (spoor.length < 2) return [];
+    const a = spoor[0];
+    const b = spoor[spoor.length - 1];
+    const n = Math.round(Math.hypot(b.x - a.x, b.y - a.y) / this.vakje);
+    const lijst: Vorm[] = [];
+    for (let i = 0; i < n; i++) {
+      lijst.push({ ax: a.x + ((b.x - a.x) * i) / n, ay: a.y + ((b.y - a.y) * i) / n, bx: a.x + ((b.x - a.x) * (i + 1)) / n, by: a.y + ((b.y - a.y) * (i + 1)) / n });
+    }
+    return lijst;
+  }
+
+  /** Kan deze tunnel hier? Alle stukken samen zijn één rechte lijn: allemaal ja of allemaal nee. */
+  kanTunnels(stukken: readonly Vorm[]): boolean[] {
+    const kan = stukken.length > 0 && this.tunnelKan({ ax: stukken[0].ax, ay: stukken[0].ay, bx: stukken[stukken.length - 1].bx, by: stukken[stukken.length - 1].by });
+    return stukken.map(() => kan);
+  }
+
+  /**
+   * Past een tunnel van a naar b? Door een smal stuk berg (graven.ts), met één uiteinde binnen de bouwgrens (de kant van
+   * het kamp; het andere mag aan de overkant liggen), binnen de kaart, en niet over een gebouw, muur, gracht of andere
+   * tunnel. Een weg erdoor mag.
+   */
+  private tunnelKan(lijn: Vorm): boolean {
+    const t = instellingen.tunnel;
+    const half = t.breedte / 2;
+    if (!this.kamp.binnenBouwgrens(lijn.ax, lijn.ay) && !this.kamp.binnenBouwgrens(lijn.bx, lijn.by)) return false;
+    const rand = this.vakje;
+    const kaartB = instellingen.kaart.vakjesBreed * this.vakje;
+    const kaartH = instellingen.kaart.vakjesHoog * this.vakje;
+    for (const [x, y] of [[lijn.ax, lijn.ay], [lijn.bx, lijn.by]]) if (x < rand || y < rand || x > kaartB - rand || y > kaartH - rand) return false;
+    const m = meetTunnel({ x: lijn.ax, y: lijn.ay }, { x: lijn.bx, y: lijn.by }, (x, y) => landschap.op(x, y) === BERG, (x, y) => landschap.op(x, y) === RIVIER);
+    if (!tunnelPast(m, t.minBerg, t.maxBerg)) return false;
+    for (const o of this.lijst) {
+      if (o.soort === 'straat') continue;
+      if (o.soort === 'muur' || o.soort === 'gracht' || o.soort === 'tunnel') {
+        if (lijnTotLijn(lijn, o) < half + this.halfVan(o) + 2) return false;
+        continue;
+      }
+      if ((o.draai ? lijnTotGedraaid(lijn, o.draai) : lijnTotVlak(lijn, o)) < half + 2) return false;
+    }
+    for (const g of this.extraBezet()) if (lijnTotGedraaid(lijn, g) < half + 2) return false;
+    return true;
+  }
+
+  /** Een tunnel als tekening neerzetten (alle stukken, of niets als hij hier niet kan). Elk stuk kost hout en graven. */
+  plaatsTunnels(stukken: readonly Vorm[]): Bouwwerk[] {
+    if (stukken.length === 0 || !this.kanTunnels(stukken)[0]) return [];
+    const t = instellingen.tunnel;
+    const nieuw: Bouwwerk[] = [];
+    this.stilGraven = true;
+    for (const s of stukken) {
+      const b = this.maak('tunnel', s, t.houtPerStuk, levenVan({ soort: 'tunnel' }));
+      b.graafNodig = t.graafSeconden;
+      b.graaf = 0;
+      nieuw.push(b);
+      this.toonVoortgang(b);
+      this.misschienMeteenAf(b);
+    }
+    this.stilGraven = false;
+    if (nieuw.some((b) => b.af)) this.werkGravenBij();
+    return nieuw;
+  }
+
+  /** Testmenu (sinds 0.50.0): een gracht van p naar q, meteen af. Geeft het aantal stukken. */
+  testGracht(p: Punt, q: Punt): number {
+    const direct = this.directBouwen;
+    this.directBouwen = true;
+    const n = this.plaatsGrachten(this.stukkenLangs([p, q])).length;
+    this.directBouwen = direct;
+    return n;
+  }
+
+  /** Testmenu (sinds 0.50.0): een tunnel van p naar q, meteen af. Geeft het aantal stukken (0 als hij daar niet kan). */
+  testTunnel(p: Punt, q: Punt): number {
+    const direct = this.directBouwen;
+    this.directBouwen = true;
+    const n = this.plaatsTunnels(this.tunnelUitSpoor([p, q])).length;
+    this.directBouwen = direct;
+    return n;
+  }
+
+  /**
+   * Testmenu (sinds 0.50.0): een plek voor een tunnel vanaf het kamp: in elke richting vanaf het vuur de eerste berg; de
+   * kortste die past (van net voor de berg tot net erachter). Null als er geen is.
+   */
+  tunnelPlek(): { a: Punt; b: Punt } | null {
+    const v = this.vuur;
+    let beste: { a: Punt; b: Punt } | null = null;
+    let besteD = Infinity;
+    for (let hoek = 0; hoek < 360; hoek += 5) {
+      const ux = Math.cos((hoek * Math.PI) / 180);
+      const uy = Math.sin((hoek * Math.PI) / 180);
+      let begin = -1;
+      let eind = -1;
+      for (let r = 0; r < 1400; r += 8) {
+        const s = landschap.op(v.x + ux * r, v.y + uy * r);
+        if (s === RIVIER && begin < 0) break;
+        if (s === BERG && begin < 0) begin = r;
+        if (begin >= 0 && s !== BERG) {
+          eind = r;
+          break;
+        }
+      }
+      if (begin < 0 || eind < 0) continue;
+      const a = { x: v.x + ux * (begin - 40), y: v.y + uy * (begin - 40) };
+      const b = { x: v.x + ux * (eind + 40), y: v.y + uy * (eind + 40) };
+      const stukken = this.tunnelUitSpoor([a, b]);
+      if (begin < besteD && stukken.length > 0 && this.kanTunnels(stukken)[0]) {
+        besteD = begin;
+        beste = { a, b };
+      }
+    }
+    return beste;
   }
 
   /** Kan elk van deze stukken weg hier (sinds 0.49.0, deel I)? */
@@ -971,6 +1399,8 @@ export class Bouwwerken implements VerschijnVerbod {
     const mx = (s.ax + s.bx) / 2;
     const my = (s.ay + s.by) / 2;
     for (const o of this.lijst) if (o.soort === 'straat' && totLijn(mx, my, o.ax, o.ay, o.bx, o.by).d < half) return false;
+    // Niet over een gracht (sinds 0.50.0: daar moet een brug overheen). Door een tunnel mag wel.
+    for (const o of this.lijst) if (o.soort === 'gracht' && lijnTotLijn(s, o) < half + this.halfVan(o)) return false;
     return true;
   }
 
@@ -1114,6 +1544,11 @@ export class Bouwwerken implements VerschijnVerbod {
       return bijKnoop && afstand >= half + 1;
     };
     for (const o of this.lijst) {
+      // Niet over een gracht of tunnel (sinds 0.50.0; die zijn een lijn met een breedte).
+      if (isGraaf(o.soort)) {
+        if (lijnTotLijn(s, o) < half + this.halfVan(o) + 2) return false;
+        continue;
+      }
       if (o.soort !== 'muur') {
         // Niet door of tegen de opslag (of een tent-tekening) aan.
         if ((o.draai ? lijnTotGedraaid(s, o.draai) : lijnTotVlak(s, o)) < half + 2) return false;
@@ -1206,13 +1641,21 @@ export class Bouwwerken implements VerschijnVerbod {
         const p = wereld(lx, g.lay + ((g.lby - g.lay) * j) / ny, g);
         const s = landschap.op(p.x, p.y);
         if (s === BERG) return false;
-        if (s === RIVIER) {
+        // (Sinds 0.50.0 ook over een gracht: een kanaal is water, een droge gracht of een tekening telt ook.)
+        if (s === RIVIER || this.grachtOnder(p.x, p.y)) {
           if (eind) return false;
           water = true;
         }
       }
     }
     return water;
+  }
+
+  /** Ligt (x, y) in een gracht (ook een tekening of een kanaal; sinds 0.50.0)? */
+  private grachtOnder(x: number, y: number): boolean {
+    const half = instellingen.gracht.breedte / 2;
+    for (const o of this.lijst) if (o.soort === 'gracht' && totLijn(x, y, o.ax, o.ay, o.bx, o.by).d < half) return true;
+    return false;
   }
 
   /** De bruggen die af zijn, voor het landschap (wie er overheen kan). */
@@ -1351,6 +1794,11 @@ export class Bouwwerken implements VerschijnVerbod {
     for (const o of this.lijst) {
       // Over een weg mag je bouwen (sinds 0.49.0, deel I).
       if (o.soort === 'straat') continue;
+      // Een gracht of tunnel (sinds 0.50.0): niet erop, behalve een brug over een gracht.
+      if (isGraaf(o.soort)) {
+        if (!(soort === 'brug' && o.soort === 'gracht') && lijnTotGedraaid(o, g) < this.halfVan(o) + 2) return false;
+        continue;
+      }
       if (o.soort === 'muur') {
         if (lijnTotGedraaid(o, g) < instellingen.muur.dikte / 2 + 2) return false;
       } else if (o.draai ? raken(g, o.draai, 4) : v.ax < o.bx + 4 && o.ax < v.bx + 4 && v.ay < o.by + 4 && o.ay < v.by + 4) return false;
@@ -1642,6 +2090,11 @@ export class Bouwwerken implements VerschijnVerbod {
         s.steen = b.steen ?? 0;
       }
       if (b.woningNiveau) s.woningNiveau = b.woningNiveau;
+      // Sinds 0.50.0: hoe ver een gracht of tunnel uitgegraven is (een kanaal rekent het spel bij het laden zelf uit).
+      if (b.graafNodig) {
+        s.graafNodig = b.graafNodig;
+        s.graaf = b.graaf ?? 0;
+      }
       return s;
     });
   }
@@ -1705,6 +2158,12 @@ export class Bouwwerken implements VerschijnVerbod {
         b.woningNiveau = geldigNiveau(s.woningNiveau);
         this.zetWoningBeeld(b);
       }
+      // Sinds 0.50.0: een gracht of tunnel (ontbreekt het graven, dan is wat af was helemaal uitgegraven).
+      if (isGraaf(soort)) {
+        const nodig = typeof s.graafNodig === 'number' && s.graafNodig > 0 ? s.graafNodig : soort === 'tunnel' ? instellingen.tunnel.graafSeconden : instellingen.gracht.graafSeconden;
+        b.graafNodig = nodig;
+        b.graaf = Math.max(0, Math.min(nodig, typeof s.graaf === 'number' ? s.graaf : b.af ? nodig : 0));
+      }
       // Sinds 0.33.0: een houten stuk dat van steen wordt, en een hut-tekening over een tent.
       // (Sinds 0.49.0 ook een houten muurtoren die een stenen toren wordt.)
       if (s.ombouw && b.af && (b.soort === 'muur' || b.soort === 'muurtoren') && !b.stenen) this.zetOmbouw(b, s.ombouw.nodig, s.ombouw.steen);
@@ -1740,6 +2199,7 @@ export class Bouwwerken implements VerschijnVerbod {
       if (oud) this.overWoning(p, oud);
     }
     this.werkWegenBij();
+    this.werkGravenBij();
     this.kampNiveauVeranderd(this.kampNiveau, false);
     // Een muurtoren (sinds 0.29.0) staat midden op zijn stuk muur: zo vinden we dat stuk terug.
     for (const t of this.lijst) {
@@ -1956,8 +2416,9 @@ export class Bouwwerken implements VerschijnVerbod {
     if (!this.directBouwen || !this.bouwbaar(b)) return;
     b.hout = b.nodig;
     b.lappen = b.lappenNodig;
-    // (Sinds 0.49.0 ook de steen van een weg of een woning.)
+    // (Sinds 0.49.0 ook de steen van een weg of een woning; sinds 0.50.0 het graven.)
     if (b.stenen || b.steenNodig) b.steen = b.steenNodig;
+    if (b.graafNodig) b.graaf = b.graafNodig;
     b.gratis = true;
     if (b.soort === 'tent' || b.soort === 'proviand' || b.soort === 'hut' || b.soort === 'keuken') {
       this.lijst.splice(this.lijst.indexOf(b), 1);
@@ -1976,6 +2437,7 @@ export class Bouwwerken implements VerschijnVerbod {
     this.werkVastBij();
     if (b.soort === 'woning') this.woningAf(b);
     if (b.soort === 'straat') this.werkWegenBij();
+    if (isGraaf(b.soort) && !this.stilGraven) this.werkGravenBij();
     if (b.soort === 'muurtoren') {
       this.werkMuurVakBij();
       this.muurStaat(b, false);
@@ -2587,10 +3049,13 @@ export class Bouwwerken implements VerschijnVerbod {
       for (const beeld of [plan, echt]) this.zetNeer(beeld, b);
     }
     // Een weg (sinds 0.49.0, deel I) ligt op de grond: onder alles wat loopt of ligt.
-    if (soort === 'straat') {
+    // (Een gracht en een tunnel, sinds 0.50.0, ook; een weg door een tunnel ligt erbovenop.)
+    if (soort === 'straat' || isGraaf(soort)) {
       plan.setDepth(this.grondDiepte + 0.1);
-      echt.setDepth(this.grondDiepte);
+      echt.setDepth(this.grondDiepte - (soort === 'tunnel' ? 0.05 : soort === 'gracht' ? 0.02 : 0));
     }
+    // Een stuk tunnel onder de berg (sinds 0.50.0): doorschijnend, zodat je ziet dat hij eronder door loopt.
+    if (soort === 'tunnel' && landschap.op(m.x, m.y) === BERG) echt.setAlpha(0.5);
     // Bij een tent (en een proviandhut) ligt de tekening onder het plaatje: het stuk dat al af is, ziet er echt uit.
     // Een muurtoren (sinds 0.29.0) staat op de muur: zijn tekening ligt boven de muur, onder de toren zelf.
     if (opDraaipunt) plan.setDepth(soort === 'muurtoren' ? this.diepte + 0.2 : this.diepte - 0.1);
@@ -2616,7 +3081,8 @@ export class Bouwwerken implements VerschijnVerbod {
   private maakVoorkant(soort: GebouwSoort | BouwSoort, diepte: number): Voorkant {
     // Een brug heeft (nog) geen eigen icoon.
     // (Een weg, sinds 0.49.0, ook niet: die is een lijn.)
-    if (soort === 'fakkel' || soort === 'muur' || soort === 'brug' || soort === 'straat') return { teken: null, pijl: null };
+    // (Een gracht en een tunnel, sinds 0.50.0, ook niet.)
+    if (soort === 'fakkel' || soort === 'muur' || soort === 'brug' || soort === 'straat' || isGraaf(soort)) return { teken: null, pijl: null };
     // (De keuken, sinds 0.44.0, heeft geen eigen icoon: die van de proviand. Sinds 0.49.0: de steengroeve het houweel,
     // je woning de hut.)
     const naam = soort === 'keuken' ? 'proviand' : soort === 'steengroeve' ? 'houweel' : soort === 'woning' ? 'hut' : soort;
@@ -2656,10 +3122,17 @@ export class Bouwwerken implements VerschijnVerbod {
       const plaatje = this.vakje + MUUR_OVERLAP + 6;
       const basis = 1 / (beeld.width / plaatje);
       beeld.setRotation(Math.atan2(v.by - v.ay, v.bx - v.ax)).setScale((basis * (lengte + MUUR_OVERLAP + 6)) / plaatje, basis);
-    } else if (beeld.texture.key.includes('-straat-')) {
-      // Een stuk weg (sinds 0.49.0): het plaatje is één vakje lang plus aan elke kant een ronde kop (en 2 x 3 rand).
+    } else if (beeld.texture.key.includes('-tunnel-')) {
+      // Een stuk tunnel (sinds 0.50.0): het plaatje is één vakje lang plus TUNNEL_OVERLAP (en 2 x 3 rand).
       const lengte = Math.hypot(v.bx - v.ax, v.by - v.ay);
-      const breed = instellingen.straat.breedte;
+      const plaatje = this.vakje + TUNNEL_OVERLAP + 6;
+      const basis = 1 / (beeld.width / plaatje);
+      beeld.setRotation(Math.atan2(v.by - v.ay, v.bx - v.ax)).setScale((basis * (lengte + TUNNEL_OVERLAP + 6)) / plaatje, basis);
+    } else if (beeld.texture.key.includes('-straat-') || beeld.texture.key.includes('-gracht-') || beeld.texture.key.includes('-kanaal-')) {
+      // Een stuk weg (sinds 0.49.0): het plaatje is één vakje lang plus aan elke kant een ronde kop (en 2 x 3 rand).
+      // (Een stuk gracht of kanaal, sinds 0.50.0, net zo.)
+      const lengte = Math.hypot(v.bx - v.ax, v.by - v.ay);
+      const breed = beeld.texture.key.includes('-straat-') ? instellingen.straat.breedte : instellingen.gracht.breedte;
       const plaatje = this.vakje + breed + 6;
       const basis = 1 / (beeld.width / plaatje);
       beeld.setRotation(Math.atan2(v.by - v.ay, v.bx - v.ax)).setScale((basis * (lengte + breed + 6)) / plaatje, basis);
@@ -2670,7 +3143,9 @@ export class Bouwwerken implements VerschijnVerbod {
   private toonVoortgang(b: Bouwwerk): void {
     this.lichtVuil = true;
     // Een stenen muur (sinds 0.26.0) groeit met hout en steen samen.
-    const deel = b.af ? 1 : (b.hout + (b.steen ?? 0)) / (b.nodig + (b.steenNodig ?? 0));
+    // (Een gracht groeit met het graven, een tunnel met graven en hout samen; sinds 0.50.0.)
+    const graaf = b.graafNodig ? Math.min(1, (b.graaf ?? 0) / b.graafNodig) : 0;
+    const deel = b.af ? 1 : b.graafNodig ? (b.soort === 'tunnel' ? (graaf + b.hout / Math.max(1, b.nodig)) / 2 : graaf) : (b.hout + (b.steen ?? 0)) / (b.nodig + (b.steenNodig ?? 0));
     const w = b.echt.width;
     // Een losse fakkel is klein: hij staat er pas als hij af is (geen groeiend plaatje).
     if (b.soort === 'fakkel') b.echt.setVisible(b.af);
@@ -2764,7 +3239,8 @@ export class Bouwwerken implements VerschijnVerbod {
   /** Laat de muur zien die je nu trekt: blauw waar het kan, rood waar niet. */
   toonMuurVoorbeeld(stukken: readonly Vorm[], kan: readonly boolean[]): void {
     // Een weg (sinds 0.49.0) heeft zijn eigen tekening: wissel je van muur naar weg, dan nieuwe plaatjes.
-    const soort = this.straatModus ? 'straat' : 'muur';
+    // (Een gracht of tunnel, sinds 0.50.0, ook.)
+    const soort = this.graafModus ?? (this.straatModus ? 'straat' : 'muur');
     if (this.voorbeeldSoort !== soort) {
       for (const v of this.voorbeeld) v.destroy();
       this.voorbeeld.length = 0;
@@ -2831,7 +3307,8 @@ export class Bouwwerken implements VerschijnVerbod {
   /** Afstand van p tot het bouwwerk (tot het stuk muur, of tot het vlak van de opslag). */
   afstandTot(b: Bouwwerk, p: Punt): number {
     // (Een stuk weg, sinds 0.49.0, is ook een lijnstuk.)
-    if (b.soort === 'muur' || b.soort === 'straat') return totLijn(p.x, p.y, b.ax, b.ay, b.bx, b.by).d;
+    // (Een gracht en een tunnel, sinds 0.50.0, ook.)
+    if (b.soort === 'muur' || b.soort === 'straat' || isGraaf(b.soort)) return totLijn(p.x, p.y, b.ax, b.ay, b.bx, b.by).d;
     return b.draai ? totGedraaid(p.x, p.y, b.draai) : totVlak(p.x, p.y, b);
   }
 
@@ -2870,7 +3347,7 @@ export class Bouwwerken implements VerschijnVerbod {
     let afstand = bereik;
     for (const b of this.lijst) {
       // (Een weg ligt onder alles: tik je ook vlak bij iets anders, dan is het dat andere; sinds 0.49.0.)
-      const d = this.afstandTot(b, p) + (b.soort === 'straat' ? 10 : 0);
+      const d = this.afstandTot(b, p) + (b.soort === 'straat' ? 10 : isGraaf(b.soort) ? 6 : 0);
       if (d <= afstand) {
         afstand = d;
         beste = b;
@@ -2909,7 +3386,8 @@ export class Bouwwerken implements VerschijnVerbod {
 
   /** Ligt al het hout én alle lappen er (sinds 0.19.0), dan is het bouwwerk af. */
   private misschienAf(b: Bouwwerk, doel: Punt): void {
-    if (b.af || b.hout < b.nodig || b.lappen < b.lappenNodig || (b.steen ?? 0) < (b.steenNodig ?? 0)) return;
+    // (Een gracht of tunnel, sinds 0.50.0, pas als hij helemaal uitgegraven is.)
+    if (b.af || b.hout < b.nodig || b.lappen < b.lappenNodig || (b.steen ?? 0) < (b.steenNodig ?? 0) || (b.graaf ?? 0) < (b.graafNodig ?? 0)) return;
     // Een muurtoren pas als het stuk muur eronder af is (al het hout mag er al liggen; sinds 0.29.0).
     if (!this.bouwbaar(b)) return;
     b.af = true;
@@ -2919,6 +3397,7 @@ export class Bouwwerken implements VerschijnVerbod {
     // Sinds 0.49.0 (deel I): je woning (het kamp groeit) en een stuk weg.
     if (b.soort === 'woning') this.woningAf(b);
     if (b.soort === 'straat') this.werkWegenBij();
+    if (isGraaf(b.soort)) this.werkGravenBij();
     if (b.soort === 'muur' || b.soort === 'muurtoren') this.muurStaat(b, false);
     if (b.poort) this.poortVeranderd();
     // Een toren die al al zijn hout had, maar wachtte op dit stuk muur.
@@ -3126,6 +3605,8 @@ export class Bouwwerken implements VerschijnVerbod {
     // Sinds 0.49.0 (deel I): een stuk weg weg (het rooster opnieuw), of je woning weg (het kamp wordt kleiner).
     if (b.soort === 'straat' && b.af) this.werkWegenBij();
     if (b.soort === 'woning' && b.af) this.kampNiveauVeranderd(this.kampNiveau, false);
+    // Sinds 0.50.0: een gracht of tunnel weg (een kanaal kan weer droog worden, een tunnel dicht).
+    if (isGraaf(b.soort) && b.af) this.werkGravenBij();
   }
 
   private verwijderBeeld(b: Bouwwerk): void {
@@ -3158,8 +3639,9 @@ export class Bouwwerken implements VerschijnVerbod {
     for (const b of this.lijst) this.verwijderBeeld(b);
     this.lijst.length = 0;
     this.lichtVuil = true;
-    // (Sinds 0.49.0, deel I: geen wegen meer, en het kamp is weer niveau 1.)
+    // (Sinds 0.49.0, deel I: geen wegen meer, en het kamp is weer niveau 1. Sinds 0.50.0 geen grachten en tunnels.)
     this.werkWegenBij();
+    this.werkGravenBij();
     this.kampNiveauVeranderd(1, false);
     this.werkMuurVakBij();
     this.werkKnopenBij();

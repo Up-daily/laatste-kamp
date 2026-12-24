@@ -205,6 +205,8 @@ export interface Overlevende {
   bijlZeld: Zeldzaamheid;
   wapen: Voorwerp | null;
   hamer: Zeldzaamheid | null;
+  /** De schep van een bouwer (sinds 0.50.0, extra deel B): daarmee graaft hij grachten en tunnels (null: geen). */
+  schep: Zeldzaamheid | null;
   kleding: Record<Kleding, Zeldzaamheid | null>;
   /** Een wachter die 's nachts boven in zijn uitkijktoren staat (sinds 0.31.0): veilig, zombies lopen eronder door. */
   inToren: boolean;
@@ -312,6 +314,8 @@ export class Overlevenden {
     torenPlekken(t: Bouwwerk): number;
     /** Zoveel keer sneller loopt iemand hier (sinds 0.49.0: op een weg sneller). */
     wegFactor(x: number, y: number): number;
+    /** Niet door een droge gracht (sinds 0.50.0; wel over een brug). */
+    duwUitGracht(p: Punt, straal: number): boolean;
   } | null = null;
   /** Onrust bij de muur (sinds 0.18.0): eerst een zombie die op de muur slaat, anders de dichtstbijzijnde. */
   zoekOnrust: (x: number, y: number, bereik: number) => Zombie | null = () => null;
@@ -500,7 +504,7 @@ export class Overlevenden {
       x, y, stand: 'wacht', tent, plek, honger: volleBalk(), wilEten: false, naar: 'tent', denk: Math.random() * 0.5, doel: { x, y }, beeld, hongerTeken,
       leven, max: leven, levenBalk, kogels: kogelsDragen, schietKlok: 0, taak: 'thuis', post: null, route: [], opMuur: false, doelZombie: null,
       buiten: 'zit', wachtDagen: 0, handmatig: false, toren: null, omMuur: null, muurKlok: 0, muurDoel: { x: 0, y: 0 }, geenWeg: false,
-      naam: teksten.namen[this.naamTeller++ % teksten.namen.length], werkGebouw: null, gepland: undefined, verkent: null, geplandKant: undefined, bevel: false, geplandBevel: undefined, specialiteit: null, kanBevelen: commandeur, gloed: null, rustVanaf: 0, slaapt: false, bijl: false, pistool: false, radio: false, bijlZeld: 'gewoon', wapen: null, hamer: null, kleding: { rugtas: null, schoenen: null, pantser: null }, inToren: false, alarm: false, gewekt: false, moe: false,
+      naam: teksten.namen[this.naamTeller++ % teksten.namen.length], werkGebouw: null, gepland: undefined, verkent: null, geplandKant: undefined, bevel: false, geplandBevel: undefined, specialiteit: null, kanBevelen: commandeur, gloed: null, rustVanaf: 0, slaapt: false, bijl: false, pistool: false, radio: false, bijlZeld: 'gewoon', wapen: null, hamer: null, schep: null, kleding: { rugtas: null, schoenen: null, pantser: null }, inToren: false, alarm: false, gewekt: false, moe: false,
       werk: null, voor: null, herstel: null, bouwModus: 'beide', lootModus: 'zombies', stammen: 0, steen: 0, lappen: 0, buit: null, drager: null, dragerStammen: 0, dragerBijl: null, dragerBundel: null, vastKlok: 0, vastBest: Infinity, vastDoel: { x: 0, y: 0 }, overslaan: new Set(),
       voortgang: nieuweVoortgang(x, y), vlucht: null, zit: null, inKeuken: false,
     };
@@ -1399,6 +1403,11 @@ export class Overlevenden {
       this.geefTerug({ naam: 'hamer', zeld: o.hamer }, o);
       o.hamer = null;
     }
+    // Sinds 0.50.0: zijn schep ook.
+    if (o.schep && baan !== 'bouwer') {
+      this.geefTerug({ naam: 'schep', zeld: o.schep }, o);
+      o.schep = null;
+    }
     if (baan !== 'wachter') this.uitToren(o);
     // (Een commandeur houdt zijn radio: zonder radio werkt hij niet; sinds 0.47.0.)
     if (o.radio && baan !== 'wachter' && baan !== 'commandeur') this.geefRadioTerug(o);
@@ -1988,7 +1997,7 @@ export class Overlevenden {
         kogels: o.kogels, werk: plekVan(o.werkGebouw), gepland: o.gepland === undefined ? -2 : plekVan(o.gepland),
         bijl: o.bijl, pistool: o.pistool, stammen: o.stammen, lappen: o.lappen, steen: o.steen, radio: o.radio || undefined,
         // Sinds 0.41.0: de kleur van zijn gereedschap en wapen, zijn hamer en zijn kleding.
-        uit: { bijl: o.bijlZeld, wapen: o.wapen ? { naam: o.wapen.naam, zeld: o.wapen.zeld } : undefined, hamer: o.hamer ?? undefined, rugtas: o.kleding.rugtas ?? undefined, schoenen: o.kleding.schoenen ?? undefined, pantser: o.kleding.pantser ?? undefined },
+        uit: { bijl: o.bijlZeld, wapen: o.wapen ? { naam: o.wapen.naam, zeld: o.wapen.zeld } : undefined, hamer: o.hamer ?? undefined, schep: o.schep ?? undefined, rugtas: o.kleding.rugtas ?? undefined, schoenen: o.kleding.schoenen ?? undefined, pantser: o.kleding.pantser ?? undefined },
         gewekt: o.gewekt || undefined, moe: o.moe || undefined,
         // Sinds 0.43.0: zijn keuzes als bouwer en als looter.
         bouwModus: o.bouwModus, lootModus: o.lootModus,
@@ -2058,6 +2067,7 @@ export class Overlevenden {
           const w = u.wapen ? leesVoorwerp(u.wapen, VOORWERP_NAMEN) : null;
           o.wapen = o.pistool ? (w && (w.naam === 'pistool' || w.naam === 'sniper') ? w : { naam: 'pistool', zeld: 'gewoon' }) : null;
           o.hamer = u.hamer ? kleur(u.hamer) : null;
+          o.schep = u.schep ? kleur(u.schep) : null;
           for (const k of KLEDING) o.kleding[k] = u[k] ? kleur(u[k]) : null;
           o.max = this.maxVan(o);
         } else if (o.pistool) o.wapen = { naam: 'pistool', zeld: 'gewoon' };
@@ -2106,6 +2116,7 @@ export class Overlevenden {
     if (spullenTerug && o.radio) this.radioTerug(o);
     // Sinds 0.41.0: zijn hamer en kleding ook (niet bij game over).
     if (spullenTerug && o.hamer) this.geefTerug({ naam: 'hamer', zeld: o.hamer }, o);
+    if (spullenTerug && o.schep) this.geefTerug({ naam: 'schep', zeld: o.schep }, o);
     for (const k of KLEDING) {
       const z = o.kleding[k];
       if (spullenTerug && z) this.geefTerug({ naam: k, zeld: z }, o);
@@ -2115,6 +2126,7 @@ export class Overlevenden {
     o.pistool = false;
     o.radio = false;
     o.hamer = null;
+    o.schep = null;
     o.wapen = null;
     o.leven = 0; // zombies die op hem afgingen, laten hem los
     this.haalGloedWeg(o);
@@ -2344,6 +2356,7 @@ export class Overlevenden {
       o.beeld.setRotation(Math.atan2(dy, dx));
       this.tenten.duwWeg(o, 10);
       landschap.duwUit(o, 10);
+      this.muren?.duwUitGracht(o, 10);
       this.nietDoorHetVuur(o, dx / afstand, dy / afstand);
     } else if (naar === o) {
       // Geen weg naar buiten (een dichte ommuring zonder poort, sinds 0.26.4): wie vertrekt of vlucht, is dan weg
@@ -2358,6 +2371,7 @@ export class Overlevenden {
   private duwStilstaand(o: Overlevende): void {
     this.tenten.duwWeg(o, 10);
     landschap.duwUit(o, 10);
+    this.muren?.duwUitGracht(o, 10);
     this.nietDoorHetVuur(o, 1, 0);
   }
 
@@ -2621,6 +2635,7 @@ export class Overlevenden {
       if (!o.opMuur) {
         this.tenten.duwWeg(o, 10);
         landschap.duwUit(o, 10);
+        this.muren?.duwUitGracht(o, 10);
         this.nietDoorHetVuur(o, dx / afstand, dy / afstand);
       }
     } else if (via === o && !o.opMuur) this.duwStilstaand(o);

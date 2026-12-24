@@ -96,6 +96,9 @@ export const gebouwLeven = {
   steengroeve: 100,
   woning: 150,
   straat: 40,
+  // Sinds 0.50.0 (extra deel B): een gracht en een tunnel (zombies slaan ze niet kapot; zoals een weg).
+  gracht: 40,
+  tunnel: 40,
 } as const;
 
 export const instellingen = {
@@ -438,6 +441,31 @@ export const instellingen = {
     snelheid: 1.3, //  zoveel keer sneller loopt iemand op een weg
     rooster: 16, //    voor het snel opzoeken "staat hij op een weg?": de kaart in vakjes van deze maat
   },
+  /**
+   * Grachten (sinds 0.50.0, extra deel B): trek je in het bouwplan zoals een muur. Een bouwer met een schep (werkplaats)
+   * graaft ze uit; dat kost alleen tijd. Zombies klimmen er langzaam doorheen; de held en overlevenden lopen eromheen of
+   * over een brug. Raakt een uitgegraven gracht een rivier of meer (of een kanaal), dan loopt hij vol: een kanaal. Daar
+   * kan niemand door (zoals de rivier), alleen over een brug.
+   */
+  gracht: {
+    breedte: 40, //        zo breed
+    graafSeconden: 6, //   zoveel seconden graaft een bouwer aan één stuk (ongeveer één vakje lang)
+    zombieTraag: 0.45, //  zo snel klimt een zombie door een droge gracht (keer zijn gewone snelheid)
+    routeKost: 14, //      een vakje droge gracht kost in de routekaart zoveel extra (10 = één vakje verder lopen)
+    rooster: 8, //         voor het snel opzoeken "staat hij in een gracht?": de kaart in vakjes van deze maat
+  },
+  /**
+   * Tunnels (sinds 0.50.0, extra deel B): een rechte gang door een smal stuk berg. Een bouwer met een schep graaft hem
+   * (het duurt lang) en er is hout nodig voor de stutten. Iedereen kan erdoor, zombies ook. Eén uiteinde ligt binnen de
+   * bouwgrens; het andere mag erbuiten (aan de overkant van de berg).
+   */
+  tunnel: {
+    breedte: 56, //        zo breed (de gang)
+    maxBerg: 448, //       hooguit zoveel beeldpunten berg onderweg (7 vakjes): alleen door een smal stuk
+    minBerg: 48, //        minstens zoveel berg (anders is het geen tunnel)
+    houtPerStuk: 4, //     zoveel hout voor de stutten per stuk (ongeveer één vakje)
+    graafSeconden: 20, //  zoveel seconden graaft een bouwer aan één stuk
+  },
   handelaar: {
     vanafDag: 3, //       de eerste keer op deze dag
     elkeDagen: 4, //      daarna om de zoveel dagen (3, 7, 11, ...)
@@ -695,7 +723,7 @@ export const instellingen = {
       pistool: [0.015, 1], bijl: [0.012, 1], mes: [0.01, 1], lantaarn: [0.01, 1], hamer: [0.012, 1],
       rugtas: [0.01, 2], schoenen: [0.01, 2], pantser: [0.008, 3], radio: [0.012, 3],
       sniper: [0.005, 5], demper: [0.005, 5],
-      schep: [0.008, 4], // (de schep doet pas iets als er vallen zijn, deel J)
+      schep: [0.008, 4], // (sinds 0.50.0: een bouwer graaft er grachten en tunnels mee)
     },
     // De kleur bij een vondst (gewichten: wit 55, groen 25, blauw 13, paars 6, oranje 1). Elke schuifNachten nachten
     // schuift er schuif van wit naar de hogere kleuren (naar verhouding), maar wit blijft minstens minWit.
@@ -1129,6 +1157,10 @@ export const instellingen = {
     extraEten: 3, //               knop "+3 eten" (in de handen van de held, wat niet past in de proviand)
     extraHout: 20, //               knop "+20 hout" (in de opslag, of in de handen als er nog geen opslag is)
     extraSteen: 30, //              knop "Geef 30 steen" (sinds 0.26.0; in de opslag, of in de handen)
+    /** Sinds 0.50.0 (extra deel B): de gracht van het testmenu (zo ver onder het vuur, zo lang) en het kanaal (begint zo ver van het vuur). */
+    grachtAfstand: 250,
+    grachtLengte: 300,
+    kanaalBegin: 150,
     extraSchroot: 10, //            knop "Geef schroot" (sinds 0.32.0)
     mastAfstand: 230, //            knop "Bouw omroepmast" (sinds 0.32.0): de mast zo ver linksboven het vuur
     groeiKeer: 30, //               knop "Bomen sneller laten groeien": zoveel keer zo snel
@@ -1341,6 +1373,8 @@ export const instellingen = {
       vondst_episch: { volume: 0.65, maxTegelijk: 1, variatie: 0, luidheid: 0 },
       vondst_legendarisch: { volume: 0.7, maxTegelijk: 1, variatie: 0, luidheid: 0 },
       houtLeggen: { volume: 0.5, maxTegelijk: 2, variatie: 0.1, luidheid: 0 },
+      // Graven met een schep (sinds 0.50.0): zacht, en hooguit twee tegelijk (er kunnen meer bouwers graven).
+      graven: { volume: 0.4, maxTegelijk: 2, variatie: 0.12, luidheid: 0 },
       stukAf: { volume: 0.55, maxTegelijk: 2, variatie: 0.05, luidheid: 0 },
       lap: { volume: 0.4, maxTegelijk: 2, variatie: 0.1, luidheid: 0 },
       eten: { volume: 0.5, maxTegelijk: 1, variatie: 0.05, luidheid: 0 },
