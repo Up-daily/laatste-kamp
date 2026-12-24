@@ -235,16 +235,18 @@ describe('Extra deel B 0.50.0: grachten', () => {
     expect(gezet.every((b: Ding) => !b.af && (b.graaf ?? 0) === 0)).toBe(true);
   });
 
-  it('op het bouwbord bij Overig: gracht (alleen tijd) en tunnel (hout per stuk)', async () => {
+  it('op het bouwbord: gracht (alleen tijd) bij Verdediging (sinds 0.54.0; was Overig), tunnel (hout per stuk) bij Overig', async () => {
     const t = await startSpel();
     naarDag(t);
     const hud = t.hud as Ding;
     t.binnen.geefBijl();
+    hud.bouwGroep = 'verdediging';
+    hud.openBouwBord();
+    expect(teksten(hud.bouwBord)).toContain(nl.bouwen.gracht);
+    expect(teksten(hud.bouwBord)).toContain(nl.bouwen.alleenTijd);
     hud.bouwGroep = 'overig';
     hud.openBouwBord();
     const tekst = teksten(hud.bouwBord);
-    expect(tekst).toContain(nl.bouwen.gracht);
-    expect(tekst).toContain(nl.bouwen.alleenTijd);
     expect(tekst).toContain(nl.bouwen.tunnel);
     expect(tekst).toContain(nl.bouwen.perStuk(nl.bouwen.hout(tu.houtPerStuk)));
     hud.sluitBouwBord();

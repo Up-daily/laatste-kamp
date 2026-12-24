@@ -173,6 +173,13 @@ export class Taken {
     const g = o.werkGebouw;
     if (!g || !isTaak(g.soort)) return;
     const baan = baanVan[g.soort];
+    // Zijn gebouw is kapotgeslagen (sinds 0.54.0): hij wacht ervoor tot het er weer staat. Een bouwer werkt door: die bouwt
+    // alles weer op, ook zijn eigen werkplaats.
+    if (!g.af && baan !== 'bouwer') {
+      o.werk = { soort: 'wachten' };
+      this.zetDoel(o);
+      return;
+    }
     o.werk =
       (baan === 'houthakker'
         ? this.kiesHouthakker(o, g)
@@ -283,23 +290,28 @@ export class Taken {
       case 'bijlHalen':
       case 'hamerHalen':
       case 'schepHalen':
-        return this.bakken().includes(s.van) || this.w.bouw.lijst.includes(s.van as Bouwwerk);
+        return this.bakken().includes(s.van) || this.staat(s.van as Bouwwerk);
       case 'halen':
-        return this.w.bouw.lijst.includes(s.van);
+        return this.staat(s.van);
       case 'wegbrengen':
       case 'steenWegbrengen':
-        return !s.naar || this.w.bouw.lijst.includes(s.naar);
+        return !s.naar || this.staat(s.naar);
       case 'afgeven':
-        if (s.naar === 'opslag') return this.w.bouw.lijst.includes(s.opslag);
-        return s.naar !== 'wapenkamer' || this.w.bouw.lijst.includes(s.wk);
+        if (s.naar === 'opslag') return this.staat(s.opslag);
+        return s.naar !== 'wapenkamer' || this.staat(s.wk);
       // Sinds 0.51.0: kogels voor een munitiekist (die moet er nog staan en af zijn).
       case 'kogelsHalen':
-        return this.w.bouw.lijst.includes(s.van) && this.w.bouw.lijst.includes(s.kist) && s.kist.af;
+        return this.staat(s.van) && this.staat(s.kist);
       case 'kogelsBrengen':
-        return this.w.bouw.lijst.includes(s.naar) && (s.naar.soort !== 'munitiekist' || s.naar.af);
+        return this.staat(s.naar);
       default:
         return true;
     }
+  }
+
+  /** Staat dit gebouw er nog? (Sinds 0.54.0 kan het ook kapotgeslagen zijn: dan ligt er alleen een tekening.) */
+  private staat(b: Bouwwerk): boolean {
+    return b.af && this.w.bouw.lijst.includes(b);
   }
 
   /** Eén stap (elk beeld): is hij op de plek, dan loopt het klokje van wat hij daar doet. */

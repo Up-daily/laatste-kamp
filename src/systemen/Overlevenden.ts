@@ -785,6 +785,9 @@ export class Overlevenden {
       }
     }
     if (!this.wapenkamer()) for (const o of this.lijst) if (o.stand !== 'wacht' && this.baan(o) === 'bewaker') o.kogels = instellingen.overlevenden.kogelsDragen;
+    // Wiens tent kapot is (sinds 0.54.0), kan nergens slapen: hij blijft op en vecht mee.
+    this.nieuwePlek();
+    if (this.tenten.kapot.length > 0) this.staOp(this.lijst.filter((o) => this.zonderBed(o) && this.kanOpstaan(o)));
     let honger = 0;
     for (const o of this.lijst) if (heeftHonger(o.honger)) honger++;
     this.verdeelPosten();
@@ -806,10 +809,19 @@ export class Overlevenden {
   alarm(): number {
     // (Verkenners zijn buiten de kaart: die horen het niet; sinds 0.35.0.)
     // (De commandeur vecht niet; sinds 0.36.0.)
-    const vechters = this.lijst.filter((o) => {
-      const baan = this.baan(o);
-      return o.stand !== 'wacht' && o.leven > 0 && !o.alarm && baan !== 'bewaker' && baan !== 'verkenner' && baan !== 'commandeur';
-    });
+    const vechters = this.lijst.filter((o) => this.kanOpstaan(o));
+    this.staOp(vechters);
+    return vechters.length;
+  }
+
+  /** Kan hij 's nachts opstaan om mee te vechten (hij slaapt, of staat op wacht in zijn toren)? */
+  private kanOpstaan(o: Overlevende): boolean {
+    const baan = this.baan(o);
+    return o.stand !== 'wacht' && o.leven > 0 && !o.alarm && baan !== 'bewaker' && baan !== 'verkenner' && baan !== 'commandeur';
+  }
+
+  /** Deze mensen staan op en vechten mee bij het vuur, tot de ochtend. */
+  private staOp(vechters: readonly Overlevende[]): void {
     vechters.forEach((o, i) => {
       o.alarm = true;
       if (!o.pistool && this.wapenVrij() && this.wapenkamerMetKogels(o) && this.neemWapen(o)) {
@@ -834,7 +846,48 @@ export class Overlevenden {
       o.doel.y = p.y;
       o.alarmPlek = { x: p.x, y: p.y };
     });
-    return vechters.length;
+  }
+
+  // ---------------------------------------------------------------- een kapotte tent (sinds 0.54.0, deel A)
+
+  /** Is zijn eigen tent kapot, zodat hij nergens kan slapen? (Een wachter slaapt in zijn toren, een verkenner buiten.) */
+  private zonderBed(o: Overlevende): boolean {
+    if (!o.tent || this.tenten.kapot.length === 0 || !this.tenten.kapot.includes(o.tent)) return false;
+    return o.verkent === null && !(o.werkGebouw?.soort === 'uitkijktoren' && o.werkGebouw.af);
+  }
+
+  /** Verhuizen naar een vrije slaapplek. Geeft false als die er niet is. */
+  private verhuis(o: Overlevende): boolean {
+    const vrij = this.vrijePlekken()[0];
+    if (!vrij) return false;
+    const sliep = o.slaapt && this.zonderBed(o);
+    o.tent = vrij.tent;
+    o.plek = vrij.plek;
+    // Sliep hij in de kapotte tent, dan loopt hij nu naar zijn nieuwe plek.
+    if (sliep) this.zetSlaap(o, false);
+    if (o.stand === 'thuis' && o.naar === 'tent' && o.taak === 'thuis') {
+      o.stand = 'loopt';
+      o.denk = 0;
+    }
+    return true;
+  }
+
+  /** Wiens tent kapot is, verhuist als er een vrije slaapplek is (er kwam een tent bij, of iemand ging weg). */
+  nieuwePlek(): void {
+    if (this.tenten.kapot.length === 0) return;
+    for (const o of this.lijst) if (o.tent && this.tenten.kapot.includes(o.tent) && !this.verhuis(o)) return;
+  }
+
+  /**
+   * Zombies sloegen tent `t` kapot. Is er ergens anders een vrije slaapplek, dan verhuist wie erin sliep. Anders houdt hij
+   * deze tent (een bouwer maakt hem weer), staat hij op en vecht hij mee, zoals bij het alarm: morgen werkt hij langzamer.
+   */
+  tentKapot(t: Tent): void {
+    for (const o of this.lijst) if (o.tent === t && !this.verhuis(o)) break;
+    const wakker = this.lijst.filter((o) => o.tent === t && this.zonderBed(o));
+    if (this.isNacht) this.staOp(wakker.filter((o) => this.kanOpstaan(o)));
+    // (Wie niet meevecht, zoals een commandeur zonder radio, wordt ook wakker.)
+    for (const o of wakker) this.zetSlaap(o, false);
   }
 
   /** Vecht hij vannacht (een bewaker, of iemand die door het alarm opstond)? */
@@ -2643,7 +2696,8 @@ export class Overlevenden {
       // Bij zijn tent (of een wachter in zijn toren): slapen ('s nachts, of overdag met een nachttaak), anders zit hij
       // ervoor.
       const thuis = Math.hypot(o.x - plek.x, o.y - plek.y) <= 12;
-      const slapen = magEten ? isNachtBaan(baan) : !isNachtBaan(baan);
+      // (Sinds 0.54.0 niet als zijn tent kapot is: dan staat hij ervoor.)
+      const slapen = (magEten ? isNachtBaan(baan) : !isNachtBaan(baan)) && !this.zonderBed(o);
       this.zetSlaap(o, thuis && slapen);
       // Thuis: af en toe een andere kant op kijken.
       if (!o.slaapt && Math.random() < 0.15) o.beeld.setRotation(plek.hoek + Phaser.Math.FloatBetween(-0.9, 0.9));

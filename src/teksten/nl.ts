@@ -328,6 +328,8 @@ export const teksten = {
     val: 'Val',
     valHier: 'Een bouwer met een schep graaft hem uit\nDomme zombies lopen erin',
     valInhoud: (zombies: number, max: number) => `Val: ${zombies} van ${max} zombies`,
+    // Sinds 0.54.0 (deel A): zombies sloegen een gebouw kapot.
+    kapotgeslagen: (naam: string) => `Kapotgeslagen: ${naam}`,
   },
   /** Taken (sinds 0.21.0): het aanstel-bord van een taakgebouw. Kort, zonder uitleg. */
   /** Het wapenkamerbord (sinds 0.23.0). */

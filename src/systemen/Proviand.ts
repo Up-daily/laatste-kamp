@@ -10,6 +10,9 @@
 // - De proviand is vast (je loopt eromheen), met een vrije strook vóór de ingang (rechts in zijn eigen assenstelsel),
 //   en kan in elke hoek staan (zoals de andere gebouwen). Wegduwen en omlopen gaan via de tenten (vastVlak.ts).
 // - Bij game over blijft de kist (leeg) op zijn plek bij het vuur; een hut verdwijnt, net als alle bouwwerken.
+// - Sinds 0.54.0 slaan zombies een proviandhut of keuken kapot als hij op hun weg naar het vuur staat. Dan staat op die plek
+//   weer de kist, met zoveel eten als erin past (de rest ligt ernaast op de grond), en een tekening om hem weer op te
+//   bouwen. De kist zelf gaat nooit kapot.
 // - De keuken (sinds 0.44.0, deel E): de proviandhut uitbouwen (weer als bouwtekening, van hout). Groter (3 x 2), met
 //   meer eten en 's avonds 8 plekken aan tafel (zie zitPlek en Overlevenden). Het eten verhuist mee, de hut verdwijnt.
 
@@ -47,11 +50,12 @@ export class Proviand {
   soort: ProviandSoort = 'kist';
   /** Zoveel eten ligt erin. */
   eten = 0;
-  /** Het leven van het gebouw zelf (sinds 0.24.0, voor herstellen; zombies vallen de proviand nog niet aan). */
-  /** Zijn leven (sinds 0.43.0: de kist 40, de hut 80; zie gebouwLeven). */
+  /** Het leven van het gebouw zelf (sinds 0.24.0, voor herstellen; sinds 0.43.0: de kist 40, de hut 80; zie gebouwLeven). */
   readonly heel: { leven: number; max: number } = { leven: instellingen.herstel.proviandLeven, max: instellingen.herstel.proviandLeven };
   /** Het gebouw als vast deel (voor botsen en bouwen). Altijd precies één. */
   readonly vast: VastDeel[] = [];
+  /** De kist staat op de plek van een kapotte hut of keuken (sinds 0.54.0), niet bij het vuur. */
+  private verplaatst = false;
   private beeld: ProviandBeeld;
 
   constructor(
@@ -137,6 +141,7 @@ export class Proviand {
    */
   wordtKeuken(x: number, y: number, hoek: number): void {
     this.beeld.beeld.destroy();
+    this.verplaatst = false;
     this.soort = 'keuken';
     this.vast[0] = this.deel('keuken', x, y, hoek);
     this.beeld = this.maakBeeld('keuken', x, y, hoek);
@@ -148,6 +153,7 @@ export class Proviand {
   /** De hut is af (gebouwd van hout): het eten verhuist erheen en de kist verdwijnt. */
   wordtHut(x: number, y: number, hoek: number): void {
     this.beeld.beeld.destroy();
+    this.verplaatst = false;
     this.soort = 'hut';
     this.vast[0] = this.deel('hut', x, y, hoek);
     this.beeld = this.maakBeeld('hut', x, y, hoek);
@@ -156,17 +162,45 @@ export class Proviand {
     this.zet(Math.min(this.eten, this.max));
   }
 
-  /** Opslaan (sinds 0.25.0). */
-  bewaar(): { soort: ProviandSoort; cx: number; cy: number; hoek: number; eten: number; leven: number } {
+  /**
+   * Zombies sloegen de hut of de keuken kapot (sinds 0.54.0, deel A): op die plek staat weer de kist, met zoveel eten als
+   * erin past. Geeft hoeveel eten er niet in past.
+   */
+  slaKapot(): number {
+    if (this.soort === 'kist') return 0;
     const d = this.draai;
-    return { soort: this.soort, cx: d.cx, cy: d.cy, hoek: d.hoek, eten: this.eten, leven: this.heel.leven };
+    const eten = this.eten;
+    this.zetKist(d.cx, d.cy, d.hoek);
+    this.verplaatst = true;
+    this.zet(Math.min(eten, this.max));
+    return eten - this.eten;
+  }
+
+  /** De kist (heel) op deze plek, in plaats van wat er stond. */
+  private zetKist(x: number, y: number, hoek: number): void {
+    this.beeld.beeld.destroy();
+    this.soort = 'kist';
+    this.vast[0] = this.deel('kist', x, y, hoek);
+    this.beeld = this.maakBeeld('kist', x, y, hoek);
+    this.heel.max = instellingen.herstel.proviandLeven;
+    this.heel.leven = this.heel.max;
+  }
+
+  /** Opslaan (sinds 0.25.0). */
+  bewaar(): { soort: ProviandSoort; cx: number; cy: number; hoek: number; eten: number; leven: number; verplaatst?: boolean } {
+    const d = this.draai;
+    return { soort: this.soort, cx: d.cx, cy: d.cy, hoek: d.hoek, eten: this.eten, leven: this.heel.leven, ...(this.verplaatst ? { verplaatst: true } : {}) };
   }
 
   /** Een opgeslagen spel: kist of hut (op zijn plek), met het eten en de schade van toen. */
-  laad(s: { soort: ProviandSoort; cx: number; cy: number; hoek: number; eten: number; leven: number }): void {
+  laad(s: { soort: ProviandSoort; cx: number; cy: number; hoek: number; eten: number; leven: number; verplaatst?: boolean }): void {
     this.ruimOp();
     if (s.soort === 'hut') this.wordtHut(s.cx, s.cy, s.hoek);
     else if (s.soort === 'keuken') this.wordtKeuken(s.cx, s.cy, s.hoek);
+    else if (s.verplaatst === true) {
+      this.zetKist(s.cx, s.cy, s.hoek);
+      this.verplaatst = true;
+    }
     this.zet(Math.max(0, Math.min(this.max, Math.round(s.eten))));
     this.heel.leven = Math.min(this.heel.max, Math.max(1, s.leven));
   }
@@ -178,12 +212,8 @@ export class Proviand {
 
   /** Game over: weer de kist bij het vuur, leeg (besluit 15, zoals je eigen tent). */
   ruimOp(): void {
-    if (this.soort !== 'kist') {
-      this.beeld.beeld.destroy();
-      this.soort = 'kist';
-      this.vast[0] = this.deel('kist', this.kistX, this.kistY, 0);
-      this.beeld = this.maakBeeld('kist', this.kistX, this.kistY, 0);
-    }
+    if (this.soort !== 'kist' || this.verplaatst) this.zetKist(this.kistX, this.kistY, 0);
+    this.verplaatst = false;
     this.heel.max = instellingen.herstel.proviandLeven;
     this.heel.leven = this.heel.max;
     this.zet(0);

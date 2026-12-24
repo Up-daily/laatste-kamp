@@ -40,7 +40,7 @@ import { meting, zetRust } from '../systemen/zuinig';
 import { meetGeheugen } from '../systemen/geheugen';
 import type { Bouwwerk, GebouwSoort, GraafSoort, Vorm } from '../systemen/Bouwwerken';
 import type { Tent } from '../systemen/Tenten';
-import { isTaak, isWerkplek, TAAK_SOORTEN, type WerkSoort } from '../systemen/taaksoort';
+import { isTaak, isWerkplek, TAAK_SOORTEN, type HuisSoort, type WerkSoort } from '../systemen/taaksoort';
 import { HOOGSTE_NIVEAU, kostenNaar } from '../systemen/woning';
 import { kanAlarm, kanMastBouwen } from '../systemen/omroep';
 import { kanStationBouwen } from '../systemen/radiostation';
@@ -54,6 +54,7 @@ import {
   HAMER_NODIG,
   AVOND_BEGONNEN,
   KAMP_GEGROEID,
+  GEBOUW_KAPOT,
   BUIT,
   ETEN_GELEGD,
   GEGETEN,
@@ -126,6 +127,8 @@ function isGebouw(modus: BouwModus): modus is GebouwSoort {
 
 /** De groepen van het bouwbord (sinds 0.38.0), met een tabblad per groep. */
 const BOUW_GROEPEN = ['wonen', 'werk', 'verdediging', 'overig'] as const;
+/** De hoogte van het bouwbord met vier rijen knoppen; elke rij meer is 78 erbij (sinds 0.54.0). */
+const BOUWBORD_HOOG = 532;
 type BouwGroep = (typeof BOUW_GROEPEN)[number];
 /** De groepen van het testmenu (sinds 0.38.0). */
 const TEST_GROEPEN = ['tijd', 'spullen', 'kamp', 'mensen', 'zombies', 'overig'] as const;
@@ -334,6 +337,8 @@ export class HudScene extends Phaser.Scene {
   private bouwBord: Phaser.GameObjects.Container | null = null;
   /** De groep die het bouwbord laat zien (sinds 0.38.0, onthouden op dit toestel). */
   private bouwGroep: BouwGroep = kiesGroep(lees('bouwGroep'), BOUW_GROEPEN);
+  /** Zo hoog is het bouwbord dat nu open staat (sinds 0.54.0 hoger als een groep meer dan vier rijen heeft). */
+  private bouwBordHoog = BOUWBORD_HOOG;
   /** De groep die het testmenu laat zien (sinds 0.38.0, onthouden op dit toestel). */
   private testGroep: TestGroep = kiesGroep(lees('testGroep'), TEST_GROEPEN);
   private afbreekBord: Phaser.GameObjects.Container | null = null;
@@ -482,6 +487,7 @@ export class HudScene extends Phaser.Scene {
       [HAMER_NODIG, this.hamerNodig],
       [AVOND_BEGONNEN, this.avondBegint],
       [KAMP_GEGROEID, this.kampGegroeid],
+      [GEBOUW_KAPOT, this.gebouwKapot],
     ];
     for (const [naam, actie] of seintjes) this.spel.events.on(naam, actie, this);
     this.schik();
@@ -690,6 +696,12 @@ export class HudScene extends Phaser.Scene {
   /** Je kamp is gegroeid (sinds 0.49.0, deel I): je mag verder bouwen. */
   private kampGegroeid(): void {
     this.toonMelding(teksten.kamp.gegroeid);
+  }
+
+  /** Zombies sloegen een gebouw kapot (sinds 0.54.0, deel A). */
+  private gebouwKapot(soort: 'tent' | 'hut' | 'proviand' | 'keuken' | 'opslag' | Exclude<HuisSoort, 'woning'>): void {
+    const t = teksten.bouwen;
+    this.toonMelding(t.kapotgeslagen(t[soort === 'proviand' ? 'proviandhut' : soort]), 2.4);
   }
 
   /**
@@ -2918,31 +2930,8 @@ export class HudScene extends Phaser.Scene {
     const t = teksten.bouwen;
     const bouw = this.spel.bouw;
     const kop = this.tekst(t.kop, letters.marker, 30, palet.gloed.hex).setShadow(1, 2, palet.nachtzwart.hex, 0, false, true);
-    // Sinds 0.38.0 (deel B) in groepen met tabbladen bovenaan; het bord onthoudt de laatste groep. Per groep hooguit 8
-    // knoppen (sinds 0.48.0 vier rijen; was 6) in twee kolommen, met de prijs eronder. Wat (nog) niet kan, is grijs (de
-    // prijs blijft leesbaar).
-    const BORD_HOOG = 532;
-    const bord = uiterlijk.bord(this, 360, BORD_HOOG, kop);
-    const top = -BORD_HOOG / 2;
-    kop.setY(top + 40);
-    const delen: Phaser.GameObjects.GameObject[] = [bord];
-    // De tabbladen: even breed als hun naam (de namen zijn niet even lang), samen de breedte van het bord.
-    const namen = t.groepen;
-    const tabMaten = namen.map((n) => Math.max(58, n.length * 7.2 + 18));
-    const schaal = Math.min(1, 336 / (tabMaten.reduce((a, b) => a + b, 0) + 4 * (namen.length - 1)));
-    let x = -(tabMaten.reduce((a, b) => a + b * schaal, 0) + 4 * (namen.length - 1)) / 2;
-    BOUW_GROEPEN.forEach((groep, i) => {
-      const w = tabMaten[i] * schaal;
-      const tab = this.knop(namen[i], w, 38, 14, () => {
-        this.bouwGroep = groep;
-        bewaar('bouwGroep', groep);
-        this.openBouwBord();
-      }).setPosition(x + w / 2, top + 92);
-      if (groep !== this.bouwGroep) tab.setAlpha(0.5);
-      delen.push(tab);
-      if (gloed && tut && groep === tut.groep && groep !== this.bouwGroep) gloed.add(this.gloedPlaatje(x + w / 2, top + 92, w, 38));
-      x += w + 4;
-    });
+    // Sinds 0.38.0 (deel B) in groepen met tabbladen bovenaan; het bord onthoudt de laatste groep. De knoppen staan in twee
+    // kolommen, met de prijs eronder. Wat (nog) niet kan, is grijs (de prijs blijft leesbaar).
     const knopBreedte = 164;
     const knoppen: { naam: string; kan: boolean; actie: () => void; plaatje?: IcoonNaam; prijs?: string }[] = [];
     const rij = (naam: string, kan: boolean, actie: () => void, plaatje?: IcoonNaam, prijs?: string) => knoppen.push({ naam, kan, actie, plaatje, prijs });
@@ -2998,6 +2987,11 @@ export class HudScene extends Phaser.Scene {
       // De munitiekist (0.51.0, extra deel C): bij een stuk muur of een toren, dus pas als die er is.
       const verdediging = bouw.lijst.some((b) => b.soort === 'muur' || b.soort === 'muurtoren' || b.soort === 'uitkijktoren');
       rij(t.munitiekist, bijl && verdediging, () => this.startBouwstand('munitiekist'), 'kogels', this.prijsVan('munitiekist'));
+      // De val (0.53.0, deel J): een kuil met spiesen; een bouwer met een schep graaft hem uit (hout voor de spiesen, dus
+      // pas met de hakbijl). En de gracht (0.50.0, extra deel B): trekken zoals een weg, hij kost alleen tijd. Sinds
+      // 0.54.0 allebei hier (eerst bij Overig), want je houdt er zombies mee tegen.
+      rij(t.val, bijl, () => this.startBouwstand('val'), 'schep', this.prijsVan('val'));
+      rij(t.gracht, true, () => this.startBouwstand('muur', false, false, 'gracht'), 'schep', t.alleenTijd);
     } else {
       // De brug (0.26.0), van hout. (Nog geen eigen icoon.)
       rij(t.brug, bijl, () => this.startBouwstand('brug'), undefined, this.prijsVan('brug'));
@@ -3012,15 +3006,36 @@ export class HudScene extends Phaser.Scene {
       rij(t.omroepmast, mastKan, () => this.startBouwstand('omroepmast'), 'omroepmast', this.prijsVan('omroepmast'));
       // Wegen (0.49.0, deel I): trekken zoals een muur; een stuk kost steen.
       rij(t.straat, bijl, () => this.startBouwstand('muur', false, true), 'steen', t.perStuk(t.steen(instellingen.straat.steen)));
-      // Grachten en tunnels (0.50.0, extra deel B): trekken zoals een weg; een bouwer met een schep graaft ze uit. Een
-      // gracht kost alleen tijd; een tunnel hout voor de stutten (dus pas met de hakbijl).
-      rij(t.gracht, true, () => this.startBouwstand('muur', false, false, 'gracht'), 'schep', t.alleenTijd);
+      // Tunnels (0.50.0, extra deel B): trekken zoals een weg; een bouwer met een schep graaft ze uit. Hout voor de stutten
+      // (dus pas met de hakbijl).
       rij(t.tunnel, bijl, () => this.startBouwstand('muur', false, false, 'tunnel'), 'houweel', t.perStuk(t.hout(instellingen.tunnel.houtPerStuk)));
-      // De val (0.53.0, deel J): een kuil met spiesen; een bouwer met een schep graaft hem uit (hout voor de spiesen, dus
-      // pas met de hakbijl). Bij de andere dingen die je met een schep maakt (de groep Verdediging is vol).
-      rij(t.val, bijl, () => this.startBouwstand('val'), 'schep', this.prijsVan('val'));
       rij(t.weghalen, bouw.lijst.length > 0 || this.spel.tenten.lijst.some((x) => !x.eigen), () => this.startBouwstand('weg'));
     }
+    // Past een groep niet in vier rijen, dan is het bord een rij hoger (sinds 0.54.0): zo staat alles in de groep waar je
+    // het zoekt. De tabbladen blijven daarbij op dezelfde plek (zie schikBouwBord).
+    const hoog = BOUWBORD_HOOG + Math.max(0, Math.ceil(knoppen.length / 2) - 4) * 78;
+    this.bouwBordHoog = hoog;
+    const bord = uiterlijk.bord(this, 360, hoog, kop);
+    const top = -hoog / 2;
+    kop.setY(top + 40);
+    const delen: Phaser.GameObjects.GameObject[] = [bord];
+    // De tabbladen: even breed als hun naam (de namen zijn niet even lang), samen de breedte van het bord.
+    const namen = t.groepen;
+    const tabMaten = namen.map((n) => Math.max(58, n.length * 7.2 + 18));
+    const schaal = Math.min(1, 336 / (tabMaten.reduce((a, b) => a + b, 0) + 4 * (namen.length - 1)));
+    let x = -(tabMaten.reduce((a, b) => a + b * schaal, 0) + 4 * (namen.length - 1)) / 2;
+    BOUW_GROEPEN.forEach((groep, i) => {
+      const w = tabMaten[i] * schaal;
+      const tab = this.knop(namen[i], w, 38, 14, () => {
+        this.bouwGroep = groep;
+        bewaar('bouwGroep', groep);
+        this.openBouwBord();
+      }).setPosition(x + w / 2, top + 92);
+      if (groep !== this.bouwGroep) tab.setAlpha(0.5);
+      delen.push(tab);
+      if (gloed && tut && groep === tut.groep && groep !== this.bouwGroep) gloed.add(this.gloedPlaatje(x + w / 2, top + 92, w, 38));
+      x += w + 4;
+    });
     knoppen.forEach((k, i) => {
       const kx = (i % 2 === 0 ? -1 : 1) * 86;
       const ky = top + 150 + Math.floor(i / 2) * 78;
@@ -3039,11 +3054,24 @@ export class HudScene extends Phaser.Scene {
         delen.push(prijs);
       }
     });
-    delen.push(this.knop(t.sluiten, knopBreedte, 46, 17, () => this.sluitBouwBord()).setPosition(0, BORD_HOOG / 2 - 46));
+    delen.push(this.knop(t.sluiten, knopBreedte, 46, 17, () => this.sluitBouwBord()).setPosition(0, hoog / 2 - 46));
     if (gloed) delen.push(gloed);
     this.tutBouwGloed = gloed;
+    this.bouwBord = this.add.container(0, 0, delen).setDepth(99);
+    this.schikBouwBord();
+  }
+
+  /**
+   * Het bouwbord op zijn plek (ook als het scherm draait). Een hoger bord (sinds 0.54.0) groeit naar beneden, zodat de
+   * tabbladen op dezelfde plek blijven als je van groep wisselt; past dat niet op het scherm, dan schuift het omhoog.
+   */
+  private schikBouwBord(): void {
+    if (!this.bouwBord) return;
     const { breedte, hoogte } = scherm;
-    this.bouwBord = this.add.container(breedte / 2, hoogte / 2, delen).setDepth(99).setScale(Math.min(1, (breedte - 16) / 360, (hoogte - 16) / BORD_HOOG));
+    const hoog = this.bouwBordHoog;
+    const schaal = Math.min(1, (breedte - 16) / 360, (hoogte - 16) / hoog);
+    const y = Math.min(hoogte / 2 + ((hoog - BOUWBORD_HOOG) / 2) * schaal, hoogte - 8 - (hoog / 2) * schaal);
+    this.bouwBord.setPosition(breedte / 2, y).setScale(schaal);
   }
 
   /** De prijs van iets op het bouwbord (sinds 0.38.0 ook op het bord zelf). Voor een muur: per stuk. */
@@ -3621,7 +3649,7 @@ export class HudScene extends Phaser.Scene {
     }
     this.bouwLaag?.setSize(breedte, hoogte);
     this.bouwLaag?.input?.hitArea.setTo(0, 0, breedte, hoogte);
-    this.bouwBord?.setPosition(breedte / 2, hoogte / 2).setScale(this.bordSchaal());
+    this.schikBouwBord();
     this.afbreekBord?.setPosition(breedte / 2, hoogte / 2).setScale(this.bordSchaal());
   }
 

@@ -10,6 +10,7 @@ import { zombieSoorten, type ZombieNaam } from '../config/zombies';
 import type { GolfDeel } from '../config/instellingen';
 import type { Bouwwerk, FakkelLicht } from '../systemen/Bouwwerken';
 import { nieuweVoortgang, type Voortgang } from '../systemen/vastzitten';
+import type { SlaDeel } from '../systemen/gebouwAanval';
 
 /** Een overlevende waar een zombie op af kan gaan (sinds 0.17.0). */
 export interface Prooi {
@@ -71,6 +72,13 @@ export class Zombie {
   /** Het stuk muur waar hij tegenaan staat (en op slaat), of null. */
   muur: Bouwwerk | null = null;
   /**
+   * Een gebouw dat op zijn weg naar het vuur staat (sinds 0.54.0, deel A; zie gebouwAanval.ts), en zijn keuze: erdoorheen
+   * slaan of eromheen lopen. `slaatGebouw`: hij staat er nu tegenaan en slaat erop (dan loopt hij niet).
+   */
+  gebouw: SlaDeel | null = null;
+  gebouwDoor = false;
+  slaatGebouw = false;
+  /**
    * Een kolos in een val (sinds 0.53.0, deel J): de val, en hoe lang hij nog klimt voor hij eruit is. Daarna `uitVal`: in
    * die val valt hij niet nog eens (tot hij er een stuk vandaan is).
    */
@@ -131,6 +139,9 @@ export class Zombie {
   wekOp(x: number, y: number, golf: GolfDeel): void {
     const soort = zombieSoorten[golf.soort];
     this.muur = null;
+    this.gebouw = null;
+    this.gebouwDoor = false;
+    this.slaatGebouw = false;
     this.inVal = null;
     this.klimKlok = 0;
     this.uitVal = null;
@@ -225,12 +236,18 @@ export class Zombie {
     this.scene.tweens.add({ targets: this.beeld, alpha: 0, scale: this.beeld.scaleX * 0.55, duration: 280, ease: 'Quad.easeIn', onComplete: () => this.slaap() });
   }
 
-  /** Geraakt door een kogel die in richting `hoek` vloog. Geeft true als hij hierdoor dood is. */
-  raak(schade: number, hoek: number): boolean {
-    const { oplichtSeconden, terugduw } = instellingen.raakgevoel;
+  /** Gewond zonder duw (sinds 0.54.0: de spiesen in een val): hij licht op en verliest leven. Geeft true als hij hierdoor dood is. */
+  prik(schade: number): boolean {
     this.leven -= schade;
     this.oplicht.setPosition(this.x, this.y).setScale(this.beeld.scaleX / this.schaal);
-    lichtOp(this.scene, this.oplicht, oplichtSeconden);
+    lichtOp(this.scene, this.oplicht, instellingen.raakgevoel.oplichtSeconden);
+    return this.leven <= 0;
+  }
+
+  /** Geraakt door een kogel die in richting `hoek` vloog. Geeft true als hij hierdoor dood is. */
+  raak(schade: number, hoek: number): boolean {
+    const { terugduw } = instellingen.raakgevoel;
+    this.prik(schade);
     this.duwX += Math.cos(hoek) * terugduw;
     this.duwY += Math.sin(hoek) * terugduw;
     return this.leven <= 0;

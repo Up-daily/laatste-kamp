@@ -17,8 +17,9 @@ import { landschap } from './landschap';
 import type { Stroming } from './stroming';
 import { gewogen, hoekVan, kantVan, KANTEN, losAantal, type Groep, type Kant, type NachtPlan } from './nachtplan';
 import { doelScore, type DoelKeuze } from './commandeur';
-import { valReactie } from './vallen';
+import { kolosSchade, valReactie } from './vallen';
 import { duwWegVan, omwegVan } from './vastVlak';
+import { kijkNaar, tegenGebouw, type SlaDeel, type SlaLijst } from './gebouwAanval';
 
 interface Punt {
   x: number;
@@ -83,13 +84,22 @@ export class Zombies {
   /** De overlevenden (sinds 0.17.0): op de grond gaan zombies ook op hen af en slaan ze hen. */
   mensen: () => readonly Prooi[] = () => [];
   raakMens: (wie: Prooi, schade: number, van: Punt) => void = () => {};
-  /** De tenten: zombies lopen er omheen (sinds 0.11.0) en vallen ze (nog) niet aan. */
+  /** De tenten en de andere vaste gebouwen: niemand loopt erdoorheen (sinds 0.11.0). */
   tenten: Tenten | null = null;
+  /**
+   * De gebouwen die zombies kapot kunnen slaan als ze op hun weg naar het vuur staan (sinds 0.54.0, deel A; besluit Mike),
+   * en een klap erop. SpelScene vult het in; zonder lopen ze overal omheen.
+   */
+  gebouwen: SlaLijst | null = null;
+  kijkGebouwen: () => void = () => {};
+  raakGebouw: (gebouw: SlaDeel, schade: number) => void = () => {};
   /**
    * Een zombie viel in een val en is dood (sinds 0.53.0, deel J): SpelScene telt hem (ervaring, verslagen), zonder lichaam.
    * Daarna zakt hij de kuil in.
    */
   valDood: ((z: Zombie) => void) | null = null;
+  /** Een kolos viel in een val en raakte gewond (sinds 0.54.0): alleen voor het geluid. */
+  valGewond: ((z: Zombie) => void) | null = null;
   /** Waar geen zombie mag verschijnen: de bouwgrens van het kamp, en later gebouwen en muren. */
   readonly verboden: VerschijnVerbod[] = [];
 
@@ -328,6 +338,7 @@ export class Zombies {
 
   update(dt: number, held: Held, vuur: Kampvuur, schadeAan: boolean, zicht: Phaser.Geom.Rectangle): ZombieUitkomst {
     this.golf(dt);
+    this.kijkGebouwen();
     this.stroming?.kijkGebouwen();
     this.sluipStroming?.kijkGebouwen();
 
@@ -365,7 +376,7 @@ export class Zombies {
     const bos = this.bos;
     // Vallen (sinds 0.53.0, deel J): alleen als er een af is, wordt er gekeken (anders kost het niets).
     const vallen = this.muren && this.muren.vallenVast.length > 0 ? this.muren.vallenVast : null;
-    const { vol: valVol, maat: valMaat, kolosKlimSeconden: kolosKlim } = instellingen.val;
+    const { vol: valVol, maat: valMaat, kolosKlimSeconden: kolosKlim, kolosSchade: kolosDeel } = instellingen.val;
     // Fakkels in bomen (sinds 0.51.0, verborgen): hooguit onderBoom kleine domme zombies gaan onder zo'n fakkel staan; de
     // rest loopt door. Alleen als er zulke fakkels zijn wordt er geteld (anders kost het niets).
     const { onderBoom, onderAfstand } = instellingen.fakkel;
@@ -479,8 +490,9 @@ export class Zombies {
       const dx = doel.x - z.x;
       const dy = doel.y - z.y;
       const afstand = Math.sqrt(dx * dx + dy * dy);
-      // Sloeg hij vorig beeld op een muur, dan wil hij nu niet lopen (dat is geen vastzitten).
-      const sloegMuur = z.muur !== null;
+      // Sloeg hij vorig beeld op een muur (of een gebouw, sinds 0.54.0), dan wil hij nu niet lopen (dat is geen vastzitten).
+      if (z.slaatGebouw && (z.doel !== 'vuur' || !z.gebouw || z.gebouw.weg)) z.slaatGebouw = false;
+      const sloegMuur = z.muur !== null || z.slaatGebouw;
       z.slaat = afstand <= ring + 1.5;
       // Onder een fakkel in een boom: stil blijven staan (niet slaan, niet lopen).
       if (onder && z.slaat) {
@@ -489,7 +501,7 @@ export class Zombies {
       }
       // Vastzitten (sinds 0.24.1): komt hij een tijdje nauwelijks vooruit, dan even schuin om het obstakel heen.
       const omweg = volgVoortgang(z.voortgang, z.x, z.y, !z.slaat && !sloegMuur && afstand > ring + 4, z.snelheid, zdt);
-      if (!z.slaat && !z.onderBoom && afstand > 0.01) {
+      if (!z.slaat && !z.onderBoom && !z.slaatGebouw && afstand > 0.01) {
         // Op een held met een felle lantaarn af: sneller (verborgen, sinds 0.30.0).
         // (Op een weg sneller, sinds 0.49.0, deel I: zombies ook. In een droge gracht trager, sinds 0.50.0: hij klimt erdoor.)
         const snel = (naarHeld ? z.snelheid * lokSnel : z.snelheid) * (this.muren ? this.muren.zombieFactor(z.x, z.y) : 1);
@@ -506,8 +518,16 @@ export class Zombies {
           }
           if (z.routeGoed) naar = z.route;
         }
-        // Staat er een tent in de weg, dan eerst naar een hoek ervan (om de tent heen).
-        const langsTent = this.tenten ? this.tenten.omweg(z, naar, z.straal, false) : naar;
+        // Staat er een gebouw in de weg? Sinds 0.54.0 (deel A) beslist hij op weg naar het vuur: midden op zijn weg, dan slaat
+        // hij zich erdoorheen (rechtdoor); hoeft hij maar een stapje opzij, dan eerst naar een hoek ervan. Wat niet kapot
+        // kan, en voor wie iets anders wil (de held, licht) of een sluiper is: altijd eromheen.
+        let langsTent: Punt = naar;
+        if (this.gebouwen && z.doel === 'vuur' && !z.sluip) {
+          langsTent = this.gebouwen.kies(z, naar, instellingen.zombies.gebouwOpzij, omweg) ?? omwegVan(this.gebouwen.hard, z, naar, z.straal) ?? naar;
+        } else {
+          z.gebouw = null;
+          if (this.tenten) langsTent = this.tenten.omweg(z, naar, z.straal, false);
+        }
         // Een sluiper (sinds 0.53.0, deel J) loopt om een val heen; een domme zombie loopt er gewoon in.
         const via = z.sluip && vallen ? (omwegVan(vallen, z, langsTent, z.straal) ?? langsTent) : langsTent;
         if (via !== doel || omweg) {
@@ -599,7 +619,7 @@ export class Zombies {
       this.tenten?.duwWeg(z, straal, false);
       // Niet door rivier of berg (sinds 0.26.0).
       landschap.duwUit(z, straal);
-      // Een val (sinds 0.53.0, deel J): een domme zombie valt erin en is dood, een kolos valt erin en klimt eruit (stap 1),
+      // Een val (sinds 0.53.0, deel J): een domme zombie valt erin en is dood, een kolos raakt gewond en klimt eruit (stap 1),
       // een sluiper loopt eromheen, de baas loopt eroverheen. Een volle val: iedereen loopt eroverheen.
       if (vallen && this.muren && !z.vluchtend) {
         if (z.inVal) {
@@ -611,18 +631,23 @@ export class Zombies {
           if (z.uitVal && (z.uitVal.x - z.x) ** 2 + (z.uitVal.y - z.y) ** 2 > valMaat * valMaat) z.uitVal = null;
           const val = this.muren.valOnder(z.x, z.y, z.uitVal);
           const reactie = val ? valReactie(z.soort, z.sluip, val, valVol) : 'over';
-          if (val && reactie === 'dood') {
-            this.muren.valtErin(val);
-            this.valDood?.(z);
-            z.valIn(val.x, val.y);
-            continue;
-          }
+          let dood = reactie === 'dood';
           if (val && reactie === 'klimt') {
             z.inVal = val;
             z.klimKlok = kolosKlim;
             z.x = val.x;
             z.y = val.y;
             z.slaat = false;
+            // De spiesen kosten hem een deel van zijn leven (sinds 0.54.0). Was hij al zo gewond dat hij dat niet haalt, dan
+            // blijft hij liggen, net als een domme zombie.
+            dood = z.prik(kolosSchade(z.volLeven, kolosDeel));
+            if (!dood) this.valGewond?.(z);
+          }
+          if (val && dood) {
+            this.muren.valtErin(val);
+            this.valDood?.(z);
+            z.valIn(val.x, val.y);
+            continue;
           }
         }
       }
@@ -655,6 +680,14 @@ export class Zombies {
         z.slaat = true;
         z.hoek = Math.atan2(z.muur.y - z.y, z.muur.x - z.x);
       }
+      // Een gebouw op zijn weg naar het vuur (sinds 0.54.0): staat hij ertegenaan, dan slaat hij erop (is hij al bij het
+      // vuur, dan gaat dat voor).
+      const gebouw = z.gebouwDoor && z.doel === 'vuur' && !z.slaat && !z.vluchtend && !z.inVal ? z.gebouw : null;
+      z.slaatGebouw = !!gebouw && !gebouw.weg && tegenGebouw(gebouw.deel, z, straal + 3);
+      if (gebouw && z.slaatGebouw) {
+        z.slaat = true;
+        z.hoek = kijkNaar(gebouw.deel, z);
+      }
 
       const marge = 40;
       const inBeeld = z.x > zicht.x - marge && z.x < zicht.right + marge && z.y > zicht.y - marge && z.y < zicht.bottom + marge;
@@ -677,6 +710,8 @@ export class Zombies {
       if (z.muur) {
         // Op een muur (of poort, toren) slaat hij met zijn muurschade (sinds 0.37.0: een kolos en de baas veel harder).
         this.muren?.raak(z.muur, z.muurSchade);
+      } else if (gebouw && z.slaatGebouw) {
+        this.raakGebouw(gebouw, z.muurSchade);
       } else if (z.doel === 'held') {
         if (!heldBoven && held.raak(z.schade)) uitkomst.heldDood = true;
       } else if (z.doel === 'mens' && z.prooi) {
