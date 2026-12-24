@@ -10,6 +10,19 @@ export interface Nieuws {
 
 export const nieuws: readonly Nieuws[] = [
   {
+    versie: '0.49.0',
+    nl: [
+      'Je eigen woning naast het vuur (bij Wonen) laat zien hoe ver je kamp is: van een bankje via een tent en een houten hut tot een groot huis. Elke stap maakt de bouwgrens groter.',
+      'Nieuw: de steengroeve bij de rotsen, waar overlevenden met een bijl steen hakken en naar de opslag brengen. En wegen van steen, die je trekt zoals een muur: iedereen loopt er sneller over, zombies ook.',
+      'Een houten muurtoren kun je van steen maken: sterker, en er passen twee mensen op.',
+    ],
+    en: [
+      'Your own home next to the fire (under Living) shows how far your camp has come: from a bench via a tent and a wooden hut to a big house. Every step makes the building limit larger.',
+      'New: the quarry by the rocks, where survivors cut stone with an axe and bring it to storage. And stone roads, drawn like a wall: everyone walks faster on them, zombies too.',
+      'A wooden wall tower can be turned into stone: stronger, and two people fit on it.',
+    ],
+  },
+  {
     versie: '0.48.0',
     nl: [
       'Nieuw gebouw: het radiostation (bij Opslag en werk), van hout, schroot en een radio. Eén per kamp. Staat het, dan komen er elke dag mensen naar je vuur in plaats van om de dag, en vaker met een commandeur.',

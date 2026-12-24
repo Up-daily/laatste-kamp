@@ -173,7 +173,7 @@ export interface Uiterlijk {
    * Een bouwwerk (K9 en K10), met het midden in (0, 0). Een muur ligt horizontaal en is één vakje lang (plus een halve
    * paal aan elke kant): draai en rek hem langs het stuk muur. 'plan' = doorschijnende blauwe tekening, 'fout' = rood.
    */
-  bouwStuk(scene: Phaser.Scene, soort: 'muur' | 'opslag' | 'tent' | 'hut' | 'proviand' | 'keuken' | HuisSoort | 'fakkel' | 'brug' | 'muurtoren' | 'uitkijktoren', stijl: 'hout' | 'plan' | 'fout'): Phaser.GameObjects.Image;
+  bouwStuk(scene: Phaser.Scene, soort: 'muur' | 'opslag' | 'tent' | 'hut' | 'proviand' | 'keuken' | HuisSoort | 'fakkel' | 'brug' | 'muurtoren' | 'uitkijktoren' | 'straat', stijl: 'hout' | 'plan' | 'fout'): Phaser.GameObjects.Image;
   /** Een paal op een knooppunt van muren (sinds 0.12.0), van boven gezien, `maat` beeldpunten breed. Midden in (0, 0). */
   muurPaal(scene: Phaser.Scene, maat: number): Phaser.GameObjects.Image;
   muurNaad(scene: Phaser.Scene): Phaser.GameObjects.Image;
@@ -197,6 +197,11 @@ export interface Uiterlijk {
    * rechts. `hoek`: hoe het gedraaid staat (licht en schaduw komen dan van de goede kant).
    */
   gebouw(scene: Phaser.Scene, soort: GeschilderdSoort, hoek: number): Phaser.GameObjects.Image;
+  /**
+   * Alleen het plaatje (de sleutel) van een geschilderd gebouw in deze hoek (sinds 0.49.0, deel I): om een gebouw een
+   * ander plaatje van dezelfde maat te geven (een stenen toren, het volgende niveau van je woning).
+   */
+  gebouwTextuur(scene: Phaser.Scene, soort: GeschilderdSoort, hoek: number): string;
   /** Een bundel opgevouwen lappen (sinds 0.28.0), voor in de opslag. Midden in (0, 0). */
   lapBundel(scene: Phaser.Scene): Phaser.GameObjects.Image;
   /** Een pijl (sinds 0.24.0) die naar rechts wijst: in een bouwtekening de ingang (gedraaid zodat hij naar binnen wijst). */

@@ -49,6 +49,13 @@ import type { BewaardStuk } from './bewaren';
 import { landschap, BERG, RIVIER } from './landschap';
 import { maatVan } from './gebouwMaat';
 import type { GeschilderdSoort } from '../uiterlijk/gebouwVerf';
+import { WegRooster } from './straat';
+import { geldigNiveau, HOOGSTE_NIVEAU, kampNiveau, kostenNaar, woningMag } from './woning';
+
+/** Het geschilderde plaatje van je eigen woning bij dit niveau (sinds 0.49.0, deel I). */
+function woningVerf(niveau: number): GeschilderdSoort {
+  return niveau >= 5 ? 'woningHuis' : niveau === 4 ? 'woningHut' : niveau === 3 ? 'woningTent' : 'woning';
+}
 
 /** De oude tellers (bijlen, pistolen, radios) kijken in de lijst voorwerpen (sinds 0.41.0). */
 const TELLERS: readonly [veld: 'bijlen' | 'pistolen' | 'radios', namen: readonly VoorwerpNaam[], wit: VoorwerpNaam][] = [
@@ -68,7 +75,7 @@ function koppelTellers(b: Bouwwerk): void {
   }
 }
 
-export type BouwSoort = 'muur' | 'opslag' | 'tent' | 'hut' | 'proviand' | 'keuken' | HuisSoort | 'fakkel' | 'brug' | 'muurtoren' | 'uitkijktoren';
+export type BouwSoort = 'muur' | 'opslag' | 'tent' | 'hut' | 'proviand' | 'keuken' | HuisSoort | 'fakkel' | 'brug' | 'muurtoren' | 'uitkijktoren' | 'straat';
 /**
  * Een gebouw dat je als geheel neerzet (geen muur). 'proviand' is de proviandhut (sinds 0.15.0), 'wapenkamer' sinds
  * 0.18.0, 'fakkel' (een losse fakkel, klein) sinds 0.19.0, de taakgebouwen sinds 0.21.0, de uitkijktoren sinds 0.29.0.
@@ -220,6 +227,10 @@ export interface Bouwwerk extends Vorm {
   ombouw?: { nodig: number; steen: number; beeld: Phaser.GameObjects.Image | null };
   /** Een hut-tekening precies over een bestaande tent (sinds 0.33.0): als hij af is, wordt die tent een hut. */
   tentOmbouw?: boolean;
+  /** Je eigen woning (sinds 0.49.0, deel I): het niveau van het kamp dat deze woning geeft (2 tot en met 5). */
+  woningNiveau?: number;
+  /** Een volgend niveau van je woning (een tekening over de woning heen): de woning die het vervangt als het af is. */
+  vervangt?: Bouwwerk;
 }
 
 /** Afstand van p tot het lijnstuk a-b, en het dichtstbijzijnde punt erop. */
@@ -365,6 +376,8 @@ export class Bouwwerken implements VerschijnVerbod {
   readonly lijst: Bouwwerk[] = [];
   /** Plaatjes voor de tekening die je nu trekt (worden hergebruikt). */
   private readonly voorbeeld: Phaser.GameObjects.Image[] = [];
+  /** Van welke soort de plaatjes in `voorbeeld` zijn (een muur of, sinds 0.49.0, een weg). */
+  private voorbeeldSoort: 'muur' | 'straat' = 'muur';
   private readonly gebouwVoorbeeld = new Map<GebouwSoort, { plan: Phaser.GameObjects.Image; fout: Phaser.GameObjects.Image } & Voorkant>();
   private grens: Phaser.GameObjects.Image | null = null;
   private grensStraal = 0;
@@ -544,6 +557,35 @@ export class Bouwwerken implements VerschijnVerbod {
 
   /** De volgende muur die getrokken wordt, is van steen (het bouwbord zet dit; sinds 0.26.0). */
   steenModus = false;
+  /** Wat je nu trekt, is een weg (sinds 0.49.0, deel I; het bouwbord zet dit). */
+  straatModus = false;
+  /** Zo diep liggen wegen: op de grond, onder alles wat loopt of ligt (de scène vult dit in). */
+  grondDiepte = 4;
+  /** De wegen op een rooster (sinds 0.49.0, deel I): wie erop loopt, gaat sneller. */
+  private readonly wegen = new WegRooster(instellingen.straat.rooster);
+  /**
+   * Het niveau van het kamp veranderde (sinds 0.49.0, deel I: je woning). `gegroeid`: er kwam een niveau bij (dan een
+   * melding). De scène zet het niveau van het kamp (de bouwgrens).
+   */
+  kampNiveauVeranderd: (niveau: number, gegroeid: boolean) => void = () => {};
+
+  /** Zoveel keer sneller loopt iemand op (x, y): op een weg sneller (sinds 0.49.0, deel I), anders 1. */
+  wegFactor(x: number, y: number): number {
+    return this.wegen.factor(x, y, instellingen.straat.snelheid);
+  }
+
+  /** Staat (x, y) op een weg die af is? */
+  opWeg(x: number, y: number): boolean {
+    return this.wegen.opWeg(x, y);
+  }
+
+  /** De wegen opnieuw op het rooster zetten (alleen als er een stuk weg af komt of weggaat). */
+  private werkWegenBij(): void {
+    this.wegen.zet(
+      this.lijst.filter((b) => b.soort === 'straat' && b.af),
+      instellingen.straat.breedte / 2,
+    );
+  }
 
   /** Alle lappen in alle opslagplaatsen samen (sinds 0.23.0). */
   get lappenInOpslag(): number {
@@ -846,7 +888,6 @@ export class Bouwwerken implements VerschijnVerbod {
    */
   muurUitSpoor(spoor: readonly Punt[], aansluiten: number): Vorm[] {
     if (spoor.length < 2) return [];
-    const { gladStraal } = instellingen.muur;
     let punten = spoor.map((p) => ({ ...p }));
     const uiteinden = this.uiteinden();
     const begin = this.uiteindeBij(uiteinden, punten[0], aansluiten) ?? this.opMuurBij(punten[0], aansluiten);
@@ -880,6 +921,87 @@ export class Bouwwerken implements VerschijnVerbod {
       const p = this.inLandschapGraven(punten[n], punten[Math.max(0, n - 1)], aansluiten);
       if (p) punten[n] = p;
     }
+    return this.stukkenLangs(punten);
+  }
+
+  /**
+   * Een weg uit het spoor van je vinger (sinds 0.49.0, deel I): zoals een muur, in stukken van ongeveer één vakje en glad
+   * gestreken. Begint of eindigt hij vlak bij het losse uiteinde van een andere weg, dan sluit hij daar aan. (Geen
+   * T-splitsing en niet een stukje de berg in, zoals bij een muur: een weg houdt niemand tegen.)
+   */
+  straatUitSpoor(spoor: readonly Punt[], aansluiten: number): Vorm[] {
+    if (spoor.length < 2) return [];
+    const punten = spoor.map((p) => ({ ...p }));
+    const tel = new Map<string, { x: number; y: number; n: number }>();
+    for (const b of this.lijst) {
+      if (b.soort !== 'straat') continue;
+      for (const [x, y] of [[b.ax, b.ay], [b.bx, b.by]]) {
+        const k = puntSleutel(x, y);
+        const p = tel.get(k) ?? { x, y, n: 0 };
+        p.n++;
+        tel.set(k, p);
+      }
+    }
+    const uiteinden = [...tel.values()].filter((p) => p.n === 1).map(({ x, y }) => ({ x, y }));
+    const begin = this.uiteindeBij(uiteinden, punten[0], aansluiten);
+    if (begin) punten[0] = { ...begin };
+    const n = punten.length - 1;
+    const eind = this.uiteindeBij(uiteinden, punten[n], aansluiten, begin ?? undefined);
+    if (eind) punten[n] = { ...eind };
+    return this.stukkenLangs(punten);
+  }
+
+  /** Kan elk van deze stukken weg hier (sinds 0.49.0, deel I)? */
+  kanStraten(stukken: readonly Vorm[]): boolean[] {
+    return stukken.map((s) => this.straatPast(s));
+  }
+
+  /**
+   * Past dit stuk weg hier? Binnen de bouwgrens (zoals een muur), op het land (niet door de rivier of een berg), niet
+   * over het vuur, en niet bovenop een weg die er al ligt (kruisen mag). Over gebouwen en muren mag hij wel.
+   */
+  private straatPast(s: Vorm): boolean {
+    const half = instellingen.straat.breedte / 2;
+    if (!this.kamp.binnenBouwgrens(s.ax, s.ay) || !this.kamp.binnenBouwgrens(s.bx, s.by)) return false;
+    for (let i = 0; i <= 4; i++) {
+      const t = i / 4;
+      if (landschap.raaktHard(s.ax + (s.bx - s.ax) * t, s.ay + (s.by - s.ay) * t, half * 0.5)) return false;
+    }
+    if (totLijn(this.vuur.x, this.vuur.y, s.ax, s.ay, s.bx, s.by).d < instellingen.kampvuur.botsStraal + half) return false;
+    const mx = (s.ax + s.bx) / 2;
+    const my = (s.ay + s.by) / 2;
+    for (const o of this.lijst) if (o.soort === 'straat' && totLijn(mx, my, o.ax, o.ay, o.bx, o.by).d < half) return false;
+    return true;
+  }
+
+  /** Stukken weg als bouwtekening neerzetten (alleen de stukken die kunnen). Een stuk weg kost alleen steen. */
+  plaatsStraten(stukken: readonly Vorm[]): Bouwwerk[] {
+    const kan = this.kanStraten(stukken);
+    const nieuw: Bouwwerk[] = [];
+    stukken.forEach((s, i) => {
+      if (!kan[i]) return;
+      const b = this.maak('straat', s, 0, levenVan({ soort: 'straat' }));
+      b.steenNodig = instellingen.straat.steen;
+      b.steen = 0;
+      nieuw.push(b);
+      this.toonVoortgang(b);
+      this.misschienMeteenAf(b);
+    });
+    return nieuw;
+  }
+
+  /** Testmenu (sinds 0.49.0, deel I): een rechte weg van p naar q, meteen af en gratis. Geeft het aantal stukken. */
+  testStraat(p: Punt, q: Punt): number {
+    const direct = this.directBouwen;
+    this.directBouwen = true;
+    const n = this.plaatsStraten(this.stukkenLangs([p, q])).length;
+    this.directBouwen = direct;
+    return n;
+  }
+
+  /** Een lijn (punten) glad gestreken, in gelijke stukken van ongeveer één vakje (voor een muur en een weg). */
+  private stukkenLangs(punten: readonly Punt[]): Vorm[] {
+    const { gladStraal } = instellingen.muur;
     // Gladstrijken: eerst punten op gelijke afstand, dan elk punt het gemiddelde van zijn buren. Bij het begin en
     // eind wordt het venster kleiner, zodat de uiteinden op hun plek blijven.
     const STAP = 8;
@@ -1185,6 +1307,25 @@ export class Bouwwerken implements VerschijnVerbod {
     return { cx, cy, hoek, lax: -diep / 2, lay: -breed / 2, lbx: diep / 2 + strookVan(soort), lby: breed / 2 };
   }
 
+  /** De rots die het dichtst bij p ligt (het midden), of null. Voor de steengroeve (sinds 0.49.0, deel I). */
+  rotsDichtbij(p: Punt): Punt | null {
+    let beste: Punt | null = null;
+    let afstand = Infinity;
+    for (const c of this.extraRondjes()) {
+      const d = Math.hypot(c.x - p.x, c.y - p.y);
+      if (d < afstand) {
+        afstand = d;
+        beste = { x: c.x, y: c.y };
+      }
+    }
+    return beste;
+  }
+
+  /** Ligt er een rots binnen `afstand` van (x, y) (midden tot midden)? Voor de steengroeve (sinds 0.49.0, deel I). */
+  rotsBij(x: number, y: number, afstand: number): boolean {
+    return this.extraRondjes().some((c) => Math.hypot(c.x - x, c.y - y) <= afstand);
+  }
+
   /** Kan een opslag hier (midden op rasterpunt gx, gy)? */
   kanOpslag(gx: number, gy: number): boolean {
     return this.kanGebouw('opslag', gx, gy);
@@ -1201,9 +1342,15 @@ export class Bouwwerken implements VerschijnVerbod {
     if (v.ax < kaartRand || v.ay < kaartRand || v.bx > kaartB - kaartRand || v.by > kaartH - kaartRand) return false;
     // Alles gemeten tegen het gedraaide gebouw zelf (niet tegen het omhulsel), zodat het ook schuin precies klopt.
     if (totGedraaid(this.vuur.x, this.vuur.y, g) < instellingen.kampvuur.botsStraal + instellingen.bouwen.vuurAfstand) return false;
+    // Je eigen woning (sinds 0.49.0, deel I): één per kamp, naast het vuur.
+    if (soort === 'woning' && (this.lijst.some((o) => o.soort === 'woning') || !woningMag(Math.hypot(g.cx - this.vuur.x, g.cy - this.vuur.y)))) return false;
+    // De steengroeve (sinds 0.49.0, deel I): bij een rots.
+    if (soort === 'steengroeve' && !this.rotsBij(g.cx, g.cy, instellingen.steengroeve.rotsAfstand)) return false;
     if (soort === 'brug' ? !this.brugPast(g) : this.gebouwInLandschap(g)) return false;
     if (this.opBoom((x, y) => totGedraaid(x, y, g), 0, v)) return false;
     for (const o of this.lijst) {
+      // Over een weg mag je bouwen (sinds 0.49.0, deel I).
+      if (o.soort === 'straat') continue;
       if (o.soort === 'muur') {
         if (lijnTotGedraaid(o, g) < instellingen.muur.dikte / 2 + 2) return false;
       } else if (o.draai ? raken(g, o.draai, 4) : v.ax < o.bx + 4 && o.ax < v.bx + 4 && v.ay < o.by + 4 && o.ay < v.by + 4) return false;
@@ -1488,6 +1635,13 @@ export class Bouwwerken implements VerschijnVerbod {
       if (b.steenVoorraad) s.steenVoorraad = b.steenVoorraad;
       if (b.ombouw) s.ombouw = { nodig: b.ombouw.nodig, steen: b.ombouw.steen };
       if (b.tentOmbouw) s.tentOmbouw = true;
+      // Sinds 0.49.0 (deel I): de steen van een weg of een woning (die zijn niet "van steen" zoals een stenen muur), en
+      // het niveau van je woning.
+      if (!b.stenen && b.steenNodig) {
+        s.steenNodig = b.steenNodig;
+        s.steen = b.steen ?? 0;
+      }
+      if (b.woningNiveau) s.woningNiveau = b.woningNiveau;
       return s;
     });
   }
@@ -1539,8 +1693,21 @@ export class Bouwwerken implements VerschijnVerbod {
         b.steen = s.steen ?? 0;
       }
       if (s.steenVoorraad) b.steenVoorraad = s.steenVoorraad;
+      // Sinds 0.49.0 (deel I): een weg kost altijd steen (ook als het veld ontbreekt), een woning heeft zijn niveau.
+      if (soort === 'straat') {
+        b.steenNodig = instellingen.straat.steen;
+        b.steen = Math.min(b.steenNodig, typeof s.steen === 'number' ? s.steen : b.af ? b.steenNodig : 0);
+      } else if (!s.stenen && typeof s.steenNodig === 'number' && s.steenNodig > 0) {
+        b.steenNodig = s.steenNodig;
+        b.steen = Math.min(s.steenNodig, s.steen ?? 0);
+      }
+      if (soort === 'woning') {
+        b.woningNiveau = geldigNiveau(s.woningNiveau);
+        this.zetWoningBeeld(b);
+      }
       // Sinds 0.33.0: een houten stuk dat van steen wordt, en een hut-tekening over een tent.
-      if (s.ombouw && b.af && b.soort === 'muur' && !b.stenen) this.zetOmbouw(b, s.ombouw.nodig, s.ombouw.steen);
+      // (Sinds 0.49.0 ook een houten muurtoren die een stenen toren wordt.)
+      if (s.ombouw && b.af && (b.soort === 'muur' || b.soort === 'muurtoren') && !b.stenen) this.zetOmbouw(b, s.ombouw.nodig, s.ombouw.steen);
       if (s.tentOmbouw) this.overTent(b);
       if (s.groep !== undefined) {
         const groep = groepen.get(s.groep) ?? [];
@@ -1566,6 +1733,14 @@ export class Bouwwerken implements VerschijnVerbod {
       }
       this.toonVoortgang(b);
     }
+    // Een getekend volgend niveau van je woning (sinds 0.49.0) ligt over de woning die af is.
+    for (const p of this.lijst) {
+      if (p.soort !== 'woning' || p.af) continue;
+      const oud = this.lijst.find((o) => o !== p && o.soort === 'woning' && o.af);
+      if (oud) this.overWoning(p, oud);
+    }
+    this.werkWegenBij();
+    this.kampNiveauVeranderd(this.kampNiveau, false);
     // Een muurtoren (sinds 0.29.0) staat midden op zijn stuk muur: zo vinden we dat stuk terug.
     for (const t of this.lijst) {
       if (t.soort !== 'muurtoren' || !t.draai) continue;
@@ -1781,7 +1956,8 @@ export class Bouwwerken implements VerschijnVerbod {
     if (!this.directBouwen || !this.bouwbaar(b)) return;
     b.hout = b.nodig;
     b.lappen = b.lappenNodig;
-    if (b.stenen) b.steen = b.steenNodig;
+    // (Sinds 0.49.0 ook de steen van een weg of een woning.)
+    if (b.stenen || b.steenNodig) b.steen = b.steenNodig;
     b.gratis = true;
     if (b.soort === 'tent' || b.soort === 'proviand' || b.soort === 'hut' || b.soort === 'keuken') {
       this.lijst.splice(this.lijst.indexOf(b), 1);
@@ -1798,6 +1974,8 @@ export class Bouwwerken implements VerschijnVerbod {
     b.leven = b.max;
     this.toonVoortgang(b);
     this.werkVastBij();
+    if (b.soort === 'woning') this.woningAf(b);
+    if (b.soort === 'straat') this.werkWegenBij();
     if (b.soort === 'muurtoren') {
       this.werkMuurVakBij();
       this.muurStaat(b, false);
@@ -1825,6 +2003,7 @@ export class Bouwwerken implements VerschijnVerbod {
     if (soort === 'wapenkamer') return this.wapenkamerGepland ? null : this.plaatsOpslag(gx, gy, hoek, 'wapenkamer');
     if (soort === 'omroepmast') return this.plaatsOmroepmast(gx, gy, hoek);
     if (soort === 'radiostation') return this.plaatsRadiostation(gx, gy, hoek);
+    if (soort === 'woning') return this.plaatsWoning(gx, gy, hoek);
     if (soort === 'hut') return this.plaatsHut(gx, gy, hoek);
     if (isTaak(soort)) return this.plaatsOpslag(gx, gy, hoek, soort);
     return soort === 'tent' ? this.plaatsTent(gx, gy, hoek) : this.plaatsOpslag(gx, gy, hoek);
@@ -1911,6 +2090,111 @@ export class Bouwwerken implements VerschijnVerbod {
     }
     this.directBouwen = direct;
     return gezet;
+  }
+
+  // ---------------------------------------------------------------- je eigen woning (sinds 0.49.0, deel I)
+
+  /** Je woning die af is (het hoogste niveau), of null. */
+  get woning(): Bouwwerk | null {
+    let beste: Bouwwerk | null = null;
+    for (const b of this.lijst) if (b.soort === 'woning' && b.af && (!beste || (b.woningNiveau ?? 2) > (beste.woningNiveau ?? 2))) beste = b;
+    return beste;
+  }
+
+  /** Een getekend (volgend) niveau van je woning, of null. */
+  get woningPlan(): Bouwwerk | null {
+    return this.lijst.find((b) => b.soort === 'woning' && !b.af) ?? null;
+  }
+
+  /** Je woning (af, of een tekening) binnen `bereik` van p, of null (voor een tik). */
+  woningBij(p: Punt, bereik: number): Bouwwerk | null {
+    const b = this.woning ?? this.woningPlan;
+    return b && this.afstandTot(b, p) <= bereik ? b : null;
+  }
+
+  /** Het niveau van het kamp (1: alleen het vuur; zie woning.ts). */
+  get kampNiveau(): number {
+    return kampNiveau(this.lijst.filter((b) => b.soort === 'woning').map((b) => ({ af: b.af, niveau: b.woningNiveau ?? 2 })));
+  }
+
+  /** Je woning als bouwtekening neerzetten (een bankje: niveau 2). Eén per kamp, naast het vuur. Geeft hem, of null. */
+  plaatsWoning(gx: number, gy: number, hoek = 0): Bouwwerk | null {
+    if (!this.kanGebouw('woning', gx, gy, hoek)) return null;
+    const b = this.maakWoning(this.gebouwDraai('woning', gx, gy, hoek), 2);
+    this.misschienMeteenAf(b);
+    return b;
+  }
+
+  /** Een woning-tekening van dit niveau, met wat dat niveau kost. */
+  private maakWoning(draai: Gedraaid, niveau: number): Bouwwerk {
+    const k = kostenNaar(niveau - 1) ?? { hout: 0, lappen: 0, steen: 0 };
+    const b = this.maak('woning', draai, k.hout, levenVan({ soort: 'woning' }));
+    b.woningNiveau = niveau;
+    b.lappenNodig = k.lappen;
+    if (k.steen > 0) {
+      b.steenNodig = k.steen;
+      b.steen = 0;
+    }
+    this.zetWoningBeeld(b);
+    this.toonVoortgang(b);
+    return b;
+  }
+
+  /** Het geschilderde plaatje bij het niveau van deze woning. */
+  private zetWoningBeeld(b: Bouwwerk): void {
+    if (b.draai) b.echt.setTexture(uiterlijk.gebouwTextuur(this.scene, woningVerf(b.woningNiveau ?? 2), b.draai.hoek));
+  }
+
+  /**
+   * Je woning een niveau hoger: een tekening van het volgende niveau precies over de woning heen. De oude woning blijft
+   * staan tot alles erin zit. Geeft de tekening, of null (geen woning, al het hoogste niveau, of er ligt al een tekening).
+   */
+  verbeterWoning(): Bouwwerk | null {
+    const oud = this.woning;
+    if (!oud?.draai || this.woningPlan) return null;
+    const niveau = (oud.woningNiveau ?? 2) + 1;
+    if (niveau > HOOGSTE_NIVEAU) return null;
+    const b = this.maakWoning({ ...oud.draai }, niveau);
+    this.overWoning(b, oud);
+    this.misschienMeteenAf(b);
+    return b;
+  }
+
+  /** De tekening ligt over de oude woning: de tekening (doorschijnend) en het groeiende plaatje erboven. */
+  private overWoning(b: Bouwwerk, oud: Bouwwerk): void {
+    b.vervangt = oud;
+    b.plan.setDepth(this.diepte + 0.2);
+    b.echt.setDepth(this.diepte + 0.05);
+    this.toonVoortgang(b);
+  }
+
+  /** Een woning is af: de woning die hij vervangt gaat weg (er komt niets terug: hij is opgegaan in de nieuwe), en het kamp groeit. */
+  private woningAf(b: Bouwwerk): void {
+    for (const o of [...this.lijst]) {
+      if (o === b || o.soort !== 'woning' || (o !== b.vervangt && !o.af)) continue;
+      this.lijst.splice(this.lijst.indexOf(o), 1);
+      this.verwijderBeeld(o);
+    }
+    b.vervangt = undefined;
+    b.echt.setDepth(this.diepte);
+    b.plan.setDepth(this.diepte - 0.1);
+    this.werkVastBij();
+    this.kampNiveauVeranderd(this.kampNiveau, true);
+  }
+
+  /** Testmenu: het kamp een niveau hoger, meteen af en gratis (zet de woning naast het vuur als die er nog niet is). */
+  testWoning(bij: Punt): Bouwwerk | null {
+    const direct = this.directBouwen;
+    this.directBouwen = true;
+    let b: Bouwwerk | null = this.woningPlan;
+    if (b) this.misschienMeteenAf(b);
+    else if (this.woning) b = this.verbeterWoning();
+    else {
+      const plek = this.beginPlekGebouw('woning', bij);
+      b = this.plaatsWoning(plek.gx, plek.gy, 0);
+    }
+    this.directBouwen = direct;
+    return b;
   }
 
   /** Testmenu (sinds 0.21.0): een gebouw meteen af neerzetten, op de eerste vrije plek bij `bij`. */
@@ -2130,13 +2414,42 @@ export class Bouwwerken implements VerschijnVerbod {
     b.stenen = true;
     b.steenNodig = steenNodig;
     b.steen = 0;
-    b.echt.setTexture(uiterlijk.steenMuurTextuur(this.scene));
+    // (Een stenen toren, sinds 0.49.0, deel I: zijn eigen geschilderde plaatje.)
+    if (b.soort === 'muurtoren' && b.draai) b.echt.setTexture(uiterlijk.gebouwTextuur(this.scene, 'stenenToren', b.draai.hoek));
+    else b.echt.setTexture(uiterlijk.steenMuurTextuur(this.scene));
     this.toonVoortgang(b);
   }
 
-  /** Kan dit stuk muur van steen worden (sinds 0.33.0)? Een houten stuk dat af is, geen poort, en nog niet bezig. */
+  /**
+   * Kan dit van steen worden? Een houten stuk muur dat af is (sinds 0.33.0; geen poort), of (sinds 0.49.0, deel I) een
+   * houten muurtoren die af is: die wordt een stenen toren. Niet als het al bezig is.
+   */
   kanOmbouwen(b: Bouwwerk): boolean {
+    if (b.soort === 'muurtoren') return b.af && !b.stenen && !b.ombouw;
     return b.soort === 'muur' && b.af && !b.stenen && !b.poort && !b.ombouw;
+  }
+
+  /** Waar de held is (de scène vult dit in; null als hij dood is). */
+  heldPlek: () => Punt | null = () => null;
+
+  /**
+   * Zoveel bewakers passen er op deze muurtoren (sinds 0.49.0, deel I): op een houten toren 1, op een stenen toren 2,
+   * maar staat de held op de stenen toren, dan neemt hij er een plek in.
+   */
+  torenPlekken(t: Bouwwerk): number {
+    if (!t.stenen) return instellingen.muurtoren.plekken;
+    const h = this.heldPlek();
+    return instellingen.muurtoren.steenPlekken - (h && this.torenOnder(h, 0) === t ? 1 : 0);
+  }
+
+  /** Testmenu (sinds 0.49.0, deel I): alle houten muurtorens die af zijn meteen van steen (gratis). Geeft hoeveel. */
+  testTorensSteen(): number {
+    const direct = this.directBouwen;
+    this.directBouwen = true;
+    let n = 0;
+    for (const t of this.lijst.filter((b) => b.soort === 'muurtoren' && this.kanOmbouwen(b))) n += this.maakVanSteen(t);
+    this.directBouwen = direct;
+    return n;
   }
 
   /** De stukken die van steen worden als je op dit stuk tikt: de hele muur die in één keer getrokken is (sinds 0.33.0). */
@@ -2153,7 +2466,7 @@ export class Bouwwerken implements VerschijnVerbod {
   maakVanSteen(b: Bouwwerk): number {
     const stukken = this.ombouwStukken(b);
     for (const s of stukken) {
-      this.zetOmbouw(s, instellingen.steen.ombouwSteen, 0);
+      this.zetOmbouw(s, s.soort === 'muurtoren' ? instellingen.muurtoren.steen : instellingen.steen.ombouwSteen, 0);
       if (this.directBouwen && s.ombouw) {
         s.gratis = true;
         s.ombouw.steen = s.ombouw.nodig;
@@ -2166,12 +2479,15 @@ export class Bouwwerken implements VerschijnVerbod {
   /** De tekening voor steen over een houten stuk leggen (ook bij laden), met het stenen plaatje dat meegroeit. */
   private zetOmbouw(b: Bouwwerk, nodig: number, steen: number): void {
     b.ombouw?.beeld?.destroy();
-    // Even groot als het houten plaatje (beide plaatjes zijn even groot): dezelfde plek, hoek en schaal.
-    const beeld = this.scene.add
-      .image(b.echt.x, b.echt.y, uiterlijk.steenMuurTextuur(this.scene))
+    // Even groot als het houten plaatje (beide plaatjes zijn even groot): dezelfde plek, hoek en schaal. (Een stenen
+    // toren, sinds 0.49.0: het geschilderde plaatje van de stenen toren, boven de houten toren.)
+    const beeld = (
+      b.soort === 'muurtoren' && b.draai
+        ? uiterlijk.gebouw(this.scene, 'stenenToren', b.draai.hoek).setPosition(b.echt.x, b.echt.y)
+        : this.scene.add.image(b.echt.x, b.echt.y, uiterlijk.steenMuurTextuur(this.scene)).setScale(b.echt.scaleX, b.echt.scaleY)
+    )
       .setRotation(b.echt.rotation)
-      .setScale(b.echt.scaleX, b.echt.scaleY)
-      .setDepth(this.diepte + 0.05);
+      .setDepth(b.echt.depth + 0.05);
     b.ombouw = { nodig, steen: Math.min(nodig, steen), beeld };
     this.toonVoortgang(b);
   }
@@ -2185,7 +2501,8 @@ export class Bouwwerken implements VerschijnVerbod {
     const oudMax = b.max;
     this.maakSteen(b, o.nodig);
     b.steen = o.nodig;
-    b.max = instellingen.steen.muurLeven;
+    // (Een stenen muur of, sinds 0.49.0, een stenen toren.)
+    b.max = levenVan(b);
     b.leven = Math.min(b.max, Math.max(1, b.leven + (b.max - oudMax)));
     geluid.speel('stukAf', b);
     this.toonVoortgang(b);
@@ -2269,6 +2586,11 @@ export class Bouwwerken implements VerschijnVerbod {
     } else {
       for (const beeld of [plan, echt]) this.zetNeer(beeld, b);
     }
+    // Een weg (sinds 0.49.0, deel I) ligt op de grond: onder alles wat loopt of ligt.
+    if (soort === 'straat') {
+      plan.setDepth(this.grondDiepte + 0.1);
+      echt.setDepth(this.grondDiepte);
+    }
     // Bij een tent (en een proviandhut) ligt de tekening onder het plaatje: het stuk dat al af is, ziet er echt uit.
     // Een muurtoren (sinds 0.29.0) staat op de muur: zijn tekening ligt boven de muur, onder de toren zelf.
     if (opDraaipunt) plan.setDepth(soort === 'muurtoren' ? this.diepte + 0.2 : this.diepte - 0.1);
@@ -2293,9 +2615,12 @@ export class Bouwwerken implements VerschijnVerbod {
   /** Het icoon en de ingangspijl van een gebouw (de pijl alleen als het een ingang heeft). Niet voor een losse fakkel. */
   private maakVoorkant(soort: GebouwSoort | BouwSoort, diepte: number): Voorkant {
     // Een brug heeft (nog) geen eigen icoon.
-    if (soort === 'fakkel' || soort === 'muur' || soort === 'brug') return { teken: null, pijl: null };
-    // (De keuken, sinds 0.44.0, heeft geen eigen icoon: die van de proviand.)
-    const teken = icoon(this.scene, (soort === 'keuken' ? 'proviand' : soort) as IcoonNaam, 48).setAlpha(0.55).setDepth(diepte);
+    // (Een weg, sinds 0.49.0, ook niet: die is een lijn.)
+    if (soort === 'fakkel' || soort === 'muur' || soort === 'brug' || soort === 'straat') return { teken: null, pijl: null };
+    // (De keuken, sinds 0.44.0, heeft geen eigen icoon: die van de proviand. Sinds 0.49.0: de steengroeve het houweel,
+    // je woning de hut.)
+    const naam = soort === 'keuken' ? 'proviand' : soort === 'steengroeve' ? 'houweel' : soort === 'woning' ? 'hut' : soort;
+    const teken = icoon(this.scene, naam as IcoonNaam, 48).setAlpha(0.55).setDepth(diepte);
     const pijl = strookVan(soort) > 0 ? uiterlijk.ingangPijl(this.scene).setDepth(diepte + 0.01) : null;
     return { teken, pijl };
   }
@@ -2331,6 +2656,13 @@ export class Bouwwerken implements VerschijnVerbod {
       const plaatje = this.vakje + MUUR_OVERLAP + 6;
       const basis = 1 / (beeld.width / plaatje);
       beeld.setRotation(Math.atan2(v.by - v.ay, v.bx - v.ax)).setScale((basis * (lengte + MUUR_OVERLAP + 6)) / plaatje, basis);
+    } else if (beeld.texture.key.includes('-straat-')) {
+      // Een stuk weg (sinds 0.49.0): het plaatje is één vakje lang plus aan elke kant een ronde kop (en 2 x 3 rand).
+      const lengte = Math.hypot(v.bx - v.ax, v.by - v.ay);
+      const breed = instellingen.straat.breedte;
+      const plaatje = this.vakje + breed + 6;
+      const basis = 1 / (beeld.width / plaatje);
+      beeld.setRotation(Math.atan2(v.by - v.ay, v.bx - v.ax)).setScale((basis * (lengte + breed + 6)) / plaatje, basis);
     }
   }
 
@@ -2346,7 +2678,8 @@ export class Bouwwerken implements VerschijnVerbod {
     // Een houten stuk dat van steen wordt (sinds 0.33.0): de tekening erover, en het stenen plaatje groeit mee.
     const o = b.ombouw;
     // (Lichter dan een gewone tekening: het houten stuk staat er nog, en dat moet je blijven zien.)
-    b.plan.setVisible(!b.af || !!o).setAlpha(o ? 0.5 : 1);
+    // (Een volgend niveau van je woning, sinds 0.49.0, ook: de oude woning staat er nog.)
+    b.plan.setVisible(!b.af || !!o).setAlpha(o || b.vervangt ? 0.5 : 1);
     if (o?.beeld) {
       const ow = o.beeld.width;
       const od = o.nodig > 0 ? o.steen / o.nodig : 1;
@@ -2430,9 +2763,16 @@ export class Bouwwerken implements VerschijnVerbod {
 
   /** Laat de muur zien die je nu trekt: blauw waar het kan, rood waar niet. */
   toonMuurVoorbeeld(stukken: readonly Vorm[], kan: readonly boolean[]): void {
+    // Een weg (sinds 0.49.0) heeft zijn eigen tekening: wissel je van muur naar weg, dan nieuwe plaatjes.
+    const soort = this.straatModus ? 'straat' : 'muur';
+    if (this.voorbeeldSoort !== soort) {
+      for (const v of this.voorbeeld) v.destroy();
+      this.voorbeeld.length = 0;
+      this.voorbeeldSoort = soort;
+    }
     while (this.voorbeeld.length < stukken.length * 2) {
-      this.voorbeeld.push(uiterlijk.bouwStuk(this.scene, 'muur', 'plan').setDepth(this.diepte + 2));
-      this.voorbeeld.push(uiterlijk.bouwStuk(this.scene, 'muur', 'fout').setDepth(this.diepte + 2));
+      this.voorbeeld.push(uiterlijk.bouwStuk(this.scene, soort, 'plan').setDepth(this.diepte + 2));
+      this.voorbeeld.push(uiterlijk.bouwStuk(this.scene, soort, 'fout').setDepth(this.diepte + 2));
     }
     this.voorbeeld.forEach((beeld, i) => {
       const stuk = stukken[Math.floor(i / 2)];
@@ -2490,7 +2830,8 @@ export class Bouwwerken implements VerschijnVerbod {
 
   /** Afstand van p tot het bouwwerk (tot het stuk muur, of tot het vlak van de opslag). */
   afstandTot(b: Bouwwerk, p: Punt): number {
-    if (b.soort === 'muur') return totLijn(p.x, p.y, b.ax, b.ay, b.bx, b.by).d;
+    // (Een stuk weg, sinds 0.49.0, is ook een lijnstuk.)
+    if (b.soort === 'muur' || b.soort === 'straat') return totLijn(p.x, p.y, b.ax, b.ay, b.bx, b.by).d;
     return b.draai ? totGedraaid(p.x, p.y, b.draai) : totVlak(p.x, p.y, b);
   }
 
@@ -2528,7 +2869,8 @@ export class Bouwwerken implements VerschijnVerbod {
     let beste: Bouwwerk | null = null;
     let afstand = bereik;
     for (const b of this.lijst) {
-      const d = this.afstandTot(b, p);
+      // (Een weg ligt onder alles: tik je ook vlak bij iets anders, dan is het dat andere; sinds 0.49.0.)
+      const d = this.afstandTot(b, p) + (b.soort === 'straat' ? 10 : 0);
       if (d <= afstand) {
         afstand = d;
         beste = b;
@@ -2574,6 +2916,9 @@ export class Bouwwerken implements VerschijnVerbod {
     b.leven = b.max;
     this.werkMuurVakBij();
     geluid.speel('stukAf', doel);
+    // Sinds 0.49.0 (deel I): je woning (het kamp groeit) en een stuk weg.
+    if (b.soort === 'woning') this.woningAf(b);
+    if (b.soort === 'straat') this.werkWegenBij();
     if (b.soort === 'muur' || b.soort === 'muurtoren') this.muurStaat(b, false);
     if (b.poort) this.poortVeranderd();
     // Een toren die al al zijn hout had, maar wachtte op dit stuk muur.
@@ -2778,6 +3123,9 @@ export class Bouwwerken implements VerschijnVerbod {
     const steenTerug = (b.gratis ? steenInhoud : (b.af ? Math.floor((b.steenNodig ?? 0) * instellingen.bouwen.afbreekTerug) : (b.steen ?? 0)) + steenInhoud) + (b.ombouw?.steen ?? 0);
     if (steenTerug > 0) this.legSteenBlokken(b.x, b.y, steenTerug);
     this.lichtVuil = true;
+    // Sinds 0.49.0 (deel I): een stuk weg weg (het rooster opnieuw), of je woning weg (het kamp wordt kleiner).
+    if (b.soort === 'straat' && b.af) this.werkWegenBij();
+    if (b.soort === 'woning' && b.af) this.kampNiveauVeranderd(this.kampNiveau, false);
   }
 
   private verwijderBeeld(b: Bouwwerk): void {
@@ -2810,6 +3158,9 @@ export class Bouwwerken implements VerschijnVerbod {
     for (const b of this.lijst) this.verwijderBeeld(b);
     this.lijst.length = 0;
     this.lichtVuil = true;
+    // (Sinds 0.49.0, deel I: geen wegen meer, en het kamp is weer niveau 1.)
+    this.werkWegenBij();
+    this.kampNiveauVeranderd(1, false);
     this.werkMuurVakBij();
     this.werkKnopenBij();
     this.muurVorm();
@@ -3026,9 +3377,11 @@ export class Bouwwerken implements VerschijnVerbod {
     if (o) {
       o.beeld?.destroy();
       b.ombouw = undefined;
-      this.maakSteen(b, instellingen.steen.muurSteen);
-      b.nodig = instellingen.steen.muurHout;
-      b.max = instellingen.steen.muurLeven;
+      // (Een toren, sinds 0.49.0: een lege tekening van een stenen toren; het hout van de toren is weer nodig.)
+      const toren = b.soort === 'muurtoren';
+      this.maakSteen(b, toren ? instellingen.muurtoren.steen : instellingen.steen.muurSteen);
+      if (!toren) b.nodig = instellingen.steen.muurHout;
+      b.max = levenVan(b);
     }
     b.af = false;
     b.hout = 0;

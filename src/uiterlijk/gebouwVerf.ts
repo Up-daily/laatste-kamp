@@ -11,7 +11,7 @@
 import Phaser from 'phaser';
 import { palet, type Kleur } from '../stijl/palet';
 import { instellingen } from '../config/instellingen';
-import { maatVan, lichtKant } from '../systemen/gebouwMaat';
+import { maatVan, lichtKant, type MaatSoort } from '../systemen/gebouwMaat';
 
 /** Zoveel keer zo fijn als in de wereld geschilderd (scherp genoeg op een telefoon, en zuinig met geheugen). */
 export const VERF = 3;
@@ -31,7 +31,15 @@ export type GeschilderdSoort =
   | 'barak'
   | 'muurtoren'
   | 'omroepmast'
-  | 'radiostation';
+  | 'radiostation'
+  // Sinds 0.49.0 (deel I): de steengroeve, de stenen toren en je eigen woning (het erf met een bankje, een tent, een
+  // houten hut of het grote huis).
+  | 'steengroeve'
+  | 'stenenToren'
+  | 'woning'
+  | 'woningTent'
+  | 'woningHut'
+  | 'woningHuis';
 
 // ---------------------------------------------------------------- kleuren (alles afgeleid van het palet)
 
@@ -1151,6 +1159,292 @@ function barak(d: Doek, g: Vak): void {
   korrel(d, buiten, 240);
 }
 
+// ---------------------------------------------------------------- sinds 0.49.0 (deel I)
+
+/** De tinten van steen: grauw, wat lichter, wat aardiger en wat botkleuriger. */
+const STEEN: Tint[] = [mix(T(palet.beton), PAPIER, 0.18), T(palet.beton), mix(T(palet.beton), T(palet.aarde), 0.3), mix(T(palet.bot), T(palet.beton), 0.45)];
+
+/**
+ * Metselwerk: rijen stenen blokken met verspringende voegen. Eerst de voeg (donker), dan elk blok met een licht randje
+ * bovenop en een donker randje eronder.
+ */
+function metselwerk(d: Doek, pts: P[], tinten: Tint[], rijHoog: number, blokLang: number): void {
+  const v = omvang(pts);
+  vul(d, pts, css(mix(T(palet.beton), ZWART, 0.55)));
+  binnen(d, pts, () => {
+    const c = d.ctx;
+    let rij = 0;
+    for (let y = v.y0; y < v.y1; y += rijHoog, rij++) {
+      let x = v.x0 - (rij % 2) * blokLang * 0.5 - d.r() * 3;
+      while (x < v.x1) {
+        const l = blokLang * (0.7 + d.r() * 0.6);
+        const tint = mix(tinten[Math.floor(d.r() * tinten.length)], d.r() < 0.5 ? PAPIER : ZWART, d.r() * 0.15);
+        c.fillStyle = css(tint);
+        c.fillRect(x + 0.5, y + 0.5, l - 1, rijHoog - 1);
+        c.fillStyle = css(PAPIER, 0.13);
+        c.fillRect(x + 0.5, y + 0.5, l - 1, 0.9);
+        c.fillStyle = css(ZWART, 0.2);
+        c.fillRect(x + 0.5, y + rijHoog - 1.4, l - 1, 0.9);
+        x += l;
+      }
+    }
+  });
+}
+
+/** Een blok gehakte steen van boven: grauw, belicht, met een licht randje (de steengroeve). */
+function steenBlok(d: Doek, x: number, y: number, w: number, h: number): void {
+  const b = rechthoek(x, y, x + w, y + h);
+  slagschaduw(d, b, 3);
+  vul(d, b, css(mix(STEEN[Math.floor(d.r() * STEEN.length)], PAPIER, d.r() * 0.1)));
+  streken(d, b, T(palet.beton), 3, 3);
+  vul(d, rechthoek(x, y, x + w, y + 1.4), css(PAPIER, 0.18));
+  belicht(d, b, normaal('plat'), 0.7);
+  omlijn(d, b, 0.9);
+}
+
+/** Een ruwe brok steen (rond, een beetje scheef). */
+function brok(d: Doek, x: number, y: number, r: number): void {
+  const b = bibber(d, ovaal(x, y, r, r * 0.8, 10), 1.1);
+  slagschaduw(d, b, 4);
+  vul(d, b, css(mix(STEEN[2], STEEN[0], d.r() * 0.5)));
+  const [lx, ly] = d.L;
+  vul(d, ovaal(x + lx * r * 0.35, y + ly * r * 0.35, r * 0.55, r * 0.4, 8), css(PAPIER, 0.16));
+  omlijn(d, b, 1);
+}
+
+/**
+ * De stenen toren (sinds 0.49.0, deel I): zo groot als de houten muurtoren, maar van steen. Een vloer van plavuizen met
+ * het luik in het midden, aan de buitenkanten (y) een borstwering met kantelen, op de hoeken zware blokken. Hoger dan
+ * de houten toren: een langere slagschaduw.
+ */
+function stenenToren(d: Doek, g: Vak): void {
+  const { x0, x1, y0, y1 } = g;
+  const buiten = rechthoek(x0, y0, x1, y1);
+  slagschaduw(d, buiten, 18);
+  const vloer = rechthoek(x0 + 1, y0 + 1, x1 - 1, y1 - 1);
+  metselwerk(d, vloer, STEEN.map((t) => mix(t, ZWART, 0.12)), 9, 13);
+  belicht(d, vloer, normaal('plat'));
+  // Het luik (daar klim je op): donker hout met een ijzeren ring.
+  const luik = rechthoek(-7, -7, 7, 7);
+  vul(d, luik, css(mix(T(palet.hout), ZWART, 0.4)));
+  planken(d, luik, 'y', 4.5, [mix(T(palet.hout), ZWART, 0.35), mix(T(palet.hout), ZWART, 0.5)]);
+  omlijn(d, luik, 1);
+  omlijn(d, ovaal(3, 0, 2.2, 2.2, 10), 0.9);
+  // De borstwering met kantelen aan de twee buitenkanten.
+  for (const [y, kant] of [
+    [y0, 'y-'],
+    [y1 - 10, 'y+'],
+  ] as const) {
+    const w = rechthoek(x0 + 1, y, x1 - 1, y + 10);
+    slagschaduw(d, w, 5);
+    metselwerk(d, w, STEEN, 5, 9);
+    belicht(d, w, normaal(kant, 0.8));
+    for (let x = x0 + 4; x < x1 - 8; x += 13) {
+      const k = rechthoek(x, kant === 'y-' ? y : y + 3, x + 8, kant === 'y-' ? y + 7 : y + 10);
+      vul(d, k, css(mix(STEEN[0], PAPIER, 0.12)));
+      belicht(d, k, normaal('plat'), 0.6);
+      omlijn(d, k, 0.8);
+    }
+    omlijn(d, w, 1.2);
+  }
+  // Zware hoekblokken.
+  for (const [px, py] of [
+    [x0 + 5, y0 + 5],
+    [x1 - 5, y0 + 5],
+    [x1 - 5, y1 - 5],
+    [x0 + 5, y1 - 5],
+  ] as P[]) {
+    const blok = rechthoek(px - 6, py - 6, px + 6, py + 6);
+    vul(d, blok, css(mix(STEEN[1], ZWART, 0.1)));
+    vul(d, rechthoek(px - 6, py - 6, px + 6, py - 3.5), css(PAPIER, 0.16));
+    omlijn(d, blok, 1.1);
+  }
+  korrel(d, vloer, 110);
+  omlijn(d, buiten, 1.6);
+}
+
+/**
+ * De steengroeve (sinds 0.49.0, deel I): een werkplaats in de open lucht. Aangestampt gruis met steensplinters, een
+ * laag muurtje van losse stenen rondom (vooraan open: daar is de ingang), achterin een afdakje van planken, stapels
+ * gehakte blokken, een paar ruwe brokken en een houweel.
+ */
+function steengroeve(d: Doek, g: Vak): void {
+  const { x0, x1, y0, y1 } = g;
+  const grond = rechthoek(x0 + 2, y0 + 2, x1 - 2, y1 - 2);
+  vul(d, grond, css(mix(T(palet.beton), T(palet.aarde), 0.45), 0.92));
+  streken(d, grond, mix(T(palet.beton), T(palet.aarde), 0.3), 70, 8);
+  korrel(d, grond, 260);
+  for (let i = 0; i < 46; i++) {
+    vul(d, ovaal(x0 + 6 + d.r() * (x1 - x0 - 12), y0 + 6 + d.r() * (y1 - y0 - 12), 0.8 + d.r() * 1.2, 0.6 + d.r(), 6), css(mix(T(palet.bot), T(palet.beton), 0.4), 0.75));
+  }
+  // Het muurtje van losse stenen: langs de achterkant en de zijkanten, en vooraan aan weerszijden van de ingang.
+  const randSteen = (x: number, y: number) => {
+    const s = bibber(d, ovaal(x, y, 3.6 + d.r() * 1.4, 3 + d.r(), 8), 0.6);
+    vul(d, s, css(mix(STEEN[Math.floor(d.r() * STEEN.length)], ZWART, 0.08)));
+    vul(d, ovaal(x - 1, y - 1, 1.6, 1.2, 6), css(PAPIER, 0.15));
+    omlijn(d, s, 0.7);
+  };
+  for (let y = y0 + 4; y <= y1 - 4; y += 7) randSteen(x0 + 4, y);
+  for (let x = x0 + 11; x <= x1 - 4; x += 7) {
+    randSteen(x, y0 + 4);
+    randSteen(x, y1 - 4);
+  }
+  for (let y = y0 + 11; y <= y1 - 11; y += 7) if (Math.abs(y) > 18) randSteen(x1 - 4, y);
+  // Het afdakje achterin.
+  const dak = rechthoek(x0 + 9, y0 + 12, x0 + 50, y1 - 12);
+  slagschaduw(d, dak, 8);
+  dakvlak(d, dak, 'x-', 'y', 7, [mix(T(palet.hout), T(palet.aarde), 0.3), T(palet.hout), mix(T(palet.hout), PAPIER, 0.15)], 0.45);
+  lijn(d, [[x0 + 50, y0 + 12], [x0 + 50, y1 - 12]], 2.4, css(mix(T(palet.hout), ZWART, 0.35)));
+  omlijn(d, dak, 1.5);
+  // Stapels gehakte blokken.
+  for (let rij = 0; rij < 2; rij++) for (let k = 0; k < 3; k++) steenBlok(d, x0 + 58 + k * 11, y0 + 14 + rij * 9, 10, 8);
+  for (let rij = 0; rij < 2; rij++) for (let k = 0; k < 2; k++) steenBlok(d, x0 + 62 + k * 12, y1 - 32 + rij * 9, 11, 8);
+  // Ruwe brokken.
+  brok(d, x1 - 26, y0 + 26, 9);
+  brok(d, x1 - 16, y1 - 24, 7);
+  brok(d, x0 + 70, 4, 6);
+  // Een houweel op de grond: een steel en een gebogen ijzeren kop.
+  lijn(d, [[x1 - 46, 10], [x1 - 28, 28]], 2.2, css(mix(T(palet.hout), PAPIER, 0.2)));
+  lijn(d, [[x1 - 53, 13], [x1 - 46, 9], [x1 - 39, 4]], 2.6, css(mix(T(palet.beton), ZWART, 0.25)));
+  korrel(d, grond, 60);
+}
+
+/** Het erf van je woning (sinds 0.49.0, deel I): aangestampte aarde met een laag hek eromheen, vooraan een hekje. */
+function erf(d: Doek, g: Vak): void {
+  const { x0, x1, y0, y1 } = g;
+  const grond = rechthoek(x0 + 3, y0 + 3, x1 - 3, y1 - 3);
+  vul(d, grond, css(mix(T(palet.aarde), T(palet.mosgrauw), 0.35), 0.9));
+  streken(d, grond, T(palet.aarde), 110, 10);
+  for (let i = 0; i < 14; i++) vul(d, ovaal(x0 + 10 + d.r() * (x1 - x0 - 20), y0 + 10 + d.r() * (y1 - y0 - 20), 3 + d.r() * 4, 2 + d.r() * 3, 8), css(T(palet.zombiegroen), 0.18));
+  korrel(d, grond, 240);
+  const r = 5;
+  const hout = [T(palet.hout), mix(T(palet.hout), T(palet.aarde), 0.35), mix(T(palet.hout), PAPIER, 0.15)];
+  const opening = 14;
+  const zijden: [P[], 'x' | 'y'][] = [
+    [rechthoek(x0, y0, x1, y0 + r), 'x'],
+    [rechthoek(x0, y1 - r, x1, y1), 'x'],
+    [rechthoek(x0, y0 + r, x0 + r, y1 - r), 'y'],
+    [rechthoek(x1 - r, y0 + r, x1, -opening), 'y'],
+    [rechthoek(x1 - r, opening, x1, y1 - r), 'y'],
+  ];
+  for (const [z] of zijden) slagschaduw(d, z, 4);
+  for (const [z, richting] of zijden) {
+    vul(d, z, css(hout[0]));
+    planken(d, z, richting, 3, hout);
+    belicht(d, z, normaal('plat'));
+    omlijn(d, z, 1);
+  }
+  // Het hekje staat half open.
+  lijn(d, [[x1 - r / 2, -opening], [x1 + 8, -opening + 9]], 3, css(mix(T(palet.hout), PAPIER, 0.15)));
+  for (const [px, py] of [
+    [x0 + r / 2, y0 + r / 2],
+    [x1 - r / 2, y0 + r / 2],
+    [x1 - r / 2, y1 - r / 2],
+    [x0 + r / 2, y1 - r / 2],
+    [x1 - r / 2, -opening],
+    [x1 - r / 2, opening],
+    [x0 + r / 2, 0],
+  ] as P[]) {
+    const paal = rechthoek(px - 4, py - 4, px + 4, py + 4);
+    vul(d, paal, css(mix(T(palet.aarde), ZWART, 0.15)));
+    vul(d, rechthoek(px - 4, py - 4, px + 4, py - 1.8), css(PAPIER, 0.18));
+    omlijn(d, paal, 1);
+  }
+}
+
+/** Een bankje van boven: een dikke plank op twee stronkjes. */
+function bankje(d: Doek, x: number, y: number, lang: number): void {
+  const zit = rechthoek(x - 5, y - lang / 2, x + 5, y + lang / 2);
+  slagschaduw(d, zit, 4);
+  for (const ey of [y - lang / 2 + 5, y + lang / 2 - 5]) {
+    const stronk = ovaal(x, ey, 6, 5, 10);
+    vul(d, stronk, css(mix(T(palet.hout), T(palet.aarde), 0.4)));
+    omlijn(d, stronk, 0.8);
+  }
+  vul(d, zit, css(mix(T(palet.hout), PAPIER, 0.18)));
+  planken(d, zit, 'y', 5, [mix(T(palet.hout), PAPIER, 0.18), mix(T(palet.hout), PAPIER, 0.05)]);
+  belicht(d, zit, normaal('plat'));
+  omlijn(d, zit, 1);
+}
+
+/** Een ander gebouw schilderen, kleiner en verschoven, op het erf (de tent en de hut van je woning). */
+function opErf(d: Doek, schilder: (d: Doek, g: Vak) => void, cx: number, cy: number, diep: number, breed: number): void {
+  d.ctx.save();
+  d.ctx.translate(cx, cy);
+  schilder(d, { x0: -diep / 2, x1: diep / 2, y0: -breed / 2, y1: breed / 2, strook: 0 });
+  d.ctx.restore();
+}
+
+/** Je woning, niveau 2: het erf met een bankje, een stapeltje brandhout en een emmer. */
+function woning(d: Doek, g: Vak): void {
+  erf(d, g);
+  const { x0, x1, y0, y1 } = g;
+  bankje(d, x1 - 26, 18, 44);
+  for (let i = 0; i < 3; i++) stam(d, x0 + 14 + (i % 2) * 3, x0 + 44 - i * 2, y0 + 18 + i * 7, 7);
+  const emmer = ovaal(x0 + 24, y1 - 24, 6, 6, 12);
+  slagschaduw(d, emmer, 3);
+  vul(d, emmer, css(mix(T(palet.beton), T(palet.roest), 0.35)));
+  vul(d, ovaal(x0 + 24, y1 - 24, 4, 4, 12), css(mix(T(palet.asfalt), T(palet.beton), 0.4)));
+  omlijn(d, emmer, 0.9);
+}
+
+/** Je woning, niveau 3: het erf met een tent, en het bankje ervoor. */
+function woningTent(d: Doek, g: Vak): void {
+  erf(d, g);
+  const { x1, y1 } = g;
+  opErf(d, tent, -12, -34, 70, 62);
+  bankje(d, x1 - 24, y1 - 46, 40);
+}
+
+/** Je woning, niveau 4: het erf met een houten hut, en het bankje ervoor. */
+function woningHut(d: Doek, g: Vak): void {
+  erf(d, g);
+  const { x1, y1 } = g;
+  opErf(d, hut, -10, -18, 88, 108);
+  bankje(d, x1 - 20, y1 - 30, 36);
+}
+
+/**
+ * Je woning, niveau 5: een groot huis dat bijna het hele erf vult. Een stenen voet, een dak van pannen met de nok in de
+ * lengte, een stenen schoorsteen, en vooraan een veranda van planken met de deur en het bankje.
+ */
+function woningHuis(d: Doek, g: Vak): void {
+  erf(d, g);
+  const x0 = g.x0 + 10;
+  const x1 = g.x1 - 8;
+  const y0 = g.y0 + 12;
+  const y1 = g.y1 - 12;
+  const veranda = x1 - 18;
+  const voet = rechthoek(x0, y0, veranda, y1);
+  slagschaduw(d, voet, 16);
+  metselwerk(d, voet, STEEN, 5, 10);
+  // De veranda: planken, met de deur in het midden en het bankje ernaast.
+  const vloer = rechthoek(veranda, y0 + 20, x1, y1 - 20);
+  slagschaduw(d, vloer, 3);
+  vul(d, vloer, css(T(palet.hout)));
+  planken(d, vloer, 'x', 5, [T(palet.hout), mix(T(palet.hout), PAPIER, 0.15), mix(T(palet.hout), T(palet.aarde), 0.3)]);
+  belicht(d, vloer, normaal('plat'));
+  omlijn(d, vloer, 1);
+  bankje(d, x1 - 8, 42, 34);
+  // Het dak: twee vlakken van pannen, de nok in de lengte (langs y).
+  const xm = (x0 + veranda) / 2;
+  const pannen = [mix(T(palet.roest), T(palet.aarde), 0.35), mix(T(palet.roest), T(palet.hout), 0.5), mix(T(palet.roest), PAPIER, 0.12), mix(T(palet.aarde), T(palet.roest), 0.4)];
+  dakvlak(d, rechthoek(x0 + 3, y0 + 3, xm, y1 - 3), 'x-', 'y', 6, pannen, 0.62);
+  dakvlak(d, rechthoek(xm, y0 + 3, veranda + 4, y1 - 3), 'x+', 'y', 6, pannen, 0.62);
+  lijn(d, [[xm, y0 + 2], [xm, y1 - 2]], 3.4, css(mix(T(palet.roest), ZWART, 0.4)));
+  lijn(d, [[xm - 0.8, y0 + 3], [xm - 0.8, y1 - 3]], 0.9, css(PAPIER, 0.22));
+  // De schoorsteen.
+  const pijp = rechthoek(xm - 22, y0 + 30, xm - 8, y0 + 44);
+  slagschaduw(d, pijp, 10);
+  metselwerk(d, pijp, STEEN, 3.5, 5);
+  vul(d, rechthoek(xm - 19, y0 + 33, xm - 11, y0 + 41), css(ZWART, 0.85));
+  omlijn(d, pijp, 1.1);
+  // De deur onder het afdak van de veranda.
+  ingang(d, veranda + 4, 0, 20, mix(T(palet.hout), ZWART, 0.3));
+  omlijn(d, rechthoek(x0 + 3, y0 + 3, veranda + 4, y1 - 3), 1.8);
+  korrel(d, rechthoek(x0, y0, x1, y1), 260);
+}
+
 const SCHILDERS: Record<GeschilderdSoort, (d: Doek, g: Vak) => void> = {
   tent,
   hut,
@@ -1167,6 +1461,12 @@ const SCHILDERS: Record<GeschilderdSoort, (d: Doek, g: Vak) => void> = {
   muurtoren,
   omroepmast,
   radiostation,
+  steengroeve,
+  stenenToren,
+  woning,
+  woningTent,
+  woningHut,
+  woningHuis,
 };
 
 const ZAAD: Record<GeschilderdSoort, number> = {
@@ -1185,6 +1485,12 @@ const ZAAD: Record<GeschilderdSoort, number> = {
   muurtoren: 107,
   omroepmast: 113,
   radiostation: 139,
+  steengroeve: 149,
+  stenenToren: 151,
+  woning: 157,
+  woningTent: 163,
+  woningHut: 167,
+  woningHuis: 173,
 };
 
 /** De vrije strook vóór de ingang van een soort (de uitkijktoren en de opslag hebben er geen). */
@@ -1193,7 +1499,16 @@ function strookVan(soort: GeschilderdSoort): number {
   if (soort === 'kist' || soort === 'proviand' || soort === 'keuken') return instellingen.proviand.ingangStrook;
   if (soort === 'wapenkamer') return instellingen.wapenkamer.ingangStrook;
   if (soort === 'opslag' || soort === 'uitkijktoren' || soort === 'muurtoren' || soort === 'omroepmast' || soort === 'radiostation') return 0;
+  // (Sinds 0.49.0: de stenen toren en je woning hebben geen strook; de steengroeve wel, zoals de taakgebouwen.)
+  if (soort === 'stenenToren' || soort.startsWith('woning')) return 0;
   return instellingen.taken.ingangStrook;
+}
+
+/** De maat van een geschilderd gebouw: de stenen toren is zo groot als de muurtoren, elk niveau van je woning even groot. */
+function maatSoortVan(soort: GeschilderdSoort): MaatSoort {
+  if (soort === 'stenenToren') return 'muurtoren';
+  if (soort.startsWith('woning')) return 'woning';
+  return soort as MaatSoort;
 }
 
 export interface GebouwPlaatje {
@@ -1210,7 +1525,7 @@ export interface GebouwPlaatje {
 export function gebouwPlaatje(scene: Phaser.Scene, soort: GeschilderdSoort, hoek: number): GebouwPlaatje {
   const { voor, spiegel } = lichtKant(hoek);
   const sleutel = `gebouw-${soort}-${(voor ? 1 : 0) + (spiegel ? 2 : 0)}`;
-  const { diep, breed } = maatVan(soort);
+  const { diep, breed } = maatVan(maatSoortVan(soort));
   const strook = strookVan(soort);
   // (Het radiostation, sinds 0.48.0: ruimte voor de schaduw van de antenne en de tuidraden.)
   const marge = soort === 'uitkijktoren' ? 46 : soort === 'omroepmast' ? 56 : soort === 'radiostation' ? 44 : 12;

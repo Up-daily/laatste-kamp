@@ -60,6 +60,8 @@ export function schadeTrap(h: Heelheid, per = minstePer()): 0 | 1 | 2 | 3 {
 export function levenVan(b: { soort: string; stenen?: boolean; poort?: unknown }): number {
   if (b.soort === 'muur' && b.poort) return gebouwLeven.poort;
   if (b.soort === 'muur' && b.stenen) return gebouwLeven.stenenMuur;
+  // Sinds 0.49.0 (deel I): een stenen toren.
+  if (b.soort === 'muurtoren' && b.stenen) return gebouwLeven.stenenToren;
   const l = (gebouwLeven as Record<string, number>)[b.soort];
   return typeof l === 'number' ? l : gebouwLeven.muur;
 }

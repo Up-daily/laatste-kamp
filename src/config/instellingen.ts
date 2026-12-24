@@ -91,6 +91,11 @@ export const gebouwLeven = {
   stenenToren: 300,
   // Sinds 0.44.0 (deel E): de keuken (de uitgebouwde proviandhut). Niet in de lijst van Mike: zoals de werkgebouwen.
   keuken: 100,
+  // Sinds 0.49.0 (deel I): de steengroeve (zoals de werkgebouwen), je eigen woning en een stuk weg (zombies slaan geen
+  // weg en geen woning; het leven is er voor de regels van bouwen en herstellen).
+  steengroeve: 100,
+  woning: 150,
+  straat: 40,
 } as const;
 
 export const instellingen = {
@@ -315,6 +320,12 @@ export const instellingen = {
     bereik: 1.35, //   wie erop staat, schiet zoveel verder (op een heuvel nog eens heuvelBereik erbij)
     opTorenSchaal: 1.25, // sinds 0.38.0: wie erop staat, ziet er zoveel groter uit (op de muur: muur.opMuurSchaal)
     afstand: 100, //   zo ver (midden tot midden) moeten twee muurtorens uit elkaar staan
+    // Sinds 0.49.0 (deel I): een houten muurtoren ombouwen tot stenen toren (tik erop: "Maak van steen"). Het hout zit er
+    // al in, dus alleen de steen. Een stenen toren is sterker (gebouwLeven.stenenToren) en heeft plek voor 2 (de held of
+    // bewakers); een houten voor 1.
+    steen: 12, //      zoveel steen
+    plekken: 1, //     zoveel mensen passen op een houten muurtoren
+    steenPlekken: 2, // en zoveel op een stenen toren
   },
   /**
    * De uitkijktoren (sinds 0.29.0): los te bouwen, hoog op palen; zombies lopen eronder door. Hij ziet ver (vanaf een
@@ -390,6 +401,43 @@ export const instellingen = {
    * naar het vuur, staat daar met een bordje "Handel volgt later" en vertrekt aan het eind van de dag weer. Waarmee je
    * handelt, komt later. Zombies laten hem met rust.
    */
+  /**
+   * De steengroeve (sinds 0.49.0, deel I): een taakgebouw bij de rotsen. De steenhouwer haalt een hakbijl (uit de groeve,
+   * waar de held er een afgaf, of uit de kist of een wapenkamer), hakt steen uit de rotsen bij de groeve en brengt de
+   * blokken naar een opslag met plek. Zonder opslag (of als alle opslagen vol zijn) legt hij ze bij de groeve neer.
+   */
+  steengroeve: {
+    rotsAfstand: 230, // zo dicht bij een rots (midden tot midden) moet je hem neerzetten
+    hakAfstand: 320, //  de steenhouwer hakt rotsen binnen deze afstand van de groeve
+    draagSteen: 2, //    zoveel blokken steen draagt hij tegelijk
+  },
+  /**
+   * Je eigen woning (sinds 0.49.0, deel I): het niveau van het kamp, zichtbaar naast het vuur. Niveau 1 is alleen het vuur;
+   * daarna een bankje, een tent, een houten hut en een groot huis. Elk niveau maakt de bouwgrens groter (kamp.bouwgrens).
+   * Je zet hem één keer neer (op het erf komen de volgende stappen); verbeteren gaat met een tik op je woning of op het
+   * bouwbord. De held en bouwers brengen wat nodig is, zoals bij elke bouwtekening.
+   */
+  woning: {
+    maxAfstand: 360, // het midden van je woning ligt zo dicht bij het vuur ("naast het vuur")
+    // Wat elk volgend niveau kost (niveau 2 tot en met 5).
+    stappen: [
+      { hout: 8, lappen: 0, steen: 0 }, //   2: een bankje
+      { hout: 12, lappen: 4, steen: 0 }, //  3: een tent
+      { hout: 30, lappen: 2, steen: 0 }, //  4: een houten hut
+      { hout: 50, lappen: 4, steen: 24 }, // 5: een groot huis
+    ],
+  },
+  /**
+   * Wegen (sinds 0.49.0, deel I): trek je in het bouwplan zoals een muur (stukken van ongeveer één vakje). Een stuk weg
+   * kost alleen steen. Iedereen loopt er sneller over (de held, overlevenden en zombies). Niemand botst ertegen en
+   * zombies slaan hem niet kapot.
+   */
+  straat: {
+    steen: 1, //       zoveel steen per stuk (goedkoop)
+    breedte: 44, //    zo breed
+    snelheid: 1.3, //  zoveel keer sneller loopt iemand op een weg
+    rooster: 16, //    voor het snel opzoeken "staat hij op een weg?": de kaart in vakjes van deze maat
+  },
   handelaar: {
     vanafDag: 3, //       de eerste keer op deze dag
     elkeDagen: 4, //      daarna om de zoveel dagen (3, 7, 11, ...)
@@ -408,6 +456,7 @@ export const instellingen = {
       werkplaats: { hout: 12, lappen: 2 },
       barak: { hout: 16, lappen: 4 },
       verzamelpost: { hout: 10, lappen: 2 },
+      steengroeve: { hout: 14, lappen: 2 }, // sinds 0.49.0 (deel I)
     },
     tikBereik: 40, //       zo dicht bij een taakgebouw moet je tikken om het aanstel-bord te openen (schermpunten)
     hakAfstand: 520, //     een houthakker hakt bomen binnen deze afstand van zijn hut
@@ -437,6 +486,8 @@ export const instellingen = {
     uitkijktoren: { breed: 1, diep: 1 },
     omroepmast: { breed: 1, diep: 1 }, //    sinds 0.32.0
     radiostation: { breed: 2, diep: 2 }, //  sinds 0.48.0 (deel H): een hut met een antenne
+    steengroeve: { breed: 2, diep: 2 }, //   sinds 0.49.0 (deel I): een werkplaats bij de rotsen
+    woning: { breed: 3, diep: 2 }, //        sinds 0.49.0 (deel I): je eigen woning (een erf met een hek; zo groot als het grote huis)
     opslag: { breed: 2, diep: 2 },
     houthakkershut: { breed: 2, diep: 2 },
     wapenkamer: { breed: 2, diep: 2 },

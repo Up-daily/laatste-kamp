@@ -308,6 +308,10 @@ export class Overlevenden {
     reikFactor(x: number, y: number, boven: boolean): number;
     /** De muurtorens die staan (sinds 0.29.0): daar gaat eerst een bewaker op. */
     readonly torens: readonly Bouwwerk[];
+    /** Zoveel bewakers passen er op deze muurtoren (sinds 0.49.0: op een stenen toren 2, op een houten 1). */
+    torenPlekken(t: Bouwwerk): number;
+    /** Zoveel keer sneller loopt iemand hier (sinds 0.49.0: op een weg sneller). */
+    wegFactor(x: number, y: number): number;
   } | null = null;
   /** Onrust bij de muur (sinds 0.18.0): eerst een zombie die op de muur slaat, anders de dichtstbijzijnde. */
   zoekOnrust: (x: number, y: number, bereik: number) => Zombie | null = () => null;
@@ -863,7 +867,9 @@ export class Overlevenden {
     if (!this.muren || !this.muurloop) return false;
     for (const toren of this.muren.torens) {
       const stuk = toren.drager;
-      if (!stuk || this.lijst.some((m) => m.toren === toren && m !== o)) continue;
+      // (Op een stenen toren passen er 2, sinds 0.49.0.)
+      const al = this.lijst.filter((m) => m.toren === toren && m !== o).length;
+      if (!stuk || al >= this.muren.torenPlekken(toren)) continue;
       const groep = stuk.groep ?? [stuk];
       const doel = groep.indexOf(stuk);
       let trap: TrapVorm | null = null;
@@ -883,6 +889,13 @@ export class Overlevenden {
       o.naar = 'tent';
       o.denk = 0;
       o.route = this.routeNaarPost(o);
+      // Een tweede bewaker op een stenen toren (sinds 0.49.0) staat een stukje naast de eerste.
+      const laatste = o.route[o.route.length - 1];
+      if (al > 0 && laatste) {
+        const r = Math.atan2(stuk.by - stuk.ay, stuk.bx - stuk.ax);
+        laatste.x += Math.cos(r) * 16 * al;
+        laatste.y += Math.sin(r) * 16 * al;
+      }
       o.stand = 'loopt';
       return true;
     }
@@ -1375,7 +1388,8 @@ export class Overlevenden {
     o.werk = null;
     o.voor = null;
     const baan = this.baan(o);
-    if (o.bijl && baan !== 'houthakker') {
+    // (Een steenhouwer, sinds 0.49.0, hakt ook met een bijl.)
+    if (o.bijl && baan !== 'houthakker' && baan !== 'steenhouwer') {
       o.bijl = false;
       this.bijlTerug(o);
     }
@@ -2378,7 +2392,8 @@ export class Overlevenden {
     if (o.schietKlok > 0) return;
     o.schietKlok = 1 / s.perSeconde;
     o.beeld.setRotation(Math.atan2(z.y - o.y, z.x - o.x));
-    const bijl = o.bijl && this.baan(o) === 'houthakker';
+    const baan = this.baan(o);
+    const bijl = o.bijl && (baan === 'houthakker' || baan === 'steenhouwer');
     this.slaan(o, z, (bijl ? s.bijlSchade : s.mesSchade) * this.schadeFactor(o), bijl);
   }
 
@@ -2578,7 +2593,8 @@ export class Overlevenden {
     const dx = via.x - o.x;
     const dy = via.y - o.y;
     const afstand = Math.hypot(dx, dy);
-    const stap = snelheid * dt;
+    // (Op een weg sneller, sinds 0.49.0; niet op de muur.)
+    const stap = snelheid * dt * (o.opMuur || !this.muren ? 1 : this.muren.wegFactor(o.x, o.y));
     let aan = false;
     if (via === o.doel && afstand <= stap) {
       o.x = o.doel.x;

@@ -10,6 +10,9 @@
 // - Looter (verzamelpost): doorzoekt de lichamen van de vorige nacht in de buurt van de post en brengt de buit weg:
 //   eten naar de proviand, kogels, wapens en gereedschap naar de wapenkamer, lappen en munten naar de verzamelpost
 //   (het kamp). Zonder wapenkamer laat hij kogels, wapens en gereedschap in het lichaam.
+// - Steenhouwer (steengroeve, sinds 0.49.0): haalt een hakbijl (uit de groeve of de kist), hakt blokken steen uit de
+//   rotsen bij de groeve, pakt ze op (hooguit steengroeve.draagSteen) en brengt ze naar een opslag met plek voor steen.
+//   Is die er niet, dan legt hij ze bij de groeve neer; ligt daar al een stapeltje, dan wacht hij.
 // - Zuinig: kiezen wat hij gaat doen gebeurt alleen als hij klaar is met een stap, of bij een beslissing (een paar keer
 //   per seconde, buiten beeld minder vaak; zie Overlevenden). Elk beeld loopt alleen het klokje van de stap waar hij is.
 
@@ -34,6 +37,7 @@ import type { Bessen, Struik } from './Bessen';
 import { vol } from './struiken';
 import { herstelPer, minstePer, type HerstelStof } from './herstel';
 import { magBouwen, magHerstellen, zoektBessen, zoektLichamen } from './werkModus';
+import type { Rots } from './Rotsen';
 
 interface Punt {
   x: number;
@@ -45,6 +49,8 @@ export type WerkStap =
   | { soort: 'bijlHalen'; van: VoorraadPlek }
   | { soort: 'hamerHalen'; van: VoorraadPlek }
   | { soort: 'hakken'; boom: Boom; klok: number }
+  | { soort: 'rotsHakken'; rots: Rots; klok: number }
+  | { soort: 'steenWegbrengen'; naar: Bouwwerk | null; klok: number }
   | { soort: 'oppakken'; stam: Stam; klok: number }
   | { soort: 'wegbrengen'; naar: Bouwwerk | null; klok: number }
   | { soort: 'halen'; van: Bouwwerk; stof: 'hout' | 'lappen' | 'steen'; aantal: number; klok: number }
@@ -132,6 +138,10 @@ export interface TakenWereld {
    */
   bakken?: () => readonly VoorraadPlek[];
   bewaarVoorwerp?: (v: Voorwerp) => void;
+  /** De rotsen (sinds 0.49.0, deel I): voor de steenhouwer. */
+  rotsen?: () => readonly Rots[];
+  /** Eén slag op een rots (splinters, geluid). Geeft true als er een blok steen af viel (het ligt dan naast de rots). */
+  hakRots?: (rots: Rots, van: Punt) => boolean;
 }
 
 export class Taken {
@@ -159,7 +169,16 @@ export class Taken {
     const g = o.werkGebouw;
     if (!g || !isTaak(g.soort)) return;
     const baan = baanVan[g.soort];
-    o.werk = (baan === 'houthakker' ? this.kiesHouthakker(o, g) : baan === 'bouwer' ? this.kiesBouwer(o, g) : baan === 'looter' ? this.kiesLooter(o, g) : null) ?? { soort: 'wachten' };
+    o.werk =
+      (baan === 'houthakker'
+        ? this.kiesHouthakker(o, g)
+        : baan === 'steenhouwer'
+          ? this.kiesSteenhouwer(o, g)
+          : baan === 'bouwer'
+            ? this.kiesBouwer(o, g)
+            : baan === 'looter'
+              ? this.kiesLooter(o, g)
+              : null) ?? { soort: 'wachten' };
     this.zetDoel(o);
   }
 
@@ -173,6 +192,16 @@ export class Taken {
       switch (s.soort) {
         case 'hakken':
           o.overslaan.add(s.boom);
+          break;
+        case 'rotsHakken':
+          o.overslaan.add(s.rots);
+          break;
+        case 'steenWegbrengen':
+          if (s.naar) o.overslaan.add(s.naar);
+          else {
+            this.w.stammen.legSteen(o.x, o.y, o.steen);
+            o.steen = 0;
+          }
           break;
         case 'oppakken':
           o.overslaan.add(s.stam);
@@ -237,6 +266,7 @@ export class Taken {
       case 'halen':
         return this.w.bouw.lijst.includes(s.van);
       case 'wegbrengen':
+      case 'steenWegbrengen':
         return !s.naar || this.w.bouw.lijst.includes(s.naar);
       case 'afgeven':
         if (s.naar === 'opslag') return this.w.bouw.lijst.includes(s.opslag);
@@ -283,13 +313,40 @@ export class Taken {
         if (s.boom.staat !== 'staat') this.klaar(o);
         return;
       }
+      case 'rotsHakken': {
+        // Steen hakken (sinds 0.49.0): zoals hout hakken, met de bijl op de rots. Valt er een blok af, dan pakt hij het op.
+        s.klok += dt;
+        o.beeld.setRotation(Math.atan2(s.rots.y - o.y, s.rots.x - o.x));
+        if (s.klok < t.hakSlagSeconden / (wapenVan('bijl', o.bijlZeld).aanvallenPerSeconde / wapenVan('bijl', 'gewoon').aanvallenPerSeconde)) return;
+        s.klok = 0;
+        const blok = this.w.hakRots?.(s.rots, o) ?? false;
+        this.w.zwaai(o);
+        if (blok) this.klaar(o);
+        return;
+      }
       case 'oppakken': {
         s.klok += dt;
         if (s.klok < instellingen.dragen.oppakSeconden) return;
         this.w.bouw.vlieg(s.stam, o, () => {});
         this.w.stammen.pak(s.stam);
-        o.stammen++;
+        // (Een blok steen, sinds 0.49.0: de steenhouwer.)
+        if (s.stam.steen) o.steen++;
+        else o.stammen++;
         return this.klaar(o);
+      }
+      case 'steenWegbrengen': {
+        s.klok += dt;
+        if (s.klok < t.legSeconden) return;
+        s.klok = 0;
+        if (s.naar) {
+          if (this.w.bouw.steenVol(s.naar)) return this.klaar(o);
+          this.w.bouw.legSteenInOpslag(s.naar, o);
+        } else {
+          this.w.stammen.legSteen(o.x, o.y, 1);
+        }
+        o.steen--;
+        if (o.steen <= 0) this.klaar(o);
+        return;
       }
       case 'wegbrengen': {
         s.klok += dt;
@@ -420,6 +477,93 @@ export class Taken {
     for (const m of this.mensen()) if (m !== o && m.werk?.soort === 'hakken') bezet.add(m.werk.boom);
     const boom = this.w.bos.boomBij(hut.x, hut.y, t.hakAfstand, (b) => !bezet.has(b) && !o.overslaan.has(b));
     return boom ? { soort: 'hakken', boom, klok: 0 } : null;
+  }
+
+  // ---------------------------------------------------------------- steenhouwer (sinds 0.49.0, deel I)
+
+  private kiesSteenhouwer(o: Overlevende, groeve: Bouwwerk): WerkStap | null {
+    const g = instellingen.steengroeve;
+    if (!o.bijl) {
+      if ((groeve.bijlen ?? 0) > 0 && !o.overslaan.has(groeve)) return { soort: 'bijlHalen', van: groeve };
+      const plek = this.bakMet(['bijl'], o);
+      if (plek) return { soort: 'bijlHalen', van: plek };
+      return null;
+    }
+    const opslag = this.opslagMetSteenPlek(groeve, o);
+    if (o.steen >= g.draagSteen) return { soort: 'steenWegbrengen', naar: opslag, klok: 0 };
+    // Losse blokken steen bij de groeve (niet het stapeltje vlak bij de groeve zelf: dat is voor bouwers en de held).
+    const blok = this.losBlok(groeve, o);
+    if (blok) return { soort: 'oppakken', stam: blok, klok: 0 };
+    if (o.steen > 0) return { soort: 'steenWegbrengen', naar: opslag, klok: 0 };
+    // Geen opslag met plek en er ligt al een stapeltje bij de groeve: wachten.
+    if (!opslag && this.steenBij(groeve) >= 6) return null;
+    const rots = this.rotsVoor(groeve, o);
+    return rots ? { soort: 'rotsHakken', rots, klok: 0 } : null;
+  }
+
+  /**
+   * De rots waar hij op hakt: de dichtstbijzijnde binnen steengroeve.hakAfstand van de groeve. Liefst een rots waar nog
+   * niemand op hakt; anders mag hij met iemand meehakken (een rots raakt niet op).
+   */
+  private rotsVoor(groeve: Bouwwerk, o: Overlevende): Rots | null {
+    const bezet = new Set<Rots>();
+    for (const m of this.mensen()) if (m !== o && m.werk?.soort === 'rotsHakken') bezet.add(m.werk.rots);
+    let vrij: Rots | null = null;
+    let gedeeld: Rots | null = null;
+    let dVrij: number = instellingen.steengroeve.hakAfstand;
+    let dGedeeld = dVrij;
+    for (const r of this.w.rotsen?.() ?? []) {
+      if (o.overslaan.has(r)) continue;
+      const d = Math.hypot(r.x - groeve.x, r.y - groeve.y);
+      if (!bezet.has(r) && d <= dVrij) {
+        dVrij = d;
+        vrij = r;
+      } else if (d <= dGedeeld) {
+        dGedeeld = d;
+        gedeeld = r;
+      }
+    }
+    return vrij ?? gedeeld;
+  }
+
+  /** Een los blok steen binnen hakAfstand van de groeve waar nog niemand heen gaat (niet het stapeltje vlakbij). */
+  private losBlok(groeve: Bouwwerk, o: Overlevende): Stam | null {
+    const bezet = new Set<Stam>();
+    for (const m of this.mensen()) if (m.werk?.soort === 'oppakken') bezet.add(m.werk.stam);
+    let beste: Stam | null = null;
+    let afstand = instellingen.steengroeve.hakAfstand ** 2;
+    for (const s of this.w.stammen.lijst) {
+      if (!s.steen || bezet.has(s) || o.overslaan.has(s)) continue;
+      const d = (s.x - groeve.x) ** 2 + (s.y - groeve.y) ** 2;
+      if (d < 90 * 90) continue;
+      if (d < afstand) {
+        afstand = d;
+        beste = s;
+      }
+    }
+    return beste;
+  }
+
+  /** Zoveel blokken steen liggen er vlak bij dit gebouw. */
+  private steenBij(b: Bouwwerk): number {
+    let n = 0;
+    for (const s of this.w.stammen.lijst) if (s.steen && (s.x - b.x) ** 2 + (s.y - b.y) ** 2 < 90 * 90) n++;
+    return n;
+  }
+
+  /** De dichtstbijzijnde opslag (af) met plek voor steen, of null. */
+  private opslagMetSteenPlek(bij: Punt, o: Overlevende): Bouwwerk | null {
+    let beste: Bouwwerk | null = null;
+    let afstand = Infinity;
+    for (const b of this.w.bouw.opslagen) {
+      if (this.w.bouw.steenVol(b) || o.overslaan.has(b)) continue;
+      const d = (b.x - bij.x) ** 2 + (b.y - bij.y) ** 2;
+      if (d < afstand) {
+        afstand = d;
+        beste = b;
+      }
+    }
+    return beste;
   }
 
   /** Een losse stam binnen hakAfstand van `bij` waar nog niemand heen gaat. `nietBijHut`: niet het stapeltje bij de hut. */
@@ -959,15 +1103,24 @@ export class Taken {
         const r = instellingen.bos.hakBereik - 6;
         return { x: s.boom.x + ((o.x - s.boom.x) / d) * r, y: s.boom.y + ((o.y - s.boom.y) / d) * r };
       }
+      case 'rotsHakken': {
+        // Vlak naast de rots, aan zijn kant.
+        const d = Math.hypot(o.x - s.rots.x, o.y - s.rots.y) || 1;
+        const r = instellingen.steen.rotsStraal + instellingen.steen.rotsBereik - 6;
+        return { x: s.rots.x + ((o.x - s.rots.x) / d) * r, y: s.rots.y + ((o.y - s.rots.y) / d) * r };
+      }
       case 'oppakken':
         return s.stam;
       case 'wegbrengen':
+      case 'steenWegbrengen':
         return s.naar ? { x: s.naar.x, y: s.naar.y } : g ? this.voor(g, nummer) : null;
       case 'halen':
         return s.stof === 'hout' ? { x: s.van.x, y: s.van.y } : this.voor(s.van, nummer);
       case 'bouwen': {
         const b = s.plan;
         if (b.soort === 'brug') return this.brugKant(b, o);
+        // (Een volgend niveau van je woning, sinds 0.49.0: de oude woning staat er nog en is vast; dus vóór de ingang.)
+        if (b.soort === 'woning') return this.voor(b, nummer);
         if (b.soort !== 'muur') return { x: b.x, y: b.y };
         return this.bijMuur(b, o);
       }
