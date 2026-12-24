@@ -5,7 +5,7 @@
 // - Fakkels in bomen: een fakkel kun je ook in een boom hangen. Kleine domme zombies gaan eronder staan (hooguit 3 per
 //   fakkel); de rest loopt door. Alleen een kolos slaat hem eruit. Het licht komt van onder de boom.
 import { describe, expect, it } from 'vitest';
-import { startSpel, type TestSpel } from './spel';
+import { startSpel, vliegKlaar, type TestSpel } from './spel';
 import { instellingen } from '../src/config/instellingen';
 import { ontleed, type Opgeslagen } from '../src/systemen/bewaren';
 import { teksten as nl } from '../src/teksten/nl';
@@ -134,10 +134,7 @@ describe('Extra deel C 0.51.0: de munitiekist', () => {
     // Hout erin: af, en leeg.
     for (let i = 0; i < mk.hout; i++) bouw.legHout(kist, s.held);
     // (Het hout vliegt erheen: even laten lopen.)
-    for (let i = 0; i < 4; i++) {
-      await new Promise((klaar) => setTimeout(klaar, 120));
-      t.stap(30);
-    }
+    vliegKlaar(t);
     expect(kist.af).toBe(true);
     expect(kist.inhoud).toBe(0);
     expect(kisten(s)).toEqual([kist]);

@@ -80,20 +80,38 @@ describe('geheugen: de grenzen van een iPhone', () => {
     expect(new Set(stukken).size).toBe(stukken.length);
   });
 
-  test('bijschilderen blijft binnen zijn tijd (een paar ms per beeld), ook als er veel te doen is', () => {
+  test('bijschilderen stopt als zijn tijd om is, en doet nooit veel tussen twee blikken op de klok', () => {
     const s = new LandschapSchilder(landschap, maakKleuren(), 20);
     const midden = landschap.breed * landschap.vak * 0.5;
     const zicht: Vlak = { x0: midden, y0: midden - 600, x1: midden + 700, y1: midden + 600 };
-    const tijden: number[] = [];
-    for (let keer = 0; keer < 30; keer++) {
-      const begin = performance.now();
+    // Een eigen klok (sinds 0.55.0; de echte hangt af van hoe druk de computer is): elke blik erop is een halve ms later.
+    // Bij elke blik onthouden we hoeveel rijen er sinds de vorige blik geschilderd zijn.
+    let nu = 0;
+    let blikken = 0;
+    let stuk = -1;
+    let rij = 0;
+    let meesteRijen = 0;
+    s.klok = () => {
+      const klus = (s as unknown as { klus: { stuk: number; rij: number } | null }).klus;
+      if (klus && klus.stuk === stuk) meesteRijen = Math.max(meesteRijen, klus.rij - rij);
+      stuk = klus?.stuk ?? -1;
+      rij = klus?.rij ?? 0;
+      blikken++;
+      return (nu += 0.5);
+    };
+    let meesteBlikken = 0;
+    for (let keer = 0; keer < 120; keer++) {
+      blikken = 0;
       s.werkBij(zicht, zicht, 2, 7);
-      tijden.push(performance.now() - begin);
+      meesteBlikken = Math.max(meesteBlikken, blikken);
     }
-    // In de test is alles trager (geen echte browser): ruim, maar een heel stuk (vele ms) in één keer mag niet. (Sinds
-    // 0.47.0 het op twee na hoogste: met alle testbestanden tegelijk kan de computer een keer haperen, los van het spel.)
-    tijden.sort((a, b) => a - b);
-    expect(tijden[tijden.length - 3]).toBeLessThan(40);
+    // 7 ms is 14 blikken, en dan nog een paar om af te sluiten.
+    expect(meesteBlikken).toBeGreaterThan(10);
+    expect(meesteBlikken).toBeLessThanOrEqual(18);
+    // Een heel stuk (alle rijen) in één keer mag niet.
+    expect(meesteRijen).toBeGreaterThan(0);
+    expect(meesteRijen).toBeLessThanOrEqual(8);
+    expect(s.cel).toBeGreaterThan(100);
     expect(s.geschilderd).toBeGreaterThan(0);
   });
 
@@ -115,5 +133,5 @@ describe('geheugen: de grenzen van een iPhone', () => {
       expect(Math.round(v.displayHeight)).toBe(landschap.breed * landschap.vak);
     }
     t.game.destroy(true);
-  }, 60_000);
+  });
 });

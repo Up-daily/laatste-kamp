@@ -209,22 +209,17 @@ describe('0.55.0: de cirkel van de uitkijktoren', () => {
     expect(Math.max(...kwarten.map((k) => k.x + k.displayWidth))).toBeGreaterThanOrEqual(straal);
     expect(kwarten[0].displayWidth - straal).toBeLessThan(12);
     // Een tweede tik: het eerste plaatje is helemaal weg.
-    u.zichtTonen = 0.1;
-    try {
-      s.toonZicht(plekken[1]);
-    } finally {
-      u.zichtTonen = tonen;
-    }
+    s.toonZicht(plekken[1]);
     const twee = s.zichtCirkel;
     expect(twee).not.toBe(een);
     expect(een.scene).toBeUndefined();
     expect(s.textures.exists(naam)).toBe(false);
-    // Vervagen gaat op de echte klok: wachten tot het weg is.
+    // Na zichtTonen seconden vervaagt het, en dan is het weg.
     const naam2 = twee.list[0].texture.key;
-    for (let i = 0; i < 400 && s.zichtCirkel; i++) {
-      await new Promise((klaar) => setTimeout(klaar, 20));
-      t.stap(1);
-    }
+    t.stap(Math.round(60 * tonen) - 5);
+    expect(s.zichtCirkel).toBe(twee);
+    expect(twee.alpha).toBe(1);
+    t.stap(50);
     expect(s.zichtCirkel).toBeNull();
     expect(s.textures.exists(naam2)).toBe(false);
   });

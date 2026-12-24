@@ -161,22 +161,30 @@ describe('zombiesoorten in het spel (0.37.0)', () => {
     const r = instellingen.testmenu.ringStraal;
     // Hoeveel leven de hele ring nog heeft (een zombie schuift soms langs de muur naar het volgende stuk).
     const ringLeven = () => s.bouw.lijst.reduce((som: number, b: Ding) => som + (b.af && b.ax !== undefined ? Math.max(0, b.leven) : 0), 0);
-    /** De schade die één zombie van deze soort in 3 seconden tegen de muur doet. */
+    /**
+     * De schade die één zombie van deze soort in 12 seconden tegen de muur doet (sinds 0.55.0; in 3 was het 2 of 3 klappen).
+     * De muren krijgen zoveel leven dat ze blijven staan: anders is hij er halverwege doorheen.
+     */
     const schadeVan = (naam: string): number => {
+      for (const b of s.bouw.lijst) if (b.af && b.ax !== undefined) b.leven = b.max = 10000;
       s.zombies.ruimOp();
       const z = soortOp(s, naam, v.x + 7, v.y - r - 40);
       for (let i = 0; i < 600 && !z.muur; i++) t.stap(1);
       expect(z.muur).toBeTruthy();
       const voor = ringLeven();
-      seconden(t, 3);
+      seconden(t, 12);
       return voor - ringLeven();
     };
     const loper = schadeVan('loper');
     const kolos = schadeVan('kolos');
     expect(loper).toBeGreaterThan(0);
-    // Sinds 0.43.0 (deel D): per klap 4 keer zo hard (20 tegen 5), maar een kolos slaat langzamer (0,7 keer per
-    // seconde): in 3 seconden 2 of 3 klappen, tegen 3 van een loper. Dus minstens 2,5 keer zoveel schade.
-    expect(kolos).toBeGreaterThanOrEqual(loper * 2.5);
+    // Sinds 0.43.0 (deel D): per klap 4 keer zo hard, maar een kolos slaat minder vaak. In 12 seconden scheelt dat ongeveer
+    // zoveel als in de instellingen staat (een klap meer of minder door het moment waarop hij begint).
+    const w = instellingen.zombieSoorten;
+    const verwacht = (w.kolos.muurSchade * w.kolos.klappenPerSeconde) / (w.loper.muurSchade * w.loper.klappenPerSeconde);
+    expect(verwacht).toBeGreaterThan(1.5);
+    expect(kolos / loper).toBeGreaterThan(verwacht * 0.75);
+    expect(kolos / loper).toBeLessThan(verwacht * 1.35);
   });
 
   it('de baas walst door de muur heen en loopt door naar het vuur; hij is gemeld en aangekondigd', async () => {

@@ -1,7 +1,7 @@
 // Deel A van versie 0.33.0: de pijltjes-schakelaar in het testmenu, een wachter ziet niets onder boomkruinen, een
 // houten muur van steen maken ("Maak van steen") en een tent ombouwen tot houten hut (of direct een hut bouwen).
 import { describe, expect, it } from 'vitest';
-import { alsLoper, startSpel, type TestSpel } from './spel';
+import { alsLoper, startSpel, type TestSpel, vliegKlaar } from './spel';
 import { instellingen } from '../src/config/instellingen';
 import { gezien } from '../src/systemen/uitkijk';
 import { ontleed, type Opgeslagen } from '../src/systemen/bewaren';
@@ -33,14 +33,6 @@ function tent(t: TestSpel, dx: number, dy: number): Ding {
   s.bouw.directBouwen = false;
   expect(s.tenten.lijst.length).toBe(voor + 1);
   return s.tenten.lijst.at(-1);
-}
-
-/** Wat door de lucht vliegt, is een Phaser-tween op de echte klok: even echt wachten. */
-async function vliegKlaar(t: TestSpel) {
-  for (let i = 0; i < 4; i++) {
-    await new Promise((klaar) => setTimeout(klaar, 120));
-    t.stap(2);
-  }
 }
 
 /** Opslaan en in een nieuw spel weer laden. Geeft het nieuwe spel. */
@@ -172,7 +164,7 @@ describe('Maak van steen: een houten muur wordt een stenen muur', () => {
     h.x = st.x + instellingen.muur.dikte / 2 + 10;
     h.y = st.y;
     for (let i = 0; i < 60 * 12 && h.steen > 0; i++) t.stap(1);
-    await vliegKlaar(t);
+    vliegKlaar(t);
     expect(h.steen).toBe(0);
     const klaar = stukken.find((x: Ding) => x.stenen);
     expect(klaar).toBeTruthy();
@@ -227,7 +219,7 @@ describe('Maak van steen: een houten muur wordt een stenen muur', () => {
     b.maakVanSteen(tweede);
     b.legSteen(tweede, s.held);
     b.legSteen(tweede, s.held);
-    await vliegKlaar(t);
+    vliegKlaar(t);
     expect(tweede.ombouw.steen).toBe(2);
     const blokken = () => s.stammen.lijst.filter((x: Ding) => x.steen).length;
     const voor = blokken();
@@ -249,7 +241,7 @@ describe('Maak van steen: een houten muur wordt een stenen muur', () => {
     b.legSteen(st, s.held);
     b.legSteen(st, s.held);
     b.legSteen(st, s.held);
-    await vliegKlaar(t);
+    vliegKlaar(t);
     expect(b.raak(st, st.leven)).toBe(true);
     expect(st.af).toBe(false);
     expect(st.ombouw).toBeUndefined();
@@ -267,7 +259,7 @@ describe('Maak van steen: een houten muur wordt een stenen muur', () => {
     const stukken = houtenMuur(t);
     s.bouw.maakVanSteen(stukken[0]);
     s.bouw.legSteen(stukken[0], s.held);
-    await vliegKlaar(t);
+    vliegKlaar(t);
     const t2 = await opnieuw(t);
     const lijst = t2.binnen.bouw.lijst.filter((x: Ding) => x.soort === 'muur');
     expect(lijst.length).toBe(stukken.length);
@@ -295,7 +287,7 @@ describe('Houten hut', () => {
     expect(s.tenten.lijst.includes(tt)).toBe(true);
     // Het hout erbij.
     while (tekening.hout < tekening.nodig) b.legHout(tekening, s.held);
-    await vliegKlaar(t);
+    vliegKlaar(t);
     expect(b.lijst.includes(tekening)).toBe(false);
     expect(s.tenten.lijst.includes(tt)).toBe(true);
     expect(tt.hut).toBe(true);
@@ -316,7 +308,7 @@ describe('Houten hut', () => {
     expect(tekening?.soort).toBe('hut');
     expect(tekening.nodig).toBe(instellingen.hut.hout);
     while (tekening.hout < tekening.nodig) b.legHout(tekening, s.held);
-    await vliegKlaar(t);
+    vliegKlaar(t);
     expect(s.tenten.lijst.length).toBe(voor + 1);
     const hut = s.tenten.lijst.at(-1);
     expect(hut.hut).toBe(true);
@@ -353,7 +345,7 @@ describe('Houten hut', () => {
     const tweede = tent(t, -160, 160);
     const tekening = b.ombouwTent(tweede);
     b.legHout(tekening, s.held);
-    await vliegKlaar(t);
+    vliegKlaar(t);
     const t2 = await opnieuw(t);
     const s2 = t2.binnen;
     expect(s2.tenten.lijst.filter((x: Ding) => x.hut).length).toBe(1);
@@ -361,7 +353,7 @@ describe('Houten hut', () => {
     expect(t2tekening?.hout).toBe(instellingen.dragen.houtPerStam);
     // Afmaken na het laden: de tweede tent wordt ook een hut.
     while (t2tekening.hout < t2tekening.nodig) s2.bouw.legHout(t2tekening, s2.held);
-    await vliegKlaar(t2);
+    vliegKlaar(t2);
     expect(s2.tenten.lijst.filter((x: Ding) => x.hut).length).toBe(2);
     expect(s2.tenten.lijst.length).toBe(s.tenten.lijst.length);
   });

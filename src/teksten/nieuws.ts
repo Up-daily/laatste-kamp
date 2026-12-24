@@ -10,6 +10,19 @@ export interface Nieuws {
 
 export const nieuws: readonly Nieuws[] = [
   {
+    versie: '0.55.0',
+    nl: [
+      'Je overlevenden geven werk niet meer te snel op. Ze zoeken een andere weg, en is er echt geen, dan proberen ze het later nog eens.',
+      'Bewakers vullen tussen 18:00 en 22:00 de munitiekisten bij uit de wapenkamer, voordat ze op wacht gaan.',
+      'Geen hapering meer als een stuk muur kapotgaat of als je een brug bouwt. Het bordje van de handelaar staat altijd in de taal die je koos.',
+    ],
+    en: [
+      'Your survivors no longer give up on work too quickly. They look for another way, and if there really is none, they try again later.',
+      'Between 18:00 and 22:00 guards fill up the ammo boxes from the armory, before they go on watch.',
+      'No more hiccup when a piece of wall breaks or when you build a bridge. The trader\'s sign is always in the language you chose.',
+    ],
+  },
+  {
     versie: '0.54.0',
     nl: [
       'Pas op je gebouwen: staat een tent, opslag of ander gebouw midden op de weg naar het vuur, dan slaan zombies het kapot. Er blijft een tekening liggen om het weer op te bouwen, en wat erin lag raak je niet kwijt. Je eigen tent en je woning gaan nooit kapot.',

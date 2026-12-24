@@ -80,7 +80,7 @@ describe('Opslaan en verder spelen', () => {
     t2.stap(120);
     expect(t2.binnen.fase).toBe('dag');
     expect(t2.binnen.overlevenden.lijst.find((o: any) => o.naam === 'Mike')?.werkGebouw?.soort).toBe('houthakkershut');
-  }, 30000);
+  });
 
   it('een opslag uit de nacht begint die nacht opnieuw, met de voorraden van toen', async () => {
     const t = await grootKamp();
@@ -96,7 +96,7 @@ describe('Opslaan en verder spelen', () => {
     expect(t2.binnen.nacht).toBe(6);
     expect(t2.binnen.held.kogels).toBe(55);
     expect(t2.binnen.bouw.lijst.length).toBe(t.binnen.bouw.lijst.length);
-  }, 30000);
+  });
 
   it('een kapotte of te nieuwe opslag laat het spel niet hangen: een melding en een nieuw spel', async () => {
     expect(ontleed('{kapot').soort).toBe('kapot');
@@ -112,7 +112,7 @@ describe('Opslaan en verder spelen', () => {
       // Het nieuwe spel is al bewaard (en is goed te lezen).
       expect(ontleed(window.localStorage.getItem('laatste-kamp.opslag') ?? '').soort).toBe('goed');
     }
-  }, 30000);
+  });
 
   it('een opslag die bij het laden toch misgaat: een nieuw spel, niet vastlopen', async () => {
     const t = await startSpel();
@@ -123,7 +123,7 @@ describe('Opslaan en verder spelen', () => {
     expect(() => (t2.hud as any).verderSpelen(fout)).not.toThrow();
     t2.stap(2);
     expect(t2.spel.sys.isActive()).toBe(true);
-  }, 30000);
+  });
 
   it('game over wist het opgeslagen spel', async () => {
     const t = await startSpel();
@@ -142,5 +142,5 @@ describe('Opslaan en verder spelen', () => {
     expect(window.localStorage.getItem('laatste-kamp.opslag')).toBeNull();
     // Pauze na game over bewaart niets.
     expect(s.bewaarNu()).toBe(false);
-  }, 30000);
+  });
 });
