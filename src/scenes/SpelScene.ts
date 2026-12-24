@@ -42,6 +42,8 @@ import { leesZeld } from '../systemen/Lichamen';
 import { Bouwwerken, stofVan, type Bouwwerk } from '../systemen/Bouwwerken';
 import { Tenten, type Tent } from '../systemen/Tenten';
 import { Overlevenden, type Overlevende } from '../systemen/Overlevenden';
+import { Handelaar } from '../systemen/Handelaar';
+import { commandeurKans, groepVandaag, overlevendenRitme } from '../systemen/radiostation';
 import { Herstellen } from '../systemen/Herstellen';
 import { Proviand } from '../systemen/Proviand';
 import { Muurloop } from '../systemen/Muurloop';
@@ -96,6 +98,8 @@ export const NIET_GEGETEN = 'niet-gegeten';
 export const HONGER_OVER = 'honger-over';
 /** Overlevenden (B7): er staan er `aantal` aan de rand van het bos. */
 export const OVERLEVENDEN_VERSCHENEN = 'overlevenden-verschenen';
+/** De handelaar komt uit het bos (sinds 0.48.0, deel H). */
+export const HANDELAAR_KOMT = 'handelaar-komt';
 /** Overlevenden (B7): een overlevende sluit zich aan op (x, y). */
 export const AANGESLOTEN = 'aangesloten';
 /** Overlevenden (B7): bij het begin van de nacht hebben er `aantal` honger. */
@@ -245,6 +249,8 @@ export class SpelScene extends Phaser.Scene {
   bouw!: Bouwwerken;
   /** De overlevenden (B7). */
   overlevenden!: Overlevenden;
+  /** De handelaar (sinds 0.48.0, deel H): komt om de zoveel dagen overdag bij het vuur staan. */
+  handelaar!: Handelaar;
   /** Rekruteren (B7): bij wie de held nu staat, en hoe ver het balkje is. */
   private rekruteerDoel: Overlevende | null = null;
   private rekruteerDeel = 0;
@@ -594,6 +600,9 @@ export class SpelScene extends Phaser.Scene {
     const ov = this.overlevenden;
     ov.muurloop = this.muurloop;
     ov.muren = this.bouw;
+    // De handelaar (sinds 0.48.0): zoals de overlevenden, onder de held en boven de zombies.
+    this.handelaar = new Handelaar(this, this.vuur, this.tenten, DIEPTE.zombies + 1);
+    this.handelaar.muurloop = this.muurloop;
     ov.vuur = this.vuur;
     ov.zoekZombie = (x, y, bereik, boven, keuze) => this.zombieInZicht(x, y, bereik, boven, keuze);
     // Bankjes rond het vuur (sinds 0.44.0, deel E): om 's avonds op te zitten. Niet op een gebouw, tent of muur.
@@ -711,12 +720,12 @@ export class SpelScene extends Phaser.Scene {
       // Voorwerpen die erin lagen (een wapenkamer, de bijlen in een hut, de radio in de omroepmast) gaan naar de rest
       // van de voorraad (sinds 0.41.0; de kist is er altijd, dus er verdwijnt niets).
       for (const v of b.voorwerpen.splice(0)) this.legInVoorraad(v);
-      // De omroepmast (sinds 0.32.0): het schroot komt terug.
-      if (b.soort === 'omroepmast' && b.schroot) this.schroot += b.schroot;
+      // De omroepmast (sinds 0.32.0) en het radiostation (0.48.0): het schroot komt terug.
+      if ((b.soort === 'omroepmast' || b.soort === 'radiostation') && b.schroot) this.schroot += b.schroot;
     };
     // De omroepmast betalen (sinds 0.32.0): eerst de radio die de held bij zich heeft, anders een uit een wapenkamer.
-    this.bouw.betaalMast = () => {
-      const nodig = instellingen.omroepmast.schroot;
+    // (Sinds 0.48.0 ook het radiostation, met zijn eigen schroot.)
+    this.bouw.betaalMast = (nodig) => {
       if (this.schroot < nodig) return false;
       if (this.held.radiosMee > 0) this.held.radiosMee--;
       else if (!neemSlechtste(this.voorraadPlekken, ['radio'])) return false;
@@ -1558,15 +1567,20 @@ export class SpelScene extends Phaser.Scene {
     const o = instellingen.overlevenden;
     if (this.fase === 'dag' && !this.over && !this.verschenenVandaag && this.dagKlok >= o.verschijnSeconden) {
       this.verschenenVandaag = true;
-      if (this.nacht >= o.vanafDag && (this.nacht - o.vanafDag) % o.elkeNachten === 0) {
-        // Sinds 0.47.0 (deel G): af en toe zit er een commandeur bij (vast toeval per spel en nacht).
+      // Sinds 0.48.0 (deel H): met een radiostation dat af is, komen ze vaker (elke nacht in plaats van om de nacht).
+      const station = this.bouw.radiostationAf;
+      if (groepVandaag(this.nacht, o.vanafDag, overlevendenRitme(station))) {
+        // Sinds 0.47.0 (deel G): af en toe zit er een commandeur bij (vast toeval per spel en nacht); met een radiostation
+        // is die kans groter (0.48.0).
         const c = instellingen.commandeur;
-        const metCommandeur = commandeurBijGroep(this.planZaad, this.nacht, c.kans, c.vanafNacht);
+        const metCommandeur = commandeurBijGroep(this.planZaad, this.nacht, commandeurKans(station), c.vanafNacht);
         const n = this.overlevenden.laatVerschijnen(this.vuur, metCommandeur);
         this.overlevenden.zetBeelden();
         if (n > 0) this.events.emit(OVERLEVENDEN_VERSCHENEN, n, metCommandeur);
       }
     }
+    // De handelaar (sinds 0.48.0): komt, staat bij het vuur en vertrekt weer (alleen overdag).
+    if (this.handelaar.update(dt, this.fase === 'dag' && !this.over, this.nacht, this.dagKlok)) this.events.emit(HANDELAAR_KOMT);
     if (this.over) return;
     const uit = this.overlevenden.update(dt, this.fase, this.cameras.main.worldView);
     for (const x of uit.gegeten) {
@@ -2060,6 +2074,21 @@ export class SpelScene extends Phaser.Scene {
   bouwOmroepmast(): void {
     const a = instellingen.testmenu.mastAfstand;
     this.bouw.testMast({ x: this.vuur.x - a, y: this.vuur.y - a });
+  }
+
+  /** Testmenu (sinds 0.48.0, deel H): een radiostation rechtsboven het vuur, meteen af (zonder radio of schroot). */
+  bouwRadiostation(): void {
+    const a = instellingen.testmenu.mastAfstand;
+    this.bouw.testRadiostation({ x: this.vuur.x + a, y: this.vuur.y - a });
+  }
+
+  /** Testmenu (sinds 0.48.0, deel H): de handelaar komt nu naar het vuur. Alleen overdag (geeft anders false). */
+  stuurHandelaar(): boolean {
+    const isDag = this.fase === 'dag' && !this.over;
+    const al = this.handelaar.hier;
+    if (!this.handelaar.stuur(isDag, this.nacht)) return false;
+    if (!al) this.events.emit(HANDELAAR_KOMT);
+    return true;
   }
 
   /**
@@ -2950,6 +2979,8 @@ export class SpelScene extends Phaser.Scene {
     this.kist.ruimOp();
     this.kist.zetBijTent(this.tenten.lijst[0].draai);
     this.herstellen.ruimOp();
+    // De handelaar (sinds 0.48.0) is weg.
+    this.handelaar.weg();
     eet(this.heldHonger);
     this.held.zetHongerBalk(1);
     this.stopOppakken();
@@ -3101,6 +3132,8 @@ export class SpelScene extends Phaser.Scene {
       fase: this.fase,
       dagKlok: Math.round(this.dagKlok * 10) / 10,
       verschenenVandaag: this.verschenenVandaag,
+      // Sinds 0.48.0: de dag waarop het testmenu de handelaar stuurde (de gewone dagen volgen uit de regels).
+      handelaarDag: this.handelaar.extraDag || undefined,
       munten: this.muntenTotaal,
       schroot: this.schrootInOpslag || undefined,
       alarmNacht: this.alarmNacht || undefined,
@@ -3272,6 +3305,8 @@ export class SpelScene extends Phaser.Scene {
       this.donker = 0;
       this.events.emit(DAG_BEGONNEN, this.nacht);
     }
+    // De handelaar (sinds 0.48.0): hoort hij nu bij het vuur, dan staat hij er meteen.
+    this.handelaar.laad(this.fase === 'dag', this.nacht, this.dagKlok, typeof d.handelaarDag === 'number' ? d.handelaarDag : 0);
     this.events.emit(OPNIEUW_BEGONNEN);
     this.magBewaren = true;
   }

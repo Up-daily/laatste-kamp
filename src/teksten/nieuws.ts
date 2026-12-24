@@ -10,6 +10,17 @@ export interface Nieuws {
 
 export const nieuws: readonly Nieuws[] = [
   {
+    versie: '0.48.0',
+    nl: [
+      'Nieuw gebouw: het radiostation (bij Opslag en werk), van hout, schroot en een radio. Eén per kamp. Staat het, dan komen er elke dag mensen naar je vuur in plaats van om de dag, en vaker met een commandeur.',
+      'Om de paar dagen komt er overdag een handelaar langs, die met een bordje bij het vuur staat en \'s avonds weer vertrekt. Handelen kan nog niet: dat komt later.',
+    ],
+    en: [
+      'New building: the radio station (under Storage & work), made of wood, scrap and a radio. One per camp. Once it stands, people come to your fire every day instead of every other day, and more often with a commander.',
+      'Every few days a trader passes by during the day, stands by the fire with a sign and leaves again in the evening. Trading is not possible yet: that comes later.',
+    ],
+  },
+  {
     versie: '0.47.0',
     nl: [
       'Niet iedereen kan nog commandeur worden. Soms komt er een commandeur mee met de mensen die naar het vuur lopen (pas na een paar nachten, en zeldzaam). Herkenbaar aan pet, grijze jas en gloed.',

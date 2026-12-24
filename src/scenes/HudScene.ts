@@ -42,6 +42,7 @@ import type { Bouwwerk, GebouwSoort, Vorm } from '../systemen/Bouwwerken';
 import type { Tent } from '../systemen/Tenten';
 import { isTaak, isWerkplek, TAAK_SOORTEN } from '../systemen/taaksoort';
 import { kanAlarm, kanMastBouwen } from '../systemen/omroep';
+import { kanStationBouwen } from '../systemen/radiostation';
 import { scherm, isDwars, SCHERM_VERANDERD, zetToetsenbordOpen } from '../scherm';
 import { Invoervelden, Naamveld } from '../menu/Invoervelden';
 import type { Overlevende } from '../systemen/Overlevenden';
@@ -57,6 +58,7 @@ import {
   NIET_GEGETEN,
   HONGER_OVER,
   OVERLEVENDEN_VERSCHENEN,
+  HANDELAAR_KOMT,
   AANGESLOTEN,
   OVERLEVENDEN_HONGER,
   OVERLEVENDE_DOOD,
@@ -104,6 +106,7 @@ function isGebouw(modus: BouwModus): modus is GebouwSoort {
     modus === 'brug' ||
     modus === 'uitkijktoren' ||
     modus === 'omroepmast' ||
+    modus === 'radiostation' ||
     isTaak(modus)
   );
 }
@@ -450,6 +453,7 @@ export class HudScene extends Phaser.Scene {
       [NIET_GEGETEN, this.toonNietGegeten],
       [HONGER_OVER, this.toonHongerOver],
       [OVERLEVENDEN_VERSCHENEN, this.overlevendenVerschenen],
+      [HANDELAAR_KOMT, this.handelaarKomt],
       [AANGESLOTEN, this.toonAangesloten],
       [OVERLEVENDEN_HONGER, this.overlevendenHonger],
       [OVERLEVENDE_DOOD, this.overlevendeDood],
@@ -659,6 +663,11 @@ export class HudScene extends Phaser.Scene {
   private overlevendenVerschenen(aantal: number, commandeur = false): void {
     // (Sinds 0.47.0: zit er een commandeur bij, dan staat dat erbij.)
     this.toonMelding(commandeur ? teksten.overlevenden.verschenenCommandeur(aantal) : teksten.overlevenden.verschenen(aantal));
+  }
+
+  /** De handelaar komt uit het bos (sinds 0.48.0, deel H): een korte melding. */
+  private handelaarKomt(): void {
+    this.toonMelding(teksten.handelaar.komt);
   }
 
   private toonAangesloten(x: number, y: number): void {
@@ -1215,6 +1224,15 @@ export class HudScene extends Phaser.Scene {
     // De omroepmast (sinds 0.32.0): het bord met "Alarm".
     if (this.spel.bouw.omroepmastBij(plek, instellingen.taken.tikBereik / this.spel.zoom)) {
       this.toonMastBord();
+      return;
+    }
+    // Sinds 0.48.0 (deel H): het radiostation en de handelaar zeggen kort wat ze doen.
+    if (this.spel.handelaar.bij(plek, instellingen.handelaar.tikBereik / this.spel.zoom)) {
+      this.toonMelding(teksten.handelaar.bordje);
+      return;
+    }
+    if (this.spel.bouw.radiostationBij(plek, instellingen.taken.tikBereik / this.spel.zoom)) {
+      this.toonMelding(teksten.radiostation.tik);
       return;
     }
     // Een wapenkamer (sinds 0.23.0): kogels meenemen of erin leggen.
@@ -2805,9 +2823,10 @@ export class HudScene extends Phaser.Scene {
     const t = teksten.bouwen;
     const bouw = this.spel.bouw;
     const kop = this.tekst(t.kop, letters.marker, 30, palet.gloed.hex).setShadow(1, 2, palet.nachtzwart.hex, 0, false, true);
-    // Sinds 0.38.0 (deel B) in groepen met tabbladen bovenaan; het bord onthoudt de laatste groep. Per groep hooguit 6
-    // knoppen in twee kolommen, met de prijs eronder. Wat (nog) niet kan, is grijs (de prijs blijft leesbaar).
-    const BORD_HOOG = 454;
+    // Sinds 0.38.0 (deel B) in groepen met tabbladen bovenaan; het bord onthoudt de laatste groep. Per groep hooguit 8
+    // knoppen (sinds 0.48.0 vier rijen; was 6) in twee kolommen, met de prijs eronder. Wat (nog) niet kan, is grijs (de
+    // prijs blijft leesbaar).
+    const BORD_HOOG = 532;
     const bord = uiterlijk.bord(this, 360, BORD_HOOG, kop);
     const top = -BORD_HOOG / 2;
     kop.setY(top + 40);
@@ -2850,6 +2869,15 @@ export class HudScene extends Phaser.Scene {
       rij(t.wapenkamer, bijl, () => this.startBouwstand('wapenkamer'), 'wapenkamer', this.prijsVan('wapenkamer'));
       // De taakgebouwen (0.21.0), van hout.
       for (const soort of TAAK_SOORTEN) rij(t[soort], bijl, () => this.startBouwstand(soort), soort, this.prijsVan(soort));
+      // Het radiostation (0.48.0, deel H): hout, schroot en een radio. Eén per kamp. (Geen eigen icoon: de radio.)
+      const stationKan = kanStationBouwen({
+        bijl,
+        stationStaat: !!bouw.radiostation,
+        radios: this.spel.radiosBeschikbaar,
+        schroot: this.spel.schroot,
+        direct: bouw.directBouwen,
+      });
+      rij(t.radiostation, stationKan, () => this.startBouwstand('radiostation'), 'radio', this.prijsVan('radiostation'));
     } else if (this.bouwGroep === 'verdediging') {
       rij(t.muur, bijl, () => this.startBouwstand('muur'), 'muur', this.prijsVan('muur'));
       // De stenen muur (0.26.0, K20): trekken zoals een muur, maar van steen (met wat hout en een lap). Sterker.
@@ -2912,6 +2940,7 @@ export class HudScene extends Phaser.Scene {
     if (modus === 'brug') return t.hout(instellingen.brug.hout);
     if (modus === 'hut') return t.hout(instellingen.hut.hout);
     if (modus === 'omroepmast') return t.mastKosten(instellingen.omroepmast.hout, instellingen.omroepmast.schroot);
+    if (modus === 'radiostation') return t.mastKosten(instellingen.radiostation.hout, instellingen.radiostation.schroot);
     if (modus === 'uitkijktoren') return t.hout(instellingen.uitkijktoren.hout);
     if (modus === 'muurtoren') return t.hout(instellingen.muurtoren.hout);
     // Een poort heeft twee deuren (poort.hout per deur).
@@ -4542,6 +4571,8 @@ export class HudScene extends Phaser.Scene {
         // Twee muurtorens (op een ommuring als er nog geen muur is) en een uitkijktoren.
         enDicht(t.bouwTorens, () => this.spel.bouwTorens()),
         enDicht(t.bouwMast, () => this.spel.bouwOmroepmast()),
+        // Sinds 0.48.0 (deel H): een radiostation, meteen af.
+        enDicht(t.bouwRadiostation, () => this.spel.bouwRadiostation()),
         // Alle bouwwerken op de helft van hun leven, om herstellen te testen.
         enDicht(t.allesBeschadigen, () => this.spel.herstellen.allesBeschadigen()),
         // Sinds 0.43.0: de bessenstruiken (alle weer vol; de held naar de dichtstbijzijnde).
@@ -4569,6 +4600,10 @@ export class HudScene extends Phaser.Scene {
         // Sinds 0.47.0: een commandeur loopt naar het vuur (zo nodig met een lege tent erbij, om hem te rekruteren).
         enDicht(t.stuurCommandeur, () => {
           if (!this.spel.stuurCommandeur()) this.toonMelding(t.geenPlek);
+        }),
+        // Sinds 0.48.0 (deel H): de handelaar komt nu naar het vuur (alleen overdag).
+        enDicht(t.stuurHandelaar, () => {
+          if (!this.spel.stuurHandelaar()) this.toonMelding(t.alleenOverdag);
         }),
         k(t.heldBijnaDood, () => this.spel.heldBijnaDood(heldBijnaDoodProcent)),
         // De held naar de bocht van de rivier.

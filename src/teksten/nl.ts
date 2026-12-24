@@ -277,6 +277,8 @@ export const teksten = {
     muurtoren: 'Muurtoren',
     uitkijktoren: 'Uitkijktoren',
     omroepmast: 'Omroepmast',
+    // Sinds 0.48.0 (deel H).
+    radiostation: 'Radiostation',
     afbreken: 'Afbreken?',
     afbrekenJa: 'Afbreken',
     afbrekenNee: 'Nee',
@@ -298,6 +300,14 @@ export const teksten = {
   omroep: {
     alarm: 'Alarm',
     melding: 'Alarm! Iedereen vecht mee',
+  },
+  // Sinds 0.48.0 (deel H): het radiostation en de handelaar.
+  radiostation: {
+    tik: 'Radiostation: er komen vaker mensen naar je vuur',
+  },
+  handelaar: {
+    komt: 'Er komt een handelaar langs',
+    bordje: 'Handel volgt later',
   },
   wapenkamerBord: {
     bijJe: 'bij je',
@@ -457,6 +467,7 @@ export const teksten = {
     steenErbij: (aantal: number) => `Geef ${aantal} steen`,
     schrootErbij: (aantal: number) => `Geef ${aantal} schroot`,
     bouwMast: 'Bouw omroepmast',
+    bouwRadiostation: 'Bouw radiostation',
     haalbaarheid: 'Haalbaarheidstest',
     etenErbij: (aantal: number) => `+${aantal} eten`,
     lappenErbij: (aantal: number) => `+${aantal} lappen`,
@@ -484,6 +495,7 @@ export const teksten = {
     meldVerkenners: 'Verkenners melden',
     geenGroep: 'Geen grote groep gezien',
     stuurCommandeur: 'Stuur een commandeur',
+    stuurHandelaar: 'Stuur een handelaar',
     // Sinds 0.37.0 (deel E).
     stuurRenner: 'Stuur een renner',
     stuurKolos: 'Stuur een kolos',

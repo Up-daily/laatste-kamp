@@ -76,6 +76,7 @@ export const gebouwLeven = {
   opslag: 60,
   omroepmast: 80,
   hut: 80,
+  radiostation: 100, // sinds 0.48.0 (deel H): zoals de werkgebouwen
   muur: 100,
   brug: 100,
   uitkijktoren: 100,
@@ -372,6 +373,33 @@ export const instellingen = {
       zoekAfstand: 170, // op zombies binnen deze afstand van zijn plek bij het vuur gaat hij af
     },
   },
+  /**
+   * Het radiostation (sinds 0.48.0, deel H): een houten hut met een hoge antenne, 2 x 2 vakjes, één per kamp (groep
+   * "Opslag en werk"). Kost hout, schroot en een radio (zoals de omroepmast: radio en schroot gaan eraf bij het plaatsen
+   * en komen terug als je hem weghaalt). Staat hij af, dan roept hij mensen op: er komen vaker overlevenden naar je vuur,
+   * en de kans op een commandeur is groter.
+   */
+  radiostation: {
+    hout: 24, //             zoveel hout kost hij (de omroepmast: 12)
+    schroot: 6, //           en zoveel schroot (plus 1 radio; de omroepmast: 5)
+    elkeNachten: 1, //       met een radiostation komen er om de zoveel nachten mensen (zonder: overlevenden.elkeNachten, 2)
+    commandeurKans: 0.15, // en zoveel kans op een commandeur per groep (zonder: commandeur.kans, 5%)
+  },
+  /**
+   * De handelaar (sinds 0.48.0, deel H): om de zoveel dagen komt er overdag een handelaar langs. Hij loopt uit het bos
+   * naar het vuur, staat daar met een bordje "Handel volgt later" en vertrekt aan het eind van de dag weer. Waarmee je
+   * handelt, komt later. Zombies laten hem met rust.
+   */
+  handelaar: {
+    vanafDag: 3, //       de eerste keer op deze dag
+    elkeDagen: 4, //      daarna om de zoveel dagen (3, 7, 11, ...)
+    komtSeconden: 20, //  zoveel seconden na het begin van de dag komt hij uit het bos (de dag duurt 300 seconden)
+    vertrekVoor: 30, //   zoveel seconden voor het eind van de dag vertrekt hij weer
+    snelheid: 70, //      zo snel loopt hij (een overlevende: 95)
+    afstand: 650, //      zo ver van het vuur komt hij uit het bos (en daar gaat hij weer heen)
+    plekAfstand: 70, //   zo ver van de rand van het vuur staat hij (rechtsonder, naast de mensen die wachten)
+    tikBereik: 34, //     zo dicht bij hem moet je tikken (schermpunten)
+  },
   taken: {
     werkplekken: 2, //      zoveel werkplekken heeft elk taakgebouw (later uit te bouwen)
     ingangStrook: 26, //    de vrije strook vóór de ingang
@@ -408,6 +436,7 @@ export const instellingen = {
     keuken: { breed: 3, diep: 2 }, //        sinds 0.44.0: de keuken (de uitgebouwde proviandhut), met tafels
     uitkijktoren: { breed: 1, diep: 1 },
     omroepmast: { breed: 1, diep: 1 }, //    sinds 0.32.0
+    radiostation: { breed: 2, diep: 2 }, //  sinds 0.48.0 (deel H): een hut met een antenne
     opslag: { breed: 2, diep: 2 },
     houthakkershut: { breed: 2, diep: 2 },
     wapenkamer: { breed: 2, diep: 2 },
