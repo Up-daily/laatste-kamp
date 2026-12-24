@@ -10,6 +10,17 @@ export interface Nieuws {
 
 export const nieuws: readonly Nieuws[] = [
   {
+    versie: '0.56.0',
+    nl: [
+      'Het spel loopt soepeler en gebruikt minder batterij, vooral als je over de kaart loopt of bouwt. Je ziet geen verschil.',
+      'Ook nachten met veel zombies lopen soepeler.',
+    ],
+    en: [
+      'The game runs more smoothly and uses less battery, especially when you walk across the map or build. Nothing looks different.',
+      'Nights with many zombies run more smoothly too.',
+    ],
+  },
+  {
     versie: '0.55.0',
     nl: [
       'Je overlevenden geven werk niet meer te snel op. Ze zoeken een andere weg, en is er echt geen, dan proberen ze het later nog eens.',

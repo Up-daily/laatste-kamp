@@ -18,30 +18,28 @@ export interface VastDeel extends Vorm {
   vastLbx: number;
 }
 
-/** Gaat het lijnstuk (x1, y1)-(x2, y2) door de rechthoek? */
+/** Gaat het lijnstuk (x1, y1)-(x2, y2) door de rechthoek? (Zonder lijstjes, sinds 0.56.0: 's nachts duizenden keren per seconde.) */
 export function lijnDoorVlak(x1: number, y1: number, x2: number, y2: number, links: number, boven: number, rechts: number, onder: number): boolean {
-  // Liang-Barsky: het stuk van de lijn dat binnen de rechthoek valt.
+  // Liang-Barsky: het stuk van de lijn (van t0 tot t1) dat binnen de rechthoek valt.
   let t0 = 0;
   let t1 = 1;
   const dx = x2 - x1;
-  const dy = y2 - y1;
-  const randen: [number, number][] = [
-    [-dx, x1 - links],
-    [dx, rechts - x1],
-    [-dy, y1 - boven],
-    [dy, onder - y1],
-  ];
-  for (const [p, q] of randen) {
-    if (p === 0) {
-      if (q < 0) return false;
-      continue;
-    }
-    const r = q / p;
-    if (p < 0) t0 = Math.max(t0, r);
-    else t1 = Math.min(t1, r);
+  if (dx === 0) {
+    if (x1 < links || x1 > rechts) return false;
+  } else {
+    const a = (links - x1) / dx;
+    const b = (rechts - x1) / dx;
+    t0 = Math.max(t0, dx > 0 ? a : b);
+    t1 = Math.min(t1, dx > 0 ? b : a);
     if (t0 > t1) return false;
   }
-  return true;
+  const dy = y2 - y1;
+  if (dy === 0) return y1 >= boven && y1 <= onder;
+  const a = (boven - y1) / dy;
+  const b = (onder - y1) / dy;
+  t0 = Math.max(t0, dy > 0 ? a : b);
+  t1 = Math.min(t1, dy > 0 ? b : a);
+  return t0 <= t1;
 }
 
 /**
@@ -62,10 +60,6 @@ export function lijnDoorDelen(delen: readonly VastDeel[], ax: number, ay: number
   return false;
 }
 
-/**
- * Niemand loopt door een vast gebouw: staat p (met straal `straal`) erin, dan schuift hij naar de dichtstbijzijnde
- * rand. Zo glijdt de held er langs als hij er schuin tegenaan loopt.
- */
 /** Staat p (met `straal` speling) buiten al deze vaste delen (sinds 0.24.1, voor een vrije plek om heen te vluchten)? */
 export function vrijVan(delen: readonly VastDeel[], p: Punt, straal: number): boolean {
   for (const t of delen) {
@@ -77,8 +71,18 @@ export function vrijVan(delen: readonly VastDeel[], p: Punt, straal: number): bo
   return true;
 }
 
+/**
+ * Niemand loopt door een vast gebouw: staat p (met straal `straal`) erin, dan schuift hij naar de dichtstbijzijnde
+ * rand. Zo glijdt de held er langs als hij er schuin tegenaan loopt.
+ */
 export function duwWegVan(delen: readonly VastDeel[], p: Punt, straal: number): void {
-  for (const t of delen) duwUitDeel(t, p, straal);
+  let { x, y } = p;
+  for (const t of delen) {
+    // Meteen verder als hij er ver vandaan is (bijna altijd): dezelfde vraag als in duwUitDeel, maar zonder p steeds opnieuw
+    // te lezen (sinds 0.56.0; elke zombie doet dit elk beeld voor elk gebouw).
+    if (x < t.ax - straal || x > t.bx + straal || y < t.ay - straal || y > t.by + straal) continue;
+    if (duwUitDeel(t, p, straal)) ({ x, y } = p);
+  }
 }
 
 /** Eén vast deel (sinds 0.29.0 apart, voor de muurtoren): staat p erin, dan naar de dichtstbijzijnde rand. Geeft true als dat zo was. */
@@ -120,13 +124,41 @@ export function omwegVan(delen: readonly VastDeel[], p: Punt, doel: Punt, straal
 }
 
 /**
+ * Staat dit gebouw tussen p en zijn doel (alleen als p er vlakbij is)? Sinds 0.56.0 apart en zonder nieuwe lijstjes: elke
+ * zombie vraagt dit elk beeld voor elk gebouw, en bijna altijd is het antwoord nee.
+ */
+export function inDeWeg(t: VastDeel, p: Punt, doel: Punt, straal: number): boolean {
+  // Alleen als hij er vlakbij is (het omhulsel van het gedraaide gebouw).
+  const bij = straal + 6 + 80;
+  if (p.x < t.ax - bij || p.x > t.bx + bij || p.y < t.ay - bij || p.y > t.by + bij) return false;
+  // Loopt zijn weg helemaal aan één kant langs het omhulsel, dan zeker niet. (Ook een hoek van een gedraaid gebouw, met zijn
+  // straal erbij, steekt nooit verder uit dan 1,42 keer die straal.)
+  const uit = straal * 1.42;
+  if (Math.max(p.x, doel.x) < t.ax - uit || Math.min(p.x, doel.x) > t.bx + uit || Math.max(p.y, doel.y) < t.ay - uit || Math.min(p.y, doel.y) > t.by + uit) return false;
+  // Precies, in het eigen assenstelsel van het gebouw (zoals `lokaal` in draai.ts).
+  const d = t.draai;
+  const c = Math.cos(d.hoek);
+  const s = Math.sin(d.hoek);
+  const px = p.x - d.cx;
+  const py = p.y - d.cy;
+  const qx = doel.x - d.cx;
+  const qy = doel.y - d.cy;
+  const marge = straal + 6;
+  // (Een paar beeldpunten speling: wie langs de rand of over een hoek gaat, telt niet als "door het gebouw".)
+  return lijnDoorVlak(px * c + py * s, -px * s + py * c, qx * c + qy * s, -qx * s + qy * c, d.lax - marge + 6, d.lay - marge + 6, t.vastLbx + marge - 6, d.lby + marge - 6);
+}
+
+/** De hoeken om een gebouw heen (elke keer opnieuw gevuld: geen afval). */
+const HOEK_X = [0, 0, 0, 0];
+const HOEK_Y = [0, 0, 0, 0];
+
+/**
  * Hetzelfde voor één gebouw (sinds 0.54.0 apart, zodat zombies per gebouw kunnen beslissen): null als het niet in de weg
  * staat; is er geen weg omheen (het doel ligt in het gebouw), dan het doel zelf.
  */
 export function omwegOm(t: VastDeel, p: Punt, doel: Punt, straal: number): Punt | null {
+  if (!inDeWeg(t, p, doel, straal)) return null;
   const marge = straal + 6;
-  // Alleen als hij er vlakbij is (het omhulsel van het gedraaide gebouw).
-  if (p.x < t.ax - marge - 80 || p.x > t.bx + marge + 80 || p.y < t.ay - marge - 80 || p.y > t.by + marge + 80) return null;
   // Verder rekenen in het eigen assenstelsel; het antwoord draaien we terug.
   const d = t.draai;
   const pl = lokaal(p.x, p.y, d);
@@ -135,32 +167,38 @@ export function omwegOm(t: VastDeel, p: Punt, doel: Punt, straal: number): Punt 
   const rechts = t.vastLbx + marge;
   const boven = d.lay - marge;
   const onder = d.lby + marge;
-  // (Een paar beeldpunten speling: wie langs de rand of over een hoek gaat, telt niet als "door het gebouw".)
-  if (!lijnDoorVlak(pl.x, pl.y, dl.x, dl.y, links + 6, boven + 6, rechts - 6, onder - 6)) return null;
-  // De hoeken rondom (in volgorde, zodat buren naast elkaar liggen). Via één hoek, of via twee naast elkaar.
-  const hoeken: [number, number][] = [[links, boven], [rechts, boven], [rechts, onder], [links, onder]];
   const door = (x1: number, y1: number, x2: number, y2: number) => lijnDoorVlak(x1, y1, x2, y2, links + 6, boven + 6, rechts - 6, onder - 6);
-  const beste: { punt: Punt | null } = { punt: null };
+  // De hoeken rondom (in volgorde, zodat buren naast elkaar liggen). Via één hoek, of via twee naast elkaar.
+  HOEK_X[0] = HOEK_X[3] = links;
+  HOEK_X[1] = HOEK_X[2] = rechts;
+  HOEK_Y[0] = HOEK_Y[1] = boven;
+  HOEK_Y[2] = HOEK_Y[3] = onder;
+  let beste = -1;
   let besteWeg = Infinity;
-  hoeken.forEach(([hx, hy], i) => {
+  for (let i = 0; i < 4; i++) {
+    const hx = HOEK_X[i];
+    const hy = HOEK_Y[i];
     // De hoek waar hij nu al staat telt niet (dan gaat hij door naar de volgende), en een hoek waar je vanaf
     // hier niet bij kunt zonder door het gebouw te gaan ook niet.
-    if (Math.hypot(hx - pl.x, hy - pl.y) < 8 || door(pl.x, pl.y, hx, hy)) return;
+    const heen = Math.hypot(hx - pl.x, hy - pl.y);
+    if (heen < 8 || door(pl.x, pl.y, hx, hy)) continue;
     let weg = Infinity;
-    if (!door(hx, hy, dl.x, dl.y)) weg = Math.hypot(hx - pl.x, hy - pl.y) + Math.hypot(dl.x - hx, dl.y - hy);
+    if (!door(hx, hy, dl.x, dl.y)) weg = heen + Math.hypot(dl.x - hx, dl.y - hy);
     else {
-      for (const j of [(i + 1) % 4, (i + 3) % 4]) {
-        const [jx, jy] = hoeken[j];
+      // Via de buurhoek aan de ene of de andere kant.
+      for (let k = 1; k <= 3; k += 2) {
+        const jx = HOEK_X[(i + k) % 4];
+        const jy = HOEK_Y[(i + k) % 4];
         if (door(jx, jy, dl.x, dl.y)) continue;
-        weg = Math.min(weg, Math.hypot(hx - pl.x, hy - pl.y) + Math.hypot(jx - hx, jy - hy) + Math.hypot(dl.x - jx, dl.y - jy));
+        weg = Math.min(weg, heen + Math.hypot(jx - hx, jy - hy) + Math.hypot(dl.x - jx, dl.y - jy));
       }
     }
     if (weg < besteWeg) {
       besteWeg = weg;
-      beste.punt = { x: hx, y: hy };
+      beste = i;
     }
-  });
-  return beste.punt ? wereld(beste.punt.x, beste.punt.y, d) : doel;
+  }
+  return beste >= 0 ? wereld(HOEK_X[beste], HOEK_Y[beste], d) : doel;
 }
 
 /** Hoe ver staat p van het vaste deel van dit gebouw (0 als hij erin staat; sinds 0.54.0)? */

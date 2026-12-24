@@ -56,20 +56,24 @@ export class Rotsen {
     return true;
   }
 
-  /** Niemand loopt door een rots: schuif p (met deze straal) naar buiten. Snel: alleen rotsen vlakbij tellen. */
+  /**
+   * Niemand loopt door een rots: schuif p (met deze straal) naar buiten. Snel: alleen rotsen vlakbij tellen, en p één keer
+   * lezen (sinds 0.56.0: elke zombie doet dit elk beeld).
+   */
   duwUit(p: { x: number; y: number }, straal: number): void {
     const rand = instellingen.steen.rotsStraal + straal;
+    let { x, y } = p;
     for (const r of this.lijst) {
-      const dx = p.x - r.x;
+      const dx = x - r.x;
       if (dx > rand || dx < -rand) continue;
-      const dy = p.y - r.y;
+      const dy = y - r.y;
       if (dy > rand || dy < -rand) continue;
       const d = Math.hypot(dx, dy);
       if (d >= rand) continue;
       const nx = d > 0.01 ? dx / d : 1;
       const ny = d > 0.01 ? dy / d : 0;
-      p.x = r.x + nx * rand;
-      p.y = r.y + ny * rand;
+      p.x = x = r.x + nx * rand;
+      p.y = y = r.y + ny * rand;
     }
   }
 
