@@ -13,6 +13,7 @@
     "preview": "vite preview --host",
     "stijl": "node scripts/stijlcontrole.mjs",
     "test": "vitest run",
+    "telefoon": "node scripts/telefoon-check.mjs",
     "feedback": "node scripts/feedback.mjs"
   },
   "dependencies": {
