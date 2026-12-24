@@ -56,6 +56,7 @@ import type { GeschilderdSoort } from '../uiterlijk/gebouwVerf';
 import { WegRooster } from './straat';
 import { duwUitStukken, kanalen as kanaalStukken, meetTunnel, tunnelPast } from './graven';
 import { geldigNiveau, HOOGSTE_NIVEAU, kampNiveau, kostenNaar, woningMag } from './woning';
+import { leesValInhoud, moetLeeg, valErbij, valWerkt } from './vallen';
 
 /** Het geschilderde plaatje van je eigen woning bij dit niveau (sinds 0.49.0, deel I). */
 function woningVerf(niveau: number): GeschilderdSoort {
@@ -80,7 +81,7 @@ function koppelTellers(b: Bouwwerk): void {
   }
 }
 
-export type BouwSoort = 'muur' | 'opslag' | 'tent' | 'hut' | 'proviand' | 'keuken' | HuisSoort | 'fakkel' | 'brug' | 'muurtoren' | 'uitkijktoren' | 'straat' | 'gracht' | 'tunnel' | 'munitiekist';
+export type BouwSoort = 'muur' | 'opslag' | 'tent' | 'hut' | 'proviand' | 'keuken' | HuisSoort | 'fakkel' | 'brug' | 'muurtoren' | 'uitkijktoren' | 'straat' | 'gracht' | 'tunnel' | 'munitiekist' | 'val';
 
 /** Iets wat je graaft (sinds 0.50.0, extra deel B): een gracht of een tunnel. */
 export type GraafSoort = 'gracht' | 'tunnel';
@@ -89,13 +90,18 @@ export type GraafSoort = 'gracht' | 'tunnel';
 export function isGraaf(soort: string): soort is GraafSoort {
   return soort === 'gracht' || soort === 'tunnel';
 }
+
+/** Moet hier een bouwer met een schep aan graven (een gracht, een tunnel, of sinds 0.53.0 een val)? */
+export function heeftGraafwerk(soort: string): boolean {
+  return isGraaf(soort) || soort === 'val';
+}
 /**
  * Een gebouw dat je als geheel neerzet (geen muur). 'proviand' is de proviandhut (sinds 0.15.0), 'wapenkamer' sinds
  * 0.18.0, 'fakkel' (een losse fakkel, klein) sinds 0.19.0, de taakgebouwen sinds 0.21.0, de uitkijktoren sinds 0.29.0.
  * (De muurtoren is geen gebouw dat je sleept: die zet je met een tik op een stuk muur, zie plaatsMuurtoren.)
- * De munitiekist (sinds 0.51.0, extra deel C) is klein, zoals een fakkel.
+ * De munitiekist (sinds 0.51.0, extra deel C) is klein, zoals een fakkel. De val (sinds 0.53.0, deel J) ook.
  */
-export type GebouwSoort = 'opslag' | 'tent' | 'hut' | 'proviand' | 'keuken' | HuisSoort | 'fakkel' | 'brug' | 'uitkijktoren' | 'munitiekist';
+export type GebouwSoort = 'opslag' | 'tent' | 'hut' | 'proviand' | 'keuken' | HuisSoort | 'fakkel' | 'brug' | 'uitkijktoren' | 'munitiekist' | 'val';
 
 /**
  * Licht van een fakkel (sinds 0.19.0): een losse fakkel (`los`, die zombies kapotslaan) of een fakkel op een stuk
@@ -673,9 +679,12 @@ export class Bouwwerken implements VerschijnVerbod {
     }
   }
 
-  /** Moet hier nog gegraven worden (een gracht of tunnel die nog niet helemaal uitgegraven is; sinds 0.50.0)? */
+  /**
+   * Moet hier nog gegraven worden (een gracht of tunnel die nog niet helemaal uitgegraven is; sinds 0.50.0)? Sinds 0.53.0
+   * ook een val die nog uitgegraven (of leeggemaakt) moet worden.
+   */
   moetGraven(b: Bouwwerk): boolean {
-    return isGraaf(b.soort) && !b.af && (b.graaf ?? 0) < (b.graafNodig ?? 0) && this.lijst.includes(b);
+    return heeftGraafwerk(b.soort) && !b.af && (b.graaf ?? 0) < (b.graafNodig ?? 0) && this.lijst.includes(b);
   }
 
   /**
@@ -1757,8 +1766,8 @@ export class Bouwwerken implements VerschijnVerbod {
   gebouwDraai(soort: GebouwSoort, gx: number, gy: number, hoek = 0): Gedraaid {
     const cx = gx * this.vakje;
     const cy = gy * this.vakje;
-    if (soort === 'fakkel' || soort === 'munitiekist') {
-      const h = (soort === 'fakkel' ? instellingen.fakkel.maat : instellingen.munitiekist.maat) / 2;
+    if (soort === 'fakkel' || soort === 'munitiekist' || soort === 'val') {
+      const h = (soort === 'fakkel' ? instellingen.fakkel.maat : soort === 'val' ? instellingen.val.maat : instellingen.munitiekist.maat) / 2;
       return { cx, cy, hoek, lax: -h, lay: -h, lbx: h, lby: h };
     }
     if (soort === 'brug') {
@@ -2225,6 +2234,13 @@ export class Bouwwerken implements VerschijnVerbod {
         this.maakKistBordje(b);
         b.inhoud = Math.max(0, Math.min(instellingen.munitiekist.max, Math.floor(b.inhoud || 0)));
       }
+      // Sinds 0.53.0 (deel J): een val (ontbreekt het graven, dan is wat af was helemaal uitgegraven), met de zombies erin.
+      if (soort === 'val') {
+        const nodig = typeof s.graafNodig === 'number' && s.graafNodig > 0 ? s.graafNodig : instellingen.val.graafSeconden;
+        b.graafNodig = nodig;
+        b.graaf = Math.max(0, Math.min(nodig, typeof s.graaf === 'number' ? s.graaf : b.af ? nodig : 0));
+        b.inhoud = b.af ? leesValInhoud(s.inhoud, instellingen.val.vol) : 0;
+      }
       if (soort === 'fakkel' && s.inBoom) {
         const boom = this.boomOp(b.x, b.y);
         if (boom && !boom.fakkel) this.zetInBoom(b, boom);
@@ -2505,6 +2521,7 @@ export class Bouwwerken implements VerschijnVerbod {
   plaatsGebouw(soort: GebouwSoort, gx: number, gy: number, hoek = 0): Bouwwerk | null {
     if (soort === 'fakkel') return this.plaatsFakkel(gx, gy);
     if (soort === 'munitiekist') return this.plaatsMunitiekist(gx, gy, hoek);
+    if (soort === 'val') return this.plaatsVal(gx, gy, hoek);
     if (soort === 'brug') return this.plaatsBrug(gx, gy, hoek);
     if (soort === 'uitkijktoren') return this.plaatsUitkijktoren(gx, gy, hoek);
     if (soort === 'proviand') return this.plaatsProviandhut(gx, gy, hoek);
@@ -2806,6 +2823,140 @@ export class Bouwwerken implements VerschijnVerbod {
     }
     this.directBouwen = direct;
     return gezet.length;
+  }
+
+  // ---------------------------------------------------------------- de val (sinds 0.53.0, deel J)
+
+  /**
+   * Een val als bouwtekening neerzetten: een bouwer met een schep graaft de kuil uit en er komt hout voor de spiesen.
+   * Geeft hem, of null als het hier niet kan.
+   */
+  plaatsVal(gx: number, gy: number, hoek = 0): Bouwwerk | null {
+    if (!this.kanGebouw('val', gx, gy, hoek)) return null;
+    const b = this.maak('val', this.gebouwDraai('val', gx, gy, hoek), instellingen.val.hout, levenVan({ soort: 'val' }));
+    b.graafNodig = instellingen.val.graafSeconden;
+    b.graaf = 0;
+    this.misschienMeteenAf(b);
+    this.toonVoortgang(b);
+    return b;
+  }
+
+  /** Moet de lijst met vallen opnieuw? (Als er een af is, vol raakt, weg is of leeggemaakt moet worden.) */
+  private valVuil = true;
+  private readonly valLijst: Bouwwerk[] = [];
+  /** Het vlak rond alle vallen die werken: een zombie daarbuiten hoeft niets te bekijken. */
+  private readonly valVak = new Phaser.Geom.Rectangle();
+
+  /** De vallen die werken (af en niet vol). Niet elk beeld opnieuw uitgerekend. */
+  get vallen(): readonly Bouwwerk[] {
+    if (this.valVuil) {
+      this.valVuil = false;
+      this.valLijst.length = 0;
+      const vol = instellingen.val.vol;
+      for (const b of this.lijst) if (b.soort === 'val' && valWerkt(b, vol)) this.valLijst.push(b);
+      const r = instellingen.val.maat;
+      if (this.valLijst.length === 0) this.valVak.setEmpty();
+      else {
+        const xs = this.valLijst.map((b) => b.x);
+        const ys = this.valLijst.map((b) => b.y);
+        const ax = Math.min(...xs) - r;
+        const ay = Math.min(...ys) - r;
+        this.valVak.setTo(ax, ay, Math.max(...xs) + r - ax, Math.max(...ys) + r - ay);
+      }
+    }
+    return this.valLijst;
+  }
+
+  /** De val (die werkt) waar een zombie op (x, y) in valt, of null. `niet`: een val waar hij net uit klom. */
+  valOnder(x: number, y: number, niet: Bouwwerk | null = null): Bouwwerk | null {
+    const lijst = this.vallen;
+    if (lijst.length === 0 || !this.valVak.contains(x, y)) return null;
+    const r = instellingen.val.valStraal;
+    for (const b of lijst) {
+      if (b === niet) continue;
+      if ((b.x - x) ** 2 + (b.y - y) ** 2 < r * r) return b;
+    }
+    return null;
+  }
+
+  /** De val (af, ook als hij vol is) het dichtst bij p, binnen `bereik` (om erop te tikken), of null. */
+  valBij(p: Punt, bereik: number): Bouwwerk | null {
+    let beste: Bouwwerk | null = null;
+    let afstand = bereik;
+    for (const v of this.lijst) {
+      if (v.soort !== 'val' || !v.af) continue;
+      const d = this.afstandTot(v, p);
+      if (d <= afstand) {
+        afstand = d;
+        beste = v;
+      }
+    }
+    return beste;
+  }
+
+  /** Een zombie viel in deze val en ging dood: er ligt er één meer in (vol: de volgende lopen eroverheen). */
+  valtErin(b: Bouwwerk): void {
+    if (b.soort !== 'val' || !b.af) return;
+    b.inhoud = valErbij(b, instellingen.val.vol);
+    if (b.inhoud >= instellingen.val.vol) this.valVuil = true;
+    this.toonVoortgang(b);
+  }
+
+  /**
+   * Een nieuwe dag (sinds 0.53.0): een volle val moet leeggemaakt worden en nieuwe spiesen krijgen. Hij wordt weer een
+   * tekening: een bouwer met een schep graaft hem leeg en er komt weer hout voor de spiesen. Geeft hoeveel vallen dat zijn.
+   */
+  vallenNaDeNacht(): number {
+    let n = 0;
+    for (const b of this.lijst) {
+      if (b.soort !== 'val' || !moetLeeg(b, instellingen.val.vol)) continue;
+      b.af = false;
+      b.hout = 0;
+      b.inhoud = 0;
+      b.gratis = false;
+      b.graaf = 0;
+      b.graafNodig = instellingen.val.leegSeconden;
+      this.toonVoortgang(b);
+      n++;
+    }
+    if (n > 0) this.werkMuurVakBij();
+    return n;
+  }
+
+  /**
+   * Testmenu (sinds 0.53.0): `aantal` vallen in een kring rond het vuur (op de weg van de zombies), meteen af. Kan een plek
+   * niet (een boom, een gebouw), dan iets verder naar buiten of binnen. Geeft hoeveel er staan.
+   */
+  testVallen(aantal: number, straal: number): number {
+    const direct = this.directBouwen;
+    this.directBouwen = true;
+    let gezet = 0;
+    for (let i = 0; i < aantal; i++) {
+      const hoek = (i / aantal) * Math.PI * 2 + Math.PI / aantal;
+      for (const d of [0, 30, -30, 60, -60, 90]) {
+        const x = this.vuur.x + Math.cos(hoek) * (straal + d);
+        const y = this.vuur.y + Math.sin(hoek) * (straal + d);
+        if (this.plaatsVal(x / this.vakje, y / this.vakje, hoek)) {
+          gezet++;
+          break;
+        }
+      }
+    }
+    this.directBouwen = direct;
+    return gezet;
+  }
+
+  /** Testmenu (sinds 0.53.0): alle vallen die af zijn helemaal vol (om het leegmaken te testen). Geeft hoeveel. */
+  vulVallen(): number {
+    let n = 0;
+    for (const b of this.lijst) {
+      if (b.soort !== 'val' || !b.af) continue;
+      b.inhoud = instellingen.val.vol;
+      this.toonVoortgang(b);
+      n++;
+    }
+    this.valVuil = true;
+    return n;
   }
 
   /**
@@ -3330,6 +3481,11 @@ export class Bouwwerken implements VerschijnVerbod {
       plan.setDepth(this.grondDiepte + 0.1);
       echt.setDepth(this.grondDiepte - (soort === 'tunnel' ? 0.05 : soort === 'gracht' ? 0.02 : 0));
     }
+    // Een val (sinds 0.53.0, deel J) is een kuil: op de grond, onder alles wat loopt of ligt.
+    if (soort === 'val') {
+      plan.setDepth(this.grondDiepte + 0.1);
+      echt.setDepth(this.grondDiepte);
+    }
     // Een stuk tunnel onder de berg (sinds 0.50.0): doorschijnend, zodat je ziet dat hij eronder door loopt.
     if (soort === 'tunnel' && landschap.op(m.x, m.y) === BERG) echt.setAlpha(0.5);
     // Bij een tent (en een proviandhut) ligt de tekening onder het plaatje: het stuk dat al af is, ziet er echt uit.
@@ -3359,7 +3515,8 @@ export class Bouwwerken implements VerschijnVerbod {
     // (Een weg, sinds 0.49.0, ook niet: die is een lijn.)
     // (Een gracht en een tunnel, sinds 0.50.0, ook niet.)
     // (De munitiekist, sinds 0.51.0, ook niet: hij is klein, zoals een fakkel.)
-    if (soort === 'fakkel' || soort === 'munitiekist' || soort === 'muur' || soort === 'brug' || soort === 'straat' || isGraaf(soort)) return { teken: null, pijl: null };
+    // (De val, sinds 0.53.0, ook niet.)
+    if (soort === 'fakkel' || soort === 'munitiekist' || soort === 'val' || soort === 'muur' || soort === 'brug' || soort === 'straat' || isGraaf(soort)) return { teken: null, pijl: null };
     // (De keuken, sinds 0.44.0, heeft geen eigen icoon: die van de proviand. Sinds 0.49.0: de steengroeve het houweel,
     // je woning de hut.)
     const naam = soort === 'keuken' ? 'proviand' : soort === 'steengroeve' ? 'houweel' : soort === 'woning' ? 'hut' : soort;
@@ -3420,6 +3577,7 @@ export class Bouwwerken implements VerschijnVerbod {
   private toonVoortgang(b: Bouwwerk): void {
     this.lichtVuil = true;
     if (b.soort === 'munitiekist') this.kistVuil = true;
+    if (b.soort === 'val') this.valVuil = true;
     // Een stenen muur (sinds 0.26.0) groeit met hout en steen samen.
     // (Een gracht groeit met het graven, een tunnel met graven en hout samen; sinds 0.50.0.)
     const graaf = b.graafNodig ? Math.min(1, (b.graaf ?? 0) / b.graafNodig) : 0;
@@ -3428,6 +3586,8 @@ export class Bouwwerken implements VerschijnVerbod {
     // Een losse fakkel is klein: hij staat er pas als hij af is (geen groeiend plaatje).
     // (De munitiekist, sinds 0.51.0, ook.)
     if (b.soort === 'fakkel' || b.soort === 'munitiekist') b.echt.setVisible(b.af);
+    // (De val, sinds 0.53.0, ook; met de zombies die erin liggen.)
+    else if (b.soort === 'val') b.echt.setTexture(uiterlijk.valTextuur(this.scene, b.inhoud)).setVisible(b.af);
     else b.echt.setVisible(deel > 0).setCrop(b.vanB ? w * (1 - deel) : 0, 0, w * deel, b.echt.height);
     // Een houten stuk dat van steen wordt (sinds 0.33.0): de tekening erover, en het stenen plaatje groeit mee.
     const o = b.ombouw;
@@ -3681,6 +3841,11 @@ export class Bouwwerken implements VerschijnVerbod {
     if (b.soort === 'woning') this.woningAf(b);
     if (b.soort === 'straat') this.werkWegenBij();
     if (isGraaf(b.soort)) this.werkGravenBij();
+    // Een val (sinds 0.53.0): leeg, met nieuwe spiesen.
+    if (b.soort === 'val') {
+      b.inhoud = 0;
+      this.valVuil = true;
+    }
     if (b.soort === 'muur' || b.soort === 'muurtoren') this.muurStaat(b, false);
     if (b.poort) this.poortVeranderd();
     // Een toren die al al zijn hout had, maar wachtte op dit stuk muur.
@@ -4017,6 +4182,8 @@ export class Bouwwerken implements VerschijnVerbod {
 
   /** De vaste gebouwen hiervan (sinds 0.18.1 de wapenkamer, sinds 0.21.0 ook de taakgebouwen, als ze af zijn): je loopt eromheen. */
   readonly vast: VastDeel[] = [];
+  /** De vallen die af zijn (sinds 0.53.0, deel J), als vlak: mensen en sluipers lopen eromheen. */
+  readonly vallenVast: VastDeel[] = [];
 
   /**
    * De opslagplaatsen die af zijn, als vlak (sinds 0.23.0). Tot 0.24.0 hielden ze kogels tegen; sinds 0.24.1 niet meer
@@ -4036,6 +4203,13 @@ export class Bouwwerken implements VerschijnVerbod {
       if (!isHuis(b.soort) || !b.af || !b.draai) continue;
       this.vast.push({ ...omhulsel(b.draai), draai: b.draai, vastLbx: maatVan(b.soort).diep / 2 });
     }
+    // De vallen die af zijn (sinds 0.53.0, deel J): de held en overlevenden lopen eromheen (zombies niet: die vallen erin).
+    this.vallenVast.length = 0;
+    for (const b of this.lijst) {
+      if (b.soort !== 'val' || !b.af || !b.draai) continue;
+      this.vallenVast.push({ ...omhulsel(b.draai), draai: b.draai, vastLbx: b.draai.lbx });
+    }
+    this.valVuil = true;
   }
 
   private werkMuurVakBij(): void {

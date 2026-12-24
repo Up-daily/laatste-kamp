@@ -114,6 +114,7 @@ function isGebouw(modus: BouwModus): modus is GebouwSoort {
     modus === 'wapenkamer' ||
     modus === 'fakkel' ||
     modus === 'munitiekist' ||
+    modus === 'val' ||
     modus === 'brug' ||
     modus === 'uitkijktoren' ||
     modus === 'omroepmast' ||
@@ -1286,6 +1287,12 @@ export class HudScene extends Phaser.Scene {
     const kist = this.spel.bouw.kistBij(plek, (instellingen.taken.tikBereik * 0.6) / this.spel.zoom);
     if (kist) {
       this.toonMelding(teksten.bouwen.munitiekistInhoud(kist.inhoud, instellingen.munitiekist.max));
+      return;
+    }
+    // Een val (sinds 0.53.0, deel J): hoeveel zombies erin liggen.
+    const val = this.spel.bouw.valBij(plek, (instellingen.taken.tikBereik * 0.6) / this.spel.zoom);
+    if (val) {
+      this.toonMelding(teksten.bouwen.valInhoud(val.inhoud, instellingen.val.vol));
       return;
     }
     // Een uitkijktoren (sinds 0.29.0): even zien hoe ver hij kijkt, en (sinds 0.31.0) wie er wachter is.
@@ -3009,6 +3016,9 @@ export class HudScene extends Phaser.Scene {
       // gracht kost alleen tijd; een tunnel hout voor de stutten (dus pas met de hakbijl).
       rij(t.gracht, true, () => this.startBouwstand('muur', false, false, 'gracht'), 'schep', t.alleenTijd);
       rij(t.tunnel, bijl, () => this.startBouwstand('muur', false, false, 'tunnel'), 'houweel', t.perStuk(t.hout(instellingen.tunnel.houtPerStuk)));
+      // De val (0.53.0, deel J): een kuil met spiesen; een bouwer met een schep graaft hem uit (hout voor de spiesen, dus
+      // pas met de hakbijl). Bij de andere dingen die je met een schep maakt (de groep Verdediging is vol).
+      rij(t.val, bijl, () => this.startBouwstand('val'), 'schep', this.prijsVan('val'));
       rij(t.weghalen, bouw.lijst.length > 0 || this.spel.tenten.lijst.some((x) => !x.eigen), () => this.startBouwstand('weg'));
     }
     knoppen.forEach((k, i) => {
@@ -3046,6 +3056,7 @@ export class HudScene extends Phaser.Scene {
     if (modus === 'tent') return t.lappen(instellingen.lappen.perTent);
     if (modus === 'fakkel') return t.houtEnLappen(instellingen.fakkel.hout, instellingen.fakkel.lappen);
     if (modus === 'munitiekist') return t.hout(instellingen.munitiekist.hout);
+    if (modus === 'val') return t.hout(instellingen.val.hout);
     if (modus === 'brug') return t.hout(instellingen.brug.hout);
     if (modus === 'hut') return t.hout(instellingen.hut.hout);
     if (modus === 'omroepmast') return t.mastKosten(instellingen.omroepmast.hout, instellingen.omroepmast.schroot);
@@ -3094,6 +3105,8 @@ export class HudScene extends Phaser.Scene {
     else if (graaf === 'tunnel') this.toonMelding(teksten.bouwen.tunnelHier, 3.2);
     // Sinds 0.51.0 (extra deel C): de munitiekist bij de verdediging, een fakkel kan ook in een boom.
     else if (modus === 'munitiekist') this.toonMelding(teksten.bouwen.munitiekistHier);
+    // Sinds 0.53.0 (deel J): de val graaft een bouwer met een schep uit.
+    else if (modus === 'val') this.toonMelding(teksten.bouwen.valHier, 3.2);
     else if (modus === 'fakkel') this.toonMelding(teksten.bouwen.fakkelHier);
     this.joystick.loslaten();
     this.verberg(this.dagKnoppen);
@@ -4758,6 +4771,10 @@ export class HudScene extends Phaser.Scene {
         enDicht(t.boomFakkels, () => {
           if (this.spel.boomFakkels() === 0) this.toonMelding(t.geenBomen);
         }),
+        // Sinds 0.53.0 (deel J): vallen in een kring rond het vuur (meteen af), en alle vallen vol (overdag: meteen leeg
+        // te maken, zoals na een nacht).
+        enDicht(t.bouwVallen, () => this.spel.bouwVallen()),
+        enDicht(t.vallenVol, () => this.spel.vallenVol()),
         // Alle bouwwerken op de helft van hun leven, om herstellen te testen.
         enDicht(t.allesBeschadigen, () => this.spel.herstellen.allesBeschadigen()),
         // Sinds 0.43.0: de bessenstruiken (alle weer vol; de held naar de dichtstbijzijnde).

@@ -101,6 +101,8 @@ export const gebouwLeven = {
   tunnel: 40,
   // Sinds 0.51.0 (extra deel C): de munitiekist (zombies slaan hem kapot, zoals een losse fakkel; dan zijn de kogels weg).
   munitiekist: 40,
+  // Sinds 0.53.0 (deel J): de val (zombies slaan hem niet kapot; ze vallen erin).
+  val: 40,
 } as const;
 
 export const instellingen = {
@@ -474,6 +476,22 @@ export const instellingen = {
    * dichtstbijzijnde kist met kogels in plaats van bij de wapenkamer. Je loopt eroverheen; zombies botsen ertegen en slaan
    * hem kapot: dan zijn de kogels weg en blijft er een lege tekening (zoals bij een stuk muur).
    */
+  /**
+   * De val (sinds 0.53.0, deel J): een kuil met houten spiesen. Een bouwer met een schep graaft hem uit en zet er spiesen
+   * in (hout). Domme zombies lopen erin en gaan dood (geen lichaam: niets te looten); slimme zombies (sluipers van een
+   * afleiding) lopen eromheen. Een kolos valt erin maar klimt er weer uit; de baas loopt eroverheen. De held en
+   * overlevenden lopen eromheen. Na `vol` zombies is hij vol en lopen de volgende eroverheen; overdag maakt een bouwer
+   * met een schep hem leeg en zet nieuwe spiesen (weer hout).
+   */
+  val: {
+    hout: 4, //            zoveel hout voor de spiesen (ook bij opnieuw zetten)
+    graafSeconden: 8, //   zoveel seconden graaft een bouwer de kuil uit
+    leegSeconden: 5, //    zoveel seconden graaft een bouwer een volle val leeg
+    maat: 34, //           zo groot is hij (vierkant, beeldpunten)
+    valStraal: 15, //      staat het midden van een zombie zo dicht bij het midden, dan valt hij erin
+    vol: 5, //             na zoveel zombies is hij vol
+    kolosKlimSeconden: 4, // zo lang zit een kolos erin voor hij eruit geklommen is
+  },
   munitiekist: {
     hout: 4, //      zoveel hout kost hij
     max: 30, //      zoveel kogels passen erin
@@ -1181,6 +1199,9 @@ export const instellingen = {
     /** Sinds 0.51.0 (extra deel C): zoveel volle munitiekisten bij de ommuring, en zoveel fakkels in bomen rond het kamp. */
     munitiekisten: 4,
     boomFakkels: 5,
+    /** Sinds 0.53.0 (deel J): zoveel vallen in een kring rond het vuur, zo ver ervan (op de weg van de zombies). */
+    vallen: 6,
+    vallenStraal: 330,
     extraSchroot: 10, //            knop "Geef schroot" (sinds 0.32.0)
     mastAfstand: 230, //            knop "Bouw omroepmast" (sinds 0.32.0): de mast zo ver linksboven het vuur
     groeiKeer: 30, //               knop "Bomen sneller laten groeien": zoveel keer zo snel
