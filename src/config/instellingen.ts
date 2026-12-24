@@ -531,9 +531,19 @@ export const instellingen = {
     lootSeconden: 2, //     zo lang doorzoekt een looter een lichaam (zoals de held; sinds 0.40.0 2, was 3)
     zoekAfstand: 1400, //   een looter zoekt lichamen binnen deze afstand van de verzamelpost
     bereik: 34, //          zo dicht moet een werker bij iets staan om het te pakken of neer te leggen
-    vastSeconden: 1.5, //   komt een werker zo lang niet verder, dan is hij er (binnen bijnaAfstand) of slaat hij dit doel over
+    // Onderweg (sinds 0.55.0, systemen/onderweg.ts): komt hij vooruit? Gemeten over zijn route.
+    vastSeconden: 1.5, //   komt een werker zo lang niet verder, dan is hij er (binnen bijnaAfstand) of zoekt hij een nieuwe route
     bijnaAfstand: 90,
-    vastVooruit: 6, //      zoveel moet een werker in vastSeconden dichter bij zijn doel komen, anders loopt hij vast (sinds 0.23.0)
+    vastVooruit: 6, //      zoveel korter moet zijn weg in vastSeconden worden, anders loopt hij vast (sinds 0.23.0)
+    vastPogingen: 3, //     zoveel keer zoekt hij een nieuwe route; helpt dat niet, dan geeft hij dit doel op
+    vastEcht: 40, //        is hij zo ver weg van waar hij vastzat, dan tellen zijn pogingen weer vanaf nul
+    tochtRuimte: 10, //     een tocht duurt hooguit zoveel seconden ...
+    tochtKeer: 4, //        ... plus zoveel keer de tijd die hij er gewoon over zou doen
+    raakSeconden: 0.4, //   komt hij niet dichterbij en kan hij er al bij (binnen bereik), dan begint hij na zoveel seconden
+    overslaanSeconden: 20, // wat hij opgaf, probeert hij na zoveel seconden opnieuw (en lukt het weer niet: 40, 80, ...)
+    overslaanMax: 80, //    hooguit zo lang
+    geenWegOverslaan: 8, // is er geen weg naartoe, dan kijkt hij na zoveel seconden weer (er kan een poort of brug bij komen)
+    routesPerBeeld: 3, //   hooguit zoveel mensen zoeken in één beeld een nieuwe route (de rest een beeld later)
   },
 
   /**

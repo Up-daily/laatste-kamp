@@ -13,6 +13,9 @@
 // - Steenhouwer (steengroeve, sinds 0.49.0): haalt een hakbijl (uit de groeve of de kist), hakt blokken steen uit de
 //   rotsen bij de groeve, pakt ze op (hooguit steengroeve.draagSteen) en brengt ze naar een opslag met plek voor steen.
 //   Is die er niet, dan legt hij ze bij de groeve neer; ligt daar al een stapeltje, dan wacht hij.
+// - Kan hij er komen (sinds 0.55.0)? Hij kiest alleen werk waar een weg naartoe is (het looprooster weet dat meteen). Komt
+//   hij onderweg toch niet verder, dan zoekt hij eerst een paar keer een nieuwe route; pas daarna geeft hij het op, en na
+//   een poosje probeert hij het opnieuw (onderweg.ts). Wat hij niet kwijt kan, legt hij neer: er verdwijnt niets.
 // - Zuinig: kiezen wat hij gaat doen gebeurt alleen als hij klaar is met een stap, of bij een beslissing (een paar keer
 //   per seconde, buiten beeld minder vaak; zie Overlevenden). Elk beeld loopt alleen het klokje van de stap waar hij is.
 
@@ -123,6 +126,8 @@ export interface TakenWereld {
   vuur?: Punt;
   /** De bessenstruiken (sinds 0.43.0): looters met "Bessen" of "Beide" plukken ze. */
   bessen?: Bessen;
+  /** Is er een weg van `van` naar `naar` (sinds 0.55.0; goedkoop: het looprooster weet dat zonder te zoeken)? */
+  kanKomen?: (van: Punt, naar: Punt) => boolean;
   /** Eén slag met de bijl op een boom (snippers, geluid; valt hij om, dan komen er stammen). */
   hak: (boom: Boom, van: Punt) => void;
   /** Je ziet hem zwaaien met zijn bijl (sinds 0.23.0). */
@@ -147,6 +152,9 @@ export interface TakenWereld {
   /** Eén slag op een rots (splinters, geluid). Geeft true als er een blok steen af viel (het ligt dan naast de rots). */
   hakRots?: (rots: Rots, van: Punt) => boolean;
 }
+
+/** Zoveel keer kiest hij in één keer iets anders als er geen weg naartoe is (daarna bij de volgende beslissing verder). */
+const KIES_POGINGEN = 8;
 
 export class Taken {
   /** Iedereen in het kamp (om te zien wat een ander al doet). */
@@ -180,91 +188,102 @@ export class Taken {
       this.zetDoel(o);
       return;
     }
-    o.werk =
-      (baan === 'houthakker'
-        ? this.kiesHouthakker(o, g)
-        : baan === 'steenhouwer'
-          ? this.kiesSteenhouwer(o, g)
-          : baan === 'bouwer'
-            ? this.kiesBouwer(o, g)
-            : baan === 'looter'
-              ? this.kiesLooter(o, g)
-              : null) ?? { soort: 'wachten' };
+    for (let poging = 1; ; poging++) {
+      o.werk =
+        (baan === 'houthakker'
+          ? this.kiesHouthakker(o, g)
+          : baan === 'steenhouwer'
+            ? this.kiesSteenhouwer(o, g)
+            : baan === 'bouwer'
+              ? this.kiesBouwer(o, g)
+              : baan === 'looter'
+                ? this.kiesLooter(o, g)
+                : null) ?? { soort: 'wachten' };
+      if (o.werk.soort === 'wachten' || this.kan(o, this.plekVoor(o, o.werk))) break;
+      // Er is geen weg naartoe (sinds 0.55.0): even overslaan, en meteen iets anders kiezen.
+      this.slaOver(o, o.werk, instellingen.taken.geenWegOverslaan);
+      o.werk = { soort: 'wachten' };
+      if (poging >= KIES_POGINGEN) break;
+    }
     this.zetDoel(o);
   }
 
+  /** Is er een weg van hem naar deze plek (sinds 0.55.0)? */
+  private kan(o: Overlevende, plek: Punt | null): boolean {
+    return !plek || (this.w.kanKomen?.(o, plek) ?? true);
+  }
+
   /**
-   * Vastgelopen op weg naar zijn doel (sinds 0.23.0 nooit meer vast): dit doel slaat hij de rest van de dag over, en
-   * hij kiest iets anders. Kan hij zijn buit of zijn stammen niet kwijt, dan laat hij ze vallen.
+   * Hij kan er echt niet komen (sinds 0.23.0 nooit meer vast): dit doel slaat hij een poosje over (sinds 0.55.0; eerst de
+   * rest van de dag), en hij kiest iets anders.
    */
   geefOp(o: Overlevende): void {
-    const s = o.werk;
-    if (s) {
-      switch (s.soort) {
-        case 'hakken':
-          o.overslaan.add(s.boom);
-          break;
-        case 'rotsHakken':
-          o.overslaan.add(s.rots);
-          break;
-        case 'steenWegbrengen':
-          if (s.naar) o.overslaan.add(s.naar);
-          else {
-            this.w.stammen.legSteen(o.x, o.y, o.steen);
-            o.steen = 0;
-          }
-          break;
-        case 'oppakken':
-          o.overslaan.add(s.stam);
-          break;
-        case 'looten':
-          o.overslaan.add(s.lichaam);
-          break;
-        case 'plukken':
-          o.overslaan.add(s.struik);
-          break;
-        case 'bijlHalen':
-        case 'hamerHalen':
-        case 'schepHalen':
-        case 'halen':
-          o.overslaan.add(s.van);
-          break;
-        case 'bouwen':
-        case 'graven':
-          o.overslaan.add(s.plan);
-          o.voor = null;
-          break;
-        case 'herstellen':
-          o.overslaan.add(s.doel);
-          o.herstel = null;
-          break;
-        case 'wegbrengen':
-          if (s.naar) o.overslaan.add(s.naar);
-          else {
-            // Zelfs bij zijn eigen hut komt hij niet: hier neerleggen.
-            this.w.stammen.strooi(o.x, o.y, o.stammen);
-            o.stammen = 0;
-          }
-          break;
-        case 'afgeven':
-          this.laatVallen(o, s.naar);
-          break;
-        // Sinds 0.51.0.
-        case 'kogelsHalen':
-          o.overslaan.add(s.van);
-          o.overslaan.add(s.kist);
-          o.kogelKist = null;
-          break;
-        case 'kogelsBrengen':
-          o.overslaan.add(s.naar);
-          o.kogelKist = null;
-          break;
-      }
-    }
+    if (o.werk) this.slaOver(o, o.werk);
     o.werk = null;
     o.voor = null;
     o.herstel = null;
     this.kies(o);
+  }
+
+  /**
+   * Het doel van deze stap een poosje overslaan (`seconden`; anders eerst 20, en steeds langer als het weer niet lukt). Kan
+   * hij zijn stammen, steen of lappen zelfs bij zijn eigen gebouw niet kwijt, dan legt hij ze hier neer.
+   */
+  private slaOver(o: Overlevende, s: WerkStap, seconden?: number): void {
+    const over = (ding: object) => o.overslaan.add(ding, seconden);
+    switch (s.soort) {
+      case 'hakken':
+        return over(s.boom);
+      case 'rotsHakken':
+        return over(s.rots);
+      case 'steenWegbrengen':
+        if (s.naar) return over(s.naar);
+        this.w.stammen.legSteen(o.x, o.y, o.steen);
+        o.steen = 0;
+        return;
+      case 'oppakken':
+        return over(s.stam);
+      case 'looten':
+        return over(s.lichaam);
+      case 'plukken':
+        return over(s.struik);
+      case 'bijlHalen':
+      case 'hamerHalen':
+      case 'schepHalen':
+      case 'halen':
+        o.voor = null;
+        o.herstel = null;
+        return over(s.van);
+      case 'bouwen':
+      case 'graven':
+        o.voor = null;
+        return over(s.plan);
+      case 'herstellen':
+        o.herstel = null;
+        return over(s.doel);
+      case 'wegbrengen':
+        if (s.naar) return over(s.naar);
+        // Zelfs bij zijn eigen hut komt hij niet: hier neerleggen.
+        this.w.stammen.strooi(o.x, o.y, o.stammen);
+        o.stammen = 0;
+        return;
+      case 'afgeven':
+        // (Sinds 0.55.0 alleen de plek waar hij niet kan komen; wat hij nergens kwijt kan, legt kiesLooter neer.)
+        if (s.naar === 'proviand') return over(this.w.proviand);
+        if (s.naar === 'wapenkamer') return over(s.wk);
+        if (s.naar === 'opslag') return over(s.opslag);
+        // Lappen en munten horen bij het kamp (de tellers): die komen er altijd, ook als hij de post niet haalt.
+        this.geefAf(o, 'post');
+        return;
+      // Sinds 0.51.0.
+      case 'kogelsHalen':
+        o.kogelKist = null;
+        over(s.van);
+        return over(s.kist);
+      case 'kogelsBrengen':
+        o.kogelKist = null;
+        return over(s.naar);
+    }
   }
 
   /** Is de stap nog zinvol (de boom staat nog, het lichaam ligt er nog, de tekening is nog niet af)? */
@@ -552,7 +571,7 @@ export class Taken {
     const bezet = new Set<Boom>();
     for (const m of this.mensen()) if (m !== o && m.werk?.soort === 'hakken') bezet.add(m.werk.boom);
     // (Een boom met een fakkel erin, sinds 0.51.0, hakt hij niet om.)
-    const boom = this.w.bos.boomBij(hut.x, hut.y, t.hakAfstand, (b) => !b.fakkel && !bezet.has(b) && !o.overslaan.has(b));
+    const boom = this.w.bos.boomBij(hut.x, hut.y, t.hakAfstand, (b) => !b.fakkel && !bezet.has(b) && !o.overslaan.has(b) && this.kan(o, b));
     return boom ? { soort: 'hakken', boom, klok: 0 } : null;
   }
 
@@ -590,8 +609,9 @@ export class Taken {
     let dVrij: number = instellingen.steengroeve.hakAfstand;
     let dGedeeld = dVrij;
     for (const r of this.w.rotsen?.() ?? []) {
-      if (o.overslaan.has(r)) continue;
       const d = Math.hypot(r.x - groeve.x, r.y - groeve.y);
+      if (d > dVrij && d > dGedeeld) continue;
+      if (o.overslaan.has(r) || !this.kan(o, r)) continue;
       if (!bezet.has(r) && d <= dVrij) {
         dVrij = d;
         vrij = r;
@@ -613,7 +633,7 @@ export class Taken {
       if (!s.steen || bezet.has(s) || o.overslaan.has(s)) continue;
       const d = (s.x - groeve.x) ** 2 + (s.y - groeve.y) ** 2;
       if (d < 90 * 90) continue;
-      if (d < afstand) {
+      if (d < afstand && this.kan(o, s)) {
         afstand = d;
         beste = s;
       }
@@ -654,7 +674,7 @@ export class Taken {
       if (s.steen || bezet.has(s) || o.overslaan.has(s)) continue;
       const d = (s.x - bij.x) ** 2 + (s.y - bij.y) ** 2;
       if (nietBijHut && d < 90 * 90) continue;
-      if (d < afstand) {
+      if (d < afstand && this.kan(o, s)) {
         afstand = d;
         beste = s;
       }
@@ -716,7 +736,8 @@ export class Taken {
       // Een stuk tunnel (sinds 0.50.0) pas als hij erbij kan (de stukken ervoor zijn uitgegraven).
       if (b.soort === 'tunnel' && !this.w.bouw.graafPlek(b)) continue;
       const d = (b.x - bij.x) ** 2 + (b.y - bij.y) ** 2;
-      if (d < afstand) {
+      // (Sinds 0.55.0 alleen waar hij bij kan komen: anders haalt hij er voor niets hout voor.)
+      if (d < afstand && this.kan(o, this.plekVoor(o, { soort: 'bouwen', plan: b, klok: 0 }))) {
         afstand = d;
         beste = b;
       }
@@ -900,7 +921,7 @@ export class Taken {
       const plek = bouw.graafPlek(b, bij);
       if (!plek) continue;
       const d = (plek.x - bij.x) ** 2 + (plek.y - bij.y) ** 2;
-      if (d < afstand) {
+      if (d < afstand && this.kan(o, this.plekVoor(o, { soort: 'graven', plan: b, klok: 0 }))) {
         afstand = d;
         beste = b;
       }
@@ -939,7 +960,7 @@ export class Taken {
       const deel = Math.round((h.leven / h.max) * 10);
       const m = hs.midden(d);
       const afstand = (m.x - midden.x) ** 2 + (m.y - midden.y) ** 2;
-      if (deel < besteDeel || (deel === besteDeel && afstand < besteAfstand)) {
+      if ((deel < besteDeel || (deel === besteDeel && afstand < besteAfstand)) && this.kan(o, this.plekVoor(o, { soort: 'herstellen', doel: d, klok: 0 }))) {
         beste = d;
         besteDeel = deel;
         besteAfstand = afstand;
@@ -1036,12 +1057,12 @@ export class Taken {
       const opties: { stap: WerkStap; x: number; y: number }[] = [];
       if (b.eten > 0) {
         if (!o.overslaan.has(this.w.proviand)) opties.push({ stap: { soort: 'afgeven', naar: 'proviand', klok: 0 }, ...this.w.proviand.midden });
-        else b.eten = 0; // kan hij niet kwijt: laten liggen
+        else this.legNeer(o, 'eten'); // kan hij niet kwijt: hier neerleggen
       }
       if (b.kogels > 0 || b.bijlen > 0 || b.pistolen > 0 || b.radios > 0) {
         const wk = this.wapenkamerVoor(o);
         if (wk) opties.push({ stap: { soort: 'afgeven', naar: 'wapenkamer', wk, klok: 0 }, x: wk.x, y: wk.y });
-        else this.laatVallen(o, 'wapenkamer');
+        else this.legNeer(o, 'kogels');
       }
       // Lappen en schroot naar de opslag (sinds 0.42.0; zonder opslag naar de post, het kamp), munten gaan mee.
       if (b.lappen > 0 || b.munten > 0 || b.schroot > 0) {
@@ -1077,14 +1098,14 @@ export class Taken {
     if (o.buit && pastErbij(this.buitLast(o.buit), 'eten', 1, this.looterPlekken(o)) <= 0) return null;
     const bezet = new Set<Struik>();
     for (const m of this.mensen()) if (m !== o && m.werk?.soort === 'plukken') bezet.add(m.werk.struik);
-    return bessen.bij(post.x, post.y, instellingen.bessen.zoekAfstand, (s) => !bezet.has(s) && !o.overslaan.has(s));
+    return bessen.bij(post.x, post.y, instellingen.bessen.zoekAfstand, (s) => !bezet.has(s) && !o.overslaan.has(s) && this.kan(o, s));
   }
 
   /** Het dichtstbijzijnde lichaam bij de post dat nog niemand doorzoekt en waar iets in zit voor hem. */
   private volgendLichaam(o: Overlevende, post: Bouwwerk): Lichaam | null {
     const bezet = new Set<Lichaam>();
     for (const m of this.mensen()) if (m !== o && m.werk?.soort === 'looten') bezet.add(m.werk.lichaam);
-    return this.w.lichamen.dichtstbij(post.x, post.y, instellingen.taken.zoekAfstand, (x) => !bezet.has(x) && !o.overslaan.has(x) && this.iets(x, o));
+    return this.w.lichamen.dichtstbij(post.x, post.y, instellingen.taken.zoekAfstand, (x) => !bezet.has(x) && !o.overslaan.has(x) && this.iets(x, o) && this.kan(o, x));
   }
 
   /** Is er iets in dit lichaam dat deze looter mee kan nemen én kwijt kan? */
@@ -1186,23 +1207,20 @@ export class Taken {
     return beste;
   }
 
-  /** Buit die hij niet kwijt kan (de plek is weg, vol of onbereikbaar): laten vallen, zodat hij verder kan. */
-  private laatVallen(o: Overlevende, wat: 'proviand' | 'wapenkamer' | 'post' | 'opslag'): void {
+  /**
+   * Eten of kogels die hij niet kwijt kan (de plek is weg of onbereikbaar): in een bundeltje op de grond, zodat hij verder
+   * kan (sinds 0.55.0; eerst was het weg). De held of een andere looter kan het oppakken.
+   */
+  private legNeer(o: Overlevende, wat: 'eten' | 'kogels'): void {
     const b = o.buit;
     if (!b) return;
-    if (wat === 'proviand') {
-      b.eten = 0;
-      o.overslaan.add(this.w.proviand);
-    } else if (wat === 'wapenkamer') {
-      b.kogels = 0;
-      b.bijlen = 0;
-      b.pistolen = 0;
-      b.radios = 0;
-      for (const wk of this.w.bouw.wapenkamers) o.overslaan.add(wk);
-    } else {
-      // Lappen en munten horen bij het kamp (de tellers): die komen er altijd, ook als hij de post niet haalt.
-      this.geefAf(o, 'post');
-    }
+    if (b[wat] > 0) this.w.lichamen.legBundel(o.x, o.y, { [wat]: b[wat] });
+    b[wat] = 0;
+    if (wat === 'eten') return;
+    // (Voorwerpen gaan sinds 0.41.0 meteen naar de voorraad; deze drie zijn altijd 0.)
+    b.bijlen = 0;
+    b.pistolen = 0;
+    b.radios = 0;
   }
 
   /** De buit afgeven op de plek waar hij nu is. */
@@ -1244,7 +1262,7 @@ export class Taken {
   }
 
   private zetDoel(o: Overlevende): void {
-    const p = this.plekVoor(o);
+    const p = this.plekVoor(o, o.werk);
     if (!p) return;
     o.doel.x = p.x;
     o.doel.y = p.y;
@@ -1252,8 +1270,8 @@ export class Taken {
     o.stand = Math.hypot(p.x - o.x, p.y - o.y) > 4 ? 'loopt' : 'thuis';
   }
 
-  private plekVoor(o: Overlevende): Punt | null {
-    const s = o.werk;
+  /** Waar hij gaat staan voor stap `s` (sinds 0.55.0 ook voor een stap die hij nog kan kiezen). */
+  private plekVoor(o: Overlevende, s: WerkStap | null): Punt | null {
     const g = o.werkGebouw;
     if (!s) return null;
     const nummer = this.mensen().indexOf(o);

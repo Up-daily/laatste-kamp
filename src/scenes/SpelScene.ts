@@ -603,7 +603,7 @@ export class SpelScene extends Phaser.Scene {
     const loopRondjes = [{ x: this.vuur.x, y: this.vuur.y, r: instellingen.kampvuur.botsStraal }, ...rotsRondjes];
     // (Sinds 0.53.0 ook de vallen: mensen lopen eromheen. Niet in de routekaart van zombies: die lopen erin.)
     const mensDelenLijst = [...delenLijst, this.bouw.vallenVast];
-    this.muurloop.vast = { delen: () => mensDelenLijst, rondjes: () => loopRondjes, kenmerk: () => kenmerkVan(mensDelenLijst) };
+    this.muurloop.rooster.vast = { delen: () => mensDelenLijst, rondjes: () => loopRondjes, kenmerk: () => kenmerkVan(mensDelenLijst) };
     this.held.klim = this.muurloop;
     // Een brug af, kapot of weg (sinds 0.26.0): routes, binnenkant van een ommuring en het looprooster opnieuw.
     this.bouw.bruggenVeranderd = () => {
@@ -743,6 +743,8 @@ export class SpelScene extends Phaser.Scene {
       herstellen: this.herstellen,
       vuur: this.vuur,
       bessen: this.bessen,
+      // Sinds 0.55.0: werkers kiezen alleen werk waar een weg naartoe is.
+      kanKomen: (van, naar) => this.muurloop.rooster.kanKomen(van, naar),
       hak: (boom, van) => this.hak(boom, van),
       zwaai: (o) => this.overlevenden.zwaai(o),
       // Lappen (sinds 0.23.0): bouwers halen ze uit de opslag, looters brengen ze daarheen.

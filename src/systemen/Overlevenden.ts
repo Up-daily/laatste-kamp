@@ -55,7 +55,8 @@
 import { wereld } from './draai';
 import Phaser from 'phaser';
 import { instellingen, kaartMaat } from '../config/instellingen';
-import { nieuweVoortgang, volgVoortgang, stuurRichting, type Voortgang } from './vastzitten';
+import { herstart, nieuweVoortgang, volgVoortgang, stuurRichting, type Voortgang } from './vastzitten';
+import { nieuweTocht, Overslaan, restWeg, volgTocht, type Tocht } from './onderweg';
 import { palet } from '../stijl/palet';
 import { uiterlijk } from '../uiterlijk/uiterlijk';
 import { icoonTextuur } from '../uiterlijk/iconen';
@@ -101,6 +102,11 @@ interface RoutePunt {
   y: number;
   boven: boolean;
 }
+
+/** Springt zijn doel verder dan dit (beeldpunten), dan is het een heel nieuwe tocht (sinds 0.55.0). */
+const DOEL_SPRONG = 40;
+/** Zo dicht bij een punt van zijn route mag hij al door naar het volgende, als hij daar recht heen kan. */
+const PUNT_BIJ = 20;
 
 export interface Overlevende {
   x: number;
@@ -158,6 +164,9 @@ export interface Overlevende {
   toren: Bouwwerk | null;
   /** Op de grond om een muur heen, door een open poort (sinds 0.18.1): de punten die hij nog langs moet. */
   omMuur: Punt[] | null;
+  /** Gaat die route door een smal gat (sinds 0.55.0), en bij welke stand van het looprooster is hij gemaakt? */
+  routeKrap: boolean;
+  loopVersie: number;
   /** Wanneer hij weer kijkt of er een muur tussen hem en zijn doel staat, en voor welk doel hij keek. */
   muurKlok: number;
   muurDoel: Punt;
@@ -248,12 +257,6 @@ export interface Overlevende {
   lappen: number;
   buit: Buit | null;
   /**
-   * Vastgelopen op weg naar zijn werk (sinds 0.23.0 gemeten aan of hij dichter bij zijn doel komt, niet of hij beweegt:
-   * tegen een hoek aan wiebelt hij wel, maar komt hij nergens): hoe lang al, de kleinste afstand tot het doel tot nu
-   * toe, voor welk doel, en wat hij de rest van de dag overslaat (bomen, stammen, lichamen en gebouwen die hij niet
-   * kon bereiken).
-   */
-  /**
    * Wat je op hem ziet (sinds 0.23.0): de stammen op zijn rug en de hakbijl die hij zwaait. Pas gemaakt als hij voor
    * het eerst iets draagt; daarna alleen opnieuw opgebouwd als het aantal stammen of de bijl verandert.
    */
@@ -262,10 +265,12 @@ export interface Overlevende {
   dragerBijl: Phaser.GameObjects.Image | null;
   /** Sinds 0.42.0: het bundeltje op zijn rug (buit van een looter, lappen van een bouwer). */
   dragerBundel: Phaser.GameObjects.Image | null;
-  vastKlok: number;
-  vastBest: number;
-  vastDoel: Punt;
-  overslaan: Set<object>;
+  /**
+   * Onderweg (sinds 0.23.0; sinds 0.55.0 in onderweg.ts, gemeten over zijn route): wordt de weg die hij nog moet lopen
+   * korter, en wat slaat hij een poosje over omdat hij er niet kon komen (bomen, stammen, lichamen en gebouwen)?
+   */
+  tocht: Tocht;
+  overslaan: Overslaan;
   /** Komt hij vooruit (sinds 0.24.1)? Zo niet, dan loopt hij even om het obstakel heen. */
   voortgang: Voortgang;
   /**
@@ -363,6 +368,9 @@ export class Overlevenden {
   private readonly gespotUit: Gespot = nieuwGespot();
   /** De spelklok van de overlevenden (seconden). */
   private spelTijd = 0;
+  /** Zoveel mensen mogen er dit beeld nog een route zoeken, en de stand van het looprooster (-1: dit beeld nog niet gevraagd). */
+  private zoekOver: number = instellingen.taken.routesPerBeeld;
+  private loopVersie = -1;
   /** Een gereedschap of wapen komt terug als iemand zijn taak verliest (SpelScene legt het in de wapenkamer of de hut). */
   bijlTerug: (o: Overlevende) => void = () => {};
   wapenTerug: (o: Overlevende) => void = () => {};
@@ -516,9 +524,9 @@ export class Overlevenden {
     return {
       x, y, stand: 'wacht', tent, plek, honger: volleBalk(), wilEten: false, naar: 'tent', denk: Math.random() * 0.5, doel: { x, y }, beeld, hongerTeken,
       leven, max: leven, levenBalk, kogels: kogelsDragen, schietKlok: 0, taak: 'thuis', post: null, route: [], opMuur: false, doelZombie: null,
-      buiten: 'zit', wachtDagen: 0, handmatig: false, toren: null, omMuur: null, muurKlok: 0, muurDoel: { x: 0, y: 0 }, geenWeg: false,
+      buiten: 'zit', wachtDagen: 0, handmatig: false, toren: null, omMuur: null, routeKrap: false, loopVersie: -1, muurKlok: 0, muurDoel: { x: 0, y: 0 }, geenWeg: false,
       naam: teksten.namen[this.naamTeller++ % teksten.namen.length], werkGebouw: null, gepland: undefined, verkent: null, geplandKant: undefined, bevel: false, geplandBevel: undefined, specialiteit: null, kanBevelen: commandeur, gloed: null, rustVanaf: 0, slaapt: false, bijl: false, pistool: false, radio: false, bijlZeld: 'gewoon', wapen: null, hamer: null, schep: null, kistKogels: 0, kogelKist: null, kleding: { rugtas: null, schoenen: null, pantser: null }, inToren: false, alarm: false, gewekt: false, moe: false,
-      werk: null, voor: null, herstel: null, bouwModus: 'beide', lootModus: 'zombies', stammen: 0, steen: 0, lappen: 0, buit: null, drager: null, dragerStammen: 0, dragerBijl: null, dragerBundel: null, vastKlok: 0, vastBest: Infinity, vastDoel: { x: 0, y: 0 }, overslaan: new Set(),
+      werk: null, voor: null, herstel: null, bouwModus: 'beide', lootModus: 'zombies', stammen: 0, steen: 0, lappen: 0, buit: null, drager: null, dragerStammen: 0, dragerBijl: null, dragerBundel: null, tocht: nieuweTocht(), overslaan: new Overslaan(() => this.spelTijd),
       voortgang: nieuweVoortgang(x, y), vlucht: null, zit: null, inKeuken: false,
     };
   }
@@ -606,7 +614,7 @@ export class Overlevenden {
         }
         o.moe = o.gewekt;
         o.gewekt = false;
-        // Een nieuwe dag: wat gisteren onbereikbaar was, probeert hij opnieuw (sinds 0.23.0).
+        // Een nieuwe dag: wat gisteren onbereikbaar was, probeert hij meteen weer (sinds 0.23.0).
         o.overslaan.clear();
         // Wie 's nachts sliep (iedereen behalve de bewakers en de wachters), wordt wakker: een geplande taak gaat nu in
         // (sinds 0.21.0).
@@ -1768,7 +1776,7 @@ export class Overlevenden {
       else {
         // (Ligt er nog een radio maar kon hij hem niet pakken, dan niet steeds opnieuw: morgen weer.)
         const wk = this.wapenkamerMetRadio(o);
-        if (wk) o.overslaan.add(wk);
+        if (wk) o.overslaan.add(wk, Infinity);
       }
     }
     o.naar = 'tent';
@@ -1984,7 +1992,7 @@ export class Overlevenden {
     o.doel.y = plek.y;
     o.stand = 'loopt';
     o.vlucht = { klok: vluchtRust };
-    o.vastKlok = 0;
+    o.tocht = nieuweTocht();
   }
 
   /** Vluchtend (sinds 0.24.1): rennen tot de plek, dan even staan; daarna verder als er geen zombie dichtbij is. */
@@ -2261,6 +2269,9 @@ export class Overlevenden {
     const { sterfSeconden } = instellingen.honger;
     const nacht = fase === 'nacht';
     this.spelTijd += dt;
+    // Routes (sinds 0.55.0): hooguit een paar per beeld, en één keer per beeld kijken of het looprooster veranderde.
+    this.zoekOver = instellingen.taken.routesPerBeeld;
+    this.loopVersie = -1;
     // De commandeur (sinds 0.36.0): met Leiding lopen bewakers 's nachts sneller, met Zuinig zakt de honger langzamer.
     const leiding = nacht && this.specialiteitActief('leiding') ? instellingen.commandeur.leidingSnelheid : 1;
     // (Alleen de bewakers die geleid worden; sinds 0.47.0.)
@@ -2328,25 +2339,13 @@ export class Overlevenden {
         o.stand = 'loopt';
         o.denk = 0;
       }
-      // Dagwerk (sinds 0.21.0): komt hij op weg naar zijn werk niet verder (iets staat in de weg)? Is hij er bijna,
-      // dan is het goed zo; anders slaat hij dit doel over en kiest hij iets anders.
-      if (!nacht && o.werk && o.stand === 'loopt' && o.route.length === 0 && this.taken) {
-        const afstand = Math.hypot(o.doel.x - o.x, o.doel.y - o.y);
-        if (o.vastDoel.x !== o.doel.x || o.vastDoel.y !== o.doel.y) {
-          // Een nieuw doel: opnieuw meten.
-          o.vastDoel.x = o.doel.x;
-          o.vastDoel.y = o.doel.y;
-          o.vastBest = afstand;
-          o.vastKlok = 0;
-        } else if (afstand < o.vastBest - instellingen.taken.vastVooruit) {
-          o.vastBest = afstand;
-          o.vastKlok = 0;
-        } else o.vastKlok += dt;
-        if (o.vastKlok > instellingen.taken.vastSeconden) {
-          o.vastKlok = 0;
-          o.vastBest = Infinity;
-          if (afstand < instellingen.taken.bijnaAfstand) o.stand = 'thuis';
-          else this.taken.geefOp(o);
+      // Komt hij niet verder, dan zoekt hij een nieuwe route (sinds 0.55.0). Dagwerk (sinds 0.21.0): is hij er bijna, dan
+      // is het goed zo; kan hij er echt niet komen, dan slaat hij dit doel een poosje over en kiest hij iets anders.
+      if (o.stand === 'loopt' && o.route.length === 0 && !o.opMuur) {
+        const hoe = this.kijkOnderweg(o, dt);
+        if (!nacht && o.werk && this.taken) {
+          if (hoe === 'er') o.stand = 'thuis';
+          else if (hoe === 'opgeven') this.taken.geefOp(o);
         }
       }
       // Dagwerk (sinds 0.21.0): op de plek van zijn stap loopt het klokje (hakken, oppakken, looten, ...).
@@ -2393,11 +2392,32 @@ export class Overlevenden {
 
   /** Een poort kwam erbij, ging kapot of weg: iedereen kijkt opnieuw hoe hij loopt. */
   poortVeranderd(): void {
-    for (const o of this.lijst) {
-      o.omMuur = null;
-      o.muurKlok = 0;
-      o.geenWeg = false;
-    }
+    for (const o of this.lijst) this.zoekOpnieuw(o);
+  }
+
+  /** Bij de volgende stap een nieuwe route zoeken, vanaf de plek waar hij dan staat (sinds 0.55.0). */
+  private zoekOpnieuw(o: Overlevende): void {
+    o.omMuur = null;
+    o.muurKlok = 0;
+    o.geenWeg = false;
+  }
+
+  /**
+   * Komt hij vooruit (sinds 0.55.0, zie onderweg.ts)? Zo niet, dan zoekt hij een nieuwe route. Geeft 'er' als hij niet
+   * verder komt maar er bijna is, en 'opgeven' als hij er echt niet kan komen.
+   */
+  private kijkOnderweg(o: Overlevende, dt: number): 'verder' | 'er' | 'opgeven' {
+    const rest = o.geenWeg ? null : restWeg(o, o.omMuur, o.doel);
+    const advies = volgTocht(o.tocht, o, o.doel, rest, o.voortgang.omweg > 0, dt);
+    const { bijnaAfstand, bereik, raakSeconden } = instellingen.taken;
+    // Zijn plek is net niet te bereiken (tegen een gebouw aan), maar hij kan er al bij: goed zo.
+    if (rest !== null && rest < bereik && o.tocht.klok > raakSeconden) return 'er';
+    if (advies === 'verder') return 'verder';
+    const bijna = rest !== null ? rest < bijnaAfstand : Math.hypot(o.doel.x - o.x, o.doel.y - o.y) < bijnaAfstand && !this.muren?.muurTussen(o.x, o.y, o.doel.x, o.doel.y);
+    if (advies === 'opgeven') o.tocht = nieuweTocht();
+    if (bijna) return 'er';
+    if (rest !== null) this.zoekOpnieuw(o);
+    return advies === 'opgeven' ? 'opgeven' : 'verder';
   }
 
   /**
@@ -2407,37 +2427,57 @@ export class Overlevenden {
    * als zijn doel verandert, en daarna twee keer per seconde (zuinig). Kan hij er niet komen, dan blijft hij staan
    * (in plaats van eindeloos te proberen) en kijkt hij af en toe opnieuw. Trappen gebruikt hij voor de muur op en af.
    * Geeft het punt waar hij nu heen loopt (zijn eigen plek als hij blijft staan).
+   * Sinds 0.55.0: wordt er iets gebouwd of gaat er iets kapot, dan kijkt hij of zijn route nog vrij is; en in één beeld
+   * zoeken hooguit een paar mensen een nieuwe route (de rest loopt nog een beeld door op de oude, of wacht even).
    */
   private langsMuren(o: Overlevende, doel: Punt, dt: number): Punt {
-    const ml = this.muurloop;
-    if (!ml) {
+    const rooster = this.muurloop?.rooster;
+    if (!rooster) {
       o.omMuur = null;
       return doel;
     }
-    const nieuwDoel = Math.abs(doel.x - o.muurDoel.x) + Math.abs(doel.y - o.muurDoel.y) > 4;
-    if (o.omMuur && !nieuwDoel) {
-      while (o.omMuur.length > 1 && Math.hypot(o.omMuur[0].x - o.x, o.omMuur[0].y - o.y) <= 6) o.omMuur.shift();
-      if (o.omMuur.length > 1) return o.omMuur[0];
+    if (this.loopVersie < 0) this.loopVersie = rooster.bij();
+    if (o.loopVersie !== this.loopVersie) {
+      o.loopVersie = this.loopVersie;
+      if (!o.omMuur || !rooster.routeVrij(o, o.omMuur, o.routeKrap)) this.zoekOpnieuw(o);
+    }
+    const verschoven = Math.abs(doel.x - o.muurDoel.x) + Math.abs(doel.y - o.muurDoel.y);
+    const nieuwDoel = verschoven > 4;
+    // Een heel ander doel: schuin om iets heen lopen hoorde bij het vorige.
+    if (verschoven > DOEL_SPRONG) herstart(o.voortgang, o.x, o.y);
+    const oud = o.omMuur;
+    if (oud && !nieuwDoel) {
+      // Een punt voorbij? Als hij er is, of er vlakbij is en al recht naar het volgende kan.
+      while (oud.length > 1) {
+        const d = Math.hypot(oud[0].x - o.x, oud[0].y - o.y);
+        if (d > 6 && (d > PUNT_BIJ || !rooster.lijnVrij(o, oud[1], true))) break;
+        oud.shift();
+      }
+      if (oud.length > 1) return oud[0];
       o.omMuur = null;
       return doel;
     }
-    o.omMuur = null;
     o.muurKlok -= dt;
     if (!nieuwDoel && o.muurKlok > 0) return o.geenWeg ? o : doel;
+    const vrij = rooster.vrijePad(o, doel);
+    if (!vrij && this.zoekOver <= 0) return oud ? oud[0] : o;
+    o.omMuur = null;
     o.muurKlok = 0.5;
     o.muurDoel = { x: doel.x, y: doel.y };
     o.geenWeg = false;
-    if (ml.vrijePad(o, doel)) return doel;
-    const route = ml.grondRoute(o, doel);
+    if (vrij) return doel;
+    this.zoekOver--;
+    const route = rooster.zoek(o, doel);
     if (!route) {
       // Geen weg: blijven staan en over een paar seconden opnieuw kijken (er kan een poort of opening bij komen).
       o.geenWeg = true;
       o.muurKlok = instellingen.overlevenden.geenWegSeconden;
       return o;
     }
-    if (route.length < 2) return doel;
-    o.omMuur = route;
-    return route[0];
+    if (route.punten.length < 2) return doel;
+    o.omMuur = route.punten;
+    o.routeKrap = route.krap;
+    return route.punten[0];
   }
 
   /** Een wachtende: rechtstreeks naar zijn doel lopen (rennen als hij vlucht). Zittend kijkt hij naar het vuur. */
@@ -2460,13 +2500,13 @@ export class Overlevenden {
         (o.buiten === 'vlucht' ? this.uitkomst.gevlucht : this.uitkomst.vertrokken).push(o);
       }
     } else if (afstand > 0) {
-      o.x += (dx / afstand) * Math.min(stap, afstand);
-      o.y += (dy / afstand) * Math.min(stap, afstand);
-      o.beeld.setRotation(Math.atan2(dy, dx));
-      this.tenten.duwWeg(o, 10);
-      landschap.duwUit(o, 10);
-      this.muren?.duwUitGracht(o, 10);
-      this.nietDoorHetVuur(o, dx / afstand, dy / afstand);
+      this.zetStap(o, dx / afstand, dy / afstand, Math.min(stap, afstand), snelheid, dt);
+      // (Sinds 0.55.0 zoekt ook een wachtende een nieuwe route als hij niet verder komt. Staat er net een gebouw op zijn
+      // plekje bij het vuur, dan gaat hij ernaast zitten.)
+      if (this.kijkOnderweg(o, dt) === 'er' && o.buiten === 'komt') {
+        o.doel.x = o.x;
+        o.doel.y = o.y;
+      }
     } else if (naar === o) {
       // Geen weg naar buiten (een dichte ommuring zonder poort, sinds 0.26.4): wie vertrekt of vlucht, is dan weg
       // (hij klimt eroverheen); zo blijft niemand eeuwig staan. Anders: blijven staan, wel uit gebouwen en water.
@@ -2669,7 +2709,7 @@ export class Overlevenden {
     }
     if (o.naar === 'radio') {
       const wk = wilRadio ? this.wapenkamerMetRadio(o) : null;
-      if (wk && o.geenWeg) o.overslaan.add(wk);
+      if (wk && o.geenWeg) o.overslaan.add(wk, Infinity); // (morgen weer: hij slaapt nu)
       if (wk && !o.geenWeg) {
         const plek = this.voorWapenkamer(wk, o);
         o.doel.x = plek.x;
@@ -2738,22 +2778,28 @@ export class Overlevenden {
         aan = true;
         if (o.tent && o.naar === 'tent' && o.taak === 'thuis') o.beeld.setRotation(this.tenten.standPlek(o.tent, o.plek).hoek);
       }
-    } else if (afstand > 0) {
-      // Vastzitten (sinds 0.24.1): komt hij een tijdje nauwelijks vooruit, dan even schuin om het obstakel heen.
-      const omweg = !o.opMuur && volgVoortgang(o.voortgang, o.x, o.y, true, snelheid, dt);
-      const r = omweg ? stuurRichting(o.voortgang, dx / afstand, dy / afstand) : { x: dx / afstand, y: dy / afstand };
-      o.x += r.x * Math.min(stap, afstand);
-      o.y += r.y * Math.min(stap, afstand);
-      if (!o.doelZombie) o.beeld.setRotation(Math.atan2(r.y, r.x));
-      if (!o.opMuur) {
-        this.tenten.duwWeg(o, 10);
-        landschap.duwUit(o, 10);
-        this.muren?.duwUitGracht(o, 10);
-        this.nietDoorHetVuur(o, dx / afstand, dy / afstand);
-      }
-    } else if (via === o && !o.opMuur) this.duwStilstaand(o);
+    } else if (afstand > 0) this.zetStap(o, dx / afstand, dy / afstand, Math.min(stap, afstand), snelheid, dt);
+    else if (via === o && !o.opMuur) this.duwStilstaand(o);
     this.zetBeeld(o);
     return aan;
+  }
+
+  /** Een stap van `stap` lang in de richting (rx, ry), en niet door gebouwen, water, een gracht of het vuur (sinds 0.55.0 apart). */
+  private zetStap(o: Overlevende, rx: number, ry: number, stap: number, snelheid: number, dt: number): void {
+    // Vastzitten (sinds 0.24.1): komt hij een tijdje nauwelijks vooruit, dan even schuin om het obstakel heen. Daarna
+    // (sinds 0.55.0) een nieuwe route, want hij staat nu ergens anders.
+    const liepOm = o.voortgang.omweg > 0;
+    const omweg = !o.opMuur && volgVoortgang(o.voortgang, o.x, o.y, true, snelheid, dt);
+    if (liepOm && !omweg) this.zoekOpnieuw(o);
+    const r = omweg ? stuurRichting(o.voortgang, rx, ry) : { x: rx, y: ry };
+    o.x += r.x * stap;
+    o.y += r.y * stap;
+    if (!o.doelZombie) o.beeld.setRotation(Math.atan2(r.y, r.x));
+    if (o.opMuur) return;
+    this.tenten.duwWeg(o, 10);
+    landschap.duwUit(o, 10);
+    this.muren?.duwUitGracht(o, 10);
+    this.nietDoorHetVuur(o, rx, ry);
   }
 
   /**
