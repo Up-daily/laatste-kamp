@@ -2,8 +2,26 @@
 // en laadt geen plaatjes. Daarom:
 // - een nep-tekenvlak (vitest-canvas-mock);
 // - plaatjes "laden" meteen (een leeg plaatje van 32 x 32), zodat Phaser niet blijft wachten.
+// En sinds 0.55.0 begint elke test met hetzelfde toeval: een test doet dan altijd hetzelfde, hoe vaak je hem ook draait en
+// hoe druk de computer ook is. Ander toeval proberen (om te zien of een test van geluk afhangt): zet ZAAD op een ander
+// getal, bijvoorbeeld (in Git Bash) ZAAD=7 npm run test.
 import 'vitest-canvas-mock';
-import { vi } from 'vitest';
+import { beforeEach, vi } from 'vitest';
+
+const ZAAD = Number(process.env.ZAAD ?? 1);
+
+/** Math.random begint opnieuw, met een vaste reeks. */
+function zaaiToeval(): void {
+  let s = ZAAD >>> 0;
+  Math.random = () => {
+    s = (s + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(s ^ (s >>> 15), 1 | s);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+zaaiToeval();
+beforeEach(zaaiToeval);
 
 const bron = new WeakMap<HTMLImageElement, string>();
 Object.defineProperty(HTMLImageElement.prototype, 'src', {

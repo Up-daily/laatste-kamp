@@ -4288,6 +4288,8 @@ export class HudScene extends Phaser.Scene {
       }
     };
     zetOm(this.children.list);
+    // Het bordje van de handelaar staat in de wereld (sinds 0.55.0 wisselt het mee).
+    this.spel.handelaar.taalGewisseld();
     // Teksten met een getal: opnieuw.
     this.nachtTekst.setText(this.spel.fase === 'dag' ? teksten.dag(this.spel.nacht) : teksten.nacht(this.spel.nacht));
     this.heldPuntenGetoond = -1;

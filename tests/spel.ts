@@ -6,6 +6,10 @@ import { losDeel } from '../src/systemen/zombiesoorten';
 import { HudScene } from '../src/scenes/HudScene';
 import { wisTekenGeschiedenis } from './opzet';
 
+// De bewegingen van Phaser (tweens: een stam die vliegt, een melding die vervaagt) lopen op de echte klok. In de tests lopen
+// ze sinds 0.55.0 mee met de beelden, 1/60 seconde per beeld: zo hangt een test niet af van hoe snel de computer is.
+(Phaser.Tweens.TweenManager.prototype as unknown as { getDelta: () => number }).getDelta = () => 1000 / 60;
+
 /**
  * Maak van zombie `z` een loper van deze nacht, op dezelfde plek (sinds 0.37.0). Vanaf nacht 5 kan een extra zombie ook
  * een renner zijn (half zoveel leven, kleiner), vanaf nacht 7 een kolos. Een test die op een loper rekent, zet hem zo vast.
@@ -41,6 +45,7 @@ export async function startSpel(opslag?: string): Promise<TestSpel> {
     height: 844,
     audio: { noAudio: true },
     banner: false,
+    seed: ['test'],
     scene: [SpelScene, HudScene],
   });
   await new Promise<void>((klaar) => game.events.once('ready', () => klaar()));
@@ -84,6 +89,11 @@ export async function startSpel(opslag?: string): Promise<TestSpel> {
     },
   };
   return t;
+}
+
+/** Wachten tot alles wat door de lucht vliegt (hout, steen: ongeveer een kwart seconde) is aangekomen. */
+export function vliegKlaar(t: TestSpel): void {
+  t.stap(24);
 }
 
 /** Een punt vóór de ingang van een gebouw (sinds 0.24.0 gaat de held aan de voorkant naar binnen). */

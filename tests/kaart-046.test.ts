@@ -135,7 +135,7 @@ describe('de grote kaart (0.46.0)', () => {
     const loperSnelheid = instellingen.nachten[0].golf[0].snelheid;
     expect((vanaf + ring) / loperSnelheid).toBeLessThan(60);
     t.game.destroy(true);
-  }, 60_000);
+  });
 
   test('een opgeslagen spel van de oude kaart: een nieuw kamp, en het oude spel blijft apart bewaard', async () => {
     const t = await startSpel();
@@ -153,7 +153,7 @@ describe('de grote kaart (0.46.0)', () => {
     // Het oude spel is niet weg.
     expect(leesOudeOpslag('kaart')).toBe(oud);
     t2.game.destroy(true);
-  }, 60_000);
+  });
 
   test('bouwruimte: bij kampniveau 1 passen alle basisgebouwen met looppaden ertussen binnen de bouwgrens', async () => {
     const t = await startSpel();
@@ -209,5 +209,5 @@ describe('de grote kaart (0.46.0)', () => {
     }
     expect(geplaatst.length).toBe(basis.length);
     t.game.destroy(true);
-  }, 120_000);
+  });
 });

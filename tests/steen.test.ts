@@ -1,7 +1,7 @@
 // Steen (0.26.0, deel D, stap K20): rotsen hakken met de hakbijl, blokken steen dragen en in de opslag leggen,
 // stenen muren bouwen (de held en bouwers), "Geef 30 steen", en alles bewaard.
 import { describe, expect, it } from 'vitest';
-import { startSpel, type TestSpel } from './spel';
+import { startSpel, type TestSpel, vliegKlaar } from './spel';
 import { instellingen } from '../src/config/instellingen';
 import { ontleed, type Opgeslagen } from '../src/systemen/bewaren';
 
@@ -34,14 +34,6 @@ function stenenMuur(t: TestSpel) {
   b.steenModus = false;
   expect(stukken.length).toBeGreaterThan(0);
   return stukken;
-}
-
-/** Wat door de lucht vliegt (een stam, een blok) is een Phaser-tween, en die lopen op de echte klok: even echt wachten. */
-async function vliegKlaar(t: TestSpel) {
-  for (let i = 0; i < 4; i++) {
-    await new Promise((klaar) => setTimeout(klaar, 120));
-    t.stap(2);
-  }
 }
 
 describe('Steen', () => {
@@ -103,11 +95,11 @@ describe('Steen', () => {
     for (let i = 0; i < st.muurHout; i++) s.bouw.legHout(b, h);
     for (let i = 0; i < b.lappenNodig; i++) s.bouw.legLap(b, h);
     for (let i = 0; i < st.muurSteen - 1; i++) s.bouw.legSteen(b, h);
-    await vliegKlaar(t);
+    vliegKlaar(t);
     expect(b.af).toBe(false);
     expect(b.plan.visible).toBe(true);
     s.bouw.legSteen(b, h);
-    await vliegKlaar(t);
+    vliegKlaar(t);
     expect(b.af).toBe(true);
     expect(b.echt.texture.key).toBe('vormen-steenmuur');
   });

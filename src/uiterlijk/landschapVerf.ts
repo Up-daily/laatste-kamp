@@ -1003,6 +1003,8 @@ export class LandschapSchilder {
   readonly stukVan: number[] = [];
   /** Wordt aangeroepen als een plaatje klaar is (dan moet het naar de grafische chip). */
   klaar: ((vak: number) => void) | null = null;
+  /** De klok (ms) waarmee hij binnen zijn tijd blijft (een test zet er een eigen klok in). */
+  klok: () => number = () => performance.now();
   /** Zoveel stukken zijn er in totaal geschilderd (om te meten). */
   geschilderd = 0;
   /** Zoveel tijd (ms) ging het laatste beeld naar schilderen. */
@@ -1057,7 +1059,7 @@ export class LandschapSchilder {
    * `haast` ms als er in beeld nog iets ontbreekt. Geeft true als er in beeld nog iets ontbreekt.
    */
   werkBij(houd: Vlak, zicht: Vlak, budget: number, haast: number): boolean {
-    const begin = performance.now();
+    const begin = this.klok();
     // Een stuk dat nu geschilderd wordt maar al ver uit beeld is: niet afmaken (het plaatje komt weer vrij).
     if (this.klus && !this.binnen(this.klus.stuk, houd)) {
       this.stukVan[this.klus.vak] = -1;
@@ -1065,11 +1067,11 @@ export class LandschapSchilder {
     }
     const haastig = this.ontbreekt(zicht);
     const eind = begin + (haastig ? haast : budget);
-    while (performance.now() < eind) {
+    while (this.klok() < eind) {
       if (!this.klus && !this.begin(houd, zicht, eind)) break;
       this.schilderVerder(eind);
     }
-    this.laatsteMs = performance.now() - begin;
+    this.laatsteMs = this.klok() - begin;
     return haastig && this.ontbreekt(zicht);
   }
 
@@ -1157,7 +1159,7 @@ export class LandschapSchilder {
       // Nog niet bekeken: eerst kijken of er iets te schilderen is (snel); alleen gras: het volgende stuk (als er nog
       // tijd is; anders het volgende beeld, wat al bekeken is, wordt onthouden).
       if (!this.heeftIets(beste % this.per, Math.floor(beste / this.per))) {
-        if (performance.now() >= eind) return false;
+        if (this.klok() >= eind) return false;
         continue;
       }
       const vak = this.vrijVak(houd);
@@ -1236,13 +1238,13 @@ export class LandschapSchilder {
     if (!klus.versiering) {
       const e = this.brokMaat + RAND * 2;
       klus.versiering = this.versieringIn(klus.ox, klus.oy, klus.ox + e, klus.oy + e);
-      if (performance.now() >= eind) return;
+      if (this.klok() >= eind) return;
     }
     while (klus.rij < n) {
       const tot = Math.min(n, klus.rij + RIJEN_PER_KEER);
       schilderRijen(this.land, this.k, klus.ox, klus.oy, this.scherpte, klus.paden, this.land.lijnen.zand, klus.beeld, klus.rij, tot);
       klus.rij = tot;
-      if (performance.now() >= eind) return;
+      if (this.klok() >= eind) return;
     }
     // In het plaatje zetten, en de versiering erop (een handvol per keer).
     const ctx = this.doeken[klus.vak].getContext('2d');
@@ -1251,7 +1253,7 @@ export class LandschapSchilder {
         ctx.clearRect(0, 0, n, n);
         ctx.putImageData(klus.beeld, 0, 0);
         klus.getekend = 0;
-        if (performance.now() >= eind) return;
+        if (this.klok() >= eind) return;
       }
       const lijst = klus.versiering;
       while (klus.getekend < lijst.length) {
@@ -1265,7 +1267,7 @@ export class LandschapSchilder {
         for (let i = klus.getekend; i < tot; i++) lijst[i].teken(ctx);
         ctx.restore();
         klus.getekend = tot;
-        if (klus.getekend < lijst.length && performance.now() >= eind) return;
+        if (klus.getekend < lijst.length && this.klok() >= eind) return;
       }
     }
     // Af: laten zien.

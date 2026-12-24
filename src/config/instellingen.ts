@@ -343,6 +343,7 @@ export const instellingen = {
     hout: 20, //       zoveel hout kost hij
     zicht: 560, //     zo ver ziet hij (beeldpunten)
     zichtTonen: 3, //  een tik op de toren laat zijn zicht zoveel seconden zien
+    zichtPlaatje: 768, // zo groot (pixels) is het plaatje van een kwart van die cirkel (sinds 0.55.0; ruim 2 MB, alleen zolang je hem ziet)
   },
   /**
    * De wachter (sinds 0.31.0, deel F): een nachttaak in de uitkijktoren. Hij slaapt overdag in de toren (zijn eigen
@@ -499,7 +500,7 @@ export const instellingen = {
     max: 30, //      zoveel kogels passen erin
     maat: 26, //     zo groot is hij (vierkant, beeldpunten)
     bijMuur: 110, // zo dicht (rand tot rand) bij een stuk muur, een poort of een toren moet hij staan
-    vulVanaf: 6, //  een bouwer vult hem aan als er minstens zoveel kogels bij kunnen
+    vulVanaf: 6, //  een bouwer (overdag) of een bewaker (18:00 tot 22:00) vult hem aan als er minstens zoveel kogels bij kunnen
     reik: 70, //     een bewaker op de muur pakt kogels uit een kist binnen deze afstand (hij hoeft niet naar beneden)
   },
   handelaar: {
@@ -531,9 +532,19 @@ export const instellingen = {
     lootSeconden: 2, //     zo lang doorzoekt een looter een lichaam (zoals de held; sinds 0.40.0 2, was 3)
     zoekAfstand: 1400, //   een looter zoekt lichamen binnen deze afstand van de verzamelpost
     bereik: 34, //          zo dicht moet een werker bij iets staan om het te pakken of neer te leggen
-    vastSeconden: 1.5, //   komt een werker zo lang niet verder, dan is hij er (binnen bijnaAfstand) of slaat hij dit doel over
+    // Onderweg (sinds 0.55.0, systemen/onderweg.ts): komt hij vooruit? Gemeten over zijn route.
+    vastSeconden: 1.5, //   komt een werker zo lang niet verder, dan is hij er (binnen bijnaAfstand) of zoekt hij een nieuwe route
     bijnaAfstand: 90,
-    vastVooruit: 6, //      zoveel moet een werker in vastSeconden dichter bij zijn doel komen, anders loopt hij vast (sinds 0.23.0)
+    vastVooruit: 6, //      zoveel korter moet zijn weg in vastSeconden worden, anders loopt hij vast (sinds 0.23.0)
+    vastPogingen: 3, //     zoveel keer zoekt hij een nieuwe route; helpt dat niet, dan geeft hij dit doel op
+    vastEcht: 40, //        is hij zo ver weg van waar hij vastzat, dan tellen zijn pogingen weer vanaf nul
+    tochtRuimte: 10, //     een tocht duurt hooguit zoveel seconden ...
+    tochtKeer: 4, //        ... plus zoveel keer de tijd die hij er gewoon over zou doen
+    raakSeconden: 0.4, //   komt hij niet dichterbij en kan hij er al bij (binnen bereik), dan begint hij na zoveel seconden
+    overslaanSeconden: 20, // wat hij opgaf, probeert hij na zoveel seconden opnieuw (en lukt het weer niet: 40, 80, ...)
+    overslaanMax: 80, //    hooguit zo lang
+    geenWegOverslaan: 8, // is er geen weg naartoe, dan kijkt hij na zoveel seconden weer (er kan een poort of brug bij komen)
+    routesPerBeeld: 3, //   hooguit zoveel mensen zoeken in één beeld een nieuwe route (de rest een beeld later)
   },
 
   /**
@@ -896,6 +907,12 @@ export const instellingen = {
     muurKost: 120, //      een vakje muur kost zoveel extra (12 vakjes omlopen) ...
     muurPerLeven: 1.5, //  ... plus dit per punt leven van het stuk (een vol stuk muur: 120 + 180 = 30 vakjes omlopen)
     randKost: 8, //        een vakje vlak naast een muur, rivier of berg kost zoveel extra (ze houden wat afstand)
+    /**
+     * Verandert er iets (een muur kapot, een brug), dan wordt de nieuwe kaart verdeeld over een paar beelden uitgerekend
+     * (sinds 0.55.0): zo is er op een telefoon geen hapering. Intussen lopen de zombies door op hun oude route.
+     */
+    perBeeld: 3000, //           zoveel vakjes per beeld (de hele kaart is er ongeveer 26000: klaar in een tiende tot een vijfde seconde)
+    nieuweKaartBeelden: 8, //    na een nieuwe kaart zoekt elke zombie binnen zoveel beelden zijn weg opnieuw (een macht van 2)
   },
 
   /** Het kampvuur in het midden. Gaat het uit, dan is het game over. */

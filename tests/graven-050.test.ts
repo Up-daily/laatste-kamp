@@ -5,7 +5,7 @@
 // - Kanalen: een gracht die water raakt, loopt vol: niemand kan erdoor (zoals de rivier), alleen over een brug.
 // - Tunnels: een rechte gang door een smal stuk berg (hout voor de stutten, lang graven). Iedereen kan erdoor.
 import { describe, expect, it } from 'vitest';
-import { startSpel, type TestSpel } from './spel';
+import { startSpel, type TestSpel, vliegKlaar } from './spel';
 import { instellingen } from '../src/config/instellingen';
 import { ontleed, type Opgeslagen } from '../src/systemen/bewaren';
 import { duwUitStukken, kanalen, meetTunnel, raaktStukken, tunnelPast } from '../src/systemen/graven';
@@ -24,14 +24,6 @@ function naarDag(t: TestSpel): void {
   t.binnen.nachtKlaar();
   t.stap(2);
   t.binnen.naarDag();
-}
-
-/** Wacht tot de vliegende stukken (hout) zijn aangekomen. */
-async function vliegKlaar(t: TestSpel): Promise<void> {
-  for (let i = 0; i < 4; i++) {
-    await new Promise((klaar) => setTimeout(klaar, 120));
-    t.stap(2);
-  }
 }
 
 /** Alle teksten in een bord (ook in containers erin). */
@@ -371,7 +363,7 @@ describe('Extra deel B 0.50.0: tunnels', () => {
     bouw.graaf(gezet[0], tu.graafSeconden);
     expect(gezet[0].af).toBe(false);
     for (let i = 0; i < tu.houtPerStuk; i++) bouw.legHout(gezet[0], s.held);
-    await vliegKlaar(t);
+    vliegKlaar(t);
     expect(gezet[0].hout).toBe(tu.houtPerStuk);
     expect(gezet[0].af).toBe(true);
     // Nu kan het volgende stuk.

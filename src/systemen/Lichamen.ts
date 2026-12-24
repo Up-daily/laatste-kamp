@@ -75,12 +75,11 @@ export class Lichamen {
     let beste: Lichaam | null = null;
     let afstand = bereik * bereik;
     for (const l of this.lijst) {
-      if (mag && !mag(l)) continue;
       const d = (l.x - x) ** 2 + (l.y - y) ** 2;
-      if (d <= afstand) {
-        afstand = d;
-        beste = l;
-      }
+      // (Eerst de afstand: `mag` kost meer.)
+      if (d > afstand || (mag && !mag(l))) continue;
+      afstand = d;
+      beste = l;
     }
     return beste;
   }

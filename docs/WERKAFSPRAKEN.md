@@ -17,6 +17,7 @@ Een opdracht kan kort zijn: "Volg docs/WERKAFSPRAKEN.md". Dan gelden deze regels
 5. **Testen.**
    - Bouwen (`npm run build`) en de stijlcontrole (`npm run stijl`) moeten slagen.
    - De automatische tests (`npm run test`, sinds 0.19.1) moeten slagen voordat je samenvoegt. Ze spelen het echte spel zonder scherm (map `tests/`). Gaat een test mis door een echte fout in het spel, meld die dan in het verslag. Verandert een spelregel bewust, pas dan de test mee aan.
+   - Een test hangt niet af van de echte klok of van geluk (sinds 0.55.0), zodat hij ook slaagt als de computer druk is: het toeval ligt vast (`tests/opzet.ts`), en `stap(n)` speelt beelden, ook voor bewegingen. Wacht dus nooit met `setTimeout` op iets in het spel.
    - Test in de browser op telefoonformaat, met aanraken.
    - Schermafbeeldingen in `_verslag/`.
 6. **Samenvoegen.**

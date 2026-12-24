@@ -132,7 +132,12 @@ describe('Stromingskaart', () => {
   it('de kaart wordt alleen opnieuw uitgerekend als er iets aan de muren verandert', async () => {
     const { t, s } = await nachtMetZombie((t) => t.spel.ommuringRondVuur());
     s.extraZombies(50);
+    // (Sinds 0.55.0 wordt de kaart verdeeld over een paar beelden uitgerekend.)
+    const wacht = () => {
+      for (let i = 0; i < 60 && !s.stroming.isBij; i++) t.stap(1);
+    };
     t.stap(10);
+    wacht();
     const keer = s.stroming.keer;
     t.stap(120);
     expect(s.stroming.keer).toBe(keer);
@@ -147,16 +152,10 @@ describe('Stromingskaart', () => {
     // Een stuk muur weg: wel (één keer).
     s.bouw.weg(s.bouw.lijst.find((b: any) => b.soort === 'muur' && !b.poort));
     t.stap(2);
+    wacht();
+    t.stap(20);
     expect(s.stroming.keer).toBe(keer + 1);
-    // Zuinig: één keer uitrekenen blijft ruim onder een beeld. Het beste van drie keer telt, zodat een drukke
-    // testcomputer (alle tests tegelijk) niet meetelt (sinds 0.34.0; eerder één meting).
-    let besteMs = s.stroming.rekenMs;
-    for (let i = 0; i < 3; i++) {
-      s.stroming.veranderd();
-      s.stroming.werkBij();
-      besteMs = Math.min(besteMs, s.stroming.rekenMs);
-    }
-    expect(besteMs).toBeLessThan(50);
+    // (Hoeveel werk dat per beeld is, staat in routekaart-055.test.ts.)
     expect(instellingen.stroming.cel).toBeGreaterThan(0);
   });
 

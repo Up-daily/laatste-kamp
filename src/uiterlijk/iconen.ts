@@ -212,3 +212,35 @@ export function rondPlaatje(scene: Phaser.Scene, sleutel: string | null, vlakken
   if (!sleutel) beeld.once(Phaser.GameObjects.Events.DESTROY, () => scene.textures.remove(naam));
   return beeld;
 }
+
+/**
+ * Een grote cirkel (vlak met rand) als plaatje, midden op (x, y): één keer getekend (sinds 0.55.0, het zicht van een
+ * uitkijktoren). Alleen een kwart wordt getekend, op `maat` x `maat` beeldpunten, en vier keer gespiegeld getoond: zo is de
+ * rand twee keer zo scherp voor hetzelfde geheugen. Bij het weghalen van de cirkel gaat het plaatje mee.
+ */
+export function cirkelPlaatje(scene: Phaser.Scene, x: number, y: number, straal: number, vul: { kleur: Kleur; alpha: number }, rand: { kleur: Kleur; alpha: number; dikte: number }, maat: number): Phaser.GameObjects.Container {
+  const breed = straal + rand.dikte / 2 + 1;
+  const naam = `rond-tijdelijk-${++tijdelijkTeller}`;
+  const doek = scene.textures.createCanvas(naam, maat, maat);
+  const ctx = doek?.getContext();
+  if (doek && ctx) {
+    ctx.scale(maat / breed, maat / breed);
+    ctx.beginPath();
+    ctx.arc(0, 0, straal, 0, Math.PI * 2);
+    ctx.fillStyle = doorzichtig(vul.kleur, vul.alpha);
+    ctx.fill();
+    ctx.strokeStyle = doorzichtig(rand.kleur, rand.alpha);
+    ctx.lineWidth = rand.dikte;
+    ctx.stroke();
+    doek.refresh();
+  }
+  const kwart = (links: boolean, boven: boolean) =>
+    scene.add
+      .image(links ? -breed : 0, boven ? -breed : 0, naam)
+      .setOrigin(0)
+      .setDisplaySize(breed, breed)
+      .setFlip(links, boven);
+  const cirkel = scene.add.container(x, y, [kwart(false, false), kwart(true, false), kwart(false, true), kwart(true, true)]);
+  cirkel.once(Phaser.GameObjects.Events.DESTROY, () => scene.textures.remove(naam));
+  return cirkel;
+}

@@ -1,5 +1,10 @@
 // Automatische tests (sinds 0.19.1): npm run test. Het echte spel draait zonder scherm (Phaser HEADLESS in jsdom).
+import { cpus, totalmem } from 'node:os';
 import { defineConfig } from 'vitest/config';
+
+// Hoeveel testbestanden tegelijk (sinds 0.55.0): de helft van de rekenkernen, en 2,2 GB geheugen per stuk. Met alle kernen
+// tegelijk raakte het geheugen vol (dan stopt een test zomaar), en was alles bij elkaar ook nog trager.
+const tegelijk = Math.max(1, Math.min(Math.floor(cpus().length / 2), Math.floor(totalmem() / 2.2e9)));
 
 export default defineConfig({
   // De kant-en-klare Phaser (de losse bronbestanden zoeken een pakket dat er niet is).
@@ -14,5 +19,6 @@ export default defineConfig({
     // Sinds 0.46.0 nog ruimer (46 bestanden tegelijk): een test die los 2 s duurt, liep tot 126 s.
     testTimeout: 240000,
     pool: 'forks',
+    maxWorkers: tegelijk,
   },
 });

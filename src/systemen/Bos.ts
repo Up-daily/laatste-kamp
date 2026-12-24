@@ -259,12 +259,12 @@ export class Bos {
     let beste: Boom | null = null;
     let afstand = bereik * bereik;
     this.rondom(x, y, bereik, (boom) => {
-      if (boom.staat !== 'staat' || (mag && !mag(boom))) return;
+      if (boom.staat !== 'staat') return;
       const d = (boom.x - x) ** 2 + (boom.y - y) ** 2;
-      if (d <= afstand) {
-        afstand = d;
-        beste = boom;
-      }
+      // (Eerst de afstand: `mag` kost meer.)
+      if (d > afstand || (mag && !mag(boom))) return;
+      afstand = d;
+      beste = boom;
     });
     return beste;
   }

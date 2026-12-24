@@ -51,7 +51,7 @@ import { Taken, heeftVondst } from '../systemen/Taken';
 import { kanAlarm, schrootBuit } from '../systemen/omroep';
 import { TAAK_SOORTEN } from '../systemen/taaksoort';
 import { type Hongerbalk, volleBalk, zakHonger, eet, heeftHonger, bijnaLeeg } from '../systemen/honger';
-import { icoonTextuur, laadIconen, type IcoonNaam } from '../uiterlijk/iconen';
+import { cirkelPlaatje, icoonTextuur, laadIconen, type IcoonNaam } from '../uiterlijk/iconen';
 import { geluid } from '../systemen/Geluid';
 import type { Stam } from '../systemen/Stammen';
 import { besturing } from '../systemen/invoer';
@@ -239,7 +239,7 @@ export class SpelScene extends Phaser.Scene {
   readonly verdedigingsMeter = new VerdedigingsMeter();
   private meetKlok = 0;
   /** Hoe ver een uitkijktoren kijkt (sinds 0.29.0; even zichtbaar na een tik). */
-  private zichtCirkel: Phaser.GameObjects.Graphics | null = null;
+  private zichtCirkel: Phaser.GameObjects.Container | null = null;
   bos!: Bos;
   /** Het geschilderde landschap (sinds 0.27.0): alleen wat in beeld is, wordt getekend. */
   private landBeeld!: LandschapBeeld;
@@ -603,7 +603,7 @@ export class SpelScene extends Phaser.Scene {
     const loopRondjes = [{ x: this.vuur.x, y: this.vuur.y, r: instellingen.kampvuur.botsStraal }, ...rotsRondjes];
     // (Sinds 0.53.0 ook de vallen: mensen lopen eromheen. Niet in de routekaart van zombies: die lopen erin.)
     const mensDelenLijst = [...delenLijst, this.bouw.vallenVast];
-    this.muurloop.vast = { delen: () => mensDelenLijst, rondjes: () => loopRondjes, kenmerk: () => kenmerkVan(mensDelenLijst) };
+    this.muurloop.rooster.vast = { delen: () => mensDelenLijst, rondjes: () => loopRondjes, kenmerk: () => kenmerkVan(mensDelenLijst) };
     this.held.klim = this.muurloop;
     // Een brug af, kapot of weg (sinds 0.26.0): routes, binnenkant van een ommuring en het looprooster opnieuw.
     this.bouw.bruggenVeranderd = () => {
@@ -743,6 +743,8 @@ export class SpelScene extends Phaser.Scene {
       herstellen: this.herstellen,
       vuur: this.vuur,
       bessen: this.bessen,
+      // Sinds 0.55.0: werkers kiezen alleen werk waar een weg naartoe is.
+      kanKomen: (van, naar) => this.muurloop.rooster.kanKomen(van, naar),
       hak: (boom, van) => this.hak(boom, van),
       zwaai: (o) => this.overlevenden.zwaai(o),
       // Lappen (sinds 0.23.0): bouwers halen ze uit de opslag, looters brengen ze daarheen.
@@ -3130,18 +3132,30 @@ export class SpelScene extends Phaser.Scene {
   /**
    * Een tik op een uitkijktoren (sinds 0.29.0): even zien hoe ver hij kijkt (vanaf een heuvel verder). Een cirkel die
    * na een paar seconden vervaagt. Wachters die er 's nachts zombies mee spotten, komen later (deel F).
+   * Sinds 0.55.0 een plaatje dat één keer getekend wordt (en weer weggaat als het vervaagd is); eerst rekende Phaser de
+   * cirkel elk beeld opnieuw uit.
    */
   toonZicht(b: { x: number; y: number }): void {
     const straal = this.bouw.zichtVan(b);
-    this.zichtCirkel ??= this.add.graphics().setDepth(DIEPTE.sfeer + 1);
-    const g = this.zichtCirkel;
-    this.tweens.killTweensOf(g);
-    g.clear();
-    g.fillStyle(palet.gloed.getal, 0.07).fillCircle(b.x, b.y, straal);
+    if (this.zichtCirkel) {
+      this.tweens.killTweensOf(this.zichtCirkel);
+      this.zichtCirkel.destroy();
+    }
+    const kleur = palet.gloed;
     // Een even dikke rand op het scherm, ook als je ver uitzoomt.
-    g.lineStyle(2.5 / Math.max(0.2, this.cameras.main.zoom), palet.gloed.getal, 0.85).strokeCircle(b.x, b.y, straal);
-    g.setAlpha(1).setVisible(true);
-    this.tweens.add({ targets: g, alpha: 0, delay: instellingen.uitkijktoren.zichtTonen * 1000, duration: 600, onComplete: () => g.setVisible(false) });
+    const dikte = 2.5 / Math.max(0.2, this.cameras.main.zoom);
+    const beeld = cirkelPlaatje(this, b.x, b.y, straal, { kleur, alpha: 0.07 }, { kleur, alpha: 0.85, dikte }, instellingen.uitkijktoren.zichtPlaatje).setDepth(DIEPTE.sfeer + 1);
+    this.zichtCirkel = beeld;
+    this.tweens.add({
+      targets: beeld,
+      alpha: 0,
+      delay: instellingen.uitkijktoren.zichtTonen * 1000,
+      duration: 600,
+      onComplete: () => {
+        beeld.destroy();
+        if (this.zichtCirkel === beeld) this.zichtCirkel = null;
+      },
+    });
   }
 
   /** Testmenu (sinds 0.21.0): een houthakkershut, werkplaats, barak en verzamelpost bij het kamp, meteen af. */

@@ -60,12 +60,12 @@ export class Bessen {
     let beste: Struik | null = null;
     let afstand = bereik * bereik;
     for (const s of this.lijst) {
-      if (!vol(s) || (mag && !mag(s))) continue;
+      if (!vol(s)) continue;
       const d = (s.x - x) ** 2 + (s.y - y) ** 2;
-      if (d <= afstand) {
-        afstand = d;
-        beste = s;
-      }
+      // (Eerst de afstand: `mag` kost meer.)
+      if (d > afstand || (mag && !mag(s))) continue;
+      afstand = d;
+      beste = s;
     }
     return beste;
   }

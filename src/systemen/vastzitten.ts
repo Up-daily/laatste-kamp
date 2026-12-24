@@ -27,6 +27,11 @@ export function nieuweVoortgang(x: number, y: number): Voortgang {
   return { klok: 0, vanX: x, vanY: y, omweg: 0, kant: 1, keer: 0 };
 }
 
+/** Een nieuwe tocht (sinds 0.55.0): schuin om iets heen lopen hoort bij de vorige, dus daarmee houdt hij op. */
+export function herstart(v: Voortgang, x: number, y: number): void {
+  Object.assign(v, nieuweVoortgang(x, y));
+}
+
 /**
  * Bijhouden, één keer per beeld. `wilLopen`: hij probeert nu te lopen (niet als hij staat te slaan of al is
  * aangekomen). Geeft true als hij nu een omweg loopt.

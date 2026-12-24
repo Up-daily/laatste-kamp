@@ -20,6 +20,8 @@ import { gelaagdeRuis } from './ruis';
 import type { VerschijnVerbod } from './Kamp';
 import { WegRooster } from './straat';
 import { afstandTussenStukken, duwUitStukken, raaktStukken, totStuk, type GraafStuk } from './graven';
+import { Gebieden } from './gebieden';
+import { LandRaster, type Vlak } from './landraster';
 
 export const GRAS = 0;
 export const RIVIER = 1;
@@ -354,10 +356,16 @@ export class Landschap implements VerschijnVerbod {
   readonly rotsVakjes: Punt[] = [];
   /** Verandert als de kaart verandert. */
   readonly sleutel: string;
-  /** Vanaf het vuur te bereiken over land (en bruggen), zonder te letten op muren (per vakje van BEREIK_CEL). */
-  private readonly bereikt: Uint8Array;
-  private readonly rij: Int32Array;
+  /**
+   * Voor "is het bereikbaar" (over land en bruggen, zonder te letten op muren), op vakjes van BEREIK_CEL: waar geen ruimte is
+   * om te staan, welke vakjes met elkaar verbonden zijn, en in welk gebied het vuur ligt (-1: nergens).
+   */
+  private readonly geenPlek: LandRaster;
+  private readonly gebieden: Gebieden;
+  private vuurGebied = -1;
   private readonly bn: number;
+  /** Het vaste land op vakjes van zoveel beeldpunten (zie vastHard). */
+  private readonly vasteRasters = new Map<number, Uint8Array>();
   private bruggen: readonly BrugVlak[] = [];
   /** Kanalen (sinds 0.50.0): stukken gracht vol water, elk `kanaalHalf` breed aan weerskanten van hun lijn. */
   private kanalen: readonly GraafStuk[] = [];
@@ -442,9 +450,28 @@ export class Landschap implements VerschijnVerbod {
       }
     }
 
-    this.bn = Math.ceil((Math.max(vakjesBreed, vakjesHoog) * vak) / BEREIK_CEL);
-    this.bereikt = new Uint8Array(this.bn * this.bn);
-    this.rij = new Int32Array(this.bn * this.bn);
+    const bn = Math.ceil((Math.max(vakjesBreed, vakjesHoog) * vak) / BEREIK_CEL);
+    this.bn = bn;
+    // (Hier zijn er nog geen bruggen, kanalen en tunnels: dit is het vaste land.)
+    const vast = new Uint8Array(bn * bn);
+    for (let i = 0; i < vast.length; i++) vast[i] = this.raaktHard(((i % bn) + 0.5) * BEREIK_CEL, (Math.floor(i / bn) + 0.5) * BEREIK_CEL, BEREIK_MARGE) ? 1 : 0;
+    const land = () => this;
+    this.geenPlek = new LandRaster(
+      {
+        get versie() {
+          return land().versie;
+        },
+        get gemaakt() {
+          return land().gemaakt;
+        },
+        hard: (x, y) => !this.opBrug(x, y) && this.raaktHard(x, y, BEREIK_MARGE),
+        vastHard: () => vast,
+      },
+      BEREIK_CEL,
+      bn,
+      bn,
+    );
+    this.gebieden = new Gebieden(bn, bn);
     this.sleutel = hashVan([...regels, JSON.stringify(vormen), `veld${STAP}`]);
     this.vulBereikbaar();
   }
@@ -474,8 +501,54 @@ export class Landschap implements VerschijnVerbod {
     return this.kanalen.length > 0 && this.kanaalRooster.opWeg(x, y) && !this.opBrug(x, y);
   }
 
-  /** Gaat omhoog als er iets aan de bruggen verandert (dan moet wie het landschap onthoudt, opnieuw kijken). */
+  /** Gaat omhoog als er iets aan de bruggen, kanalen of tunnels verandert (dan moet wie het landschap onthoudt, opnieuw kijken). */
   versie = 0;
+  /**
+   * De rechthoeken waar nu een brug, kanaal of tunnel ligt, met wat ruimte eromheen (sinds 0.55.0): alleen daar kan het
+   * land anders zijn dan het vaste land. Zo hoeft na een brug niet de hele kaart opnieuw.
+   */
+  gemaakt: readonly Vlak[] = [];
+
+  /** Rivier, meren en bergen zonder bruggen, kanalen en tunnels, op vakjes van `cel` (1 = hard). Eén keer uitgerekend per maat. */
+  vastHard(cel: number, breed: number, hoog: number): Uint8Array {
+    const bewaard = this.vasteRasters.get(cel);
+    if (bewaard && bewaard.length === breed * hoog) return bewaard;
+    const raster = new Uint8Array(breed * hoog);
+    for (let vy = 0; vy < hoog; vy++) {
+      const y = (vy + 0.5) * cel;
+      for (let vx = 0; vx < breed; vx++) {
+        const x = (vx + 0.5) * cel;
+        raster[vy * breed + vx] = this.berg.waarde(x, y) < 0 || this.water.waarde(x, y) < 0 ? 1 : 0;
+      }
+    }
+    this.vasteRasters.set(cel, raster);
+    return raster;
+  }
+
+  /** Er kwam een brug, kanaal of tunnel bij, of er ging er een weg: onthouden waar ze liggen, en uitzoeken wat bereikbaar is. */
+  private landVeranderd(): void {
+    const marge = BEREIK_MARGE + KANAAL_ROOSTER;
+    const om = (b: BrugVlak): Vlak => {
+      const c = Math.abs(Math.cos(b.hoek));
+      const s = Math.abs(Math.sin(b.hoek));
+      const ex = b.halfLang * c + b.halfBreed * s + marge;
+      const ey = b.halfLang * s + b.halfBreed * c + marge;
+      return { x0: b.cx - ex, y0: b.cy - ey, x1: b.cx + ex, y1: b.cy + ey };
+    };
+    const half = this.kanaalHalf + marge;
+    this.gemaakt = [
+      ...this.bruggen.map(om),
+      ...this.tunnels.map(om),
+      ...this.kanalen.map((s) => ({
+        x0: Math.min(s.ax, s.bx) - half,
+        y0: Math.min(s.ay, s.by) - half,
+        x1: Math.max(s.ax, s.bx) + half,
+        y1: Math.max(s.ay, s.by) + half,
+      })),
+    ];
+    this.versie++;
+    this.vulBereikbaar();
+  }
 
   heuvel(x: number, y: number): boolean {
     return this.heuvelVeld.waarde(x, y) < 0 && this.op(x, y) === HEUVEL;
@@ -490,9 +563,8 @@ export class Landschap implements VerschijnVerbod {
 
   /** De bruggen die af zijn (Bouwwerken meldt ze na elke verandering). */
   zetBruggen(bruggen: readonly BrugVlak[]): void {
-    this.versie++;
     this.bruggen = bruggen.slice();
-    this.vulBereikbaar();
+    this.landVeranderd();
   }
 
   get aantalBruggen(): number {
@@ -527,12 +599,11 @@ export class Landschap implements VerschijnVerbod {
   zetKanalen(stukken: readonly GraafStuk[], half: number): void {
     // (Geen kanalen en er waren er ook geen: niets te doen. Zo kost een nieuw spel zonder kanalen niets.)
     if (stukken.length === 0 && this.kanalen.length === 0) return;
-    this.versie++;
     this.kanalen = stukken.map((s) => ({ ax: s.ax, ay: s.ay, bx: s.bx, by: s.by }));
     this.kanaalHalf = half;
     this.kanaalRooster.zet(this.kanalen, half);
     this.kanaalBij.zet(this.kanalen, half + KANAAL_BIJ);
-    this.vulBereikbaar();
+    this.landVeranderd();
   }
 
   get aantalKanalen(): number {
@@ -547,9 +618,8 @@ export class Landschap implements VerschijnVerbod {
   /** De tunnels die af zijn: een rechthoek per stuk (Bouwwerken meldt ze na elke verandering). */
   zetTunnels(tunnels: readonly BrugVlak[]): void {
     if (tunnels.length === 0 && this.tunnels.length === 0) return;
-    this.versie++;
     this.tunnels = tunnels.slice();
-    this.vulBereikbaar();
+    this.landVeranderd();
   }
 
   get aantalTunnels(): number {
@@ -785,7 +855,7 @@ export class Landschap implements VerschijnVerbod {
             const nx = vx + dx;
             const ny = vy + dy;
             if (nx < 0 || ny < 0 || nx >= n || ny >= n) continue;
-            if (alleenBereikbaar ? this.bereikt[ny * n + nx] !== 1 : this.raaktHard((nx + 0.5) * c, (ny + 0.5) * c, BEREIK_MARGE)) continue;
+            if (alleenBereikbaar ? !this.vakBereikbaar(ny * n + nx) : this.raaktHard((nx + 0.5) * c, (ny + 0.5) * c, BEREIK_MARGE)) continue;
             const px = (nx + 0.5) * c;
             const py = (ny + 0.5) * c;
             const d = (px - x) ** 2 + (py - y) ** 2;
@@ -852,31 +922,15 @@ export class Landschap implements VerschijnVerbod {
 
   // ---------------------------------------------------------------- bereikbaar en verschijnen
 
-  /** Vanaf het vuur aflopen wat over land (en bruggen) te bereiken is. Alleen bij een andere brug. */
+  /** Uitzoeken wat vanaf het vuur over land (en bruggen) te bereiken is. Alleen na een andere brug, kanaal of tunnel. */
   private vulBereikbaar(): void {
-    const { bn: n, bereikt, rij } = this;
-    const c = BEREIK_CEL;
-    bereikt.fill(0);
-    let kop = 0;
-    let staart = 0;
-    const zet = (i: number) => {
-      if (bereikt[i]) return;
-      bereikt[i] = 2; // bekeken, maar (nog) niet bereikbaar
-      const x = ((i % n) + 0.5) * c;
-      const y = (Math.floor(i / n) + 0.5) * c;
-      if (!this.opBrug(x, y) && this.raaktHard(x, y, BEREIK_MARGE)) return;
-      bereikt[i] = 1;
-      rij[staart++] = i;
-    };
-    zet(Math.floor(this.midden.y / c) * n + Math.floor(this.midden.x / c));
-    while (kop < staart) {
-      const i = rij[kop++];
-      const x = i % n;
-      if (x > 0) zet(i - 1);
-      if (x < n - 1) zet(i + 1);
-      if (i >= n) zet(i - n);
-      if (i < (n - 1) * n) zet(i + n);
-    }
+    this.geenPlek.bij();
+    this.gebieden.vul(this.geenPlek.hard, 1);
+    this.vuurGebied = this.gebieden.van(Math.floor(this.midden.y / BEREIK_CEL) * this.bn + Math.floor(this.midden.x / BEREIK_CEL));
+  }
+
+  private vakBereikbaar(i: number): boolean {
+    return this.vuurGebied >= 0 && this.gebieden.van(i) === this.vuurGebied;
   }
 
   /** Kun je vanaf het vuur over land (en bruggen) op (x, y) komen? */
@@ -885,7 +939,7 @@ export class Landschap implements VerschijnVerbod {
     const vx = Math.floor(x / BEREIK_CEL);
     const vy = Math.floor(y / BEREIK_CEL);
     if (vx < 0 || vy < 0 || vx >= n || vy >= n) return false;
-    return this.bereikt[vy * n + vx] === 1;
+    return this.vakBereikbaar(vy * n + vx);
   }
 
   /** Verschijnverbod: niet in of vlak naast rivier of berg, en niet op een plek die je vanaf het vuur niet bereikt. */

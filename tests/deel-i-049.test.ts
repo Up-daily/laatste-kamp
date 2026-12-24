@@ -5,7 +5,7 @@
 // - Je eigen woning: het niveau van het kamp, zichtbaar als je huis naast het vuur (bankje, tent, houten hut, groot huis).
 //   Elk niveau maakt de bouwgrens groter.
 import { describe, expect, it } from 'vitest';
-import { startSpel, type TestSpel } from './spel';
+import { startSpel, type TestSpel, vliegKlaar } from './spel';
 import { gebouwLeven, instellingen } from '../src/config/instellingen';
 import { ontleed, type Opgeslagen } from '../src/systemen/bewaren';
 import { geldigNiveau, HOOGSTE_NIVEAU, kampNiveau, kostenNaar, woningMag } from '../src/systemen/woning';
@@ -24,14 +24,6 @@ function naarDag(t: TestSpel): void {
   t.binnen.nachtKlaar();
   t.stap(2);
   t.binnen.naarDag();
-}
-
-/** Wacht tot de vliegende stukken (hout, steen) zijn aangekomen. */
-async function vliegKlaar(t: TestSpel): Promise<void> {
-  for (let i = 0; i < 4; i++) {
-    await new Promise((klaar) => setTimeout(klaar, 120));
-    t.stap(2);
-  }
 }
 
 /** Alle teksten in een bord (ook in containers erin). */
@@ -65,7 +57,7 @@ async function maakAf(t: TestSpel, b: Ding): Promise<void> {
   while (b.hout < b.nodig) bouw.legHout(b, t.binnen.held);
   while (b.lappen < b.lappenNodig) bouw.legLap(b, t.binnen.held);
   while ((b.steen ?? 0) < (b.steenNodig ?? 0) || (b.ombouw && b.ombouw.steen < b.ombouw.nodig)) bouw.legSteen(b, t.binnen.held);
-  await vliegKlaar(t);
+  vliegKlaar(t);
 }
 
 /** Een ommuring rond het vuur (meteen af) en een houten muurtoren (af) op het stuk dat het verst naar rechts ligt. */
@@ -207,7 +199,7 @@ describe('Deel I 0.49.0: je eigen woning', () => {
     expect(s.kamp.niveau).toBe(4);
     const plan = s.bouw.verbeterWoning();
     s.bouw.legHout(plan, s.held);
-    await vliegKlaar(t);
+    vliegKlaar(t);
     const t2 = await opnieuw(t);
     const s2 = t2.binnen;
     expect(s2.kamp.niveau).toBe(4);
@@ -440,7 +432,7 @@ describe('Deel I 0.49.0: de stenen toren', () => {
     const toren = torenOpRing(t);
     s.bouw.maakVanSteen(toren);
     s.bouw.legSteen(toren, s.held);
-    await vliegKlaar(t);
+    vliegKlaar(t);
     const t2 = await opnieuw(t);
     const t2toren = t2.binnen.bouw.lijst.find((b: Ding) => b.soort === 'muurtoren');
     expect(t2toren.ombouw?.steen).toBe(1);

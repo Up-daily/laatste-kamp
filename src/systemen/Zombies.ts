@@ -120,6 +120,9 @@ export class Zombies {
     this.baasMoment = nacht.duurSeconden * instellingen.bazenronde.moment;
     this.plan = plan;
     this.nachtKlok = 0;
+    // De routekaarten alvast klaarzetten (sinds 0.55.0; verdeeld over de eerste beelden): ze zijn bij als de eerste zombie komt.
+    this.stroming?.nodig();
+    if (plan?.groepen.some((g) => g.sluip)) this.sluipStroming?.nodig();
     this.groepen.length = 0;
     for (const g of plan?.groepen ?? []) this.voegGroepToe(g);
     const los = plan ? losAantal(plan, nacht.aantal) : nacht.aantal;
@@ -333,14 +336,29 @@ export class Zombies {
 
   /** Eén stap. dt in seconden. Met `schadeAan` uit (testmenu) slaan zombies zonder schade te doen. */
   private hoogTeller = 0;
-  /** Even of oneven beeld (zuinig, sinds 0.52.0: zombies ver buiten beeld om het beeld bijwerken). */
-  private beurt = 0;
+  /**
+   * Telt de beelden (zuinig): zombies ver buiten beeld worden om het beeld bijgewerkt (sinds 0.52.0), en na een nieuwe
+   * routekaart zoekt elk beeld maar een deel van de zombies zijn weg opnieuw (sinds 0.55.0).
+   */
+  private beeld = 0;
+
+  /**
+   * De routekaarten bijhouden (sinds 0.55.0): veranderde er iets en loopt er iemand op, dan elk beeld een stukje verder
+   * rekenen aan de nieuwe kaart. Eerst de gewone kaart; wat er aan werk over is, gaat naar die van de sluipers.
+   */
+  private werkKaartenBij(): void {
+    const { stroming, sluipStroming } = this;
+    stroming?.kijkGebouwen();
+    sluipStroming?.kijkGebouwen();
+    let werk: number = instellingen.stroming.perBeeld;
+    if (stroming) werk = stroming.reken(werk);
+    sluipStroming?.reken(werk);
+  }
 
   update(dt: number, held: Held, vuur: Kampvuur, schadeAan: boolean, zicht: Phaser.Geom.Rectangle): ZombieUitkomst {
     this.golf(dt);
     this.kijkGebouwen();
-    this.stroming?.kijkGebouwen();
-    this.sluipStroming?.kijkGebouwen();
+    this.werkKaartenBij();
 
     const { duwKracht } = instellingen.zombies;
     // Zombies horen het wapen van de held: binnen die afstand komen ze op hem af. Verborgen (sinds 0.30.0): een felle
@@ -396,7 +414,8 @@ export class Zombies {
     // Zuinig (sinds 0.52.0): een zombie ver buiten beeld wordt maar om het beeld bijgewerkt, met de tijd van twee beelden
     // (de helft van zulke zombies het ene beeld, de andere helft het volgende). Dat zie je niet: hij is ver weg. Hij komt
     // even snel vooruit en slaat even vaak; het scheelt rekenwerk zolang veel zombies nog onderweg zijn.
-    this.beurt ^= 1;
+    this.beeld = (this.beeld + 1) & 1023;
+    const { nieuweKaartBeelden } = instellingen.stroming;
     const ver = instellingen.zombies.verBuitenBeeld;
     const verLinks = zicht.x - ver;
     const verRechts = zicht.right + ver;
@@ -411,7 +430,7 @@ export class Zombies {
         z.slaat = false;
         continue;
       }
-      if (((z.nummer + this.beurt) & 1) === 1 && (z.x < verLinks || z.x > verRechts || z.y < verBoven || z.y > verOnder)) {
+      if (((z.nummer + this.beeld) & 1) === 1 && (z.x < verLinks || z.x > verRechts || z.y < verBoven || z.y > verOnder)) {
         // (Hij houdt wat hij deed: slaan, onder een boom staan.)
         z.overgeslagen = true;
         z.wachtTijd += dt;
@@ -509,11 +528,13 @@ export class Zombies {
         let naar: Punt = doel;
         const st = z.sluip && this.sluipStroming ? this.sluipStroming : this.stroming;
         if (st && z.doel === 'vuur' && !z.vrijeWeg) {
-          // Alleen opnieuw zoeken als hij in een ander vakje staat of de kaart opnieuw is uitgerekend.
-          st.werkBij();
+          // Alleen opnieuw zoeken als hij in een ander vakje staat of er een nieuwe kaart is. (Bij een nieuwe kaart niet
+          // allemaal in hetzelfde beeld, sinds 0.55.0: elk beeld een deel van de zombies.)
+          st.nodig();
           const v = st.vakVan(z.x, z.y);
-          if (v !== z.routeVak) {
+          if (v !== z.routeVak || (z.routeKeer !== st.keer && (z.nummer + this.beeld) % nieuweKaartBeelden === 0)) {
             z.routeVak = v;
+            z.routeKeer = st.keer;
             z.routeGoed = st.volgende(z.x, z.y, z.route);
           }
           if (z.routeGoed) naar = z.route;
