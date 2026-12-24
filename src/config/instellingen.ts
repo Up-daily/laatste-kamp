@@ -906,6 +906,12 @@ export const instellingen = {
     muurKost: 120, //      een vakje muur kost zoveel extra (12 vakjes omlopen) ...
     muurPerLeven: 1.5, //  ... plus dit per punt leven van het stuk (een vol stuk muur: 120 + 180 = 30 vakjes omlopen)
     randKost: 8, //        een vakje vlak naast een muur, rivier of berg kost zoveel extra (ze houden wat afstand)
+    /**
+     * Verandert er iets (een muur kapot, een brug), dan wordt de nieuwe kaart verdeeld over een paar beelden uitgerekend
+     * (sinds 0.55.0): zo is er op een telefoon geen hapering. Intussen lopen de zombies door op hun oude route.
+     */
+    perBeeld: 3000, //           zoveel vakjes per beeld (de hele kaart is er ongeveer 26000: klaar in een tiende tot een vijfde seconde)
+    nieuweKaartBeelden: 8, //    na een nieuwe kaart zoekt elke zombie binnen zoveel beelden zijn weg opnieuw (een macht van 2)
   },
 
   /** Het kampvuur in het midden. Gaat het uit, dan is het game over. */

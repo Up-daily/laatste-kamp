@@ -99,8 +99,9 @@ export class Zombie {
   vrijeWeg = true;
   /** Het punt op de route waar hij nu heen loopt (hergebruikt, geen nieuw object per beeld). */
   readonly route = { x: 0, y: 0 };
-  /** Voor welk vakje (en welke uitrekening van de kaart) de route geldt; -1 = geen route (zuinig: niet elk beeld zoeken). */
+  /** Voor welk vakje en welke routekaart (Stroming.keer) de route geldt; vakje -1 = geen route (zuinig: niet elk beeld zoeken). */
   routeVak = -1;
+  routeKeer = -1;
   routeGoed = false;
   /** Hoe lang hij al over een brug loopt (elke seconde een klap op de brug, sinds 0.26.0). */
   brugKlok = 0;

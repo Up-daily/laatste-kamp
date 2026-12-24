@@ -10,12 +10,13 @@
 //   een randje langs het water): iemand past er net langs. Een gewone route gaat alleen door vrije vakjes. Is er zo geen
 //   weg, dan mag hij ook door krappe vakjes: liever even wurmen dan blijven staan. (Een gat tussen twee gebouwen waar
 //   iemand echt niet door past, is dicht.)
-// - Vrije vakjes die aan elkaar vastzitten, vormen een gebied. Liggen twee plekken niet in hetzelfde gebied, dan is er geen
-//   weg; dat weten we meteen, zonder te zoeken. Het nummeren gaat per rij in stukken (vrije vakjes naast elkaar zijn één
-//   stuk, dat vastzit aan de stukken erboven): veel minder werk dan elk vakje aflopen.
+// - Vrije vakjes die aan elkaar vastzitten, vormen een gebied (gebieden.ts). Liggen twee plekken niet in hetzelfde gebied,
+//   dan is er geen weg; dat weten we meteen, zonder te zoeken.
 // - Alles wordt alleen opnieuw gevuld als er iets verandert (een muur af of kapot, een gebouw erbij, een brug). `versie`
 //   telt dat: wie nog een route heeft van een oudere versie, kijkt of die nog vrij is (routeVrij).
 
+import { Gebieden } from './gebieden';
+import { LandRaster, type LandBron, type Vlak } from './landraster';
 import type { VastDeel } from './vastVlak';
 
 interface Punt {
@@ -36,7 +37,7 @@ export interface LoopVast {
 /** Wat het rooster verder van de kaart moet weten. */
 export interface LoopBron {
   /** Rivier, meer en berg. `versie` verandert als er een brug, kanaal of tunnel bij komt of weggaat. */
-  land: { readonly versie: number; hard(x: number, y: number): boolean; opBrug(x: number, y: number): boolean; inTunnel(x: number, y: number): boolean };
+  land: LandBron & { opBrug(x: number, y: number): boolean; inTunnel(x: number, y: number): boolean };
   /**
    * Alles in een lijn waar mensen niet doorheen lopen: stukken muur die af zijn (een poort niet) en droge grachten. `half`
    * is de halve breedte; `brug`: waar een brug ligt, is hij wel begaanbaar.
@@ -72,20 +73,18 @@ export class Looprooster {
   /** Hoe lang het laatste vullen duurde (ms, voor het meten). */
   vulMs = 0;
   vast: LoopVast | null = null;
-  /** Een kladlijst van alle vakjes (ook voor Muurloop, die hem gebruikt om de binnenkant van een ommuring te zoeken). */
-  readonly rij: Int32Array;
+  /** Een kladlijst van alle vakjes (bij het zoeken). */
+  private readonly rij: Int32Array;
   private vuil = true;
   private kenmerk = NaN;
+  /** Rivier, meer en berg: per vakje of het hard is, en hetzelfde met de randjes ernaast (DICHT, KRAP of VRIJ). */
+  private readonly landRaster: LandRaster;
   private readonly land: Uint8Array;
-  private landVersie = -1;
   /** Bij het vullen: hoe ver het dichtstbijzijnde gebouw van dit vakje staat en aan welke kant (zie zetNaast); 0: geen vlakbij. */
   private readonly naast: Uint16Array;
-  // De gebieden: per vakje het nummer van zijn stuk (-1: niet begaanbaar), en per stuk waar het aan vastzit.
-  private readonly gebied: Int32Array;
-  private readonly ouder: Int32Array;
-  // Hetzelfde met de krappe vakjes erbij: alleen gemaakt als het nodig is.
-  private gebiedKrap: Int32Array | null = null;
-  private ouderKrap: Int32Array | null = null;
+  /** Welke vrije vakjes aan elkaar vastzitten; en hetzelfde met de krappe vakjes erbij (alleen gemaakt als het nodig is). */
+  private readonly gebieden: Gebieden;
+  private krapGebieden: Gebieden | null = null;
   private krapVersie = -1;
   /** Bij het zoeken: vanaf welk vakje je hier kwam (-1: nog niet geweest). Na elke zoektocht weer leeg. */
   private readonly vorige: Int32Array;
@@ -107,9 +106,12 @@ export class Looprooster {
     this.land = new Uint8Array(n);
     this.naast = new Uint16Array(n);
     this.rij = new Int32Array(n);
-    this.gebied = new Int32Array(n);
-    this.ouder = new Int32Array(Math.ceil(breed / 2) * hoog + 1);
+    this.gebieden = new Gebieden(breed, hoog);
     this.vorige = new Int32Array(n).fill(-1);
+    // (Het hele land één keer, bij het laden; daarna alleen nog waar een brug, kanaal of tunnel komt of weggaat.)
+    this.landRaster = new LandRaster(bron.land, cel, breed, hoog);
+    this.landRaster.bij();
+    this.zetLand({ x0: 0, y0: 0, x1: breed - 1, y1: hoog - 1 });
   }
 
   /** Er is iets veranderd (een muur af of kapot, een poort, een brug): bij het volgende gebruik opnieuw vullen. */
@@ -192,28 +194,43 @@ export class Looprooster {
     return { punten, krap: true };
   }
 
+  /** Per vakje: 1 waar rivier, meer of berg is (een brug en een tunnel niet), 0 waar niet. */
+  hardLand(): Uint8Array {
+    this.landVakken();
+    return this.landRaster.hard;
+  }
+
   /**
    * Rivier, meer en berg op dit rooster: dicht, en de vakjes ernaast krap (daar duwt het water iemand een stukje terug).
-   * Een brug en een tunnel zijn over hun hele breedte vrij. Alleen opnieuw na een brug, kanaal of tunnel.
+   * Een brug en een tunnel zijn over hun hele breedte vrij. Na een brug, kanaal of tunnel alleen de vakjes daar opnieuw.
    */
-  landVakken(): Uint8Array {
+  private landVakken(): Uint8Array {
+    for (const v of this.landRaster.bij()) this.zetLand(v);
+    return this.land;
+  }
+
+  /** De vakjes in dit stuk (en eromheen) opnieuw: dicht, krap of vrij. */
+  private zetLand(v: Vlak): void {
     const { land, cel, breed, hoog } = this;
+    const { hard } = this.landRaster;
     const bron = this.bron.land;
-    if (this.landVersie === bron.versie) return land;
-    this.landVersie = bron.versie;
-    for (let y = 0; y < hoog; y++) for (let x = 0; x < breed; x++) land[y * breed + x] = bron.hard((x + 0.5) * cel, (y + 0.5) * cel) ? DICHT : VRIJ;
-    for (let y = 0; y < hoog; y++) {
-      for (let x = 0; x < breed; x++) {
-        if (land[y * breed + x] !== DICHT) continue;
-        for (let vy = Math.max(0, y - 1); vy <= Math.min(hoog - 1, y + 1); vy++) {
-          for (let vx = Math.max(0, x - 1); vx <= Math.min(breed - 1, x + 1); vx++) {
-            const j = vy * breed + vx;
-            if (land[j] === VRIJ && !bron.opBrug((vx + 0.5) * cel, (vy + 0.5) * cel) && !bron.inTunnel((vx + 0.5) * cel, (vy + 0.5) * cel)) land[j] = KRAP;
-          }
-        }
+    for (let y = Math.max(0, v.y0 - 1); y <= Math.min(hoog - 1, v.y1 + 1); y++) {
+      for (let x = Math.max(0, v.x0 - 1); x <= Math.min(breed - 1, v.x1 + 1); x++) {
+        const i = y * breed + x;
+        if (hard[i]) land[i] = DICHT;
+        else if (!this.naastHard(x, y)) land[i] = VRIJ;
+        else land[i] = bron.opBrug((x + 0.5) * cel, (y + 0.5) * cel) || bron.inTunnel((x + 0.5) * cel, (y + 0.5) * cel) ? VRIJ : KRAP;
       }
     }
-    return land;
+  }
+
+  private naastHard(x: number, y: number): boolean {
+    const { breed, hoog } = this;
+    const { hard } = this.landRaster;
+    for (let vy = Math.max(0, y - 1); vy <= Math.min(hoog - 1, y + 1); vy++) {
+      for (let vx = Math.max(0, x - 1); vx <= Math.min(breed - 1, x + 1); vx++) if (hard[vy * breed + vx]) return true;
+    }
+    return false;
   }
 
   // ---------------------------------------------------------------- vullen
@@ -229,7 +246,7 @@ export class Looprooster {
       for (const delen of this.vast.delen()) for (const d of delen) this.zetDeel(d);
       for (const c of this.vast.rondjes()) this.zetRond(c.x, c.y, c.r);
     }
-    this.nummer(this.gebied, this.ouder, false);
+    this.gebieden.vul(this.vakken, 1 << VRIJ);
     this.vulMs = performance.now() - begin;
   }
 
@@ -328,52 +345,18 @@ export class Looprooster {
 
   // ---------------------------------------------------------------- gebieden
 
-  /** De gebieden nummeren: per rij de stukken begaanbare vakjes, elk vastgemaakt aan de stukken erboven waar het aan raakt. */
-  private nummer(gebied: Int32Array, ouder: Int32Array, krap: boolean): void {
-    const { breed, hoog, vakken } = this;
-    let n = 0;
-    for (let y = 0; y < hoog; y++) {
-      const eind = (y + 1) * breed;
-      let nr = -1;
-      let boven = -1;
-      for (let i = y * breed; i < eind; i++) {
-        const v = vakken[i];
-        if (v === DICHT || (v === KRAP && !krap)) {
-          gebied[i] = -1;
-          nr = -1;
-          continue;
-        }
-        if (nr < 0) {
-          nr = n++;
-          ouder[nr] = nr;
-          boven = -1;
-        }
-        gebied[i] = nr;
-        if (y === 0) continue;
-        const b = gebied[i - breed];
-        if (b < 0 || b === boven) continue;
-        boven = b;
-        const p = wortel(ouder, nr);
-        const q = wortel(ouder, b);
-        if (p < q) ouder[q] = p;
-        else ouder[p] = q;
-      }
-    }
-  }
-
   private zelfdeGebied(a: number | undefined, b: number | undefined): boolean {
-    return a !== undefined && b !== undefined && wortel(this.ouder, this.gebied[a]) === wortel(this.ouder, this.gebied[b]);
+    return a !== undefined && b !== undefined && this.gebieden.verbonden(a, b);
   }
 
   /** Hetzelfde met de krappe vakjes erbij. */
   private zelfdeKrap(a: number, b: number): boolean {
-    this.gebiedKrap ??= new Int32Array(this.vakken.length);
-    this.ouderKrap ??= new Int32Array(this.ouder.length);
+    this.krapGebieden ??= new Gebieden(this.breed, this.hoog);
     if (this.krapVersie !== this.versie) {
       this.krapVersie = this.versie;
-      this.nummer(this.gebiedKrap, this.ouderKrap, true);
+      this.krapGebieden.vul(this.vakken, (1 << VRIJ) | (1 << KRAP));
     }
-    return wortel(this.ouderKrap, this.gebiedKrap[a]) === wortel(this.ouderKrap, this.gebiedKrap[b]);
+    return this.krapGebieden.verbonden(a, b);
   }
 
   private vakVan(p: Punt): number {
@@ -563,13 +546,4 @@ export class Looprooster {
     }
     return !this.bron.muurTussen(a.x, a.y, b.x, b.y);
   }
-}
-
-/** Het nummer waar dit stuk uiteindelijk bij hoort (en het pad erheen meteen korter maken). */
-function wortel(ouder: Int32Array, i: number): number {
-  while (ouder[i] !== i) {
-    ouder[i] = ouder[ouder[i]];
-    i = ouder[i];
-  }
-  return i;
 }

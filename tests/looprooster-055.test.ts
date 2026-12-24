@@ -155,6 +155,8 @@ describe('0.55.0 het looprooster', () => {
   test('water: dicht, met een krap randje; over een brug kan het wel', () => {
     const k = kaart(30, 30);
     for (let y = 0; y < 30; y++) for (const x of [14, 15, 16]) k.water.add(y * 30 + x);
+    k.land.versie++;
+    k.rooster.veranderd();
     expect(k.rooster.kanKomen({ x: 100, y: 200 }, { x: 400, y: 200 })).toBe(false);
     expect(k.rooster.vakken[12 * 30 + 13]).toBe(KRAP);
     expect(k.rooster.vakken[12 * 30 + 15]).toBe(DICHT);

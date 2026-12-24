@@ -13,9 +13,15 @@
 // - Sinds 0.50.0 (extra deel B): een droge gracht is begaanbaar maar duur (zombies klimmen er langzaam doorheen), een
 //   kanaal is hard (zoals de rivier: dat zegt het landschap), en een tunnel maakt de berg begaanbaar.
 //   Niet elk beeld. Zuinig: één raster voor alle zombies, en per zombie alleen een paar buurvakjes lezen.
+// - Verdeeld over een paar beelden (sinds 0.55.0, deel B): er zijn twee bladen. De zombies lezen het ene; verandert er iets,
+//   dan rekenen we op het andere de nieuwe kaart uit, elk beeld een vast aantal vakjes. Pas als die af is, wisselen we de
+//   bladen om. In die korte tijd lopen de zombies gewoon door op hun oude route. Eerst gebeurde alles in één beeld: dat was
+//   op een telefoon een hapering als er een muur kapotging. (Een vast aantal vakjes en geen tijd: zo gaat het op elk
+//   toestel gelijk op.)
 // - Puur rekenwerk, zonder Phaser (WERKAFSPRAKEN punt 10): later kan dit op een server draaien.
 
 import { instellingen, kaartMaat } from '../config/instellingen';
+import { LandRaster, type LandBron } from './landraster';
 
 interface Punt {
   x: number;
@@ -33,13 +39,6 @@ export interface StroomMuur {
   leven: number;
   /** Een poort (sinds 0.26.4 voor zombies altijd dicht: open staat hij alleen even, voor mensen). */
   poort?: { open: boolean };
-}
-
-/** Wat de stromingskaart van het landschap wil weten. */
-export interface StroomLand {
-  hard(x: number, y: number): boolean;
-  /** Gaat omhoog als het landschap verandert (een brug). */
-  readonly versie: number;
 }
 
 /** De gebouwen waar zombies op deze kaart omheen lopen (voor gewone zombies sinds 0.54.0 alleen wat nooit kapotgaat). */
@@ -79,50 +78,83 @@ const ONBEREIKBAAR = 0xffffffff;
 /** Buren: rechts, links, onder, boven, en schuin. */
 const DX = [1, -1, 0, 0, 1, 1, -1, -1];
 const DY = [0, 0, 1, -1, 1, -1, 1, -1];
+/** Zoveel is er hooguit te kiezen in de hoop bij het aflopen (de rand van het stuk dat al bekeken is; ruim genomen). */
+const HOOP_KEER = 2;
+
+/** Eén uitgerekende kaart. */
+class Blad {
+  /** Per vakje: de afstand tot het vuur (in tienden van een vakje), of ONBEREIKBAAR. */
+  readonly afstand: Uint32Array;
+  /** Per vakje: 0 = vrij, 1 = hard (rivier, berg), anders 2 + de extra kosten van een muur. */
+  readonly kost: Uint16Array;
+  /** Per vakje: 1 als het vlak naast een muur, rivier of berg ligt (een beetje duurder: zo houden ze wat afstand en schuren ze er niet langs). */
+  readonly naast: Uint8Array;
+  /** Heeft minstens één vakje extra kosten? */
+  extraKosten = false;
+
+  constructor(vakjes: number) {
+    this.afstand = new Uint32Array(vakjes).fill(ONBEREIKBAAR);
+    this.kost = new Uint16Array(vakjes);
+    this.naast = new Uint8Array(vakjes);
+  }
+}
 
 export class Stroming {
   readonly cel = instellingen.stroming.cel;
   readonly breed = Math.ceil(kaartMaat.breedte / this.cel);
   readonly hoog = Math.ceil(kaartMaat.hoogte / this.cel);
-  /** Per vakje: de afstand tot het vuur (in tienden van een vakje), of ONBEREIKBAAR. */
-  private readonly afstand = new Uint32Array(this.breed * this.hoog);
-  /** Per vakje: 0 = vrij, 1 = hard (rivier, berg), anders 2 + de extra kosten van een muur. */
-  private readonly kost = new Uint32Array(this.breed * this.hoog);
-  /** Per vakje: 1 als het vlak naast een muur, rivier of berg ligt (een beetje duurder: zo houden ze wat afstand en schuren ze er niet langs). */
-  private readonly naast = new Uint8Array(this.breed * this.hoog);
-  /** Het landschap op het raster (1 = hard), alleen opnieuw als het landschap verandert (een brug). */
-  private readonly landRaster = new Uint8Array(this.breed * this.hoog);
-  private landVersie = -1;
+  /** De kaart die de zombies nu lezen, en het blad waar de volgende op wordt uitgerekend. */
+  private blad = new Blad(this.breed * this.hoog);
+  private nieuw = new Blad(this.breed * this.hoog);
+  /** Het landschap op het raster (1 = hard), en de vrije vakjes vlak naast iets hards. Alleen anders na een brug, kanaal of tunnel. */
+  private readonly land: LandRaster;
+  private readonly naastLand = new Uint8Array(this.breed * this.hoog);
+  private landBekend = false;
   // Een eenvoudige hoop (binary heap) voor Dijkstra, één keer gemaakt.
-  private readonly hoop = new Int32Array(this.breed * this.hoog * 4);
-  private readonly hoopKost = new Uint32Array(this.breed * this.hoog * 4);
+  private readonly hoop = new Int32Array(this.breed * this.hoog * HOOP_KEER);
+  private readonly hoopKost = new Uint32Array(this.breed * this.hoog * HOOP_KEER);
+  /** Zoveel vakjes staan er nu in de hoop, en het vierkant rond het vuur waarbinnen we rekenen (in vakjes). */
+  private grootte = 0;
+  private readonly rand = { x0: 0, y0: 0, x1: 0, y1: 0 };
+  /** Er veranderde iets sinds de laatste keer dat we begonnen te rekenen; iemand gebruikt de kaart; en we zijn aan het rekenen. */
   private vuil = true;
-  /** Hoe lang het laatste uitrekenen duurde (voor het verslag en de meter). */
+  private gevraagd = false;
+  private bezig = false;
+  /** Hoe lang het laatste uitrekenen duurde, alle stukjes samen, en het langste stukje (voor het verslag). */
   rekenMs = 0;
-  /** Hoe vaak er is uitgerekend (voor de tests). */
+  langsteMs = 0;
+  private tijd = 0;
+  private langste = 0;
+  /** Hoe vaak er een nieuwe kaart kwam. */
   keer = 0;
+  /** De vakjes die bij dit uitrekenen iets anders zijn dan het land (een gebouw, muur of gracht). */
+  private readonly gezet: number[] = [];
 
   /** Per vakje de extra kosten (sinds 0.34.0; zonder `extra` overal 0, zodat het uitrekenen niets hoeft te vragen). */
   private readonly extraKost: Uint16Array;
-  /** Heeft (na het laatste uitrekenen) minstens één vakje extra kosten? */
-  extraKosten = false;
 
   constructor(
     private readonly doel: Punt,
-    private readonly land: StroomLand,
+    land: LandBron,
     private readonly muren: () => Iterable<StroomMuur>,
     private readonly gebouwen?: StroomGebouwen,
     private readonly extra?: StroomExtra,
     private readonly traag?: StroomTraag,
   ) {
     this.extraKost = new Uint16Array(this.breed * this.hoog);
+    this.land = new LandRaster(land, this.cel, this.breed, this.hoog);
+  }
+
+  /** Heeft (na het laatste uitrekenen) minstens één vakje extra kosten? */
+  get extraKosten(): boolean {
+    return this.blad.extraKosten;
   }
 
   private gebouwKenmerk = NaN;
   private extraKenmerk = NaN;
   private traagKenmerk = NaN;
 
-  /** Elk beeld: is er een gebouw bij gekomen of weggegaan (of veranderden de extra kosten)? Dan bij de volgende vraag opnieuw uitrekenen. */
+  /** Elk beeld: is er een gebouw bij gekomen of weggegaan (of veranderden de extra kosten)? Dan moet de kaart opnieuw. */
   kijkGebouwen(): void {
     if (this.traag) {
       const k = this.traag.kenmerk();
@@ -146,20 +178,55 @@ export class Stroming {
     }
   }
 
-  /** Er veranderde iets (muur, poort, brug): bij de volgende vraag opnieuw uitrekenen. */
+  /** Er veranderde iets (muur, poort, brug): zodra iemand de kaart gebruikt, opnieuw uitrekenen. */
   veranderd(): void {
     this.vuil = true;
   }
 
-  /** Alleen als er iets veranderde: opnieuw uitrekenen. */
+  /** Iemand gebruikt deze kaart: is hij verouderd, dan rekenen we een nieuwe uit (zie reken). */
+  nodig(): void {
+    this.gevraagd = true;
+  }
+
+  /**
+   * Elk beeld: een stukje verder rekenen aan de nieuwe kaart, hooguit `werk` vakjes. Alleen als er iets veranderde en
+   * iemand de kaart gebruikt (overdag, zonder zombies, kost het dus niets). Geeft terug hoeveel werk er over is.
+   */
+  reken(werk: number): number {
+    if (werk <= 0) return 0;
+    if (!this.bezig) {
+      if (!this.vuil || !this.gevraagd) return werk;
+      // Het raster klaarzetten is genoeg voor één beeld.
+      this.begin();
+      return 0;
+    }
+    return this.loopAf(werk);
+  }
+
+  /** Meteen helemaal bijwerken, als er iets veranderde (de eerste keer, en in tests). */
   werkBij(): void {
-    if (this.vuil) this.bereken();
+    while (this.bezig || this.vuil) {
+      if (!this.bezig) this.begin();
+      this.loopAf(Infinity);
+    }
+  }
+
+  /** Is de kaart die de zombies nu lezen helemaal bij? */
+  get isBij(): boolean {
+    return !this.vuil && !this.bezig;
+  }
+
+  /** De kaart om te lezen. De allereerste keer is er nog niets: dan meteen alles (tenzij we er al mee bezig zijn). */
+  private lees(): Blad {
+    this.gevraagd = true;
+    if (this.keer === 0 && !this.bezig) this.werkBij();
+    return this.blad;
   }
 
   /** De afstand (in beeldpunten, ongeveer) van (x, y) tot het vuur over de kaart, of Infinity als hij er niet kan komen. */
   afstandBij(x: number, y: number): number {
-    this.werkBij();
-    const a = this.afstand[this.vak(x, y)];
+    if (this.keer === 0) this.werkBij();
+    const a = this.lees().afstand[this.vak(x, y)];
     return a === ONBEREIKBAAR ? Infinity : (a / 10) * this.cel;
   }
 
@@ -169,9 +236,9 @@ export class Stroming {
    * niet kan komen (dan loopt hij gewoon recht).
    */
   volgende(x: number, y: number, uit: Punt): boolean {
-    this.werkBij();
+    const { afstand, kost } = this.lees();
     let i = this.vak(x, y);
-    if (this.afstand[i] === ONBEREIKBAAR || this.afstand[i] === 0) return false;
+    if (afstand[i] === ONBEREIKBAAR || afstand[i] === 0) return false;
     const vooruit = instellingen.stroming.vooruit;
     const pad = this.pad;
     pad.length = 0;
@@ -187,7 +254,7 @@ export class Stroming {
       if (mik >= 0 && !this.vrijeLijn(x, y, i)) break;
       mik = i;
       // Bij een muur niet verder kijken: daar moet hij eerst doorheen (dan slaat hij erop).
-      if (this.kost[i] >= 2) break;
+      if (kost[i] >= 2) break;
     }
     if (mik < 0) return false;
     uit.x = ((mik % this.breed) + 0.5) * this.cel;
@@ -200,14 +267,14 @@ export class Stroming {
    * Op het raster: de lijn mag niet door een vakje dat niet vrij is of vlak naast iets ligt. Het vakje van a telt niet.
    */
   rechtVrij(ax: number, ay: number, bx: number, by: number): boolean {
-    this.werkBij();
+    const { kost, naast } = this.lees();
     const eigen = this.vak(ax, ay);
     const lengte = Math.hypot(bx - ax, by - ay);
     const n = Math.ceil(lengte / (this.cel / 2));
     for (let s = 1; s <= n; s++) {
       const v = this.vak(ax + ((bx - ax) * s) / n, ay + ((by - ay) * s) / n);
       if (v === eigen) continue;
-      if (this.kost[v] !== 0 || this.naast[v] !== 0) return false;
+      if (kost[v] !== 0 || naast[v] !== 0) return false;
     }
     return true;
   }
@@ -218,6 +285,7 @@ export class Stroming {
   /** Loopt de lijn van (x, y) naar het midden van vakje i alleen over vakjes van de route of vrije vakjes die niet langs een muur liggen? */
   private vrijeLijn(x: number, y: number, i: number): boolean {
     const { cel, breed } = this;
+    const { kost, naast } = this.blad;
     const ex = ((i % breed) + 0.5) * cel;
     const ey = (Math.floor(i / breed) + 0.5) * cel;
     const lengte = Math.hypot(ex - x, ey - y);
@@ -225,14 +293,14 @@ export class Stroming {
     for (let s = 1; s < n; s++) {
       const v = this.vak(x + ((ex - x) * s) / n, y + ((ey - y) * s) / n);
       if (this.pad.includes(v)) continue;
-      if (this.kost[v] !== 0 || this.naast[v] !== 0) return false;
+      if (kost[v] !== 0 || naast[v] !== 0) return false;
     }
     return true;
   }
 
-  /** Het nummer van het vakje op (x, y), en hoe vaak de kaart al is uitgerekend: samen bepalen ze de route. */
+  /** Het nummer van het vakje op (x, y): samen met `keer` bepaalt dat de route. */
   vakVan(x: number, y: number): number {
-    return this.vak(x, y) + this.keer * this.breed * this.hoog;
+    return this.vak(x, y);
   }
 
   private vak(x: number, y: number): number {
@@ -243,7 +311,8 @@ export class Stroming {
 
   /** Het buurvakje met de kleinste afstand tot het vuur (kleiner dan dit vakje), of -1. */
   private besteBuur(i: number): number {
-    const { breed, hoog, afstand } = this;
+    const { breed, hoog } = this;
+    const { afstand, kost } = this.blad;
     const x = i % breed;
     const y = (i - x) / breed;
     let beste = -1;
@@ -252,7 +321,7 @@ export class Stroming {
       const nx = x + DX[r];
       const ny = y + DY[r];
       if (nx < 0 || ny < 0 || nx >= breed || ny >= hoog) continue;
-      if (r >= 4 && !this.schuinMag(x, y, nx, ny)) continue;
+      if (r >= 4 && !schuinMag(kost, breed, x, y, nx, ny)) continue;
       const j = ny * breed + nx;
       if (afstand[j] < besteA) {
         besteA = afstand[j];
@@ -262,18 +331,15 @@ export class Stroming {
     return beste;
   }
 
-  /** Schuin mag alleen als beide vakjes ernaast vrij zijn (niet langs de hoek van een berg of tussen twee muurvakjes door). */
-  private schuinMag(x: number, y: number, nx: number, ny: number): boolean {
-    return this.kost[y * this.breed + nx] === 0 && this.kost[ny * this.breed + x] === 0;
-  }
-
-  /** Het raster vullen en vanaf het vuur alles aflopen (Dijkstra). */
-  private bereken(): void {
+  /** Beginnen aan een nieuwe kaart: het raster vullen met hoe het nu is, en klaarstaan bij het vuur. */
+  private begin(): void {
     const begin = performance.now();
     this.vuil = false;
-    this.keer++;
+    this.gevraagd = false;
+    this.bezig = true;
     this.vulKosten();
-    const { breed, hoog, afstand, kost, hoop, hoopKost, extraKost } = this;
+    const { breed, hoog, rand } = this;
+    const { afstand } = this.nieuw;
     afstand.fill(ONBEREIKBAAR);
     const start = this.vak(this.doel.x, this.doel.y);
     afstand[start] = 0;
@@ -282,11 +348,27 @@ export class Stroming {
     const v = Math.ceil(instellingen.stroming.venster / this.cel);
     const sx = start % breed;
     const sy = (start - sx) / breed;
-    const x0 = Math.max(0, sx - v);
-    const y0 = Math.max(0, sy - v);
-    const x1 = Math.min(breed - 1, sx + v);
-    const y1 = Math.min(hoog - 1, sy + v);
-    let grootte = 0;
+    rand.x0 = Math.max(0, sx - v);
+    rand.y0 = Math.max(0, sy - v);
+    rand.x1 = Math.min(breed - 1, sx + v);
+    rand.y1 = Math.min(hoog - 1, sy + v);
+    this.hoop[0] = start;
+    this.hoopKost[0] = 0;
+    this.grootte = 1;
+    this.tijd = this.langste = performance.now() - begin;
+  }
+
+  /**
+   * Vanaf het vuur verder aflopen (Dijkstra), hooguit `werk` vakjes. Is alles bekeken, dan lezen de zombies voortaan de
+   * nieuwe kaart. Geeft terug hoeveel werk er over is.
+   */
+  private loopAf(werk: number): number {
+    const begin = performance.now();
+    const { breed, hoop, hoopKost, extraKost } = this;
+    const { afstand, kost, naast } = this.nieuw;
+    const { x0, y0, x1, y1 } = this.rand;
+    const { randKost } = instellingen.stroming;
+    let grootte = this.grootte;
     const duw = (i: number, k: number) => {
       let p = grootte++;
       while (p > 0) {
@@ -299,8 +381,8 @@ export class Stroming {
       hoop[p] = i;
       hoopKost[p] = k;
     };
-    duw(start, 0);
-    while (grootte > 0) {
+    while (grootte > 0 && werk > 0) {
+      werk--;
       const i = hoop[0];
       const k = hoopKost[0];
       // De kleinste eraf halen.
@@ -331,36 +413,70 @@ export class Stroming {
         const j = ny * breed + nx;
         const kj = kost[j];
         if (kj === 1) continue;
-        if (r >= 4 && !this.schuinMag(x, y, nx, ny)) continue;
-        const nieuw = k + (r >= 4 ? 14 : 10) + (kj >= 2 ? kj - 2 : 0) + this.naast[j] * instellingen.stroming.randKost + extraKost[j];
+        if (r >= 4 && !schuinMag(kost, breed, x, y, nx, ny)) continue;
+        const nieuw = k + (r >= 4 ? 14 : 10) + (kj >= 2 ? kj - 2 : 0) + naast[j] * randKost + extraKost[j];
         if (nieuw < afstand[j] && grootte < hoop.length) {
           afstand[j] = nieuw;
           duw(j, nieuw);
         }
       }
     }
-    this.rekenMs = performance.now() - begin;
+    this.grootte = grootte;
+    const duur = performance.now() - begin;
+    this.tijd += duur;
+    this.langste = Math.max(this.langste, duur);
+    if (grootte === 0) {
+      // Klaar: de bladen omwisselen.
+      const oud = this.blad;
+      this.blad = this.nieuw;
+      this.nieuw = oud;
+      this.bezig = false;
+      this.keer++;
+      this.rekenMs = this.tijd;
+      this.langsteMs = this.langste;
+    }
+    return werk;
+  }
+
+  /** De acht vakjes rond vakje i (binnen de kaart) die nog vrij zijn, liggen vlak naast iets. */
+  private markeerNaast(kost: Uint8Array | Uint16Array, naast: Uint8Array, i: number): void {
+    const { breed, hoog } = this;
+    const x = i % breed;
+    const y = (i - x) / breed;
+    for (let r = 0; r < 8; r++) {
+      const nx = x + DX[r];
+      const ny = y + DY[r];
+      if (nx < 0 || ny < 0 || nx >= breed || ny >= hoog) continue;
+      const j = ny * breed + nx;
+      if (kost[j] === 0) naast[j] = 1;
+    }
   }
 
   /** Per vakje: vrij, hard (rivier, berg) of muur (met kosten naar het leven van het stuk). */
   private vulKosten(): void {
-    const { cel, breed, hoog, kost, landRaster } = this;
-    if (this.landVersie !== this.land.versie) {
-      this.landVersie = this.land.versie;
-      for (let vy = 0; vy < hoog; vy++) {
-        for (let vx = 0; vx < breed; vx++) landRaster[vy * breed + vx] = this.land.hard((vx + 0.5) * cel, (vy + 0.5) * cel) ? 1 : 0;
-      }
+    const { cel, breed, hoog, naastLand, gezet } = this;
+    const { kost, naast } = this.nieuw;
+    const { hard } = this.land;
+    if (this.land.bij().length > 0 || !this.landBekend) {
+      // De vrije vakjes langs rivier en berg.
+      this.landBekend = true;
+      naastLand.fill(0);
+      for (let i = 0; i < hard.length; i++) if (hard[i] !== 0) this.markeerNaast(hard, naastLand, i);
     }
-    kost.set(landRaster);
+    kost.set(hard);
+    gezet.length = 0;
     this.gebouwen?.vakken(cel, (vx, vy) => {
-      if (vx >= 0 && vy >= 0 && vx < breed && vy < hoog) kost[vy * breed + vx] = 1;
+      if (vx < 0 || vy < 0 || vx >= breed || vy >= hoog) return;
+      const i = vy * breed + vx;
+      if (kost[i] === 0) gezet.push(i);
+      kost[i] = 1;
     });
     const { muurKost, muurPerLeven } = instellingen.stroming;
     const r = instellingen.muur.dikte / 2 + cel * 0.5;
     for (const b of this.muren()) {
       // Een poort telt altijd als dicht (sinds 0.26.4: hij gaat alleen even open voor de held en overlevenden).
       if (!b.af) continue;
-      const extra = 2 + Math.round(muurKost + Math.max(0, b.leven) * muurPerLeven);
+      const extra = Math.min(65535, 2 + Math.round(muurKost + Math.max(0, b.leven) * muurPerLeven));
       const x0 = Math.max(0, Math.floor((Math.min(b.ax, b.bx) - r) / cel));
       const x1 = Math.min(breed - 1, Math.floor((Math.max(b.ax, b.bx) + r) / cel));
       const y0 = Math.max(0, Math.floor((Math.min(b.ay, b.by) - r) / cel));
@@ -379,6 +495,7 @@ export class Stroming {
           const ey = py - (b.ay + ly * t);
           if (ex * ex + ey * ey > r * r) continue;
           // Liggen twee stukken over elkaar (een knooppunt), dan telt het zwakste: daar slaat een zombie ook op.
+          if (kost[i] === 0) gezet.push(i);
           if (kost[i] === 0 || extra < kost[i]) kost[i] = extra;
         }
       }
@@ -387,7 +504,9 @@ export class Stroming {
     this.traag?.vakken(cel, (vx, vy, k) => {
       if (vx < 0 || vy < 0 || vx >= breed || vy >= hoog || k <= 0) return;
       const i = vy * breed + vx;
-      if (kost[i] === 0) kost[i] = 2 + Math.round(k);
+      if (kost[i] !== 0) return;
+      gezet.push(i);
+      kost[i] = Math.min(65535, 2 + Math.round(k));
     });
     // Extra kosten (sinds 0.34.0): alleen voor de route van sluipers.
     const extraKost = this.extraKost;
@@ -400,23 +519,18 @@ export class Stroming {
         if (k > extraKost[i]) extraKost[i] = Math.min(65535, k);
         erZijn = true;
       });
-      this.extraKosten = erZijn;
+      this.nieuw.extraKosten = erZijn;
     }
-    // De rand: vrije vakjes naast iets dat niet vrij is.
-    const { naast } = this;
-    naast.fill(0);
-    for (let y = 0; y < hoog; y++) {
-      for (let x = 0; x < breed; x++) {
-        const i = y * breed + x;
-        if (kost[i] !== 0) continue;
-        for (let r = 0; r < 8; r++) {
-          const nx = x + DX[r];
-          const ny = y + DY[r];
-          if (nx < 0 || ny < 0 || nx >= breed || ny >= hoog || kost[ny * breed + nx] === 0) continue;
-          naast[i] = 1;
-          break;
-        }
-      }
+    // De rand: vrije vakjes naast iets dat niet vrij is. Langs het land wisten we al; erbij komt alleen wat we net zetten.
+    naast.set(naastLand);
+    for (const i of gezet) {
+      naast[i] = 0;
+      this.markeerNaast(kost, naast, i);
     }
   }
+}
+
+/** Schuin mag alleen als beide vakjes ernaast vrij zijn (niet langs de hoek van een berg of tussen twee muurvakjes door). */
+function schuinMag(kost: Uint16Array, breed: number, x: number, y: number, nx: number, ny: number): boolean {
+  return kost[y * breed + nx] === 0 && kost[ny * breed + x] === 0;
 }

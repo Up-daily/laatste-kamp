@@ -32,7 +32,8 @@ import { instellingen, kaartMaat } from '../config/instellingen';
 import { uiterlijk } from '../uiterlijk/uiterlijk';
 import type { Bouwwerk, Bouwwerken } from './Bouwwerken';
 import { landschap } from './landschap';
-import { DICHT, Looprooster } from './looprooster';
+import { Gebieden } from './gebieden';
+import { Looprooster } from './looprooster';
 
 interface Punt {
   x: number;
@@ -82,7 +83,9 @@ export class Muurloop {
   private readonly breed = Math.ceil(kaartMaat.breedte / this.cel);
   private readonly hoog = Math.ceil(kaartMaat.hoogte / this.cel);
   private readonly dicht = new Uint8Array(this.breed * this.hoog);
-  private readonly bereikt = new Uint8Array(this.breed * this.hoog);
+  /** Welke vakjes met elkaar verbonden zijn (alle muren dicht), en welke van die gebieden de rand van de kaart raken. */
+  private readonly gebieden = new Gebieden(this.breed, this.hoog);
+  private readonly buiten = new Set<number>();
   /**
    * Het looprooster van mensen op de grond (sinds 0.18.1; sinds 0.55.0 in een eigen bestand: looprooster.ts). Om muren,
    * gebouwen, het vuur, rotsen, water en bergen heen, en door een poort (die gaat voor hen open).
@@ -445,7 +448,7 @@ export class Muurloop {
   /**
    * De binnenkant van elke trap uitrekenen (alleen als er muren bij kwamen of weggingen):
    * 1. alle muren (ook tekeningen) dicht op het raster, met wat marge zodat er nergens een kier tussen zit;
-   * 2. vanaf de rand van de kaart aflopen wat bereikbaar is (naar boven, onder, links en rechts);
+   * 2. welke gebieden raken de rand van de kaart? Die zijn van buiten te bereiken (sinds 0.55.0 zonder elk vakje af te lopen);
    * 3. per trap: aan welke kant van zijn stuk is het niet bereikbaar?
    */
   private rekenKanten(): void {
@@ -456,12 +459,9 @@ export class Muurloop {
     // geen trappen achter van muren die weg zijn.
     this.trappen.length = 0;
     if (metTrap.length > 0) {
-      const { cel, breed, hoog, dicht, bereikt } = this;
-      const rij = this.rooster.rij;
+      const { cel, breed, hoog, dicht, gebieden, buiten } = this;
       // Rivier en berg zijn dicht (sinds 0.26.0): een ring van muur plus berg of rivier is ook een dichte ommuring.
-      const land = this.rooster.landVakken();
-      for (let i = 0; i < land.length; i++) dicht[i] = land[i] === DICHT ? 1 : 0;
-      bereikt.fill(0);
+      dicht.set(this.rooster.hardLand());
       const half = instellingen.muur.dikte / 2;
       const r = half + cel * 0.75;
       for (const b of muren) {
@@ -483,29 +483,16 @@ export class Muurloop {
           }
         }
       }
-      // Aflopen vanaf de rand.
-      let kop = 0;
-      let staart = 0;
-      const zet = (i: number) => {
-        if (dicht[i] || bereikt[i]) return;
-        bereikt[i] = 1;
-        rij[staart++] = i;
-      };
+      // Wat vanaf de rand van de kaart te bereiken is.
+      gebieden.vul(dicht, 1);
+      buiten.clear();
       for (let x = 0; x < breed; x++) {
-        zet(x);
-        zet((hoog - 1) * breed + x);
+        buiten.add(gebieden.van(x));
+        buiten.add(gebieden.van((hoog - 1) * breed + x));
       }
       for (let y = 0; y < hoog; y++) {
-        zet(y * breed);
-        zet(y * breed + breed - 1);
-      }
-      while (kop < staart) {
-        const i = rij[kop++];
-        const x = i % breed;
-        if (x > 0) zet(i - 1);
-        if (x < breed - 1) zet(i + 1);
-        if (i >= breed) zet(i - breed);
-        if (i < (hoog - 1) * breed) zet(i + breed);
+        buiten.add(gebieden.van(y * breed));
+        buiten.add(gebieden.van(y * breed + breed - 1));
       }
       for (const b of metTrap) {
         const trap = b.trap;
@@ -539,7 +526,7 @@ export class Muurloop {
       const y = Math.floor((my + ny * afstand) / this.cel);
       if (x < 0 || y < 0 || x >= this.breed || y >= this.hoog) return true;
       const i = y * this.breed + x;
-      if (!this.dicht[i]) return this.bereikt[i] === 1;
+      if (!this.dicht[i]) return this.buiten.has(this.gebieden.van(i));
     }
     return true;
   }
