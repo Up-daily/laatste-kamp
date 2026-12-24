@@ -237,6 +237,8 @@ export const teksten: Teksten = {
     muurtoren: 'Wall tower',
     uitkijktoren: 'Lookout tower',
     omroepmast: 'Siren mast',
+    // Since 0.48.0 (part H).
+    radiostation: 'Radio station',
     afbreken: 'Tear down?',
     afbrekenJa: 'Tear down',
     afbrekenNee: 'No',
@@ -255,6 +257,14 @@ export const teksten: Teksten = {
   omroep: {
     alarm: 'Alarm',
     melding: 'Alarm! Everyone fights',
+  },
+  // Since 0.48.0 (part H): the radio station and the trader.
+  radiostation: {
+    tik: 'Radio station: people come to your fire more often',
+  },
+  handelaar: {
+    komt: 'A trader is passing by',
+    bordje: 'Trading comes later',
   },
   wapenkamerBord: {
     bijJe: 'with you',
@@ -403,6 +413,7 @@ export const teksten: Teksten = {
     steenErbij: (aantal: number) => `Give ${aantal} stone`,
     schrootErbij: (aantal: number) => `Give ${aantal} scrap`,
     bouwMast: 'Build siren mast',
+    bouwRadiostation: 'Build radio station',
     haalbaarheid: 'Feasibility test',
     etenErbij: (aantal: number) => `+${aantal} food`,
     lappenErbij: (aantal: number) => `+${aantal} rags`,
@@ -427,6 +438,7 @@ export const teksten: Teksten = {
     meldVerkenners: 'Scouts report',
     geenGroep: 'No large group seen',
     stuurCommandeur: 'Send a commander',
+    stuurHandelaar: 'Send a trader',
     stuurRenner: 'Send a runner',
     stuurKolos: 'Send a brute',
     stuurBaas: 'Send the boss',

@@ -30,7 +30,8 @@ export type GeschilderdSoort =
   | 'werkplaats'
   | 'barak'
   | 'muurtoren'
-  | 'omroepmast';
+  | 'omroepmast'
+  | 'radiostation';
 
 // ---------------------------------------------------------------- kleuren (alles afgeleid van het palet)
 
@@ -756,6 +757,87 @@ function omroepmast(d: Doek, g: Vak): void {
 }
 
 /**
+ * Het radiostation (sinds 0.48.0, deel H): een houten hut met een dak van golfplaat (roestig staal) en een schotel erop,
+ * en achteraan een hoge antenne van stalen buizen met tuidraden naar drie haringen. Een lange schaduw: de antenne is
+ * hoog. Een deur vooraan, geen strook (er hoeft niemand naar binnen).
+ */
+function radiostation(d: Doek, g: Vak): void {
+  const { x0, x1, y0, y1 } = g;
+  const ax = x0 + 17;
+  const ay = y0 + 17;
+  // De lange schaduw van de antenne: de poten als strepen naar de verre top, met een vlekje voor het topje.
+  const [sx, sy] = schaduwKant(d);
+  const ver = 42;
+  const verTop: P = [ax + sx * ver, ay + sy * ver];
+  const poten: P[] = [
+    [ax - 13, ay - 11],
+    [ax + 13, ay - 11],
+    [ax, ay + 14],
+  ];
+  for (const p of poten) lijn(d, [p, verTop], 3, css(ZWART, 0.26));
+  vul(d, ovaal(verTop[0], verTop[1], 5, 5, 10), css(ZWART, 0.22));
+  // De hut: één dakvlak van golfplaat dat naar voren afloopt, met roestplekken.
+  const yA = y0 + 34;
+  const dak = rechthoek(x0 + 3, yA, x1 - 2, y1 - 2);
+  slagschaduw(d, dak, 9);
+  const plaat = [mix(T(palet.beton), T(palet.roest), 0.22), mix(T(palet.beton), ZWART, 0.22), mix(T(palet.beton), T(palet.roest), 0.4), mix(T(palet.beton), PAPIER, 0.12)];
+  dakvlak(d, dak, 'x+', 'y', 4.5, plaat, 0.35);
+  binnen(d, dak, () => {
+    for (let i = 0; i < 7; i++) vul(d, bibber(d, ovaal(x0 + 12 + d.r() * 100, yA + 8 + d.r() * (y1 - yA - 16), 3 + d.r() * 7, 2 + d.r() * 4, 10), 0.5), css(T(palet.roest), 0.28));
+  });
+  // Een zware balk over de bovenkant, waar de golfplaat op ligt.
+  lijn(d, [[x0 + 3, yA + 2], [x1 - 2, yA + 2]], 3, css(mix(T(palet.hout), ZWART, 0.35)));
+  omlijn(d, dak, 1.8);
+  korrel(d, dak, 150);
+  // De schotel op het dak (naar de lucht gericht), met zijn kastje.
+  const sxc = x0 + 34;
+  const syc = yA + 30;
+  const schotel = ovaal(sxc, syc, 11, 9, 18);
+  vul(d, ovaal(sxc + 3, syc + 3, 11, 9, 18), css(ZWART, 0.3));
+  vul(d, schotel, css(mix(T(palet.beton), PAPIER, 0.38)));
+  belicht(d, schotel, normaal('x-', 0.45));
+  omlijn(d, schotel, 1);
+  lijn(d, [[sxc, syc], [sxc + 7, syc - 3]], 1.2, css(ZWART, 0.7));
+  vul(d, ovaal(sxc + 7, syc - 3, 1.8, 1.8, 8), css(ZWART, 0.85));
+  // Een kist met accu's naast de deur (zodat de radio ook zonder vuur werkt).
+  krat(d, x1 - 26, y1 - 22, 14, 11);
+  // De kabels van de antenne over het dak naar binnen.
+  lijn(d, [[ax + 3, ay + 7], [x0 + 22, yA - 2], [x0 + 30, yA + 10], [sxc - 4, syc - 6]], 1, css(ZWART, 0.75));
+  // De antenne zelf: drie stalen poten naar een klein topje, met schoren, en tuidraden naar drie haringen.
+  const top: P[] = poten.map(([x, y]) => [ax + (x - ax) * 0.25, ay + (y - ay) * 0.25] as P);
+  const staal = css(mix(T(palet.beton), PAPIER, 0.25));
+  const donker = css(mix(T(palet.beton), ZWART, 0.35));
+  poten.forEach((p, i) => {
+    lijn(d, [p, top[(i + 1) % 3]], 1, donker);
+    lijn(d, [poten[(i + 1) % 3], top[i]], 1, donker);
+  });
+  for (const t of [0.35, 0.7]) {
+    const ring = poten.map(([x, y], i) => [x + (top[i][0] - x) * t, y + (top[i][1] - y) * t] as P);
+    lijn(d, ring.concat([ring[0]]), 0.9, donker);
+  }
+  poten.forEach((p, i) => {
+    lijn(d, [p, top[i]], 3.2, donker);
+    lijn(d, [p, top[i]], 1.2, staal);
+    vul(d, ovaal(p[0], p[1], 2.4, 2.4, 8), css(mix(T(palet.beton), ZWART, 0.5)));
+  });
+  const haringen: P[] = [
+    [x0 + 2, ay + 4],
+    [ax + 5, y0 + 2],
+    [ax + 22, ay + 16],
+  ];
+  for (const h of haringen) {
+    lijn(d, [[ax, ay], h], 0.7, css(PAPIER, 0.55));
+    vul(d, ovaal(h[0], h[1], 1.6, 1.6, 8), css(ZWART, 0.8));
+  }
+  // Bovenop een rood lampje (zoals op elke hoge mast).
+  vul(d, ovaal(ax, ay, 2.6, 2.6, 10), css(ZWART, 0.7));
+  vul(d, ovaal(ax, ay, 1.7, 1.7, 10), css(T(palet.roest)));
+  vul(d, ovaal(ax - 0.5, ay - 0.5, 0.6, 0.6, 6), css(PAPIER, 0.7));
+  // De deur vooraan.
+  ingang(d, x1 - 2, (yA + y1) / 2, 20, mix(T(palet.hout), ZWART, 0.35));
+}
+
+/**
  * De muurtoren (sinds 0.29.0): een houten platform op vier zware palen, midden op de muur. x loopt langs de muur: daar
  * komt de loopbrug in en uit (open). Aan de twee buitenkanten (y) een borstwering. Een korte slagschaduw: hij is hoger
  * dan de muur. Geen dak: wie erop staat, zie je.
@@ -1084,6 +1166,7 @@ const SCHILDERS: Record<GeschilderdSoort, (d: Doek, g: Vak) => void> = {
   barak,
   muurtoren,
   omroepmast,
+  radiostation,
 };
 
 const ZAAD: Record<GeschilderdSoort, number> = {
@@ -1101,6 +1184,7 @@ const ZAAD: Record<GeschilderdSoort, number> = {
   barak: 101,
   muurtoren: 107,
   omroepmast: 113,
+  radiostation: 139,
 };
 
 /** De vrije strook vóór de ingang van een soort (de uitkijktoren en de opslag hebben er geen). */
@@ -1108,7 +1192,7 @@ function strookVan(soort: GeschilderdSoort): number {
   if (soort === 'tent' || soort === 'hut') return instellingen.tent.ingangStrook;
   if (soort === 'kist' || soort === 'proviand' || soort === 'keuken') return instellingen.proviand.ingangStrook;
   if (soort === 'wapenkamer') return instellingen.wapenkamer.ingangStrook;
-  if (soort === 'opslag' || soort === 'uitkijktoren' || soort === 'muurtoren' || soort === 'omroepmast') return 0;
+  if (soort === 'opslag' || soort === 'uitkijktoren' || soort === 'muurtoren' || soort === 'omroepmast' || soort === 'radiostation') return 0;
   return instellingen.taken.ingangStrook;
 }
 
@@ -1128,7 +1212,8 @@ export function gebouwPlaatje(scene: Phaser.Scene, soort: GeschilderdSoort, hoek
   const sleutel = `gebouw-${soort}-${(voor ? 1 : 0) + (spiegel ? 2 : 0)}`;
   const { diep, breed } = maatVan(soort);
   const strook = strookVan(soort);
-  const marge = soort === 'uitkijktoren' ? 46 : soort === 'omroepmast' ? 56 : 12;
+  // (Het radiostation, sinds 0.48.0: ruimte voor de schaduw van de antenne en de tuidraden.)
+  const marge = soort === 'uitkijktoren' ? 46 : soort === 'omroepmast' ? 56 : soort === 'radiostation' ? 44 : 12;
   const rechts = Math.max(marge, strook + 4);
   const w = marge + diep + rechts;
   const h = marge * 2 + breed;

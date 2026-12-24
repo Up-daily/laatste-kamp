@@ -12,7 +12,7 @@ import Phaser from 'phaser';
 import { instellingen } from '../config/instellingen';
 import { uiterlijk, type TentBeeld } from '../uiterlijk/uiterlijk';
 import { type Gedraaid, wereld, omhulsel, totGedraaid } from './draai';
-import { type VastDeel, duwWegVan, omwegVan, vrijVan } from './vastVlak';
+import { type VastDeel, duwUitDeel, duwWegVan, omwegVan, vrijVan } from './vastVlak';
 import type { BewaardeTent } from './bewaren';
 import { maatVan } from './gebouwMaat';
 
@@ -59,6 +59,17 @@ export class Tenten {
     const { ingangStrook } = instellingen.tent;
     const p = wereld(maatVan('tent').diep / 2 + ingangStrook + 16, (nummer % 2 === 0 ? -1 : 1) * 16, t.draai);
     return { ...p, hoek: t.draai.hoek };
+  }
+
+  /**
+   * Staat p binnen `straal` van een tent of een ander vast gebouw (sinds 0.48.0, voor de plek van de handelaar)? Er
+   * schuift niets.
+   */
+  raakt(p: { x: number; y: number }, straal: number): boolean {
+    for (const delen of [this.lijst, this.ook(), this.ookMeer()]) {
+      for (const t of delen) if (duwUitDeel(t, { x: p.x, y: p.y }, straal)) return true;
+    }
+    return false;
   }
 
   /** Niemand loopt door een tent (of een ander vast gebouw): staat p erin, dan schuift hij naar de rand. */

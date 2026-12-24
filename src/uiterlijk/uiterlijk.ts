@@ -280,6 +280,13 @@ export interface Uiterlijk {
    * `commandeur` geeft een commandeur (een grijze jas en een pet).
    */
   overlevende(scene: Phaser.Scene, commandeur?: boolean): Phaser.GameObjects.Image;
+  /**
+   * Sinds 0.48.0 (deel H): de handelaar, van boven gezien (een brede hoed en een grote rugzak): één vast plaatje. Kijkt
+   * naar rechts bij hoek 0.
+   */
+  handelaar(scene: Phaser.Scene): Phaser.GameObjects.Image;
+  /** Sinds 0.48.0: het bordje naast de handelaar (een plankje aan een paaltje met handgeschreven tekst). */
+  handelBordje(scene: Phaser.Scene, tekst: string): Phaser.GameObjects.Container;
   /** Pijl aan de schermrand naar een overlevende die wacht (B7). */
   mensenPijl(scene: Phaser.Scene): Phaser.GameObjects.Image;
   /** Grote rode pijl aan de schermrand naar het kampvuur (als het buiten beeld wordt aangevallen), wijzend naar rechts. */

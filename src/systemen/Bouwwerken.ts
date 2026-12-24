@@ -723,10 +723,26 @@ export class Bouwwerken implements VerschijnVerbod {
   gebouwWeg: (b: Bouwwerk) => void = () => {};
 
   /**
-   * De omroepmast betalen (sinds 0.32.0): een radio (bij de held of uit een wapenkamer) en schroot. Geeft false als dat
-   * er niet is. SpelScene vult dit in (die kent het schroot).
+   * De omroepmast betalen (sinds 0.32.0): een radio (bij de held of uit een wapenkamer) en `schroot` schroot. Geeft false
+   * als dat er niet is. SpelScene vult dit in (die kent het schroot). Sinds 0.48.0 ook voor het radiostation.
    */
-  betaalMast: () => boolean = () => false;
+  betaalMast: (schroot: number) => boolean = () => false;
+
+  /** Het radiostation (af of als tekening), of null (sinds 0.48.0, deel H). Er is er hooguit één. */
+  get radiostation(): Bouwwerk | null {
+    return this.lijst.find((b) => b.soort === 'radiostation') ?? null;
+  }
+
+  /** Staat er een radiostation dat af is? Dan komen er vaker mensen naar het vuur. */
+  get radiostationAf(): boolean {
+    return !!this.radiostation?.af;
+  }
+
+  /** Het radiostation als het af is en bij p staat (binnen bereik), om erop te tikken. */
+  radiostationBij(p: Punt, bereik: number): Bouwwerk | null {
+    const b = this.radiostation;
+    return b && b.af && this.afstandTot(b, p) <= bereik ? b : null;
+  }
 
   /** De omroepmast (af of als tekening), of null. Er is er hooguit één. */
   get omroepmast(): Bouwwerk | null {
@@ -1808,6 +1824,7 @@ export class Bouwwerken implements VerschijnVerbod {
     if (soort === 'keuken') return this.plaatsKeuken(gx, gy, hoek);
     if (soort === 'wapenkamer') return this.wapenkamerGepland ? null : this.plaatsOpslag(gx, gy, hoek, 'wapenkamer');
     if (soort === 'omroepmast') return this.plaatsOmroepmast(gx, gy, hoek);
+    if (soort === 'radiostation') return this.plaatsRadiostation(gx, gy, hoek);
     if (soort === 'hut') return this.plaatsHut(gx, gy, hoek);
     if (isTaak(soort)) return this.plaatsOpslag(gx, gy, hoek, soort);
     return soort === 'tent' ? this.plaatsTent(gx, gy, hoek) : this.plaatsOpslag(gx, gy, hoek);
@@ -1821,13 +1838,47 @@ export class Bouwwerken implements VerschijnVerbod {
   plaatsOmroepmast(gx: number, gy: number, hoek = 0): Bouwwerk | null {
     if (this.omroepmast || !this.kanGebouw('omroepmast', gx, gy, hoek)) return null;
     const gratis = this.directBouwen;
-    if (!gratis && !this.betaalMast()) return null;
+    if (!gratis && !this.betaalMast(instellingen.omroepmast.schroot)) return null;
     const b = this.maak('omroepmast', this.gebouwDraai('omroepmast', gx, gy, hoek), instellingen.omroepmast.hout, levenVan({ soort: 'omroepmast' }));
     if (!gratis) {
       b.radios = 1;
       b.schroot = instellingen.omroepmast.schroot;
     }
     this.misschienMeteenAf(b);
+    return b;
+  }
+
+  /**
+   * Het radiostation als bouwtekening neerzetten (sinds 0.48.0, deel H): één per kamp, vast, zonder strook. Zoals de
+   * omroepmast: de radio en het schroot gaan er meteen af en blijven erin tot je hem weghaalt; het hout breng je zoals bij
+   * elk gebouw. Met "Direct bouwen" is hij gratis.
+   */
+  plaatsRadiostation(gx: number, gy: number, hoek = 0): Bouwwerk | null {
+    if (this.radiostation || !this.kanGebouw('radiostation', gx, gy, hoek)) return null;
+    const gratis = this.directBouwen;
+    const r = instellingen.radiostation;
+    if (!gratis && !this.betaalMast(r.schroot)) return null;
+    const b = this.maak('radiostation', this.gebouwDraai('radiostation', gx, gy, hoek), r.hout, levenVan({ soort: 'radiostation' }));
+    if (!gratis) {
+      b.radios = 1;
+      b.schroot = r.schroot;
+    }
+    this.misschienMeteenAf(b);
+    return b;
+  }
+
+  /** Testmenu (sinds 0.48.0): een radiostation bij p, meteen af en gratis. Staat er al een, dan wordt het die (af). */
+  testRadiostation(bij: Punt): Bouwwerk | null {
+    const direct = this.directBouwen;
+    this.directBouwen = true;
+    let b = this.radiostation;
+    if (b) {
+      if (!b.af) this.misschienMeteenAf(b);
+    } else {
+      const plek = this.beginPlekGebouw('radiostation', bij);
+      b = this.plaatsRadiostation(plek.gx, plek.gy, 0);
+    }
+    this.directBouwen = direct;
     return b;
   }
 

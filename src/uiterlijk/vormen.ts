@@ -14,6 +14,7 @@ import { gebouwBeeld, lapBundelTextuur, VERF } from './gebouwVerf';
 import { zombieTextuur, ZOMBIE_FIJN, ZOMBIE_MAAT, ZOMBIE_MIDDEN } from './zombieVerf';
 import type { ZombieNaam } from '../config/zombies';
 import { maatVan } from '../systemen/gebouwMaat';
+import { letters } from '../stijl/letters';
 
 const GLOED = 'vormen-gloed';
 const VONK = 'vormen-vonk';
@@ -31,6 +32,7 @@ const MELDTEKEN = 'vormen-meldteken';
 const VUURPIJL = 'vormen-vuurpijl';
 const OVERLEVENDE = 'vormen-overlevende';
 const COMMANDEUR = 'vormen-commandeur';
+const HANDELAAR = 'vormen-handelaar';
 const MENSENPIJL = 'vormen-mensenpijl';
 const TUTORIALPIJL = 'vormen-tutorialpijl';
 const VERSCHIJNPLEK = 'vormen-verschijnplek';
@@ -452,10 +454,13 @@ function bouwTextuur(scene: Phaser.Scene, soort: 'muur' | 'opslag' | 'tent' | 'h
     if (breed > diep) ctx.moveTo(diep / 2, 4), ctx.lineTo(diep / 2, breed - 4);
     else ctx.moveTo(4, breed / 2), ctx.lineTo(diep - 4, breed / 2);
     ctx.stroke();
-    ctx.lineWidth = 1;
-    ctx.setLineDash([3, 2]);
-    ctx.strokeRect(diep + 1, 1, wkStrook - 2, breed - 2);
-    ctx.setLineDash([]);
+    // (Het radiostation, sinds 0.48.0, heeft geen strook.)
+    if (wkStrook > 0) {
+      ctx.lineWidth = 1;
+      ctx.setLineDash([3, 2]);
+      ctx.strokeRect(diep + 1, 1, wkStrook - 2, breed - 2);
+      ctx.setLineDash([]);
+    }
   } else {
     // De opslag als tekening: een laag hekje rondom (het echte hek is geschilderd, zie gebouwVerf.ts).
     const m = huis.diep + 8;
@@ -2239,6 +2244,56 @@ export const vormen: Uiterlijk = {
       g.destroy();
     }
     return scene.add.image(0, 0, OVERLEVENDE).setOrigin(14 / 30, 14 / 30);
+  },
+
+  handelaar(scene) {
+    if (!scene.textures.exists(HANDELAAR)) {
+      // Sinds 0.48.0 (deel H): de handelaar. Iets groter dan een overlevende: een lange jas (aarde), een grote rugzak op
+      // zijn rug (roest, met een opgerolde deken erop) en van boven zie je zijn brede hoed (hout, met een donkere band).
+      // Kijkt naar rechts bij hoek 0 (de rugzak zit links, achter hem).
+      const g = scene.make.graphics({}, false);
+      g.fillStyle(palet.nachtzwart.getal, 0.45).fillRect(6, 7, 26, 24);
+      g.fillStyle(palet.roest.getal, 1).fillRoundedRect(2, 6, 12, 22, 3);
+      g.lineStyle(1.5, palet.nachtzwart.getal, 1).strokeRoundedRect(2, 6, 12, 22, 3);
+      g.fillStyle(mengGetal(palet.oudPapier, palet.aarde, 0.35), 1).fillRoundedRect(1, 9, 5, 16, 2);
+      g.lineStyle(1, palet.nachtzwart.getal, 0.9).strokeRoundedRect(1, 9, 5, 16, 2);
+      g.fillStyle(palet.aarde.getal, 1).fillRect(9, 5, 19, 24);
+      g.lineStyle(2, palet.nachtzwart.getal, 1).strokeRect(9, 5, 19, 24);
+      g.fillStyle(palet.nachtzwart.getal, 0.75).fillRect(10, 9, 9, 2).fillRect(10, 23, 9, 2);
+      g.fillStyle(palet.hout.getal, 1).fillCircle(20, 17, 9.5);
+      g.lineStyle(1.5, palet.nachtzwart.getal, 1).strokeCircle(20, 17, 9.5);
+      g.lineStyle(2, palet.nachtzwart.getal, 0.65).strokeCircle(20, 17, 5.2);
+      g.fillStyle(mengGetal(palet.hout, palet.oudPapier, 0.3), 1).fillCircle(20, 17, 4.2);
+      g.generateTexture(HANDELAAR, 34, 34);
+      g.destroy();
+    }
+    return scene.add.image(0, 0, HANDELAAR).setOrigin(18 / 34, 17 / 34);
+  },
+
+  handelBordje(scene, tekst) {
+    // Sinds 0.48.0 (deel H): een plankje aan een paaltje, met handgeschreven tekst (donker op licht hout).
+    const t = scene.add
+      .text(0, -30, tekst, {
+        fontFamily: letters.marker,
+        fontSize: '12px',
+        color: palet.nachtzwart.hex,
+        align: 'center',
+        wordWrap: { width: 78, useAdvancedWrap: true },
+        resolution: scherm.scherpte * 2,
+      })
+      .setOrigin(0.5);
+    const b = Math.max(58, Math.ceil(t.width) + 14);
+    const h = Math.max(24, Math.ceil(t.height) + 8);
+    const g = scene.add.graphics();
+    g.fillStyle(palet.nachtzwart.getal, 0.35).fillRect(1, -10, 5, 16);
+    g.fillStyle(palet.hout.getal, 1).fillRect(-2, -14, 4, 20);
+    g.lineStyle(1, palet.nachtzwart.getal, 1).strokeRect(-2, -14, 4, 20);
+    g.fillStyle(palet.nachtzwart.getal, 0.4).fillRect(-b / 2 + 3, -30 - h / 2 + 3, b, h);
+    g.fillStyle(mengGetal(palet.hout, palet.oudPapier, 0.55), 1).fillRect(-b / 2, -30 - h / 2, b, h);
+    g.lineStyle(1, mengGetal(palet.hout, palet.nachtzwart, 0.2), 0.6);
+    for (let y = -30 - h / 2 + 8; y < -30 + h / 2 - 2; y += 8) g.lineBetween(-b / 2 + 2, y, b / 2 - 2, y);
+    g.lineStyle(1.5, palet.nachtzwart.getal, 1).strokeRect(-b / 2, -30 - h / 2, b, h);
+    return scene.add.container(0, 0, [g, t]);
   },
 
   mensenPijl(scene) {

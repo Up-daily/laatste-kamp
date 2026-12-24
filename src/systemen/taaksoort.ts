@@ -7,9 +7,9 @@ export type TaakSoort = (typeof TAAK_SOORTEN)[number];
 
 /**
  * Een klein huisje (vast, met een strook vóór de ingang, draaibaar): de wapenkamer en de taakgebouwen. Sinds 0.32.0 ook
- * de omroepmast (vast en draaibaar, maar zonder ingang).
+ * de omroepmast (vast en draaibaar, maar zonder ingang), en sinds 0.48.0 (deel H) het radiostation (ook zonder strook).
  */
-export type HuisSoort = 'wapenkamer' | TaakSoort | 'omroepmast';
+export type HuisSoort = 'wapenkamer' | TaakSoort | 'omroepmast' | 'radiostation';
 
 /**
  * De taak die bij een taakgebouw hoort; de wachter (sinds 0.31.0) hoort bij de uitkijktoren. De verkenner (sinds 0.35.0)
@@ -30,7 +30,7 @@ export function isTaak(soort: string): soort is TaakSoort {
 }
 
 export function isHuis(soort: string): soort is HuisSoort {
-  return soort === 'wapenkamer' || soort === 'omroepmast' || isTaak(soort);
+  return soort === 'wapenkamer' || soort === 'omroepmast' || soort === 'radiostation' || isTaak(soort);
 }
 
 /** Een gebouw waar je iemand aan het werk zet (sinds 0.31.0): de taakgebouwen en de uitkijktoren (de wachter). */
