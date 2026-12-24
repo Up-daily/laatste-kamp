@@ -61,7 +61,7 @@ import { landschap } from '../systemen/landschap';
 import { Stroming, type StroomGebouwen } from '../systemen/stroming';
 import { hoekVan, kantVan, KANTEN, maakNachtPlan, VerdedigingsMeter, type Kant, type NachtPlan, type Verdediging } from '../systemen/nachtplan';
 import { vastToeval } from '../systemen/ruis';
-import { isBevelen, kiesSpecialiteit, mengToeval, naamGetal, standaardBevelen, telGespot, type DoelKeuze } from '../systemen/commandeur';
+import { commandeurBijGroep, isBevelen, kiesSpecialiteit, mengToeval, naamGetal, standaardBevelen, telGespot, type DoelKeuze } from '../systemen/commandeur';
 import { baasVan, golfVan, losDeel } from '../systemen/zombiesoorten';
 import { ZOMBIE_NAMEN, type ZombieNaam } from '../config/zombies';
 import { zombieTextuur } from '../uiterlijk/zombieVerf';
@@ -704,8 +704,7 @@ export class SpelScene extends Phaser.Scene {
       ov.gebouwWeg(b);
       // De laatste verzamelpost is weg (sinds 0.35.0): niemand is nog verkenner.
       if (b.soort === 'verzamelpost' && !this.bouw.lijst.some((x) => x !== b && x.soort === 'verzamelpost' && x.af)) ov.verkennersWeg();
-      // De laatste barak is weg (sinds 0.36.0): geen commandeur meer.
-      if (b.soort === 'barak' && !this.bouw.lijst.some((x) => x !== b && x.soort === 'barak' && x.af)) ov.commandeurWeg();
+      // (Sinds 0.47.0 blijft een commandeur ook zonder barak commandeur: hij is een persoon, geen taak in de barak.)
       // Bijlen en wapens die erin lagen, gaan naar een andere wapenkamer (als die er nog is). (De wapenkamer zelf is
       // dan al uit de lijst; past het nergens meer, dan toch in de eerste: niets verdwijnt.)
       if (this.bouw.wapenkamers.some((w) => w !== b) && b.soort === 'wapenkamer' && b.inhoud > 0) this.bouw.legInWapenkamers('kogels', b.inhoud, b, undefined, true);
@@ -1560,9 +1559,12 @@ export class SpelScene extends Phaser.Scene {
     if (this.fase === 'dag' && !this.over && !this.verschenenVandaag && this.dagKlok >= o.verschijnSeconden) {
       this.verschenenVandaag = true;
       if (this.nacht >= o.vanafDag && (this.nacht - o.vanafDag) % o.elkeNachten === 0) {
-        const n = this.overlevenden.laatVerschijnen(this.vuur);
+        // Sinds 0.47.0 (deel G): af en toe zit er een commandeur bij (vast toeval per spel en nacht).
+        const c = instellingen.commandeur;
+        const metCommandeur = commandeurBijGroep(this.planZaad, this.nacht, c.kans, c.vanafNacht);
+        const n = this.overlevenden.laatVerschijnen(this.vuur, metCommandeur);
         this.overlevenden.zetBeelden();
-        if (n > 0) this.events.emit(OVERLEVENDEN_VERSCHENEN, n);
+        if (n > 0) this.events.emit(OVERLEVENDEN_VERSCHENEN, n, metCommandeur);
       }
     }
     if (this.over) return;
@@ -2591,41 +2593,6 @@ export class SpelScene extends Phaser.Scene {
     return KANTEN.filter((k) => ov.verkennerVoor(k)).length;
   }
 
-  /**
-   * Testmenu (deel D): een commandeur, meteen in functie. Is er nog geen barak, dan komt die er eerst (meteen af); zijn
-   * er nog geen twee bewakers, dan komen die erbij (met een pistool uit de wapenkamer; zo nodig met een tent). Geeft de
-   * commandeur, of null als het niet lukt.
-   */
-  maakCommandeur(): Overlevende | null {
-    const ov = this.overlevenden;
-    const v = this.vuur;
-    const r = instellingen.testmenu.taakgebouwenAfstand;
-    let barak = this.bouw.lijst.find((b) => b.soort === 'barak' && b.af) ?? null;
-    if (!barak) {
-      const hoek = Math.PI / 4 + (TAAK_SOORTEN.indexOf('barak') * Math.PI) / 2;
-      barak = this.bouw.testGebouw('barak', { x: v.x + Math.cos(hoek) * r, y: v.y + Math.sin(hoek) * r });
-    }
-    if (!barak) return null;
-    const zonderTaak = () => ov.lijst.filter((o) => o.stand !== 'wacht' && o.leven > 0 && !o.werkGebouw && o.verkent === null && !ov.doelBevel(o));
-    const bewakers = () => ov.lijst.filter((o) => o.stand !== 'wacht' && ov.baan(o) === 'bewaker').length;
-    // Zoveel mensen zonder taak zijn nodig: tot twee bewakers, en een commandeur (als er nog geen is of komt).
-    const nodig = () => Math.max(0, 2 - bewakers()) + (ov.commandeurOfStraks() ? 0 : 1);
-    for (let i = 0; i < 3 && zonderTaak().length < nodig(); i++) if (!this.overlevendenErbij()) break;
-    for (let i = bewakers(); i < 2; i++) {
-      const o = zonderTaak()[0];
-      if (!o) break;
-      this.geefPistool();
-      ov.stelAan(o, barak, true);
-    }
-    const al = ov.commandeurOfStraks();
-    if (al) {
-      ov.maakCommandeur(al, true);
-      return al;
-    }
-    const c = zonderTaak()[0];
-    return c && ov.maakCommandeur(c, true) ? c : null;
-  }
-
   /** Testmenu (deel C): de verkenners melden nu wat ze zien (geeft hoeveel meldingen er komen). */
   meldVerkenners(): number {
     const kanten = this.verkennerMeldingen();
@@ -2812,6 +2779,14 @@ export class SpelScene extends Phaser.Scene {
    * boom, een bouwwerk of een andere tent). Geeft false als er geen plek meer is.
    */
   overlevendenErbij(): boolean {
+    const tent = this.testTent();
+    if (!tent) return false;
+    this.overlevenden.testErbij(tent);
+    return true;
+  }
+
+  /** Testmenu: een nieuwe (lege) tent op een vrije plek rond het vuur, of null als er geen plek meer is. */
+  private testTent(): Tent | null {
     const v = this.vuur;
     for (let straal = 130; straal < 700; straal += 45) {
       const stappen = Math.round((Math.PI * 2 * straal) / 90);
@@ -2824,12 +2799,23 @@ export class SpelScene extends Phaser.Scene {
         if (this.tenten.lijst.some((t) => Math.hypot(t.x - x, t.y - y) < 110)) continue;
         const p = this.proviand.midden;
         if (Math.hypot(p.x - x, p.y - y) < 90) continue;
-        const tent = this.tenten.nieuw(x, y, hoek + Math.PI);
-        this.overlevenden.testErbij(tent);
-        return true;
+        return this.tenten.nieuw(x, y, hoek + Math.PI);
       }
     }
-    return false;
+    return null;
+  }
+
+  /**
+   * Testmenu (sinds 0.47.0, deel G): een commandeur loopt (met een gloed) uit het bos naar het vuur, ook 's nachts. Is er
+   * geen vrije slaapplek, dan komt er eerst een lege tent bij, zodat je hem meteen kunt rekruteren. Geeft false als er
+   * bij het vuur geen plek meer is om te wachten.
+   */
+  stuurCommandeur(): boolean {
+    if (!this.overlevenden.vrijePlek && !this.testTent()) return false;
+    const n = this.overlevenden.laatVerschijnen(this.vuur, true);
+    this.overlevenden.zetBeelden();
+    if (n > 0) this.events.emit(OVERLEVENDEN_VERSCHENEN, 1, true);
+    return n > 0;
   }
 
   /** Testmenu (sinds 0.16.0): een kleine, dichte ommuring rond het vuur, meteen af, met trappen aan de binnenkant. */

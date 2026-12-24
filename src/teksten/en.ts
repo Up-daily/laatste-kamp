@@ -88,6 +88,7 @@ export const teksten: Teksten = {
   hongerOver: 'Ate: strong again',
   overlevenden: {
     verschenen: (aantal: number) => (aantal === 1 ? 'Someone is coming to the fire' : `${aantal} people are coming to the fire`),
+    verschenenCommandeur: (aantal: number) => (aantal === 1 ? 'A commander is coming to the fire' : `${aantal} people are coming to the fire, with a commander`),
     aangesloten: 'Joins you',
     honger: (aantal: number) => (aantal === 1 ? 'Someone is hungry' : `${aantal} people are hungry`),
     dood: 'Starved to death',
@@ -292,6 +293,10 @@ export const teksten: Teksten = {
     afstanden: { klein: 'Short', midden: 'Medium', groot: 'Far' },
     kogels: 'Get ammo',
     kogelGrens: (procent: number) => (procent <= 0 ? 'when empty' : `below ${procent}%`),
+    geen: 'no commander yet',
+    geenRadio: 'no radio',
+    aanstellen: 'Appoint',
+    geleid: (aantal: number, van: number) => `Led: ${aantal} of ${van} guards`,
   },
   namen: ['Ada', 'Bram', 'Cor', 'Dina', 'Eef', 'Frits', 'Gijs', 'Hanna', 'Ivo', 'Joke', 'Kees', 'Lot', 'Mats', 'Noor', 'Otto', 'Pien', 'Rik', 'Sem', 'Tess', 'Wim'],
   haalbaarheid: {
@@ -421,7 +426,7 @@ export const teksten: Teksten = {
     maakVerkenners: 'Make scouts',
     meldVerkenners: 'Scouts report',
     geenGroep: 'No large group seen',
-    maakCommandeur: 'Make commander',
+    stuurCommandeur: 'Send a commander',
     stuurRenner: 'Send a runner',
     stuurKolos: 'Send a brute',
     stuurBaas: 'Send the boss',

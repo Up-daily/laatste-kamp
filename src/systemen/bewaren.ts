@@ -133,6 +133,8 @@ export interface BewaardeOverlevende {
   bevel?: boolean;
   geplandBevel?: boolean;
   specialiteit?: string;
+  /** Sinds 0.47.0 (ontbreekt in oudere spellen): hij IS een commandeur (ook als hij nog wacht of iets anders doet). */
+  kanBevelen?: boolean;
 }
 
 export interface BewaardLichaam {

@@ -30,6 +30,7 @@ const MELDPIJL = 'vormen-meldpijl';
 const MELDTEKEN = 'vormen-meldteken';
 const VUURPIJL = 'vormen-vuurpijl';
 const OVERLEVENDE = 'vormen-overlevende';
+const COMMANDEUR = 'vormen-commandeur';
 const MENSENPIJL = 'vormen-mensenpijl';
 const TUTORIALPIJL = 'vormen-tutorialpijl';
 const VERSCHIJNPLEK = 'vormen-verschijnplek';
@@ -2206,7 +2207,25 @@ export const vormen: Uiterlijk = {
     return scene.add.image(0, 0, MELDTEKEN).setOrigin(0.5, 1);
   },
 
-  overlevende(scene) {
+  overlevende(scene, commandeur = false) {
+    if (commandeur) {
+      if (!scene.textures.exists(COMMANDEUR)) {
+        // Sinds 0.47.0: een commandeur. Even groot als een overlevende, maar in een lange grijze jas (beton) met gouden
+        // schouderstukken, en van boven zie je zijn pet: donker, met een klep naar voren en een gouden insigne.
+        const g = scene.make.graphics({}, false);
+        g.fillStyle(palet.nachtzwart.getal, 0.45).fillRect(6, 6, 22, 22);
+        g.fillStyle(palet.beton.getal, 1).fillRect(3, 3, 22, 22);
+        g.fillStyle(palet.gloed.getal, 1).fillRect(6, 3, 7, 3).fillRect(6, 22, 7, 3);
+        g.lineStyle(2, palet.nachtzwart.getal, 1).strokeRect(3, 3, 22, 22);
+        g.fillStyle(palet.nachtzwart.getal, 1).fillEllipse(19.5, 14, 7, 11);
+        g.fillStyle(palet.asfalt.getal, 1).fillCircle(13, 14, 6.5);
+        g.lineStyle(1.5, palet.nachtzwart.getal, 1).strokeCircle(13, 14, 6.5);
+        g.fillStyle(palet.gloed.getal, 1).fillCircle(16.5, 14, 1.8);
+        g.generateTexture(COMMANDEUR, 30, 30);
+        g.destroy();
+      }
+      return scene.add.image(0, 0, COMMANDEUR).setOrigin(14 / 30, 14 / 30);
+    }
     if (!scene.textures.exists(OVERLEVENDE)) {
       // Zoals de held (een blokje met een punt naar voren), maar kleiner en in hout: zo zie je meteen wie bij jou hoort
       // (de held is bot, zombies zijn groen). Een lichte sjaal (oud papier) over de schouders.

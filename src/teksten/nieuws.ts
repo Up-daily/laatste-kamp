@@ -10,6 +10,17 @@ export interface Nieuws {
 
 export const nieuws: readonly Nieuws[] = [
   {
+    versie: '0.47.0',
+    nl: [
+      'Niet iedereen kan nog commandeur worden. Soms komt er een commandeur mee met de mensen die naar het vuur lopen (pas na een paar nachten, en zeldzaam). Herkenbaar aan pet, grijze jas en gloed.',
+      'Een commandeur werkt alleen met een radio (uit de wapenkamer). Je mag er meer hebben: elke commandeur leidt 4 bewakers. Commandeurs staan \'s nachts bij het vuur, maar kunnen doodgaan.',
+    ],
+    en: [
+      'Not everyone can become a commander any more. Sometimes a commander comes along with the people walking to the fire (only after a few nights, and rarely). You can tell by the cap, grey coat and glow.',
+      'A commander only works with a radio (fetched from the armory). You may have more than one: each commander leads 4 guards. At night they stand by the fire, but they can die.',
+    ],
+  },
+  {
     versie: '0.46.0',
     nl: [
       'De kaart is ruim 3 keer zo groot: meer plateaus en heuvels, een meer met een eilandje, een beek, een vijver, grote bossen en open vlaktes. Je kamp ligt in het midden.',

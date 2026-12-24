@@ -275,8 +275,11 @@ export interface Uiterlijk {
    */
   meldPijl(scene: Phaser.Scene): Phaser.GameObjects.Image;
   meldTeken(scene: Phaser.Scene): Phaser.GameObjects.Image;
-  /** Een overlevende (B7), van boven gezien: één vast plaatje (zuinig). Kijkt naar rechts bij hoek 0. */
-  overlevende(scene: Phaser.Scene): Phaser.GameObjects.Image;
+  /**
+   * Een overlevende (B7), van boven gezien: één vast plaatje (zuinig). Kijkt naar rechts bij hoek 0. Sinds 0.47.0:
+   * `commandeur` geeft een commandeur (een grijze jas en een pet).
+   */
+  overlevende(scene: Phaser.Scene, commandeur?: boolean): Phaser.GameObjects.Image;
   /** Pijl aan de schermrand naar een overlevende die wacht (B7). */
   mensenPijl(scene: Phaser.Scene): Phaser.GameObjects.Image;
   /** Grote rode pijl aan de schermrand naar het kampvuur (als het buiten beeld wordt aangevallen), wijzend naar rechts. */

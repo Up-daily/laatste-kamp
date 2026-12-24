@@ -80,7 +80,7 @@ import {
   type SpelScene,
 } from './SpelScene';
 import { KANTEN, type Kant } from '../systemen/nachtplan';
-import { AFWIJKEN, DOEL_KEUZES, KOGEL_GRENZEN, volgende } from '../systemen/commandeur';
+import { AFWIJKEN, DOEL_KEUZES, KOGEL_GRENZEN, SPECIALITEITEN, volgende } from '../systemen/commandeur';
 import { ZOMBIE_NAMEN, type ZombieNaam } from '../config/zombies';
 import { zombieTextuur } from '../uiterlijk/zombieVerf';
 
@@ -656,8 +656,9 @@ export class HudScene extends Phaser.Scene {
   }
 
   /** Overlevenden (B7): er staan er een paar aan de rand van het bos (de pijl wijst ze aan). */
-  private overlevendenVerschenen(aantal: number): void {
-    this.toonMelding(teksten.overlevenden.verschenen(aantal));
+  private overlevendenVerschenen(aantal: number, commandeur = false): void {
+    // (Sinds 0.47.0: zit er een commandeur bij, dan staat dat erbij.)
+    this.toonMelding(commandeur ? teksten.overlevenden.verschenenCommandeur(aantal) : teksten.overlevenden.verschenen(aantal));
   }
 
   private toonAangesloten(x: number, y: number): void {
@@ -2224,9 +2225,11 @@ export class HudScene extends Phaser.Scene {
   }
 
   /**
-   * Het bord Commandeur (sinds 0.36.0, deel D), via de barak: wie het is ("Weg" haalt hem eraf; een wissel die pas na het
-   * slapen ingaat, staat erbij) en zijn specialiteit, daaronder de drie instructies voor alle bewakers (tik om te
-   * wisselen). Is er nog geen commandeur, dan kies je er een uit wie er is. Zonder uitleg.
+   * Het bord Commandeur (sinds 0.36.0, deel D), via de barak. Sinds 0.47.0 (deel G) kan niet iedereen het meer worden:
+   * het bord toont de commandeurs in het kamp (er mogen er meer zijn), elk met zijn specialiteit en of hij een radio
+   * heeft ("Weg" haalt hem eraf, "Aanstellen" zet hem er weer op; een wissel die pas na het slapen ingaat, staat erbij).
+   * Daaronder wat de specialiteiten doen, hoeveel bewakers er geleid worden, en de drie instructies voor de geleide
+   * bewakers (tik om te wisselen). Zonder uitleg.
    */
   toonCommandeurBord(barak: Bouwwerk): void {
     this.sluitAanstelBord();
@@ -2235,50 +2238,75 @@ export class HudScene extends Phaser.Scene {
     const c = teksten.commandeur;
     this.joystick.loslaten();
     this.toonBouwLaag();
-    const wie = ov.commandeurOfStraks();
-    const kandidaten = wie ? [] : ov.lijst.filter((o) => o.stand !== 'wacht' && o.leven > 0);
-    const kolommen = 3;
-    const kandidaatRijen = Math.ceil(kandidaten.length / kolommen);
+    const wie = ov.commandeursInKamp();
+    const actief = ov.commandeurs;
+    const specialiteiten = SPECIALITEITEN.filter((s) => actief.some((o) => o.specialiteit === s));
+    const bewakers = ov.lijst.filter((o) => o.stand !== 'wacht' && o.leven > 0 && ov.baan(o) === 'bewaker');
+    const geleid = bewakers.filter((o) => ov.geleid(o)).length;
     const breedte = 340;
-    const hoogte = 70 + 50 + (wie ? 48 : 0) + 6 + 3 * 46 + 6 + (kandidaatRijen > 0 ? kandidaatRijen * 46 + 10 : 0) + 46 + 22;
+    const rijen = Math.max(1, wie.length);
+    const hoogte = 70 + rijen * 50 + 6 + specialiteiten.length * 22 + (bewakers.length > 0 ? 24 : 0) + 6 + 3 * 46 + 6 + 46 + 22;
     const kop = this.tekst(t.commandeur, letters.marker, 26, palet.gloed.hex).setShadow(1, 2, palet.nachtzwart.hex, 0, false, true);
     const bord = uiterlijk.bord(this, breedte, hoogte, kop);
     const boven = -hoogte / 2;
     kop.setY(boven + 34);
     const delen: Phaser.GameObjects.GameObject[] = [bord];
     let y = boven + 70;
-    // Wie het is (of "vrij").
-    const ry = y + 21;
-    delen.push(this.add.rectangle(0, ry, breedte - 60, 42, palet.nachtzwart.getal, 0.35).setStrokeStyle(2, palet.nachtzwart.getal, 0.6));
-    delen.push(icoon(this, 'taak-bewaken', 30).setPosition(-breedte / 2 + 50, ry).setAlpha(wie ? 1 : 0.3));
     const naamX = -breedte / 2 + 72;
-    if (!wie) {
-      delen.push(this.tekst(t.vrij, letters.marker, 20, palet.oudPapier.hex).setAlpha(0.5).setOrigin(0.5).setPosition(0, ry));
-    } else {
-      const wissel = wie.geplandBevel !== undefined;
-      delen.push(this.pasIn(this.tekst(wie.naam, letters.stencil, 20, palet.oudPapier.hex).setOrigin(0, 0.5).setPosition(naamX, wissel ? ry - 8 : ry), breedte / 2 - 125 - naamX));
-      if (wissel) delen.push(this.tekst(t.naSlapen, letters.marker, 15, palet.gloed.hex).setOrigin(0, 0.5).setPosition(naamX, ry + 11));
-      delen.push(this.knop(t.weg, 86, 34, 16, () => {
-        ov.haalWegBevel(wie);
-        this.toonCommandeurBord(barak);
-      }).setPosition(breedte / 2 - 80, ry));
+    // Wie het zijn (of "nog geen commandeur").
+    if (wie.length === 0) {
+      const ry = y + 21;
+      delen.push(this.add.rectangle(0, ry, breedte - 60, 42, palet.nachtzwart.getal, 0.35).setStrokeStyle(2, palet.nachtzwart.getal, 0.6));
+      delen.push(icoon(this, 'taak-bewaken', 30).setPosition(-breedte / 2 + 50, ry).setAlpha(0.3));
+      delen.push(this.pasIn(this.tekst(c.geen, letters.marker, 18, palet.oudPapier.hex).setAlpha(0.5).setOrigin(0.5).setPosition(14, ry), breedte - 140));
     }
-    y += 50;
-    // Zijn specialiteit: de naam en wat het doet.
-    if (wie?.specialiteit) {
-      delen.push(this.tekst(c.specialiteit[wie.specialiteit], letters.marker, 21, palet.gloed.hex).setOrigin(0.5).setPosition(0, y + 12));
-      delen.push(this.pasIn(this.tekst(c.effect[wie.specialiteit], letters.marker, 15, palet.oudPapier.hex).setOrigin(0.5).setPosition(0, y + 34), breedte - 60));
-      y += 48;
+    for (const o of wie) {
+      const ry = y + 21;
+      const inDienst = ov.doelBevel(o);
+      delen.push(this.add.rectangle(0, ry, breedte - 60, 42, palet.nachtzwart.getal, 0.35).setStrokeStyle(2, palet.nachtzwart.getal, 0.6));
+      delen.push(icoon(this, 'taak-bewaken', 30).setPosition(-breedte / 2 + 50, ry).setAlpha(inDienst ? 1 : 0.3));
+      // (De knop rechts begint bij x = 38: de tekst links houdt 6 beeldpunten afstand.)
+      const knopX = breedte / 2 - 84;
+      const ruimte = knopX - 48 - 6 - naamX;
+      delen.push(this.pasIn(this.tekst(o.naam, letters.stencil, 19, palet.oudPapier.hex).setOrigin(0, 0.5).setPosition(naamX, ry - 9), ruimte));
+      // Onder zijn naam: zijn specialiteit, en wat er speelt (iets anders aan het doen, een wissel, of geen radio).
+      const spec = o.specialiteit ? c.specialiteit[o.specialiteit] : '';
+      const wissel = o.geplandBevel !== undefined;
+      const zonderRadio = inDienst && !wissel && !o.radio;
+      const stand = !inDienst ? this.taakNaam(o, true) : wissel ? t.naSlapen : zonderRadio ? c.geenRadio : '';
+      const regel = stand ? `${spec} · ${stand}` : spec;
+      const regelTekst = this.pasIn(this.tekst(regel, letters.marker, 15, zonderRadio ? palet.roest.hex : palet.gloed.hex).setOrigin(0, 0.5).setPosition(naamX, ry + 11), ruimte);
+      // (Rood op hout is donker: een lichte rand eromheen maakt "geen radio" goed leesbaar.)
+      if (zonderRadio) regelTekst.setStroke(palet.oudPapier.hex, 3);
+      delen.push(regelTekst);
+      delen.push(this.knop(inDienst ? t.weg : c.aanstellen, 96, 34, inDienst ? 16 : 14, () => {
+        if (inDienst) ov.haalWegBevel(o);
+        else ov.maakCommandeur(o);
+        this.toonCommandeurBord(barak);
+      }).setPosition(knopX, ry));
+      y += 50;
+    }
+    if (wie.length === 0) y += 50;
+    y += 6;
+    // Wat de specialiteiten doen (elke specialiteit één keer).
+    for (const s of specialiteiten) {
+      delen.push(this.pasIn(this.tekst(`${c.specialiteit[s]}: ${c.effect[s]}`, letters.marker, 15, palet.oudPapier.hex).setOrigin(0.5).setPosition(0, y + 11), breedte - 60));
+      y += 22;
+    }
+    // Hoeveel bewakers er geleid worden (elke commandeur leidt er een vast aantal).
+    if (bewakers.length > 0) {
+      delen.push(this.pasIn(this.tekst(c.geleid(geleid, bewakers.length), letters.marker, 15, palet.oudPapier.hex).setOrigin(0.5).setPosition(0, y + 12), breedte - 60));
+      y += 24;
     }
     y += 6;
-    // De instructies (voor alle bewakers): links wat, rechts een knop met hoe het staat. Tik: de volgende keuze.
+    // De instructies (voor de geleide bewakers): links wat, rechts een knop met hoe het staat. Tik: de volgende keuze.
     const b = ov.bevelen;
-    const rijen: [string, string, () => void][] = [
+    const instructies: [string, string, () => void][] = [
       [c.doel, c.doelen[b.doel], () => (b.doel = volgende(DOEL_KEUZES, b.doel))],
       [c.afwijken, c.afstanden[b.afwijken], () => (b.afwijken = volgende(AFWIJKEN, b.afwijken))],
       [c.kogels, c.kogelGrens(b.kogels), () => (b.kogels = volgende(KOGEL_GRENZEN, b.kogels))],
     ];
-    for (const [wat, stand, actie] of rijen) {
+    for (const [wat, stand, actie] of instructies) {
       const ky = y + 21;
       // (Links tot x = -26, de knop begint bij x = -10: nooit over elkaar, ook niet bij een lange tekst.)
       delen.push(this.pasIn(this.tekst(wat, letters.marker, 17, palet.oudPapier.hex).setOrigin(0, 0.5).setPosition(-breedte / 2 + 30, ky), 114));
@@ -2286,21 +2314,11 @@ export class HudScene extends Phaser.Scene {
         actie();
         this.toonCommandeurBord(barak);
       }).setPosition(breedte / 2 - 30 - 75, ky);
-      if (!wie) knop.setAlpha(0.35).disableInteractive();
+      if (actief.length === 0) knop.setAlpha(0.35).disableInteractive();
       delen.push(knop);
       y += 46;
     }
     y += 6;
-    // Nog geen commandeur: kies er een.
-    kandidaten.forEach((o, i) => {
-      const kx = ((i % kolommen) - 1) * 104;
-      const ky = y + 19 + Math.floor(i / kolommen) * 46;
-      delen.push(this.knop(o.naam, 98, 38, 16, () => {
-        if (ov.maakCommandeur(o)) this.toonCommandeurBord(barak);
-      }).setPosition(kx, ky));
-      this.hoekIcoon(delen, o, kx, ky);
-    });
-    if (kandidaatRijen > 0) y += kandidaatRijen * 46 + 10;
     delen.push(this.knop(t.terug, 140, 46, 18, () => this.toonAanstelBord(barak)).setPosition(-76, y + 23));
     delen.push(this.knop(t.sluiten, 140, 46, 18, () => this.sluitAanstelBord()).setPosition(76, y + 23));
     const { breedte: sb, hoogte: sh } = scherm;
@@ -4548,8 +4566,9 @@ export class HudScene extends Phaser.Scene {
         enDicht(t.meldVerkenners, () => {
           if (this.spel.meldVerkenners() === 0) this.toonMelding(t.geenGroep);
         }),
-        enDicht(t.maakCommandeur, () => {
-          if (!this.spel.maakCommandeur()) this.toonMelding(t.geenPlek);
+        // Sinds 0.47.0: een commandeur loopt naar het vuur (zo nodig met een lege tent erbij, om hem te rekruteren).
+        enDicht(t.stuurCommandeur, () => {
+          if (!this.spel.stuurCommandeur()) this.toonMelding(t.geenPlek);
         }),
         k(t.heldBijnaDood, () => this.spel.heldBijnaDood(heldBijnaDoodProcent)),
         // De held naar de bocht van de rivier.
