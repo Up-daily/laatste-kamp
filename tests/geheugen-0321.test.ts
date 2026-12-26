@@ -10,6 +10,7 @@ import { instellingen } from '../src/config/instellingen';
 import { landschap } from '../src/systemen/landschap';
 import { meetGeheugen, pastOpIphone } from '../src/systemen/geheugen';
 import { bakLandschap, gebakkenLandschap, LandschapSchilder, maakKleuren, type Vlak } from '../src/uiterlijk/landschapVerf';
+import { grondvelVan } from '../src/uiterlijk/grondvel';
 import { startSpel } from './spel';
 
 const { geheugen } = instellingen;
@@ -124,7 +125,9 @@ describe('geheugen: de grenzen van een iPhone', () => {
     expect(meting.teGroot).toEqual([]);
     expect(meting.werkMB).toBeLessThan(geheugen.totaalMB);
     // De herhaalde vlakken (gras, plukjes) zijn niet meer zo groot als de kaart.
-    const vlakken = t.spel.children.list.filter((o): o is Phaser.GameObjects.TileSprite => o.type === 'TileSprite');
+    // (Sinds 0.57.0 liggen ze op het grondvel, samen met de rest van de grond.)
+    const { dingen } = grondvelVan(t.spel) as unknown as { dingen: Phaser.GameObjects.GameObject[] };
+    const vlakken = dingen.filter((o): o is Phaser.GameObjects.TileSprite => o.type === 'TileSprite');
     expect(vlakken.length).toBe(2);
     for (const v of vlakken) {
       expect(v.canvas.width * v.canvas.height).toBeLessThan(4096 * 4096);

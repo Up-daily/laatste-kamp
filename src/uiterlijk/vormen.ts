@@ -10,6 +10,8 @@ import type { LandschapBeeld, ProviandBeeld, TentBeeld, Uiterlijk, Voorwerp } fr
 import type { Landschap } from '../systemen/landschap';
 import { isHuis, isTaak, type HuisSoort } from '../systemen/taaksoort';
 import { gebakkenLandschap, maakKleuren } from './landschapVerf';
+import { chipVan, maakDaglicht, tekenDonkervel, type Vlek } from './daglicht';
+import { grondvelVan } from './grondvel';
 import { gebouwBeeld, gebouwPlaatje, lapBundelTextuur, VERF } from './gebouwVerf';
 import { zombieTextuur, ZOMBIE_FIJN, ZOMBIE_MAAT, ZOMBIE_MIDDEN } from './zombieVerf';
 import type { ZombieNaam } from '../config/zombies';
@@ -1653,8 +1655,10 @@ function tekenLandschap(scene: Phaser.Scene, land: Landschap): LandschapBeeld {
     if (!scene.textures.exists(sleutel)) scene.textures.addCanvas(sleutel, doek)?.setFilter(Phaser.Textures.FilterMode.LINEAR);
     return sleutel;
   };
-  scene.add.image(0, 0, textuur('landschap-waas', gebakken.waas)).setOrigin(0).setScale(gebakken.waasSchaal);
-  herhaald(scene, maat, maat, textuur('landschap-plukjes', gebakken.plukjes), gebakken.plukjesMaat / gebakken.plukjes.width);
+  // Alles wat stilligt, komt op het grondvel (sinds 0.57.0: samen één laag, zie grondvel.ts).
+  const grond = grondvelVan(scene);
+  grond.leg(scene.add.image(0, 0, textuur('landschap-waas', gebakken.waas)).setOrigin(0).setScale(gebakken.waasSchaal));
+  grond.leg(herhaald(scene, maat, maat, textuur('landschap-plukjes', gebakken.plukjes), gebakken.plukjesMaat / gebakken.plukjes.width));
 
   // De geschilderde stukken: elk plaatje van de schilder een eigen textuur en een eigen beeld (zonder de rand).
   const schilder = gebakken.schilder;
@@ -1674,7 +1678,7 @@ function tekenLandschap(scene: Phaser.Scene, land: Landschap): LandschapBeeld {
     tex.setFilter(Phaser.Textures.FilterMode.LINEAR);
     if (!tex.has('stuk')) tex.add('stuk', 0, schilder.rand * s, schilder.rand * s, cel * s, cel * s);
     texturen[v] = tex;
-    stukBeelden[v] = scene.add.image(0, 0, sleutel, 'stuk').setOrigin(0).setScale(1 / s).setDepth(1).setVisible(false);
+    stukBeelden[v] = grond.leg(scene.add.image(0, 0, sleutel, 'stuk').setOrigin(0).setScale(1 / s).setDepth(1).setVisible(false));
     getoond[v] = -1;
   };
   for (let v = 0; v < schilder.doeken.length; v++) maakVak(v);
@@ -1683,6 +1687,10 @@ function tekenLandschap(scene: Phaser.Scene, land: Landschap): LandschapBeeld {
     if (!texturen[v]) maakVak(v);
     else texturen[v].source[0].update();
     getoond[v] = -1;
+    const stuk = schilder.stukVan[v];
+    const x = (stuk % per) * cel;
+    const y = Math.floor(stuk / per) * cel;
+    grond.verander({ x, y, right: x + cel, bottom: y + cel });
   };
 
   // Per vak van één stuk: de struiken die erin liggen, om alleen te tekenen wat in beeld is.
@@ -1699,7 +1707,7 @@ function tekenLandschap(scene: Phaser.Scene, land: Landschap): LandschapBeeld {
     if (!struikTex.has(`s${soort}`)) struikTex.add(`s${soort}`, 0, soort * vak, 0, vak, vak);
   }
   for (const st of gebakken.struiken) {
-    inVak(st.x, st.y, scene.add.image(st.x, st.y, struikSleutel, `s${st.soort}`).setScale(st.schaal / gebakken.struikScherpte).setDepth(1));
+    inVak(st.x, st.y, grond.leg(scene.add.image(st.x, st.y, struikSleutel, `s${st.soort}`).setScale(st.schaal / gebakken.struikScherpte).setDepth(1.1)));
   }
 
   // De schittering op het water: een paar zachte lichte streepjes die met de stroom meedrijven en weer vervagen.
@@ -1732,42 +1740,54 @@ function tekenLandschap(scene: Phaser.Scene, land: Landschap): LandschapBeeld {
   const toonVakken = (x0: number, y0: number, x1: number, y1: number, zichtbaar: boolean) => {
     for (let j = y0; j <= y1; j++) for (let i = x0; i <= x1; i++) for (const beeld of vakken[j * per + i]) beeld.setVisible(zichtbaar);
   };
-  const { vooruit, verfMs, verfHaastMs } = instellingen.landschap;
+  const { vooruit, vooruitStil, stilSeconden, verfMs, verfHaastMs } = instellingen.landschap;
+  let stilX = 0;
+  let stilY = 0;
+  let stilSinds = 0;
+  // Vlak voordat de grond getekend wordt: alleen de struiken en geschilderde stukken in dit vlak laten zien.
+  grond.kies = (vlak) => {
+    const x0 = Math.max(0, Math.floor((vlak.x - 40) / cel));
+    const y0 = Math.max(0, Math.floor((vlak.y - 40) / cel));
+    const x1 = Math.min(per - 1, Math.floor((vlak.right + 40) / cel));
+    const y1 = Math.min(per - 1, Math.floor((vlak.bottom + 40) / cel));
+    if (x0 !== vorig[0] || y0 !== vorig[1] || x1 !== vorig[2] || y1 !== vorig[3]) {
+      toonVakken(vorig[0], vorig[1], vorig[2], vorig[3], false);
+      vorig = [x0, y0, x1, y1];
+      toonVakken(x0, y0, x1, y1, true);
+    }
+    for (let v = 0; v < stukBeelden.length; v++) {
+      const stuk = schilder.stukVan[v];
+      const plaatje = stukBeelden[v];
+      if (stuk < 0) {
+        plaatje.visible = false;
+        continue;
+      }
+      const i = stuk % per;
+      const j = (stuk - i) / per;
+      if (getoond[v] !== stuk) {
+        plaatje.setPosition(i * cel, j * cel);
+        getoond[v] = stuk;
+      }
+      plaatje.visible = i >= x0 && i <= x1 && j >= y0 && j <= y1;
+    }
+  };
   return {
     meting: () => ({ stukken: schilder.doeken.length, maxStukken: schilder.maxVakken, mb: schilder.mb, ms: schilder.laatsteMs, geschilderd: schilder.geschilderd }),
     werkBij(beeld, tijd) {
-      const x0 = Math.max(0, Math.floor((beeld.x - 40) / cel));
-      const y0 = Math.max(0, Math.floor((beeld.y - 40) / cel));
-      const x1 = Math.min(per - 1, Math.floor((beeld.right + 40) / cel));
-      const y1 = Math.min(per - 1, Math.floor((beeld.bottom + 40) / cel));
-      if (x0 !== vorig[0] || y0 !== vorig[1] || x1 !== vorig[2] || y1 !== vorig[3]) {
-        toonVakken(vorig[0], vorig[1], vorig[2], vorig[3], false);
-        vorig = [x0, y0, x1, y1];
-        toonVakken(x0, y0, x1, y1, true);
+      // Bijschilderen rond het beeld (binnen een vaste tijd). Staat het beeld stil, dan ver vooruit (sinds 0.57.0): zo
+      // is er tijdens het lopen meestal niets meer te schilderen.
+      if (Math.abs(beeld.x - stilX) + Math.abs(beeld.y - stilY) > 1) {
+        stilX = beeld.x;
+        stilY = beeld.y;
+        stilSinds = tijd;
       }
-      // Bijschilderen rond het beeld (binnen een vaste tijd), en elk geschilderd stuk alleen tonen als het in beeld is.
+      const ver = tijd - stilSinds > stilSeconden * 1000 ? vooruitStil : vooruit;
       schilder.werkBij(
-        { x0: beeld.x - vooruit, y0: beeld.y - vooruit, x1: beeld.right + vooruit, y1: beeld.bottom + vooruit },
+        { x0: beeld.x - ver, y0: beeld.y - ver, x1: beeld.right + ver, y1: beeld.bottom + ver },
         { x0: beeld.x, y0: beeld.y, x1: beeld.right, y1: beeld.bottom },
         verfMs,
         verfHaastMs,
       );
-      for (let v = 0; v < stukBeelden.length; v++) {
-        const stuk = schilder.stukVan[v];
-        const plaatje = stukBeelden[v];
-        if (stuk < 0) {
-          if (plaatje.visible) plaatje.setVisible(false);
-          continue;
-        }
-        const i = stuk % per;
-        const j = (stuk - i) / per;
-        if (getoond[v] !== stuk) {
-          plaatje.setPosition(i * cel, j * cel);
-          getoond[v] = stuk;
-        }
-        const zien = i >= x0 && i <= x1 && j >= y0 && j <= y1;
-        if (plaatje.visible !== zien) plaatje.setVisible(zien);
-      }
       // De schittering: alleen op stukken rivier in (of vlak bij) het beeld.
       const dt = vorigeTijd < 0 ? 0 : Math.min(0.1, (tijd - vorigeTijd) / 1000);
       vorigeTijd = tijd;
@@ -1806,14 +1826,16 @@ function tekenLandschap(scene: Phaser.Scene, land: Landschap): LandschapBeeld {
 export const vormen: Uiterlijk = {
   grond(scene, breedte, hoogte, vakje) {
     // Gras over de hele kaart: één herhaald plaatje (snel, ook op oude telefoons).
-    herhaald(scene, breedte, hoogte, grasTextuur(scene), 1 / FIJN);
+    // Sinds 0.57.0 ligt alles van de grond op het grondvel: samen één laag (zie grondvel.ts).
+    const grond = grondvelVan(scene);
+    grond.leg(herhaald(scene, breedte, hoogte, grasTextuur(scene), 1 / FIJN));
     const g = scene.add.graphics();
 
     // Kampgrond rond het midden: een onregelmatige plek platgetrapte aarde (de open plek om te bouwen).
-    scene.add.image(breedte / 2, hoogte / 2, kampgrondTextuur(scene, vakje * 2.6)).setScale(1 / 2).setDepth(0.5);
+    grond.leg(scene.add.image(breedte / 2, hoogte / 2, kampgrondTextuur(scene, vakje * 2.6)).setScale(1 / 2).setDepth(0.5));
 
     // Rand van de kaart.
-    g.lineStyle(6, palet.roest.getal, 0.6).strokeRect(0, 0, breedte, hoogte);
+    grond.leg(g.lineStyle(6, palet.roest.getal, 0.6).strokeRect(0, 0, breedte, hoogte));
   },
 
   landschap(scene, land) {
@@ -2522,16 +2544,43 @@ export const vormen: Uiterlijk = {
     // Losse lichtvlekken (niet in de scène), die in één keer uit het vel gewist worden.
     const vlekken: Phaser.GameObjects.Image[] = [];
     const teWissen: Phaser.GameObjects.Image[] = [];
+    // Sinds 0.57.0 (warmte): met de grafische chip geen laag voor het daglicht meer (zie daglicht.ts), en het donkere vel
+    // in één ronde, hooguit zo vaak per seconde als nodig is om het licht te laten flakkeren en meelopen.
+    const chip = chipVan(scene);
+    const zetDaglicht = maakDaglicht(scene);
+    const gloed = [(palet.gloed.getal >> 16) & 255, (palet.gloed.getal >> 8) & 255, palet.gloed.getal & 255].map((k) => k / 255);
+    // (Een kwart korter dan de tijd ertussen: anders valt er door kleine afrondingen steeds een beeld tussenuit.)
+    const wachtMs = 750 / instellingen.zuinig.lichtVerversingen;
+    const lichtVlekken: Vlek[] = [];
+    let getekend = -Infinity;
+    let velNacht = -1;
     return {
       teken(beeld, nacht, lichten) {
         const x = beeld.x - rand;
         const y = beeld.y - rand;
         const breedte = beeld.width + rand * 2;
         const hoogte = beeld.height + rand * 2;
-        dag.setPosition(x, y).setSize(breedte, hoogte).setAlpha(dagGloed * (1 - nacht)).setVisible(nacht < 1);
+        if (zetDaglicht) {
+          // (Deze gloed komt ook op het donkere vel zelf; daarom gaat hij in de schemering net zo snel weg als eerst.)
+          const sterkte = Math.floor(dagGloed * (1 - nacht) * (1 - nachtDonker * nacht) * 255) / 255;
+          zetDaglicht(gloed[0] * sterkte, gloed[1] * sterkte, gloed[2] * sterkte);
+          dag.setVisible(false);
+        } else dag.setPosition(x, y).setSize(breedte, hoogte).setAlpha(dagGloed * (1 - nacht)).setVisible(nacht < 1);
         if (nacht <= 0) {
           vel.setVisible(false);
           return;
+        }
+        if (chip && !chip.contextLost) {
+          // Ligt het vorige vel nog ruim om het beeld heen, en is het vers genoeg? Dan blijft het liggen.
+          const nu = performance.now();
+          const speling = 16;
+          const goed =
+            vel.visible && velNacht === nacht && nu - getekend < wachtMs && nu >= getekend &&
+            vel.x <= beeld.x - speling && vel.y <= beeld.y - speling &&
+            vel.x + vel.width * DEEL >= beeld.right + speling && vel.y + vel.height * DEEL >= beeld.bottom + speling;
+          if (goed) return;
+          getekend = nu;
+          velNacht = nacht;
         }
         const b = Math.ceil(breedte / DEEL);
         const h = Math.ceil(hoogte / DEEL);
@@ -2540,6 +2589,24 @@ export const vormen: Uiterlijk = {
           const nieuweH = Math.max(h, vel.height) + 16;
           vel.destroy();
           vel = maakVel(nieuweB, nieuweH);
+        }
+        const doel = chip && (vel.texture as Phaser.Textures.DynamicTexture).renderTarget;
+        if (chip && doel) {
+          let n = 0;
+          for (const l of lichten) {
+            if (l.straal <= 0) continue;
+            const plaatje = scene.textures.get(l.ring ? RING : VLEK).source[0].glTexture;
+            if (!plaatje) continue;
+            const v = (lichtVlekken[n] ??= { x: 0, y: 0, maat: 0, plaatje });
+            v.x = (l.x - x) / DEEL;
+            v.y = (l.y - y) / DEEL;
+            v.maat = (l.straal * 2) / DEEL;
+            v.plaatje = plaatje;
+            n++;
+          }
+          tekenDonkervel(chip, doel, palet.nachtzwart.getal, nachtDonker * nacht, lichtVlekken, n);
+          vel.setPosition(x, y).setScale(DEEL).setVisible(true);
+          return;
         }
         vel.clear();
         vel.fill(palet.nachtzwart.getal, nachtDonker * nacht);

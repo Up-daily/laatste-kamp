@@ -10,6 +10,19 @@ export interface Nieuws {
 
 export const nieuws: readonly Nieuws[] = [
   {
+    versie: '0.57.0',
+    nl: [
+      'Je telefoon blijft veel koeler en je batterij gaat langer mee, vooral als je over de kaart loopt.',
+      'Nieuw op het pauzebord: "Batterij sparen". Op een telefoon staat het vanzelf aan. Zet je het uit, dan beweegt alles vloeiender en is het beeld iets scherper, maar dat kost meer batterij.',
+      'Bomen blijven netjes op hun plek als je loopt. Ze schuiven niet meer over elkaar.',
+    ],
+    en: [
+      'Your phone stays much cooler and your battery lasts longer, especially when you walk across the map.',
+      'New on the pause board: "Battery saver". On a phone it is on by default. Turn it off and everything moves more smoothly and looks a bit sharper, but it uses more battery.',
+      'Trees stay put while you walk. They no longer slide over each other.',
+    ],
+  },
+  {
     versie: '0.56.0',
     nl: [
       'Het spel loopt soepeler en gebruikt minder batterij, vooral als je over de kaart loopt of bouwt. Je ziet geen verschil.',

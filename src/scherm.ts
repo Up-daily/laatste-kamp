@@ -12,6 +12,7 @@
 
 import Phaser from 'phaser';
 import { instellingen } from './config/instellingen';
+import { scherpteNu } from './systemen/batterij';
 
 /** De huidige schermmaat in gewone beeldpunten, de scherpte en de vrije ruimte boven en onder. */
 export const scherm = { breedte: 1, hoogte: 1, scherpte: 1, veiligBoven: 0, veiligOnder: 0 };
@@ -48,7 +49,7 @@ function lees(): Maat {
   return {
     breedte: Math.max(1, Math.round(vak.width)),
     hoogte: Math.max(1, Math.round(vak.height)),
-    scherpte: Math.min(scherpteVanScherm(), instellingen.scherm.maxScherpte),
+    scherpte: Math.min(scherpteVanScherm(), scherpteNu()),
     veiligBoven: stijl ? Math.round(parseFloat(stijl.paddingTop) || 0) : 0,
     veiligOnder: stijl ? Math.round(parseFloat(stijl.paddingBottom) || 0) : 0,
   };
@@ -74,15 +75,25 @@ function dek(): void {
   const el = element('dekking');
   if (!el) return;
   el.style.transition = 'none';
+  el.style.visibility = 'visible';
   el.style.opacity = '1';
 }
 
-/** Het donkere scherm rustig laten vervagen. */
+/** Het donkere scherm rustig laten vervagen (en daarna echt weg, sinds 0.57.0: dan hoeft de telefoon het niet te mengen). */
 function onthul(): void {
   const el = element('dekking');
   if (!el) return;
-  el.style.transition = `opacity ${instellingen.scherm.draaiVervaagSeconden}s ease-out`;
+  const duur = instellingen.scherm.draaiVervaagSeconden;
+  el.style.transition = `opacity ${duur}s ease-out, visibility 0s ${duur}s`;
   el.style.opacity = '0';
+  el.style.visibility = 'hidden';
+}
+
+let kijkOpnieuw: (() => void) | null = null;
+
+/** "Batterij sparen" ging aan of uit: het scherm meteen in de nieuwe scherpte. */
+export function nieuweScherpte(): void {
+  kijkOpnieuw?.();
 }
 
 /**
@@ -99,6 +110,15 @@ export function zetToetsenbordOpen(open: boolean): void {
   if (!open) naToetsenbord?.();
 }
 
+/**
+ * Tekenen we minder scherp dan het scherm is ("Batterij sparen"), dan vergroot de telefoon het beeld vloeiend. Precies
+ * even scherp: dan punt voor punt. (Phaser zet het altijd op punt voor punt: met 2 op een scherm van 3 geeft dat
+ * hoekige letters.)
+ */
+function zetVergroten(doek: HTMLCanvasElement): void {
+  doek.style.imageRendering = scherm.scherpte < scherpteVanScherm() ? 'auto' : 'pixelated';
+}
+
 /** Past het spel aan zodra het scherm van maat verandert. */
 export function volgScherm(spel: Phaser.Game): void {
   const { draaiWachtSeconden, draaiMaxWachtSeconden } = instellingen.scherm;
@@ -109,12 +129,25 @@ export function volgScherm(spel: Phaser.Game): void {
   let klok: number | undefined;
 
   const pasToe = (maat: Maat): void => {
+    const keer = maat.scherpte / scherm.scherpte;
     Object.assign(scherm, maat);
     spel.scale.setZoom(1 / scherm.scherpte);
     spel.scale.resize(Math.round(scherm.breedte * scherm.scherpte), Math.round(scherm.hoogte * scherm.scherpte));
-    spel.events.emit(SCHERM_VERANDERD);
+    zetVergroten(spel.canvas);
+    // (Met hoeveel keer scherper dan eerst: zie uiterlijk/scherpte.ts.)
+    spel.events.emit(SCHERM_VERANDERD, keer);
     // Eerst twee keer laten tekenen in de nieuwe maat, dan pas het donkere scherm weghalen.
     requestAnimationFrame(() => requestAnimationFrame(onthul));
+  };
+
+  spel.events.once(Phaser.Core.Events.READY, () => zetVergroten(spel.canvas));
+
+  kijkOpnieuw = () => {
+    const maat = lees();
+    // Draait de telefoon net? Dan komt de nieuwe maat vanzelf (controleer).
+    if (klok !== undefined || gelijk(maat, scherm)) return;
+    dek();
+    pasToe(maat);
   };
 
   const controleer = (): void => {

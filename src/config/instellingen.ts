@@ -143,8 +143,13 @@ export const instellingen = {
 
   /** Het scherm. */
   scherm: {
-    /** Hoe scherp het beeld maximaal is (x schermpixels). Lager = sneller op oude telefoons. */
-    maxScherpte: 3,
+    /**
+     * Hoe scherp het beeld maximaal is (x schermpixels). Sinds 0.57.0 is dat 2,5 in plaats van 3: op een telefoon zie je
+     * dat niet, en de grafische chip heeft bijna een derde minder te schilderen.
+     */
+    maxScherpte: 2.5,
+    /** Zo scherp met "Batterij sparen" aan (sinds 0.57.0): ruim de helft minder beeldpunten dan met 3, amper te zien. */
+    spaarScherpte: 2,
     /** Bij draaien: zo lang moet de nieuwe maat stil blijven staan voor we opnieuw tekenen. */
     draaiWachtSeconden: 0.25,
     /** Bij draaien: langer dan dit wachten we nooit op de nieuwe maat. */
@@ -178,9 +183,32 @@ export const instellingen = {
    */
   zuinig: {
     beeldenPerSeconde: 60,
+    spaarBeelden: 30, //      zoveel met "Batterij sparen" aan (sinds 0.57.0, op een telefoon standaard)
+    stapSeconden: 0.05, //    langer dan dit duurt één stap van de spelregels nooit (2x snelheid bij 30 beelden: 2 stappen)
+    maxStappen: 4, //         ...en hooguit zoveel stappen per beeld (het versnellen in het testmenu)
     rustBeelden: 5,
     wakkerNaAanraken: 1.5, // seconden
     rekenBudgetMs: 2.5,
+    // De grond op één vel (sinds 0.57.0, zie src/uiterlijk/grondvel.ts). In gewone schermpunten.
+    grondRand: 64, //         zoveel is het vel aan elke kant groter dan het scherm (groter: minder vaak opnieuw, meer geheugen)
+    grondSpeling: 12, //      komt het beeld zo dicht bij de rand van het vel, dan komt er een nieuw vel
+    lichtVerversingen: 30, // zoveel keer per seconde wordt het donkere vel met de lichten 's nachts opnieuw getekend
+  },
+
+  /**
+   * Het warmtebudget (sinds 0.57.0): zoveel mag het spel hooguit doen, anders wordt een telefoon heet en loopt de batterij
+   * snel leeg. Gemeten met `npm run telefoon` in een vol kamp, op een iPhone-scherm (390 x 844) met "Batterij sparen" aan
+   * (30 beelden per seconde, scherpte 2) en een processor die 4 keer trager is. Zie docs/WERKAFSPRAKEN.md, punt 8.
+   * - lagen: hoe vaak de grafische chip het hele scherm per beeld beschildert (gemiddeld);
+   * - miljoenPunten: beeldpunten x lagen x beelden per seconde, in miljoenen;
+   * - rekenMs: zoveel milliseconden per seconde is de processor hooguit aan het rekenen (op 2x snelheid twee keer zoveel).
+   * De grenzen liggen net boven wat 0.57.0 doet: overdag 1,8 tot 2,2 lagen en 70 tot 90 miljoen beeldpunten (in het
+   * dichtste bos 2,7 en 108), 's nachts met 200 zombies 3,6 lagen en 140 miljoen. (In 0.56.0 was het ruim 1000 miljoen: 6
+   * tot 7 lagen, scherpte 3, 60 beelden.)
+   */
+  warmte: {
+    dag: { lagen: 3, miljoenPunten: 120, rekenMs: 180 },
+    nacht: { lagen: 3.9, miljoenPunten: 155, rekenMs: 280 },
   },
 
   /**
@@ -859,7 +887,9 @@ export const instellingen = {
     vakken: 96, //          hooguit zoveel geschilderde stukken tegelijk in het geheugen (elk 258 x 258: samen 25,6 MB)
     beginBreed: 704, //     bij het opstarten meteen geschilderd: zo ver links en rechts van het vuur...
     beginHoog: 1408, //     ...en zo ver erboven en eronder (het beeld in de bouwstand)
-    vooruit: 192, //        ook zo ver rond het beeld wordt al geschilderd (waar je naartoe loopt)
+    vooruit: 192, //        ook zo ver rond het beeld wordt al geschilderd terwijl je loopt (waar je naartoe loopt)
+    vooruitStil: 640, //    ...en zo ver als je stilstaat (sinds 0.57.0): dan hoeft het tijdens het lopen amper meer
+    stilSeconden: 0.4, //   zo lang moet het beeld stilstaan om verder vooruit te schilderen
     // (Sinds 0.56.0 minder tijd, was 2 en 7: het schilderen gaat bijna drie keer zo snel, dus het is nog steeds eerder af.)
     verfMs: 1.2, //         zoveel ms per beeld mag het bijschilderen kosten...
     verfHaastMs: 4, //      ...of zoveel, als er in beeld nog iets ontbreekt (dan eerst dat)

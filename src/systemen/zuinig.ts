@@ -6,6 +6,7 @@
 //   weg (30 werd zo 20 tot 24, met haperingen). Daarom een eigen stap: we schatten hoe vaak het scherm ververst en
 //   tekenen precies elk n-de beeld van het scherm (60 op 120 Hz: elk tweede beeld; op 60 Hz: elk beeld; op 90 Hz:
 //   elk tweede beeld, dus 45). Zo is de tijd tussen twee beelden altijd gelijk.
+// - Met "Batterij sparen" aan (sinds 0.57.0, batterij.ts) zijn het er 30 in plaats van 60.
 // - Staat het spel stil (pauze, een bord open, game over), dan zakt het naar rustBeelden per seconde. Raak je het
 //   scherm aan, dan is het even weer vlot (zodat knoppen meteen reageren), en daarna weer rustig. Schuift de vinger
 //   (slepen), dan blijft het vlot zolang hij schuift (sinds 0.26.4).
@@ -14,6 +15,7 @@
 
 import Phaser from 'phaser';
 import { instellingen } from '../config/instellingen';
+import { beeldenNu } from './batterij';
 
 /** De laatste metingen, voor de snelheidsmeter in testmodus. */
 export const meting = { beeldenPerSeconde: 0, rekenMs: 0, hoogsteMs: 0 };
@@ -67,13 +69,17 @@ function zetGrens(beelden: number): void {
 }
 
 function pasToe(): void {
-  const { beeldenPerSeconde, rustBeelden } = instellingen.zuinig;
-  zetGrens(rust && performance.now() > wakkerTot ? rustBeelden : beeldenPerSeconde);
+  zetGrens(rust && performance.now() > wakkerTot ? instellingen.zuinig.rustBeelden : beeldenNu());
+}
+
+/** "Batterij sparen" ging aan of uit: de beeldklok meteen aanpassen. */
+export function nieuweStand(): void {
+  pasToe();
 }
 
 /** De grens voor de spelklok, bij het starten van het spel. */
 export function klokInstelling(): Phaser.Types.Core.FPSConfig {
-  return { limit: instellingen.zuinig.beeldenPerSeconde };
+  return { limit: beeldenNu() };
 }
 
 /** Eén keer na het starten: meten en de rustmodus mogelijk maken. */

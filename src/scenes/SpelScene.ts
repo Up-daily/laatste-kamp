@@ -70,6 +70,8 @@ import { baasVan, golfVan, losDeel } from '../systemen/zombiesoorten';
 import { ZOMBIE_NAMEN, type ZombieNaam } from '../config/zombies';
 import { zombieTextuur } from '../uiterlijk/zombieVerf';
 import { alleenInBeeld } from '../uiterlijk/inBeeld';
+import { grondvelVan, type Grondvel } from '../uiterlijk/grondvel';
+import { opHeleBeeldpunten } from '../uiterlijk/heleBeeldpunten';
 
 /** Een punt op de kaart. */
 interface Punt {
@@ -244,6 +246,8 @@ export class SpelScene extends Phaser.Scene {
   bos!: Bos;
   /** Het geschilderde landschap (sinds 0.27.0): alleen wat in beeld is, wordt getekend. */
   private landBeeld!: LandschapBeeld;
+  /** De grond als één laag (sinds 0.57.0, zuinig). */
+  private grond!: Grondvel;
   kamp!: Kamp;
   stammen!: Stammen;
   /** Rotsen om steen uit te hakken (sinds 0.26.0). */
@@ -417,6 +421,7 @@ export class SpelScene extends Phaser.Scene {
 
     uiterlijk.grond(this, breedte, hoogte, instellingen.kaart.vakjeGrootte);
     this.landBeeld = uiterlijk.landschap(this, landschap);
+    this.grond = grondvelVan(this);
     // Het bos (K6): bomen op de vaste kaart. In het donker zwak te zien, net als zombies (het nachtvel ligt erover).
     this.bos = new Bos(this, DIEPTE.bomen);
     this.vuur = new Kampvuur(this, breedte / 2, hoogte / 2);
@@ -839,6 +844,7 @@ export class SpelScene extends Phaser.Scene {
 
     const camera = this.cameras.main;
     camera.setBounds(0, 0, breedte, hoogte);
+    opHeleBeeldpunten(camera);
     this.volgHeld();
     camera.centerOn(this.held.x, this.held.y);
 
@@ -868,9 +874,23 @@ export class SpelScene extends Phaser.Scene {
   }
 
   update(_tijd: number, delta: number): void {
-    // Maximaal 1/20 seconde per stap, zodat niets na een hapering ver springt.
+    // Maximaal 1/20 seconde per beeld, zodat niets na een hapering ver springt.
     const echt = Math.min(delta, 50) / 1000;
-    const dt = echt * this.tijdSchaal;
+    // Sinds 0.57.0 in korte stappen: met 2x snelheid en "Batterij sparen" (30 beelden) duurt één beeld 1/15 seconde in
+    // het spel. In twee stappen speelt dat precies zo als bij 60 beelden.
+    const { stapSeconden, maxStappen } = instellingen.zuinig;
+    const stappen = Phaser.Math.Clamp(Math.ceil((echt * this.tijdSchaal) / stapSeconden - 0.01), 1, maxStappen);
+    for (let i = 0; i < stappen; i++) this.speelStap((echt * this.tijdSchaal) / stappen, echt / stappen);
+
+    this.stuurCamera(echt);
+    this.bos.toon(this.cameras.main.worldView);
+    this.landBeeld.werkBij(this.cameras.main.worldView, this.time.now);
+    this.tekenSfeer();
+    this.grond.werkBij(this.cameras.main);
+  }
+
+  /** Eén stap van het spel: `dt` seconden in het spel, `echt` seconden op de klok (dat scheelt bij 2x snelheid). */
+  private speelStap(dt: number, echt: number): void {
     const wapen = this.held.wapen;
     const vuurwapen = this.held.vuurwapen;
     // Zijn draagruimte (sinds 0.42.0): ervaring.dragen plekken, plus zijn rugtas.
@@ -969,11 +989,6 @@ export class SpelScene extends Phaser.Scene {
       this.werkVerkennersBij(dt);
       if (this.dagKlok >= instellingen.dagNacht.dagSeconden) this.startNacht();
     }
-
-    this.stuurCamera(echt);
-    this.bos.toon(this.cameras.main.worldView);
-    this.landBeeld.werkBij(this.cameras.main.worldView, this.time.now);
-    this.tekenSfeer();
   }
 
   /**
@@ -3661,6 +3676,9 @@ export class SpelScene extends Phaser.Scene {
     if (this.bouwt) return;
     if (this.held.levend) {
       if (!this.volgtHeld) this.volgHeld();
+      // Even snel meelopen bij elk aantal beelden per seconde (naIjlen geldt voor 60).
+      const mee = 1 - Math.pow(1 - instellingen.camera.naIjlen, dt * 60);
+      camera.setLerp(mee, mee);
       return;
     }
     if (this.volgtHeld) {

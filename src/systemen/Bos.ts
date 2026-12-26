@@ -11,6 +11,9 @@
 // Snel genoeg voor veel bomen en veel zombies: de bomen liggen per vakje in een bakje, we kijken alleen naar de
 // bakjes rond een figuur, en we tekenen alleen de bomen in beeld. Sinds 0.46.0 (de grote kaart, duizenden bomen)
 // heeft alleen een boom in of vlak bij beeld een plaatje: plaatjes komen uit een voorraad en gaan erin terug.
+// Sinds 0.57.0 houdt een boom die in beeld blijft zijn eigen plaatje, en heeft elke boom een vaste plek in de volgorde
+// (welke kruin boven welke ligt). Eerder werden alle plaatjes opnieuw uitgedeeld zodra de camera een vakje opschoof: de
+// kruinen lagen dan ineens in een andere volgorde over elkaar, alsof de bomen schoven.
 
 import Phaser from 'phaser';
 import { instellingen } from '../config/instellingen';
@@ -19,6 +22,8 @@ import { uiterlijk } from '../uiterlijk/uiterlijk';
 import { landschap } from './landschap';
 
 export interface Boom {
+  /** Zijn plek in de lijst: ligt voor altijd vast, en bepaalt welke kruin boven ligt (de hoogste). */
+  nr: number;
   x: number;
   y: number;
   /** Straal van de kruin als hij volgroeid is (wat je ziet, van bovenaf). */
@@ -47,6 +52,9 @@ interface Punt {
   x: number;
   y: number;
 }
+
+/** Alle bomen samen liggen binnen dit kleine stukje onder hun hoogte: boven een fakkel in de boom, onder de torens. */
+const LAAGJE = 0.04;
 
 /** Een eenvoudig, vast toeval: met hetzelfde zaadje altijd dezelfde getallen. */
 function vastToeval(zaadje: number): () => number {
@@ -110,7 +118,7 @@ export class Bos {
           const variant = t();
           // Sinds 0.27.0 volgen rivier en bergen het raster niet meer: geen boom in het water of in de rots.
           if (landschap.raaktHard(x, y, kruin * 0.45)) continue;
-          const boom: Boom = { x, y, kruin, beeld: null, variant, schaal: 0, staat: 'staat', grootte: 1, slagen: 0, wachten: 0 };
+          const boom: Boom = { nr: this.bomen.length, x, y, kruin, beeld: null, variant, schaal: 0, staat: 'staat', grootte: 1, slagen: 0, wachten: 0 };
           this.bomen.push(boom);
           this.bakje(x, y)?.push(boom);
         }
@@ -134,16 +142,21 @@ export class Bos {
     return false;
   }
 
+  /** Elke boom ligt altijd op dezelfde plek in de volgorde: twee kruinen over elkaar wisselen dus nooit. */
+  private diepteVan(boom: Boom): number {
+    return this.diepte - LAAGJE * (1 - boom.nr / this.bomen.length);
+  }
+
   /** Een boom in beeld krijgt een plaatje (uit de voorraad, of een nieuw). Een omgehakte boom niet. */
   private geefBeeld(boom: Boom): void {
     if (boom.beeld || boom.staat === 'weg') return;
     let beeld = this.voorraad.pop();
     if (!beeld) {
-      beeld = uiterlijk.boom(this.scene, boom.x, boom.y, boom.kruin, boom.variant).setDepth(this.diepte);
+      beeld = uiterlijk.boom(this.scene, boom.x, boom.y, boom.kruin, boom.variant);
       this.plaatjes++;
     } else uiterlijk.zetBoom(beeld, boom.x, boom.y, boom.kruin, boom.variant);
     boom.schaal = beeld.scaleX;
-    beeld.setAlpha(1).setScale(boom.schaal * Math.max(boom.grootte, 0.01)).setVisible(true);
+    beeld.setAlpha(1).setScale(boom.schaal * Math.max(boom.grootte, 0.01)).setVisible(true).setDepth(this.diepteVan(boom));
     boom.beeld = beeld;
   }
 
@@ -172,14 +185,24 @@ export class Bos {
     const y1 = Math.min(this.hoog - 1, Math.floor((beeld.bottom + rand) / this.vakje));
     const [ox0, oy0, ox1, oy1] = this.getoond;
     if (x0 === ox0 && y0 === oy0 && x1 === ox1 && y1 === oy1) return;
-    this.zetZichtbaar(ox0, oy0, ox1, oy1, false);
-    this.getoond = [x0, y0, x1, y1];
-    this.zetZichtbaar(x0, y0, x1, y1, true);
+    // Eerst de vakjes die uit beeld gaan (die plaatjes zijn dan weer vrij), dan de nieuwe. De rest blijft zoals het is.
+    const oud = this.getoond;
+    const nieuw = [x0, y0, x1, y1];
+    this.getoond = nieuw;
+    this.zetZichtbaar(oud, nieuw, false);
+    this.zetZichtbaar(nieuw, oud, true);
   }
 
-  private zetZichtbaar(x0: number, y0: number, x1: number, y1: number, zichtbaar: boolean): void {
+  /** De bomen in de vakjes van `van` die niet ook in `behalve` liggen, een plaatje geven of afnemen. */
+  private zetZichtbaar(van: readonly number[], behalve: readonly number[], zichtbaar: boolean): void {
+    const [x0, y0, x1, y1] = van;
     for (let vy = y0; vy <= y1; vy++) {
+      const rijBlijft = vy >= behalve[1] && vy <= behalve[3];
       for (let vx = x0; vx <= x1; vx++) {
+        if (rijBlijft && vx >= behalve[0] && vx <= behalve[2]) {
+          vx = behalve[2];
+          continue;
+        }
         for (const boom of this.bakjes[vy * this.breed + vx]) {
           if (zichtbaar) this.geefBeeld(boom);
           else this.neemBeeld(boom);

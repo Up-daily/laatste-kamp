@@ -9,6 +9,8 @@ import { HaalbaarheidScene } from './scenes/HaalbaarheidScene';
 import { begin as beginZuinig, klokInstelling } from './systemen/zuinig';
 import { begin as beginFeedback } from './systemen/feedback';
 import { bakLandschap } from './uiterlijk/landschapVerf';
+import { volgScherpte } from './uiterlijk/scherpte';
+import { ruimReserveVellenOp } from './systemen/geheugen';
 
 blokkeerBrowserGebaren();
 
@@ -21,11 +23,19 @@ function startSpel(): void {
     input: { activePointers: 3 },
     // Phaser maakt zelf geen geluid: dat doet src/systemen/Geluid.ts (één geluidskaart, zuinig).
     audio: { noAudio: true },
+    // Sinds 0.57.0 (geheugen): geen reserve-vellen voor effecten die we niet gebruiken. Phaser maakte er 120 (met hun
+    // dieptevellen op een iPhone samen ruim 600 MB); wat er dan nog over is, ruimt ruimReserveVellenOp hieronder op.
+    // Kantverzachting staat altijd uit (elk punt vier keer bewaren; op een telefoon deed Phaser dat al niet).
+    render: { antialiasGL: false },
+    disablePreFX: true,
+    disablePostFX: true,
     // Zuinig: hooguit zoveel beelden per seconde (zie src/systemen/zuinig.ts en instellingen.zuinig).
     fps: klokInstelling(),
     scene: [SpelScene, HudScene, HaalbaarheidScene],
   });
   volgScherm(spel);
+  volgScherpte(spel);
+  spel.events.once(Phaser.Core.Events.READY, () => ruimReserveVellenOp(spel));
   beginZuinig(spel);
   // Feedback die eerder niet verstuurd kon worden (geen internet): nu opnieuw proberen (sinds 0.22.0).
   beginFeedback();
