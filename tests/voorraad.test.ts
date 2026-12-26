@@ -77,18 +77,17 @@ describe('voorraad', () => {
     expect(b.inhoud).toBe(25);
   });
 
-  test('lappen (sinds 0.42.0 in de draagruimte): wat past neemt hij mee, bij de opslag gaat het erin; voor een tekening pakt hij aan', async () => {
+  test('lappen (sinds 0.42.0 in de draagruimte): wat past neemt hij mee, bij de opslag gaat het erin; eruit alleen als je erom vraagt', async () => {
     const t = await startSpel();
     t.dag(3);
     const held = t.binnen.held;
-    const dragen = instellingen.lappen.dragen;
-    expect(dragen).toBe(10);
     t.stap(1);
-    // 2 plekken van 5 lappen: 10 mee, 5 blijven in het lichaam.
-    t.binnen.lichamen.leg(held.x + 10, held.y, 0, 'loper', 0, 0, 15);
+    // 4 plekken van 5 lappen: 20 mee, 5 blijven in het lichaam. (Een zeker voorwerp of schroot doet niet mee.)
+    t.binnen.lichamen.leg(held.x + 10, held.y, 0, 'loper', 0, 0, 25);
     const lichaam = t.binnen.lichamen.lijst.at(-1);
+    lichaam.doorzocht = true;
     t.binnen.gelootDoor(lichaam);
-    expect(held.lappenBijJe).toBe(10);
+    expect(held.lappen).toBe(20);
     expect(lichaam.lappen).toBe(5);
     expect(t.binnen.lichamen.lijst).toContain(lichaam);
     // Bij de opslag zonder tekeningen: alles erin.
@@ -96,26 +95,29 @@ describe('voorraad', () => {
     expect(opslag.af).toBe(true);
     held.x = opslag.x;
     held.y = opslag.y;
-    t.binnen.werkLappenBij();
-    expect(held.lappenBijJe).toBe(0);
-    expect(opslag.lapVoorraad).toBe(10);
-    expect(t.binnen.bouw.lappenInOpslag).toBe(10);
-    // Een tent-tekening heeft lappen nodig: hij pakt er hooguit 10 (zoveel als past en nodig is).
+    t.binnen.werkOpslagBij(1 / 60);
+    expect(held.lappen).toBe(0);
+    expect(opslag.lapVoorraad).toBe(20);
+    expect(t.binnen.bouw.lappenInOpslag).toBe(20);
+    // Een tent-tekening heeft lappen nodig: sinds 0.58.0 pakt hij ze niet meer vanzelf, maar met "Pak lappen".
     const bouw = t.binnen.bouw;
     const plek = bouw.beginPlekGebouw('tent', { x: t.binnen.vuur.x + 60, y: t.binnen.vuur.y + 260 });
     const tent = bouw.plaatsOpslag(plek.gx, plek.gy, 0, 'tent');
     expect(tent?.af).toBe(false);
-    // (Een tent is helemaal van lappen.)
-    const nodig = Math.min(dragen, tent.nodig - tent.hout);
-    expect(nodig).toBeGreaterThan(0);
-    held.x = opslag.x;
-    held.y = opslag.y;
-    t.binnen.werkLappenBij();
-    expect(held.lappenBijJe).toBe(nodig);
-    expect(opslag.lapVoorraad).toBe(10 - nodig);
-    // Lappen voor het kamp (een looter, of een weggehaalde tent) gaan naar de opslag.
+    t.binnen.werkOpslagBij(1 / 60);
+    expect(held.lappen).toBe(0);
+    opslag.lapVoorraad = 12;
+    expect(t.binnen.pakUitOpslag(opslag, 'lappen')).toBe(12);
+    expect(held.lappen).toBe(12);
+    expect(opslag.lapVoorraad).toBe(0);
+    // Wat hij er zelf uit haalde, gaat er niet meteen weer in.
+    t.binnen.werkOpslagBij(1 / 60);
+    expect(held.lappen).toBe(12);
+    // Lappen voor het kamp (een looter, of een weggehaalde tent) gaan naar de opslag; is die vol, dan verdwijnt er niets.
     t.binnen.geefLappenAanKamp(4, opslag);
-    expect(opslag.lapVoorraad).toBe(14 - nodig);
+    expect(opslag.lapVoorraad).toBe(4);
+    t.binnen.geefLappenAanKamp(instellingen.opslag.max.lappen, opslag);
+    expect(opslag.lapVoorraad).toBe(instellingen.opslag.max.lappen + 4);
   });
 
   test('een bouwer haalt lappen uit de opslag voor een tekening', async () => {

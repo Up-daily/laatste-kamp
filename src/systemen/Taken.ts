@@ -12,8 +12,8 @@
 //   (het kamp). Zonder wapenkamer laat hij kogels, wapens en gereedschap in het lichaam.
 // - Bewaker (barak, sinds 0.55.0): slaapt overdag, en vult tussen 18:00 en 22:00 (na het eten) de munitiekisten bij uit de
 //   wapenkamer. Overdag doet een bouwer dat.
-// - Steenhouwer (steengroeve, sinds 0.49.0): haalt een hakbijl (uit de groeve of de kist), hakt blokken steen uit de
-//   rotsen bij de groeve, pakt ze op (hooguit steengroeve.draagSteen) en brengt ze naar een opslag met plek voor steen.
+// - Steenhouwer (steengroeve, sinds 0.49.0): haalt een houweel (sinds 0.58.0; uit de groeve of de voorraad), hakt blokken
+//   steen uit de rotsen bij de groeve (die raken op), pakt ze op (hooguit steengroeve.draagSteen) en brengt ze naar een opslag met plek voor steen.
 //   Is die er niet, dan legt hij ze bij de groeve neer; ligt daar al een stapeltje, dan wacht hij.
 // - Kan hij er komen (sinds 0.55.0)? Hij kiest alleen werk waar een weg naartoe is (het looprooster weet dat meteen). Komt
 //   hij onderweg toch niet verder, dan zoekt hij eerst een paar keer een nieuwe route; pas daarna geeft hij het op, en na
@@ -24,7 +24,7 @@
 import { instellingen } from '../config/instellingen';
 import { verzameling } from './verzameling';
 import { trede, wapenVan, type Voorwerp, type VoorwerpNaam } from './voorwerpen';
-import { haalVoorwerpen, heeftVoorwerp, rugtasPlekken, slechtste, type VoorraadPlek } from './uitrusting';
+import { haalVoorwerpen, heeftVoorwerp, houweelKeer, rugtasPlekken, slechtste, tel, type VoorraadPlek } from './uitrusting';
 import { isVol, pastErbij, type Last } from './draagruimte';
 import { Lichamen } from './Lichamen';
 import type { Boom, Bos } from './Bos';
@@ -54,6 +54,7 @@ export type WerkStap =
   | { soort: 'bijlHalen'; van: VoorraadPlek }
   | { soort: 'hamerHalen'; van: VoorraadPlek }
   | { soort: 'schepHalen'; van: VoorraadPlek }
+  | { soort: 'houweelHalen'; van: VoorraadPlek }
   | { soort: 'graven'; plan: Bouwwerk; klok: number }
   | { soort: 'hakken'; boom: Boom; klok: number }
   | { soort: 'rotsHakken'; rots: Rots; klok: number }
@@ -142,6 +143,8 @@ export interface TakenWereld {
   geefMunten: (aantal: number, x: number, y: number) => void;
   /** Schroot naar de teller (sinds 0.32.0), en de nacht van nu (schroot zit pas vanaf schroot.vanafNacht in lichamen). */
   geefSchroot?: (aantal: number) => void;
+  /** Zoveel lappen of schroot past er nog in de opslagen (sinds 0.58.0; zonder opslag geen grens). */
+  plekInOpslag?: (soort: 'lappen' | 'schroot') => number;
   nacht?: () => number;
   /**
    * Sinds 0.41.0 (deel B): de voorraad voorwerpen (de kist bij de tent en de wapenkamers), en een gevonden voorwerp
@@ -277,6 +280,7 @@ export class Taken {
       case 'bijlHalen':
       case 'hamerHalen':
       case 'schepHalen':
+      case 'houweelHalen':
       case 'halen':
         o.voor = null;
         o.herstel = null;
@@ -318,6 +322,9 @@ export class Taken {
     switch (s.soort) {
       case 'hakken':
         return s.boom.staat === 'staat';
+      case 'rotsHakken':
+        // (Sinds 0.58.0 kan een rots op zijn: iemand anders sloeg het laatste blok eraf.)
+        return !this.w.rotsen || this.w.rotsen().includes(s.rots);
       case 'oppakken':
         return this.w.stammen.lijst.includes(s.stam);
       case 'looten':
@@ -336,6 +343,7 @@ export class Taken {
       case 'bijlHalen':
       case 'hamerHalen':
       case 'schepHalen':
+      case 'houweelHalen':
         return this.bakken().includes(s.van) || this.staat(s.van as Bouwwerk);
       case 'halen':
         return this.staat(s.van);
@@ -392,6 +400,12 @@ export class Taken {
         if (i >= 0) o.schep = s.van.voorwerpen.splice(i, 1)[0].zeld;
         return this.klaar(o);
       }
+      case 'houweelHalen': {
+        // Een steenhouwer haalt een houweel (sinds 0.58.0): het slechtste dat er ligt.
+        const i = slechtste(s.van.voorwerpen, ['houweel']);
+        if (i >= 0) o.houweel = s.van.voorwerpen.splice(i, 1)[0].zeld;
+        return this.klaar(o);
+      }
       case 'graven': {
         // Graven (sinds 0.50.0): elke slag gaat er een stuk af; is het stuk uitgegraven (en bij een tunnel ook al het
         // hout er), dan is het af.
@@ -417,10 +431,11 @@ export class Taken {
         return;
       }
       case 'rotsHakken': {
-        // Steen hakken (sinds 0.49.0): zoals hout hakken, met de bijl op de rots. Valt er een blok af, dan pakt hij het op.
+        // Steen hakken (sinds 0.49.0): zoals hout hakken, met zijn houweel op de rots (sinds 0.58.0; een beter houweel hakt
+        // sneller). Valt er een blok af, dan pakt hij het op.
         s.klok += dt;
         o.beeld.setRotation(Math.atan2(s.rots.y - o.y, s.rots.x - o.x));
-        if (s.klok < t.hakSlagSeconden / (wapenVan('bijl', o.bijlZeld).aanvallenPerSeconde / wapenVan('bijl', 'gewoon').aanvallenPerSeconde)) return;
+        if (s.klok < t.hakSlagSeconden / Math.max(1, houweelKeer(o.houweel))) return;
         s.klok = 0;
         const blok = this.w.hakRots?.(s.rots, o) ?? false;
         this.w.zwaai(o);
@@ -606,10 +621,10 @@ export class Taken {
 
   private kiesSteenhouwer(o: Overlevende, groeve: Bouwwerk): WerkStap | null {
     const g = instellingen.steengroeve;
-    if (!o.bijl) {
-      if ((groeve.bijlen ?? 0) > 0 && !o.overslaan.has(groeve)) return { soort: 'bijlHalen', van: groeve };
-      const plek = this.bakMet(['bijl'], o);
-      if (plek) return { soort: 'bijlHalen', van: plek };
+    if (!o.houweel) {
+      if (tel(groeve.voorwerpen, ['houweel']) > 0 && !o.overslaan.has(groeve)) return { soort: 'houweelHalen', van: groeve };
+      const plek = this.bakMet(['houweel'], o);
+      if (plek) return { soort: 'houweelHalen', van: plek };
       return null;
     }
     const opslag = this.opslagMetSteenPlek(groeve, o);
@@ -626,7 +641,8 @@ export class Taken {
 
   /**
    * De rots waar hij op hakt: de dichtstbijzijnde binnen steengroeve.hakAfstand van de groeve. Liefst een rots waar nog
-   * niemand op hakt; anders mag hij met iemand meehakken (een rots raakt niet op).
+   * niemand op hakt; anders mag hij met iemand meehakken. (Rotsen die op zijn, staan niet meer in de lijst; zijn ze hier
+   * allemaal op, dan heeft hij geen werk meer en moet de groeve ergens anders staan.)
    */
   private rotsVoor(groeve: Bouwwerk, o: Overlevende): Rots | null {
     const bezet = new Set<Rots>();
@@ -1143,8 +1159,8 @@ export class Taken {
     if (l.eten > 0 && this.proviandVoor(o)) return true;
     // (Voorwerpen neemt hij sinds 0.41.0 altijd mee: ze gaan meteen in de voorraad.)
     if (heeftVoorwerp(l)) return true;
-    // Lappen en schroot die in de kist bleven (sinds 0.42.0: niet alles paste).
-    if (l.lappen > 0 || l.schroot > 0) return true;
+    // Lappen en schroot die in het lichaam bleven (sinds 0.42.0: niet alles paste), als er nog plek is in de opslag.
+    if ((l.lappen > 0 && this.plekVoorBuit(o, 'lappen') > 0) || (l.schroot > 0 && this.plekVoorBuit(o, 'schroot') > 0)) return true;
     return !!this.wapenkamerVoor(o) && l.kogels > 0;
   }
 
@@ -1177,11 +1193,12 @@ export class Taken {
       v.eten += eten;
       l.eten -= eten;
     }
-    const lappen = pastErbij(this.buitLast(b), 'lappen', l.lappen, max);
+    // (En sinds 0.58.0 niet meer dan er nog in de opslagen past.)
+    const lappen = pastErbij(this.buitLast(b), 'lappen', Math.min(l.lappen, this.plekVoorBuit(o, 'lappen')), max);
     b.lappen += lappen;
     v.lappen += lappen;
     l.lappen -= lappen;
-    const schroot = pastErbij(this.buitLast(b), 'schroot', l.schroot, max);
+    const schroot = pastErbij(this.buitLast(b), 'schroot', Math.min(l.schroot, this.plekVoorBuit(o, 'schroot')), max);
     b.schroot += schroot;
     v.schroot += schroot;
     l.schroot -= schroot;
@@ -1204,6 +1221,11 @@ export class Taken {
     o.buit = b;
     if (Lichamen.leeg(l)) this.w.lichamen.weg(l);
 
+  }
+
+  /** Zoveel lappen of schroot kan deze looter nog kwijt in de opslagen, naast wat hij al bij zich heeft (sinds 0.58.0). */
+  private plekVoorBuit(o: Overlevende, soort: 'lappen' | 'schroot'): number {
+    return Math.max(0, (this.w.plekInOpslag?.(soort) ?? Infinity) - (o.buit?.[soort] ?? 0));
   }
 
   /** Wat een looter draagt, voor zijn draagruimte (kogels en munten tellen niet). */
@@ -1308,6 +1330,7 @@ export class Taken {
       case 'bijlHalen':
       case 'hamerHalen':
       case 'schepHalen':
+      case 'houweelHalen':
         return 'soort' in s.van ? this.voor(s.van as Bouwwerk, nummer) : { x: s.van.x + 16, y: s.van.y + 10 };
       case 'graven': {
         // Een tunnel: bij het uiteinde waar hij al bij kan. Een gracht: ernaast, aan zijn kant.

@@ -25,6 +25,7 @@ import { BOUW_MODI, LOOT_MODI } from '../systemen/werkModus';
 import { klokTekst, klokStap } from '../systemen/klok';
 import { isErEenNieuweVersie, laadNieuweVersie, versie, versieDatum } from '../systemen/versie';
 import { zeldzaamheden, type WapenNaam, type Zeldzaamheid } from '../config/wapens';
+import { OPSLAG_SOORTEN, type OpslagSoort } from '../systemen/opslagInhoud';
 import { eigenschappen, trede, VERZAMELING, VOORWERP_NAMEN, type Eigenschap, type Voorwerp, type VoorwerpNaam } from '../systemen/voorwerpen';
 import { gesorteerd, KLEDING, vakVan, VAKKEN, type Kleding } from '../systemen/uitrusting';
 import { verzameling } from '../systemen/verzameling';
@@ -53,6 +54,8 @@ import { isTestmodus, kiesManifest, zetTestmodusAan, zetTestmodusUit } from '../
 import {
   ALARM,
   HAMER_NODIG,
+  HOUWEEL_NODIG,
+  OPSLAG_VOL,
   AVOND_BEGONNEN,
   KAMP_GEGROEID,
   GEBOUW_KAPOT,
@@ -149,8 +152,8 @@ const VUUR_REGEL = 26;
 /** Breedte van de rij dagknoppen (Held, Bouwen, Start de nacht). */
 const DAG_RIJ = 380;
 /** De maat van het verzamelmenu (sinds 0.30.0). */
-/** Het verzamelmenu: per voorwerp een rij (sinds 0.41.0 twaalf voorwerpen, dus kleinere rijen), dan de zombies. */
-const VERZAMEL_RIJ = 42;
+/** Het verzamelmenu: per voorwerp een rij (sinds 0.58.0 dertien voorwerpen, dus kleinere rijen), dan de zombies. */
+const VERZAMEL_RIJ = 39;
 const VERZAMEL_VAK = 34;
 const VERZAMEL_BORD = { breedte: 330, hoogte: 116 + VERZAMELING.length * VERZAMEL_RIJ + 150 };
 /** De kaart van een zombiesoort (sinds 0.37.0): maat zonder schalen. */
@@ -351,6 +354,10 @@ export class HudScene extends Phaser.Scene {
   private mensBord: Phaser.GameObjects.Container | null = null;
   /** Het wapenkamerbord (sinds 0.23.0): kogels meenemen of erin leggen met een schuifbalk. */
   private wapenkamerBord: Phaser.GameObjects.Container | null = null;
+  /** Het bord van een opslag (sinds 0.58.0): per soort hoeveel erin ligt, met een knop om het te pakken. */
+  private opslagBord: Phaser.GameObjects.Container | null = null;
+  private opslagVan: Bouwwerk | null = null;
+  private opslagRijen: { soort: OpslagSoort; getal: Phaser.GameObjects.Text; knop: Phaser.GameObjects.Container; tekst: string }[] = [];
   /** Het bord van de omroepmast (sinds 0.32.0): de knop "Alarm". */
   private mastBord: Phaser.GameObjects.Container | null = null;
   private mensNaam: Naamveld | null = null;
@@ -488,6 +495,8 @@ export class HudScene extends Phaser.Scene {
       [NIEUWE_ZOMBIEKAART, this.nieuweZombieKaart],
       [VERBRUIK, this.toonVerbruik],
       [HAMER_NODIG, this.hamerNodig],
+      [HOUWEEL_NODIG, this.houweelNodig],
+      [OPSLAG_VOL, this.opslagVol],
       [AVOND_BEGONNEN, this.avondBegint],
       [KAMP_GEGROEID, this.kampGegroeid],
       [GEBOUW_KAPOT, this.gebouwKapot],
@@ -542,8 +551,9 @@ export class HudScene extends Phaser.Scene {
     // De opslag-tekening schuift mee met de camera: het hout erboven ook.
     if (this.bouwStand && isGebouw(this.bouwStand.modus)) this.toonOpslag();
     if (this.bouwStand?.muurVuil) this.werkMuurBij();
+    if (this.opslagBord) this.werkOpslagBordBij();
     // Zuinig: staat het spel stil (pauze, een bord, game over), dan rustig aan (weinig beelden per seconde).
-    zetRust(this.gepauzeerd || this.heldBord !== null || this.bouwBord !== null || this.afbreekBord !== null || this.aanstelBord !== null || this.mensBord !== null || this.uitrustBord !== null || this.wapenkamerBord !== null || this.mastBord !== null || this.startBord !== null || this.spel.isOver);
+    zetRust(this.gepauzeerd || this.heldBord !== null || this.bouwBord !== null || this.afbreekBord !== null || this.aanstelBord !== null || this.mensBord !== null || this.uitrustBord !== null || this.wapenkamerBord !== null || this.opslagBord !== null || this.mastBord !== null || this.startBord !== null || this.spel.isOver);
     this.werkAftellingBij();
 
     // De joystick werkt niet als de telefoon dwars is, bij game over, bij pauze,
@@ -643,21 +653,23 @@ export class HudScene extends Phaser.Scene {
         },
         // Eten (0.15.0): bij je, en in de proviand (het bordje toont dan een kistje in plaats van een tentje).
         { teller: etenTeller, getoond: () => spel().held.etenBijJe, verdeling: () => ({ bijJe: spel().held.etenBijJe, inKamp: spel().proviand.eten }), kamp: 'proviand' },
-        { teller: houtTeller, getoond: () => spel().bouw.houtInOpslag, verdeling: () => ({ bijJe: houtBijJe(), inKamp: spel().bouw.houtInOpslag }) },
+        // (Sinds 0.58.0 met "+2" op de hoek: wat de held bij zich heeft. Ook bij lappen, steen en schroot.)
+        { teller: houtTeller, getoond: () => spel().bouw.houtInOpslag, mee: houtBijJe, verdeling: () => ({ bijJe: houtBijJe(), inKamp: spel().bouw.houtInOpslag }) },
         { teller: { beeld: this.teller.beeld, icoon: this.teller.blikje, getal: this.teller.getal } },
-        // Lappen (sinds 0.23.0): alles wat je hebt; een tik toont bij je en in de opslag.
+        // Lappen (sinds 0.23.0): de voorraad in de opslag; een tik toont bij je en in de opslag.
         {
           teller: lappenTeller,
-          getoond: () => spel().held.lappenBijJe + spel().bouw.lappenInOpslag,
-          verdeling: () => ({ bijJe: spel().held.lappenBijJe, inKamp: spel().bouw.lappenInOpslag }),
+          getoond: () => spel().bouw.lappenInOpslag,
+          mee: () => spel().held.lappen,
+          verdeling: () => ({ bijJe: spel().held.lappen, inKamp: spel().bouw.lappenInOpslag }),
           kamp: 'opslag',
         },
         // Steen (sinds 0.26.0): de voorraad in het kamp, zoals hout; een tik toont bij je en in de opslag. Het zesde
         // vakje: in de tweede rij (het knopje vouwt die uit).
-        { teller: steenTeller, getoond: () => spel().bouw.steenInOpslag, verdeling: () => ({ bijJe: spel().held.steen, inKamp: spel().bouw.steenInOpslag }), kamp: 'opslag' },
-        // Schroot (sinds 0.32.0; sinds 0.42.0 een voorraad in de opslag, zoals lappen): alles wat je hebt; een tik toont
-        // bij je en in de opslag. Ook in de tweede rij.
-        { teller: schrootTeller, getoond: () => spel().schroot, verdeling: () => ({ bijJe: spel().held.schroot, inKamp: spel().schrootInOpslag }), kamp: 'opslag' },
+        { teller: steenTeller, getoond: () => spel().bouw.steenInOpslag, mee: () => spel().held.steen, verdeling: () => ({ bijJe: spel().held.steen, inKamp: spel().bouw.steenInOpslag }), kamp: 'opslag' },
+        // Schroot (sinds 0.32.0; sinds 0.42.0 een voorraad in de opslag, zoals lappen); een tik toont bij je en in de
+        // opslag. Ook in de tweede rij.
+        { teller: schrootTeller, getoond: () => spel().schrootInOpslag, mee: () => spel().held.schroot, verdeling: () => ({ bijJe: spel().held.schroot, inKamp: spel().schrootInOpslag }), kamp: 'opslag' },
       ],
       40,
       (inhoud) => this.tekst(inhoud, letters.stencil, 18, palet.oudPapier.hex).setShadow(1, 1, palet.nachtzwart.hex, 0, false, true),
@@ -1270,6 +1282,11 @@ export class HudScene extends Phaser.Scene {
       if (!this.wapenkamerBord.getBounds().contains(w.x, w.y)) this.sluitWapenkamerBord();
       return;
     }
+    if (this.opslagBord) {
+      const w = this.cameras.main.getWorldPoint(p.x, p.y);
+      if (!this.opslagBord.getBounds().contains(w.x, w.y)) this.sluitOpslagBord();
+      return;
+    }
     if (this.mastBord) {
       const w = this.cameras.main.getWorldPoint(p.x, p.y);
       if (!this.mastBord.getBounds().contains(w.x, w.y)) this.sluitMastBord();
@@ -1340,6 +1357,12 @@ export class HudScene extends Phaser.Scene {
     const wk = this.spel.bouw.wapenkamerBij(plek, instellingen.taken.tikBereik / this.spel.zoom);
     if (wk) {
       this.toonWapenkamerBord(wk);
+      return;
+    }
+    // Een opslag (sinds 0.58.0): wat erin ligt, en iets pakken.
+    const opslag = this.spel.bouw.opslagBij(plek, instellingen.taken.tikBereik / this.spel.zoom);
+    if (opslag) {
+      this.toonOpslagBord(opslag);
       return;
     }
     // Een taakgebouw (sinds 0.21.0): het aanstel-bord.
@@ -1501,7 +1524,8 @@ export class HudScene extends Phaser.Scene {
 
   /**
    * Verbruik zichtbaar (sinds 0.43.0, deel D): "-1" met het icoontje van wat er op ging (een rode "-0" als er niets
-   * was), en bij herstellen erboven "+10" met een hartje in het groen. Alleen als het in beeld is.
+   * was), en bij herstellen erboven "+10" met een hartje in het groen. Legt de held iets in de opslag (sinds 0.58.0), dan
+   * "+2" met het icoontje. Alleen als het in beeld is.
    */
   private toonVerbruik(x: number, y: number, v: Verbruik): void {
     if (!this.spel.cameras.main.worldView.contains(x, y)) return;
@@ -1516,6 +1540,10 @@ export class HudScene extends Phaser.Scene {
     const y0 = plek.y + Math.min(3, stapel) * 15;
     if (v.leven && v.leven > 0) this.verbruikTeken(plek.x, y0 - 20, `+${v.leven}`, palet.bladgroen.hex, null, nu);
     const leeg = v.aantal <= 0;
+    if (v.erin) {
+      this.verbruikTeken(plek.x, y0, `+${v.aantal}`, palet.oudPapier.hex, plaatje, nu);
+      return;
+    }
     this.verbruikTeken(plek.x, y0, leeg ? '-0' : `-${v.aantal}`, leeg ? palet.roest.hex : palet.oudPapier.hex, plaatje, nu, leeg);
   }
 
@@ -1592,6 +1620,16 @@ export class HudScene extends Phaser.Scene {
   /** De held wil herstellen maar heeft geen hamer (sinds 0.43.0). */
   private hamerNodig(x: number, y: number): void {
     this.zweefTekst(x, y - 34, teksten.hamerNodig, palet.oudPapier.hex, 16);
+  }
+
+  /** De held staat bij een rots zonder houweel (sinds 0.58.0). */
+  private houweelNodig(x: number, y: number): void {
+    this.zweefTekst(x, y - 34, teksten.houweelNodig, palet.oudPapier.hex, 16);
+  }
+
+  /** De held wil iets in de opslag leggen, maar daar past niets meer van bij (sinds 0.58.0). */
+  private opslagVol(soort: OpslagSoort, x: number, y: number): void {
+    this.zweefTekst(x, y - 34, teksten.opslagBord.vol(soort), palet.oudPapier.hex, 16);
   }
 
   /** Wat je vond bij het looten: een tekstje dat boven het lichaam opstijgt en vervaagt. */
@@ -1928,7 +1966,7 @@ export class HudScene extends Phaser.Scene {
     this.spel.tutorialZichtbaar = zien;
     // De pijl, de gloed en de duim: niet achter een bord, in de bouwstand of met het testmenu open.
     const bord =
-      this.heldBord || this.bouwBord || this.afbreekBord || this.aanstelBord || this.mensBord || this.uitrustBord || this.wapenkamerBord || this.mastBord || this.keuzeBord || this.bouwStand || this.testmenu;
+      this.heldBord || this.bouwBord || this.afbreekBord || this.aanstelBord || this.mensBord || this.uitrustBord || this.wapenkamerBord || this.opslagBord || this.mastBord || this.keuzeBord || this.bouwStand || this.testmenu;
     let pijl: { x: number; y: number; hoek: number } | null = null;
     let ring: { x: number; y: number; w: number; h: number } | null = null;
     let duim = false;
@@ -2120,8 +2158,10 @@ export class HudScene extends Phaser.Scene {
     const toren = b.soort === 'uitkijktoren';
     const vol = werkers.length >= plekken;
     const kandidaten = ov.lijst.filter((o) => o.stand !== 'wacht' && !werkers.includes(o));
-    // (De steengroeve, sinds 0.49.0: ook een hakbijl per werkplek.)
+    // (De steengroeve, sinds 0.49.0; sinds 0.58.0 een houweel per werkplek in plaats van een hakbijl.)
     const hut = b.soort === 'houthakkershut' || b.soort === 'steengroeve';
+    const houweel = spel.gereedschapVan(b) === 'houweel';
+    const gereedschap: IcoonNaam = houweel ? 'houweel' : 'hakbijl';
     const barak = b.soort === 'barak';
     // De verzamelpost (sinds 0.35.0): bovenaan een knop naar het bord Verkenners. De barak (sinds 0.36.0): naar het bord
     // Commandeur.
@@ -2142,16 +2182,17 @@ export class HudScene extends Phaser.Scene {
     const delen: Phaser.GameObjects.GameObject[] = [bord];
     let y = boven + 70;
     if (hut) {
-      const geef = this.knop(t.geefBijl, 240, 46, 18, () => {
+      const geef = this.knop(houweel ? t.geefHouweel : t.geefBijl, 240, 46, 18, () => {
         // Sinds 0.24.1: alleen als de held bij de hut staat (je geeft hem echt af).
         if (!spel.heldBijGebouw(b)) {
-          this.toonMelding(t.loopNaarHut);
+          this.toonMelding(houweel ? t.loopNaarGroeve : t.loopNaarHut);
           return;
         }
         if (spel.geefBijlAan(b)) this.toonAanstelBord(b);
       }).setPosition(0, y + 23);
-      this.metIcoon(geef, 'hakbijl', 240, 40);
-      if (!spel.held.heeft('bijl') || bijlen.every((x) => x)) geef.setAlpha(0.35).disableInteractive();
+      this.metIcoon(geef, gereedschap, 240, 40);
+      const heeft = houweel ? spel.held.uit.houweel !== null : spel.held.heeft('bijl');
+      if (!heeft || bijlen.every((x) => x)) geef.setAlpha(0.35).disableInteractive();
       delen.push(geef);
       y += 58;
     }
@@ -2197,7 +2238,7 @@ export class HudScene extends Phaser.Scene {
       const vak = this.add.rectangle(0, y + vakHoog / 2, breedte - 60, vakHoog, palet.nachtzwart.getal, 0.35).setStrokeStyle(2, palet.nachtzwart.getal, 0.6);
       delen.push(vak);
       // Houthakkershut: een hakbijl per werkplek (vaag als er geen is). Uitkijktoren: heeft de wachter een radio?
-      if (hut) delen.push(icoon(this, 'hakbijl', 30).setPosition(-breedte / 2 + 50, ry).setAlpha(bijlen[i] ? 1 : 0.22));
+      if (hut) delen.push(icoon(this, gereedschap, 30).setPosition(-breedte / 2 + 50, ry).setAlpha(bijlen[i] ? 1 : 0.22));
       if (toren) delen.push(icoon(this, 'radio', 30).setPosition(-breedte / 2 + 50, ry).setAlpha(o?.radio ? 1 : 0.22));
       const naamX = -breedte / 2 + (hut || toren ? 72 : 44);
       if (!o) {
@@ -2584,8 +2625,8 @@ export class HudScene extends Phaser.Scene {
     const t = teksten.uitrusting;
     this.joystick.loslaten();
     this.toonBouwLaag();
-    const breedte = 330;
-    const hoogte = 530;
+    const breedte = 334;
+    const hoogte = 468;
     const boven = -hoogte / 2;
     const kop = this.tekst(t.kop, letters.marker, 28, palet.gloed.hex).setShadow(1, 2, palet.nachtzwart.hex, 0, false, true);
     const bord = uiterlijk.bord(this, breedte, hoogte, kop);
@@ -2593,9 +2634,10 @@ export class HudScene extends Phaser.Scene {
     const delen: Phaser.GameObjects.GameObject[] = [bord];
     const opnieuw = () => this.toonUitrustBord();
     const OP = Phaser.Input.Events.GAMEOBJECT_POINTER_UP;
+    // (Sinds 0.58.0 tien vakjes, met het houweel erbij: twee rijen van vijf.)
     VAKKEN.forEach((vak, i) => {
-      const x = ((i % 3) - 1) * 96;
-      const y = boven + 92 + Math.floor(i / 3) * 70;
+      const x = ((i % 5) - 2) * 64;
+      const y = boven + 92 + Math.floor(i / 5) * 74;
       const v = held.voorwerpIn(vak);
       const soort: VoorwerpNaam = vak === 'vuurwapen' ? 'pistool' : vak;
       const vk = this.vakjeMet(v, soort, 50);
@@ -2606,14 +2648,15 @@ export class HudScene extends Phaser.Scene {
         else if (spel.legAf(vak)) opnieuw();
       });
       delen.push(vk.beeld);
-      delen.push(this.pasIn(this.tekst(teksten.wapens[v ? v.naam : soort], letters.typemachine, 12, palet.oudPapier.hex).setOrigin(0.5).setPosition(x, y + 34).setAlpha(v ? 1 : 0.5), 90));
+      const naam = v ? v.naam : soort;
+      delen.push(this.pasIn(this.tekst(naam === 'schoenen' ? t.schoenenKort : teksten.wapens[naam], letters.typemachine, 12, palet.oudPapier.hex).setOrigin(0.5).setPosition(x, y + 34).setAlpha(v ? 1 : 0.5), 61));
     });
     // De opslag: per pagina 18 (6 breed, 3 hoog).
     const lijst = gesorteerd(spel.voorraadVoorwerpen, VOORWERP_NAMEN);
     const perPagina = 18;
     const paginas = Math.max(1, Math.ceil(lijst.length / perPagina));
     this.uitrustPagina = Math.min(this.uitrustPagina, paginas - 1);
-    const oy = boven + 92 + 3 * 70 + 6;
+    const oy = boven + 92 + 2 * 74 + 6;
     delen.push(this.pasIn(this.tekst(`${t.opslag} (${lijst.length})`, letters.marker, 18, palet.gloed.hex).setOrigin(0.5).setPosition(0, oy), breedte - 40));
     if (lijst.length === 0) delen.push(this.tekst(t.leeg, letters.typemachine, 15, palet.oudPapier.hex).setOrigin(0.5).setPosition(0, oy + 60).setAlpha(0.6));
     lijst.slice(this.uitrustPagina * perPagina, (this.uitrustPagina + 1) * perPagina).forEach((v, i) => {
@@ -2845,6 +2888,74 @@ export class HudScene extends Phaser.Scene {
       this.input.off(Phaser.Input.Events.POINTER_MOVE, beweeg);
       this.input.off(Phaser.Input.Events.POINTER_UP, los);
     });
+  }
+
+  /**
+   * Het bord van een opslag (sinds 0.58.0): per soort hoeveel erin ligt en hoeveel erin past, met een knop "Pak hout"
+   * (steen, lappen, schroot). Een tik pakt zoveel als de held kan dragen. Kijken mag van ver; pakken alleen als hij erbij
+   * staat. Erin leggen gaat vanzelf als hij erlangs loopt.
+   */
+  toonOpslagBord(b: Bouwwerk): void {
+    this.sluitOpslagBord();
+    const spel = this.spel;
+    const t = teksten.opslagBord;
+    this.joystick.loslaten();
+    this.toonBouwLaag();
+    const rijHoog = 56;
+    const breedte = 320;
+    const hoogte = 78 + OPSLAG_SOORTEN.length * rijHoog + 74;
+    const boven = -hoogte / 2;
+    const kop = this.tekst(teksten.bouwen.opslag, letters.marker, 26, palet.gloed.hex).setShadow(1, 2, palet.nachtzwart.hex, 0, false, true);
+    const bord = uiterlijk.bord(this, breedte, hoogte, kop);
+    kop.setY(boven + 34);
+    const delen: Phaser.GameObjects.GameObject[] = [bord];
+    this.opslagVan = b;
+    this.opslagRijen = [];
+    OPSLAG_SOORTEN.forEach((soort, i) => {
+      const y = boven + 78 + i * rijHoog + rijHoog / 2 - 4;
+      delen.push(this.add.rectangle(0, y, breedte - 40, rijHoog - 8, palet.nachtzwart.getal, 0.35).setStrokeStyle(2, palet.nachtzwart.getal, 0.6));
+      delen.push(icoon(this, soort, 32).setPosition(-breedte / 2 + 44, y));
+      const getal = this.tekst('', letters.stencil, 22, palet.oudPapier.hex).setOrigin(0, 0.5).setPosition(-breedte / 2 + 68, y);
+      const knop = this.knop(t.pak(soort), 116, 38, 16, () => {
+        if (!spel.heldBijGebouw(b)) this.toonMelding(t.loopErheen);
+        else if (spel.pakUitOpslag(b, soort) > 0) this.werkOpslagBordBij();
+      }).setPosition(breedte / 2 - 84, y);
+      delen.push(getal, knop);
+      this.opslagRijen.push({ soort, getal, knop, tekst: '' });
+    });
+    delen.push(this.knop(teksten.taken.sluiten, 160, 46, 18, () => this.sluitOpslagBord()).setY(boven + hoogte - 40));
+    const { breedte: sb, hoogte: sh } = scherm;
+    const schaal = Math.min(1, (sb - 16) / breedte, (sh - 40) / hoogte);
+    this.opslagBord = this.add.container(sb / 2, sh / 2, delen).setDepth(99).setScale(schaal);
+    this.werkOpslagBordBij();
+  }
+
+  /** De getallen op het bord van de opslag (alleen wat verandert), en welke knoppen iets doen. Is de opslag weg: dicht. */
+  private werkOpslagBordBij(): void {
+    const b = this.opslagVan;
+    if (!b) return;
+    if (!b.af || !this.spel.bouw.opslagen.includes(b)) {
+      this.sluitOpslagBord();
+      return;
+    }
+    for (const r of this.opslagRijen) {
+      const tekst = teksten.bouwen.opslagInhoud(this.spel.inOpslag(b, r.soort), instellingen.opslag.max[r.soort]);
+      if (tekst !== r.tekst) {
+        r.tekst = tekst;
+        r.getal.setText(tekst);
+      }
+      // Er ligt niets, of hij kan niets meer dragen: grijs.
+      r.knop.setAlpha(this.spel.kanPakken(b, r.soort) > 0 ? 1 : 0.35);
+    }
+  }
+
+  private sluitOpslagBord(): void {
+    if (!this.opslagBord) return;
+    this.opslagBord.destroy();
+    this.opslagBord = null;
+    this.opslagVan = null;
+    this.opslagRijen = [];
+    if (!this.bouwBord && !this.afbreekBord && !this.aanstelBord && !this.mensBord && !this.wapenkamerBord) this.bouwLaag?.setVisible(false);
   }
 
   /**
@@ -3744,7 +3855,7 @@ export class HudScene extends Phaser.Scene {
     delen.push(kleuren);
     VERZAMELING.forEach((rij, r) => {
       const y = boven + 112 + r * VERZAMEL_RIJ;
-      const naam = this.tekst(teksten.wapens[rij.naam], letters.typemachine, 15, palet.oudPapier.hex).setOrigin(0, 0.5).setPosition(-breedte / 2 + 16, y);
+      const naam = this.tekst(rij.naam === 'schoenen' ? teksten.uitrusting.schoenenKort : teksten.wapens[rij.naam], letters.typemachine, 15, palet.oudPapier.hex).setOrigin(0, 0.5).setPosition(-breedte / 2 + 16, y);
       delen.push(this.pasIn(naam, 72));
       for (const z of rij.zeldzaamheden) {
         const x = eersteX + trede(z) * stap;
@@ -4781,6 +4892,11 @@ export class HudScene extends Phaser.Scene {
         wissel(
           () => t.hamer(this.spel.held.uit.hamer ? teksten.zeldzaamheid[this.spel.held.uit.hamer] : t.geenHamer),
           () => this.spel.wisselHamer(),
+        ),
+        // Sinds 0.58.0: het houweel ook.
+        wissel(
+          () => t.houweel(this.spel.held.uit.houweel ? teksten.zeldzaamheid[this.spel.held.uit.houweel] : t.geenHamer),
+          () => this.spel.wisselHouweel(),
         ),
       ],
       kamp: () => [

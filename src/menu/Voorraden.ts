@@ -2,8 +2,10 @@
 // - Elk vakje: een icoon en een getal. Het getal past altijd in zijn vakje (wordt zo nodig iets kleiner).
 // - Tik op een vakje met een verdeling: kort zie je "bij je" (de held) en "in het kamp" (een tentje; bij eten de proviandkist,
 //   later voor kogels de wapenkamer), met plaatjes in plaats van woorden. Nog een tik of na een paar seconden verdwijnt het.
-// - Zijn er meer dan PER_RIJ voorraden (later: steen, leer, ...), dan komt er rechts een klein knopje dat een tweede
-//   rij uitvouwt. Zolang het er niet meer zijn, is er geen tweede rij en geen knopje.
+// - Sinds 0.58.0 staat er bij hout, lappen, steen en schroot een klein "+2" op de hoek van het vakje: zoveel heeft de held
+//   zelf bij zich (het grote getal is wat er in het kamp ligt). Je zag dat eerst aan een bundeltje op zijn rug.
+// - Zijn er meer dan PER_RIJ voorraden (steen en schroot), dan komt er rechts een klein knopje dat een tweede rij
+//   uitvouwt. Heeft de held daar iets van bij zich, dan staat die rij er vanzelf.
 
 import Phaser from 'phaser';
 import { instellingen } from '../config/instellingen';
@@ -23,6 +25,8 @@ export interface Voorraad {
   teller: Teller;
   /** Wat het vakje standaard toont. Zonder: het getal wordt elders bijgewerkt (de munten tellen op). */
   getoond?: () => number;
+  /** Wat de held er zelf van bij zich heeft (het kleine "+2" op de hoek; sinds 0.58.0). Zonder: geen hoekgetal. */
+  mee?: () => number;
   /** Bij een tik: hoeveel bij je en hoeveel in het kamp. Zonder: een tik doet niets. */
   verdeling?: () => { bijJe: number; inKamp: number };
   /** Wat het bordje bij "in het kamp" toont: een tentje (standaard) of de proviandkist (eten, sinds 0.15.0). */
@@ -39,11 +43,16 @@ interface Vakje {
   waarde: number;
   tekst: string;
   breedte: number;
+  /** Het hoekgetal (sinds 0.58.0), en welk getal er nu in staat. */
+  hoek: Phaser.GameObjects.Text | null;
+  meeNu: number;
 }
 
 export class Voorraden {
   private readonly vakjes: Vakje[] = [];
   private uitgeklapt = false;
+  /** Staat de tweede rij er nu (uitgevouwen, of omdat de held er iets van bij zich heeft)? */
+  private tweedeRij = false;
   private knopje: Phaser.GameObjects.Container | null = null;
   /** Het bordje met de verdeling, en bij welk vakje het hoort. */
   private readonly verdeelBord: Phaser.GameObjects.Container;
@@ -68,7 +77,8 @@ export class Voorraden {
     for (const voorraad of voorraden) {
       const achter = scene.add.image(0, 0, '__DEFAULT').setOrigin(0).setDepth(diepte - 0.5);
       const vlak = scene.add.zone(0, 0, 10, 10).setOrigin(0).setDepth(diepte + 0.5).setInteractive();
-      const vakje: Vakje = { voorraad, achter, vlak, waarde: Number.NaN, tekst: '', breedte: 0 };
+      const hoek = voorraad.mee ? maakTekst('').setOrigin(1, 0.5).setScale(0.78).setColor(palet.gloed.hex).setStroke(palet.nachtzwart.hex, 5).setDepth(diepte + 0.4).setVisible(false) : null;
+      const vakje: Vakje = { voorraad, achter, vlak, waarde: Number.NaN, tekst: '', breedte: 0, hoek, meeNu: 0 };
       vlak.on(Phaser.Input.Events.GAMEOBJECT_POINTER_DOWN, () => this.tik(vakje));
       voorraad.teller.beeld.setDepth(diepte);
       this.vakjes.push(vakje);
@@ -121,8 +131,16 @@ export class Voorraden {
     this.verdeelBord = scene.add.container(0, 0, [plank, heldje, tentje, kistje, this.wapenkamer, this.opslag, this.bijJeTekst, this.inKampTekst]).setDepth(diepte + 2).setVisible(false);
   }
 
+  /** Hoort de tweede rij er nu te staan? */
+  private get tweedeRijNodig(): boolean {
+    if (this.uitgeklapt) return true;
+    for (let i = PER_RIJ; i < this.vakjes.length; i++) if (this.vakjes[i].meeNu > 0) return true;
+    return false;
+  }
+
   /** Zet de vakjes neer: de eerste rij begint op hoogte `boven`, over de hele breedte (met `rand` aan de kanten). */
   schik(boven: number, breedte: number, rand: number): void {
+    this.tweedeRij = this.tweedeRijNodig;
     const meer = this.vakjes.length > PER_RIJ;
     const ruimte = breedte - 2 * rand - (meer ? 22 + TUSSEN : 0);
     const per = Math.min(PER_RIJ, this.vakjes.length);
@@ -132,16 +150,17 @@ export class Voorraden {
       const kolom = i % PER_RIJ;
       const x = rand + kolom * (w + TUSSEN);
       const y = boven + rij * (HOOGTE + TUSSEN);
-      const zichtbaar = rij === 0 || this.uitgeklapt;
+      const zichtbaar = rij === 0 || this.tweedeRij;
       v.breedte = w;
       v.achter.setTexture(vakjeTextuur(this.scene, w, HOOGTE)).setPosition(x, y).setDisplaySize(w, HOOGTE).setVisible(zichtbaar);
       v.vlak.setPosition(x, y).setSize(w, HOOGTE).setVisible(zichtbaar);
       if (v.vlak.input) v.vlak.input.hitArea.setTo(0, 0, w, HOOGTE);
       v.voorraad.teller.beeld.setPosition(x + ICOON_X, y + HOOGTE / 2).setVisible(zichtbaar);
+      v.hoek?.setPosition(x + w + 1, y + 2).setVisible(zichtbaar && v.meeNu > 0);
       v.tekst = '';
     });
     if (this.knopje) this.knopje.setPosition(breedte - rand - 11, boven + HOOGTE / 2);
-    const rijen = this.uitgeklapt ? Math.ceil(this.vakjes.length / PER_RIJ) : 1;
+    const rijen = this.tweedeRij ? Math.ceil(this.vakjes.length / PER_RIJ) : 1;
     this.onder = boven + rijen * HOOGTE + (rijen - 1) * TUSSEN;
     this.verbergVerdeling();
   }
@@ -167,7 +186,14 @@ export class Voorraden {
         const ruimte = v.breedte - ICOON_X - GETAL_X - 4;
         if (teller.getal.width > ruimte) teller.getal.setScale(ruimte / teller.getal.width);
       }
+      const mee = v.voorraad.mee?.() ?? 0;
+      if (mee !== v.meeNu) {
+        v.meeNu = mee;
+        if (mee > 0) v.hoek?.setText(`+${mee}`);
+        v.hoek?.setVisible(mee > 0 && v.achter.visible);
+      }
     }
+    if (this.tweedeRijNodig !== this.tweedeRij) this.scene.events.emit(VOORRADEN_SCHIK);
     if (this.verdeelVan) {
       if (this.scene.time.now > this.verdeelTot) this.verbergVerdeling();
       else this.zetVerdeling(this.verdeelVan);

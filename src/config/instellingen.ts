@@ -278,7 +278,7 @@ export const instellingen = {
     /** Wat je met een verbeterpunt kunt verbeteren. Elk niveau kost 1 verbeterpunt. */
     leven: { niveaus: 5, perNiveau: 20 }, //      +20 leven per niveau
     snelheid: { niveaus: 5, perNiveau: 0.08 }, // +8% loopsnelheid per niveau
-    dragen: { basis: 2, niveaus: 3, perNiveau: 1 }, // 2 stammen tegelijk, +1 per niveau
+    dragen: { basis: 2, niveaus: 3, perNiveau: 1 }, // 2 stammen (of blokken steen) tegelijk, +1 per niveau
   },
 
   /**
@@ -288,6 +288,7 @@ export const instellingen = {
   dragen: {
     oppakSeconden: 0.6, //  zo lang duurt één stam oppakken (looten: 3; sinds 0.21.0, daarvoor 1,2 en eerst 2)
     oppakBereik: 28, //   zo dicht moet hij bij de stam staan (midden tot midden)
+    samenBereik: 48, //   (sinds 0.58.0) is het balkje vol, dan pakt hij in één keer ook de stammen die hier zo dicht bij liggen, zoveel als hij kan dragen
     houtPerStam: 1, //    één stam is zoveel hout (balans in het plan: 1 stam = 1 hout)
   },
 
@@ -311,8 +312,6 @@ export const instellingen = {
     aansluitHoek: 4, //       scheelt de draaiing hooguit zoveel graden, dan sluit het gebouw netjes aan (anders rood als het te smal is)
     verschijnAfstand: 300, // zo dicht bij een bouwwerk verschijnen geen zombies
     afbreekTerug: 0.5, //     een af bouwwerk afbreken: dit deel van het hout komt terug (als stammen op de grond)
-    opWegHoek: 45, //         loopt de held binnen deze hoek naar een bouwtekening die hout nodig heeft, dan legt hij niets in de opslag
-    opWegAfstand: 700, //     (alleen tekeningen binnen deze afstand tellen)
     schuifRand: 56, //        sleep je een gebouw tot zo dicht bij de rand van het scherm, dan schuift het beeld mee
     schuifSnelheid: 520, //   zo snel (beeldpunten op het scherm per seconde)
     // Twee vingers bij een gebouw (sinds 0.14.0): wat het eerst over zijn drempel gaat, bepaalt het gebaar tot je loslaat.
@@ -439,9 +438,9 @@ export const instellingen = {
    * handelt, komt later. Zombies laten hem met rust.
    */
   /**
-   * De steengroeve (sinds 0.49.0, deel I): een taakgebouw bij de rotsen. De steenhouwer haalt een hakbijl (uit de groeve,
-   * waar de held er een afgaf, of uit de kist of een wapenkamer), hakt steen uit de rotsen bij de groeve en brengt de
-   * blokken naar een opslag met plek. Zonder opslag (of als alle opslagen vol zijn) legt hij ze bij de groeve neer.
+   * De steengroeve (sinds 0.49.0, deel I): een taakgebouw bij de rotsen. De steenhouwer haalt een houweel (sinds 0.58.0;
+   * eerst een hakbijl; uit de groeve, waar de held er een afgaf, of uit de kist of een wapenkamer), hakt steen uit de
+   * rotsen bij de groeve en brengt de blokken naar een opslag met plek. Zonder opslag (of als alle opslagen vol zijn) legt hij ze bij de groeve neer.
    */
   steengroeve: {
     rotsAfstand: 230, // zo dicht bij een rots (midden tot midden) moet je hem neerzetten
@@ -600,9 +599,16 @@ export const instellingen = {
     muurtoren: { breed: 0.875, diep: 0.875 }, // sinds 0.29.0: midden op een stuk muur, steekt aan beide kanten uit
   },
 
+  /**
+   * De opslag. Loopt de held erlangs, dan gaat alles wat hij draagt er vanzelf in (zoals kogels bij de wapenkamer); eruit
+   * halen gaat met een tik op de opslag ("Pak hout", "Pak steen", ...; sinds 0.58.0).
+   */
   opslag: {
     hout: 6, //      zoveel hout kost hij
-    inhoud: 50, //   zoveel hout past erin (later uit te breiden)
+    /** Zoveel past er in één opslag: elke soort heeft een eigen maximum (sinds 0.58.0 alles op één plek). */
+    max: { hout: 50, steen: 60, lappen: 100, schroot: 50 },
+    /** Wat de held er zelf uit haalde, gaat er niet meteen weer in: pas als hij zo lang bij elke opslag weg is geweest. */
+    houdSeconden: 2,
   },
 
   // (Looten: een lichaam doorzoeken kan overdag en, sinds 0.15.0, ook 's nachts.)
@@ -729,7 +735,6 @@ export const instellingen = {
     vanafNacht: 1, //      vanaf deze nacht laten zombies lappen achter (was 2 tot 0.20.0)
     kans: 1, //            kans op 1 lap per lichaam (was 0.5 tot 0.20.0)
     perTent: 12, //        zoveel lappen kost een tent
-    dragen: 10, //         zoveel lappen draagt de held zelf (sinds 0.23.0); wat hij meer vindt, brengt hij naar de opslag
     legSeconden: 0.12, //  zo snel legt de held één lap bij een tent-tekening
   },
 
@@ -767,13 +772,16 @@ export const instellingen = {
    * er in de kist en een wapenkamer past. Vol bestaat niet meer: past het nergens, dan gaat het toch in de kist.
    */
   /**
-   * Draagruimte (sinds 0.42.0, deel C): één gedeelde ruimte in plekken. Zoveel van iets past op één plek. Munten en
-   * kogels tellen niet mee, en ook niet de eigen blikjes van de held (zijn noodvoorraad op zak, eten.dragen). De held
-   * heeft ervaring.dragen plekken (2, plus een per niveau), een looter `looter`; een rugtas geeft er meer
-   * (uitrusting.rugtas).
+   * Draagruimte (sinds 0.42.0, deel C): ruimte in plekken. Zoveel van iets past op één plek. Munten en kogels tellen
+   * niet mee, en ook niet de eigen blikjes van de held (zijn noodvoorraad op zak, eten.dragen).
+   * Sinds 0.58.0 heeft de held twee aparte ruimtes: op zijn rug stammen en steen (ervaring.dragen: 2, plus een per
+   * niveau), en voor buit (eten, lappen en schroot) `held` plekken. Eerst deelden ze twee plekken: met één lap bij zich
+   * paste er nog maar één stam bij. Een looter heeft `looter` plekken. Een rugtas geeft er meer (uitrusting.rugtas; bij
+   * de held voor allebei).
    */
   draagruimte: {
     perPlek: { stam: 1, steen: 1, eten: 2, lappen: 5, schroot: 3 },
+    held: 4,
     looter: 4,
     bundelOppakSeconden: 1, // een neergelegd bundeltje (eten, lappen, schroot) is sneller opgepakt dan een lichaam
   },
@@ -782,6 +790,7 @@ export const instellingen = {
     pantser: [10, 15, 20, 30, 40] as const, //         bodyarmor: zoveel extra leven
     rugtas: [1, 2, 3, 4, 6] as const, //              rugtas: zoveel extra draagplekken (deel C)
     hamer: [10, 15, 20, 30, 40] as const, //          hamer: zoveel leven herstelt hij per stuk hout of steen (deel D)
+    houweel: [1, 1.15, 1.3, 1.5, 1.8] as const, //    houweel (sinds 0.58.0): zoveel keer zo snel steen hakken
     demperGeluid: 0.2, //  verborgen: met een demper horen zombies het schot pas op dit deel van de afstand (heel dichtbij)
     demperSchade: 0.9, //  en doet het schot iets minder schade
     kistMax: 8, //         zoveel voorwerpen passen in de gratis kist bij je tent
@@ -799,6 +808,7 @@ export const instellingen = {
       rugtas: [0.01, 2], schoenen: [0.01, 2], pantser: [0.008, 3], radio: [0.012, 3],
       sniper: [0.005, 5], demper: [0.005, 5],
       schep: [0.008, 4], // (sinds 0.50.0: een bouwer graaft er grachten en tunnels mee)
+      houweel: [0.012, 1], // (sinds 0.58.0: om steen uit een rots te hakken; zoals de hamer)
     },
     // De kleur bij een vondst (gewichten: wit 55, groen 25, blauw 13, paars 6, oranje 1). Elke schuifNachten nachten
     // schuift er schuif van wit naar de hogere kleuren (naar verhouding), maar wit blijft minstens minWit.
@@ -809,6 +819,7 @@ export const instellingen = {
     kolosKeer: 2, //       een kolos heeft zoveel keer zo veel kans op elk voorwerp
     baasMinstens: 2, //    een baas heeft altijd één voorwerp, minstens deze kleur (2 = blauw)
     hamerOpDag: 2, //      het eerste lichaam dat je op deze dag (of later) loot, heeft zeker een witte hamer
+    houweelOpDag: 3, //    en op deze dag (of later) een wit houweel (niet in hetzelfde lichaam als de zekere lantaarn; sinds 0.58.0)
   },
 
   /**
@@ -897,15 +908,18 @@ export const instellingen = {
   },
 
   /**
-   * Steen (sinds 0.26.0, stap K20). Rotsen liggen bij de bergen; je hakt er met de hakbijl blokken steen uit (er is
-   * nog geen houweel). Een blok is 1 steen. Dragen en in de opslag leggen gaat zoals met stammen (een blok telt als
-   * een stam voor wat de held kan dragen). Een rots raakt niet op: hakken kost tijd, dat is de grens.
+   * Steen (sinds 0.26.0, stap K20). Rotsen liggen bij de bergen; je hakt er blokken steen uit. Sinds 0.58.0 met een
+   * houweel (buit; eerst met de hakbijl): wie er een heeft en stilstaat bij een rots, hakt vanzelf. Een blok is 1 steen.
+   * Dragen en in de opslag leggen gaat zoals met stammen (een blok telt als een stam voor wat de held kan dragen).
+   * Een rots raakt op (sinds 0.58.0): na perRots steen is hij weg, en hij groeit niet terug.
    */
   steen: {
-    slagenPerBlok: 5, //     zoveel slagen met de bijl voor één blok steen
+    slagenPerBlok: 5, //     zoveel slagen met het houweel voor één blok steen
+    slagenPerSeconde: 1.5, // zo snel slaat de held met een wit houweel (een betere: uitrusting.houweel keer zo snel)
+    perRots: 20, //          zoveel steen zit er in één rots; daarna is hij op
     rotsBereik: 18, //       zo dichtbij (vanaf de rand) moet de held bij een rots staan om te hakken
     rotsStraal: 22, //       zo groot is een rots (niemand loopt erdoorheen)
-    opslag: 60, //           zoveel blokken steen passen in één opslag (naast het hout)
+    houweelHintSeconden: 25, // staat de held zonder houweel stil bij een rots: hooguit om de zoveel seconden "Houweel nodig"
     muurSteen: 6, //         een stuk stenen muur kost zoveel steen
     muurHout: 2, //          en zoveel hout (balken), en net als elk stuk muur 1 lap
     muurLeven: gebouwLeven.stenenMuur, // zoveel leven heeft een stuk stenen muur (sinds 0.43.0 uit gebouwLeven)

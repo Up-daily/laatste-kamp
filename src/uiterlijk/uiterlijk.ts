@@ -56,9 +56,9 @@ export interface HeldBeeld {
   loopLengte: number;
   /** Neervallen of weer opstaan. */
   neer(ligt: boolean): void;
-  /** Wat hij in zijn hand heeft: pistool, mes of bijl. */
+  /** Wat hij in zijn hand heeft: pistool, mes, bijl of (bij een rots, sinds 0.58.0) het houweel. */
   inHand(voorwerp: Voorwerp): void;
-  /** Eén duidelijke zwaai met wat hij vasthoudt (mes of bijl), in zoveel seconden. */
+  /** Eén duidelijke zwaai met wat hij vasthoudt (mes, bijl of houweel), in zoveel seconden. */
   zwaai(seconden: number): void;
   /** Bukken en rommelen (looten), of weer rechtop staan. */
   buk(aan: boolean): void;
@@ -230,6 +230,8 @@ export interface Uiterlijk {
   bouwGrens(scene: Phaser.Scene, straal: number): Phaser.GameObjects.Image;
   /** Een houtsnipper bij het hakken (nummer = welke soort). */
   houtsnipper(scene: Phaser.Scene, nummer: number): Laagje;
+  /** Een steensplinter bij het hakken in een rots (sinds 0.58.0). */
+  steensplinter(scene: Phaser.Scene, nummer: number): Laagje;
   /** Het kampvuur, met gloed en vonken. */
   kampvuur(scene: Phaser.Scene, x: number, y: number): VuurBeeld;
   /** De held, kijkend naar rechts (draaien doet het spel). */

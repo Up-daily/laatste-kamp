@@ -25,12 +25,15 @@ export class Stammen {
     return this.lijst.length;
   }
 
-  /** De stam die het dichtst bij (x, y) ligt, binnen `bereik`; anders null. Met `alleenHout`: geen blokken steen. */
-  dichtstbij(x: number, y: number, bereik: number, alleenHout = false): Stam | null {
+  /**
+   * De stam die het dichtst bij (x, y) ligt, binnen `bereik`; anders null. Met `steen` alleen een blok steen (true) of alleen
+   * een stam hout (false); zonder allebei.
+   */
+  dichtstbij(x: number, y: number, bereik: number, steen?: boolean): Stam | null {
     let beste: Stam | null = null;
     let afstand = bereik * bereik;
     for (const s of this.lijst) {
-      if (alleenHout && s.steen) continue;
+      if (steen !== undefined && !!s.steen !== steen) continue;
       const d = (s.x - x) ** 2 + (s.y - y) ** 2;
       if (d <= afstand) {
         afstand = d;

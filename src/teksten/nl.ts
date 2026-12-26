@@ -98,6 +98,8 @@ export const teksten = {
   etenVol: 'Handen vol: de rest blijft liggen',
   /** Sinds 0.43.0: herstellen kan alleen met een hamer. */
   hamerNodig: 'Herstellen kan alleen met een hamer',
+  /** Sinds 0.58.0: steen hakken kan alleen met een houweel. */
+  houweelNodig: 'Steen hakken kan alleen met een houweel',
   etenGelegd: (aantal: number) => `+${aantal} eten in de proviand`,
   gegeten: 'Gegeten',
   nietGegeten: 'Honger: zwak tot je eet',
@@ -151,6 +153,7 @@ export const teksten = {
     schoenen: 'Hardloopschoenen',
     pantser: 'Bodyarmor',
     schep: 'Schep',
+    houweel: 'Houweel',
   },
   /** De regels op een voorwerpkaart (sinds 0.30.0). */
   /** Het bord "Uitrusting" en de keuze bij een betere vondst (sinds 0.41.0). */
@@ -163,6 +166,7 @@ export const teksten = {
     nu: 'Nu',
     sluiten: 'Sluiten',
     kleding: 'Kleding',
+    schoenenKort: 'Schoenen',
   },
   kaart: {
     kracht: 'Kracht',
@@ -353,6 +357,12 @@ export const teksten = {
     komt: 'Er komt een handelaar langs',
     bordje: 'Handel volgt later',
   },
+  /** Het bord van een opslag (sinds 0.58.0). */
+  opslagBord: {
+    pak: (soort: 'hout' | 'steen' | 'lappen' | 'schroot') => `Pak ${soort}`,
+    vol: (soort: 'hout' | 'steen' | 'lappen' | 'schroot') => `De opslag is vol met ${soort}`,
+    loopErheen: 'Loop naar de opslag',
+  },
   wapenkamerBord: {
     bijJe: 'bij je',
     inWapenkamer: 'in de wapenkamer',
@@ -367,6 +377,8 @@ export const teksten = {
     lootModi: { zombies: 'Zombies', bessen: 'Bessen', beide: 'Beide' },
     geefBijl: 'Geef je hakbijl',
     loopNaarHut: 'Loop naar de hut',
+    geefHouweel: 'Geef je houweel',
+    loopNaarGroeve: 'Loop naar de steengroeve',
     geefRadio: 'Geef je radio',
     loopNaarToren: 'Loop naar de toren',
     bijlen: (n: number) => `hakbijlen: ${n}`,
@@ -497,6 +509,7 @@ export const teksten = {
     geefVoorwerpen: 'Van elk voorwerp één',
     rijkLichaam: 'Lichaam vol buit naast je',
     hamer: (kleur: string) => `Hamer: ${kleur}`,
+    houweel: (kleur: string) => `Houweel: ${kleur}`,
     geenHamer: 'geen',
     struikenVol: 'Alle struiken vol',
     keukenErbij: 'Keuken erbij',

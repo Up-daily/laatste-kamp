@@ -17,14 +17,13 @@ import Phaser from 'phaser';
 import { instellingen, kaartMaat } from '../config/instellingen';
 import { wapens, type Wapen, type WapenNaam, type Zeldzaamheid } from '../config/wapens';
 import { lantaarnLicht, lantaarnLok, wapenVan, type Voorwerp } from '../systemen/voorwerpen';
-import { pantserLeven, schoenenKeer, type Vak } from '../systemen/uitrusting';
+import { houweelKeer, pantserLeven, schoenenKeer, type Vak } from '../systemen/uitrusting';
 import { uiterlijk, type HeldBeeld, type KleineBalk } from '../uiterlijk/uiterlijk';
 import { besturing } from '../systemen/invoer';
 import { lichtOp } from '../stijl/gevoel';
 import type { Bos } from '../systemen/Bos';
 import { landschap } from '../systemen/landschap';
-import { pastErbij, plekken, type Draagsoort, type Last } from '../systemen/draagruimte';
-import { bundelPlaatje } from '../uiterlijk/vormen';
+import { opRug, pastErbij, plekken, type Draagsoort, type Last } from '../systemen/draagruimte';
 
 interface Punt {
   x: number;
@@ -48,7 +47,7 @@ export class Held {
    * 'pistool', de kleur staat in zeld.pistool), en de andere vaste vakjes (null = leeg).
    */
   vuurwapenNaam: 'pistool' | 'sniper' = 'pistool';
-  readonly uit: Record<'demper' | 'hamer' | 'rugtas' | 'schoenen' | 'pantser', Zeldzaamheid | null> = { demper: null, hamer: null, rugtas: null, schoenen: null, pantser: null };
+  readonly uit: Record<'demper' | 'hamer' | 'houweel' | 'rugtas' | 'schoenen' | 'pantser', Zeldzaamheid | null> = { demper: null, hamer: null, houweel: null, rugtas: null, schoenen: null, pantser: null };
   /** Zijn lantaarn aan de riem (sinds 0.30.0), of null. */
   private lantaarnZ: Zeldzaamheid | null = null;
 
@@ -160,12 +159,14 @@ export class Held {
   private readonly rug: Phaser.GameObjects.Image[] = [];
   /** Blokken steen op zijn rug (sinds 0.26.0); samen met de stammen hooguit zoveel als hij kan dragen. */
   private steenGedragen = 0;
-  /** Het bundeltje op zijn rug (sinds 0.42.0): te zien als hij eten, lappen of schroot meeneemt. */
-  private bundel: Phaser.GameObjects.Image | null = null;
   /** Schroot dat hij bij zich heeft (sinds 0.42.0, deel C): het gaat naar de opslag als hij erlangs loopt. */
   schroot = 0;
-  /** Zoveel plekken heeft hij om te dragen (sinds 0.42.0): SpelScene zet het (ervaring.dragen plus zijn rugtas). */
-  plekken = 2;
+  /**
+   * Zoveel plekken heeft hij op zijn rug (stammen en steen), en zoveel voor buit (eten, lappen en schroot; sinds 0.58.0
+   * apart). SpelScene zet ze: ervaring.dragen en draagruimte.held, allebei plus zijn rugtas.
+   */
+  plekken: number = instellingen.ervaring.dragen.basis;
+  buitPlekken: number = instellingen.draagruimte.held;
   private readonly steenRug: Phaser.GameObjects.Image[] = [];
   /** Wat hij hiervoor vasthad (een korte tik op het vakje pakt dat weer). */
   private vorige: WapenNaam | null = null;
@@ -181,7 +182,7 @@ export class Held {
   /** Seconden sinds hij voor het laatst geslagen is (voor het herstellen). */
   private rustKlok = 0;
   /** Wat hij nu in zijn hand heeft (voor het beeld). */
-  private inHand: WapenNaam | null = null;
+  private inHand: WapenNaam | 'houweel' | null = null;
   /** Seconden tot hij terugkomt (alleen als hij dood is). */
   private terugKlok = 0;
 
@@ -304,31 +305,13 @@ export class Held {
   pistolenMee = 0;
   /** Radio's die hij meeneemt voor de wapenkamer (sinds 0.31.0: zelf kan hij er niets mee, een wachter wel). */
   radiosMee = 0;
-  /**
-   * Zijn eigen lappen (B5; sinds 0.23.0 hooguit instellingen.lappen.dragen). Hij legt ze vanzelf bij een tekening die
-   * lappen nodig heeft.
-   */
+  /** De lappen die hij bij zich heeft (B5). Hij legt ze vanzelf bij een tekening die lappen nodig heeft, of in de opslag. */
   lappen = 0;
-  /** Lappen die hij meeneemt voor de opslag (sinds 0.23.0: wat niet meer in zijn eigen lappen past). */
-  lappenMee = 0;
 
-  /** Alle lappen die hij bij zich heeft. */
-  get lappenBijJe(): number {
-    return this.lappen + this.lappenMee;
-  }
-
-  /** Lappen erbij: eerst zijn eigen (tot lappen.dragen), de rest neemt hij mee voor de opslag. */
-  krijgLappen(aantal: number): void {
-    const eigen = Math.max(0, Math.min(aantal, instellingen.lappen.dragen - this.lappen));
-    this.lappen += eigen;
-    this.lappenMee += aantal - eigen;
-  }
-
-  /** Eén lap gebruiken (voor een tekening): eerst van wat hij meeneemt, dan van zijn eigen. */
+  /** Eén lap gebruiken (voor een tekening). Geeft false als hij er geen heeft. */
   gebruikLap(): boolean {
-    if (this.lappenMee > 0) this.lappenMee--;
-    else if (this.lappen > 0) this.lappen--;
-    else return false;
+    if (this.lappen <= 0) return false;
+    this.lappen--;
     return true;
   }
 
@@ -377,38 +360,27 @@ export class Held {
     this.toonSteen();
   }
 
-  /** Stammen en blokken steen samen (wat hij kan dragen geldt voor allebei). */
-  get last(): number {
-    return this.gedragen + this.steenGedragen;
+  /** Wat hij op zijn rug draagt (stammen en steen; wat hij kan dragen geldt voor allebei samen). */
+  get rugLast(): Last {
+    return { stam: this.gedragen, steen: this.steenGedragen };
   }
 
   /**
-   * Wat telt voor zijn draagruimte (sinds 0.42.0): stammen, steen, het eten dat hij meeneemt voor de proviand, al zijn
-   * lappen en schroot. Zijn eigen blikjes (zijn noodvoorraad op zak) en kogels tellen niet.
+   * De buit die hij bij zich heeft (sinds 0.58.0 een eigen ruimte, los van zijn rug): het eten dat hij meeneemt voor de
+   * proviand, lappen en schroot. Zijn eigen blikjes (zijn noodvoorraad op zak) en kogels tellen niet.
    */
-  get draagLast(): Last {
-    return { stam: this.gedragen, steen: this.steenGedragen, eten: this.etenMee, lappen: this.lappenBijJe, schroot: this.schroot };
+  get buitLast(): Last {
+    return { eten: this.etenMee, lappen: this.lappen, schroot: this.schroot };
   }
 
-  /** Zoveel plekken zijn bezet. */
+  /** Zoveel plekken op zijn rug zijn bezet. */
   get bezet(): number {
-    return plekken(this.draagLast);
+    return plekken(this.rugLast);
   }
 
   /** Zoveel van deze soort kan hij nog dragen (hooguit `aantal`). */
   kanErbij(soort: Draagsoort, aantal: number): number {
-    return pastErbij(this.draagLast, soort, aantal, this.plekken);
-  }
-
-  /** Het bundeltje op zijn rug tonen of verbergen (alleen als het verandert). */
-  private toonBundel(): void {
-    const zien = this.etenMee + this.lappenBijJe + this.schroot > 0;
-    if (zien === (this.bundel?.visible ?? false)) return;
-    if (!this.bundel) {
-      this.bundel = this.scene.add.image(-3, 9, bundelPlaatje(this.scene)).setScale(0.3);
-      this.beeld.add(this.bundel);
-    }
-    this.bundel.setVisible(zien);
+    return opRug(soort) ? pastErbij(this.rugLast, soort, aantal, this.plekken) : pastErbij(this.buitLast, soort, aantal, this.buitPlekken);
   }
 
   /** De blokken steen liggen op zijn rug na de stammen (samen hooguit 5 te zien). */
@@ -505,7 +477,6 @@ export class Held {
     this.pistolenMee = 0;
     this.radiosMee = 0;
     this.lappen = 0;
-    this.lappenMee = 0;
     this.zetHonger(false);
     this.zetVerbeteringen(0, 1);
   }
@@ -596,10 +567,10 @@ export class Held {
    * Eén stap. dt = verstreken tijd in seconden, doel = de zombie waar hij op richt (of niets).
    * Met `nood` (een slagwapen) vecht hij even met dat wapen in plaats van wat hij vasthoudt:
    * bij een verstopte zombie vlakbij. Daarna heeft hij weer gewoon wat hij gekozen had.
+   * Met `hakSteen` (sinds 0.58.0) is het doel een rots: dan pakt hij even zijn houweel, wat hij ook vasthoudt.
    * Geeft 'schiet' als hij nu een kogel afvuurt, 'slag' als hij nu slaat, anders null.
    */
-  update(dt: number, doel: Punt | null, nood: WapenNaam | null = null): 'schiet' | 'slag' | null {
-    this.toonBundel();
+  update(dt: number, doel: Punt | null, nood: WapenNaam | null = null, hakSteen = false): 'schiet' | 'slag' | null {
     if (!this.levend) {
       this.terugKlok -= dt;
       if (this.terugKlok <= 0) this.zetTerug();
@@ -616,8 +587,8 @@ export class Held {
     if (this.wapen.soort === 'schiet' && this.kogels <= 0) this.kies(instellingen.held.reserve);
 
     // Het juiste wapen in zijn hand laten zien (even het slagwapen als hij daarmee moet vechten).
-    const inHand = nood ?? this.gekozen;
-    const wapen = this.wapenMet(inHand);
+    const wapen = this.wapenMet(nood ?? this.gekozen);
+    const inHand = hakSteen ? 'houweel' : (nood ?? this.gekozen);
     if (inHand !== this.inHand) {
       this.inHand = inHand;
       this.delen.inHand(inHand);
@@ -649,14 +620,15 @@ export class Held {
     this.schietKlok = Math.max(0, this.schietKlok - dt);
     let actie: 'schiet' | 'slag' | null = null;
     if (doel && gewenst !== null && this.schietKlok === 0 && Math.abs(Phaser.Math.Angle.Wrap(gewenst - this.hoek)) < richtHoek) {
-      this.schietKlok = 1 / wapen.aanvallenPerSeconde;
-      if (wapen.soort === 'schiet') {
+      const perSeconde = hakSteen ? instellingen.steen.slagenPerSeconde * houweelKeer(this.uit.houweel) : wapen.aanvallenPerSeconde;
+      this.schietKlok = 1 / perSeconde;
+      if (wapen.soort === 'schiet' && !hakSteen) {
         this.kogels--;
         lichtOp(this.scene, this.delen.vuurflits, instellingen.raakgevoel.vuurflitsSeconden);
       } else {
-        this.delen.zwaai(1 / wapen.aanvallenPerSeconde);
+        this.delen.zwaai(1 / perSeconde);
       }
-      actie = wapen.soort;
+      actie = hakSteen ? 'slag' : wapen.soort;
     }
 
     this.teken();

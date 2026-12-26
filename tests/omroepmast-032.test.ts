@@ -80,6 +80,7 @@ describe('schroot in het spel', () => {
     s.bijlGehad = true;
     s.tweedeBijl = true;
     s.hamerGehad = true;
+    s.houweelGehad = true;
     const buit: Ding[] = [];
     s.events.on(BUIT, (...a: Ding[]) => buit.push(a));
     s.lichamen.leg(s.held.x + 10, s.held.y, 0, 'loper', 3, 0, 0);

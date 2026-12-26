@@ -1,11 +1,18 @@
 // Draagruimte (sinds 0.42.0, deel C): wat iemand bij zich heeft, telt in plekken. Eén stam of één blok steen is een
-// plek, 2 blikjes, 5 lappen of 3 schroot ook. Munten en kogels tellen niet mee. Zo kun je kiezen: hout dragen of buit.
+// plek, 2 blikjes, 5 lappen of 3 schroot ook. Munten en kogels tellen niet mee.
+// Sinds 0.58.0 heeft de held twee aparte ruimtes: RUG (stammen en steen) en BUIT (eten, lappen, schroot). Eerst deelden ze
+// dezelfde plekken, en dan paste er met één lap bij zich nog maar één stam bij.
 // Spelregels zonder Phaser (zie WERKAFSPRAKEN punt 10).
 import { instellingen } from '../config/instellingen';
 
 /** Wat telt voor de draagruimte. */
 export type Draagsoort = 'stam' | 'steen' | 'eten' | 'lappen' | 'schroot';
 export const DRAAGSOORTEN: readonly Draagsoort[] = ['stam', 'steen', 'eten', 'lappen', 'schroot'];
+
+/** Draagt de held dit op zijn rug (stammen en steen)? Anders is het buit (eten, lappen, schroot). */
+export function opRug(soort: Draagsoort): boolean {
+  return soort === 'stam' || soort === 'steen';
+}
 
 /** Wat iemand draagt (alles wat ontbreekt, telt als 0). */
 export type Last = Partial<Record<Draagsoort, number>>;

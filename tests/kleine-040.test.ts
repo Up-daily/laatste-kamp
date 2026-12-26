@@ -26,14 +26,14 @@ describe('kleine dingen (0.40.0)', () => {
     h.draagt = 2;
     h.steen = 1;
     expect(s.laatVallen()).toBe(true);
-    expect(h.last).toBe(0);
+    expect(h.bezet).toBe(0);
     expect(s.stammen.lijst.length).toBe(voor + 3);
     expect(s.stammen.lijst.filter((x: Ding) => x.steen).length).toBeGreaterThanOrEqual(1);
     // Stil blijven staan: hij pakt ze niet meteen weer op.
     besturing.x = 0;
     besturing.y = 0;
     t.stap(60 * 3);
-    expect(h.last).toBe(0);
+    expect(h.bezet).toBe(0);
     // Even weg en terug: dan wel. (Terug bij een gevallen stam: ze vallen op 10 tot 32 beeldpunten, en hij pakt op binnen
     // dragen.oppakBereik; zonder dit faalde de test af en toe door toeval.)
     const stam = s.stammen.lijst.slice(voor).find((x: Ding) => !x.steen);
@@ -42,7 +42,7 @@ describe('kleine dingen (0.40.0)', () => {
     h.x = stam.x;
     h.y = stam.y;
     t.stap(60 * 3);
-    expect(h.last).toBeGreaterThan(0);
+    expect(h.bezet).toBeGreaterThan(0);
   });
 
   test("'s nachts mag hij bouwen (niet hakken); stil bij een bouwtekening legt hij hout en valt hij niet aan", async () => {
