@@ -36,7 +36,7 @@ import { Joystick } from '../menu/Joystick';
 import { Knijpen } from '../menu/Knijpen';
 import { Voorraden, VOORRADEN_SCHIK } from '../menu/Voorraden';
 import { geluid } from '../systemen/Geluid';
-import { meting, zetRust } from '../systemen/zuinig';
+import { meting, nieuweStand, zetRust } from '../systemen/zuinig';
 import { meetGeheugen } from '../systemen/geheugen';
 import type { Bouwwerk, GebouwSoort, GraafSoort, Vorm } from '../systemen/Bouwwerken';
 import type { Tent } from '../systemen/Tenten';
@@ -44,7 +44,8 @@ import { isTaak, isWerkplek, TAAK_SOORTEN, type HuisSoort, type WerkSoort } from
 import { HOOGSTE_NIVEAU, kostenNaar } from '../systemen/woning';
 import { kanAlarm, kanMastBouwen } from '../systemen/omroep';
 import { kanStationBouwen } from '../systemen/radiostation';
-import { scherm, isDwars, SCHERM_VERANDERD, zetToetsenbordOpen } from '../scherm';
+import { scherm, isDwars, nieuweScherpte, SCHERM_VERANDERD, zetToetsenbordOpen } from '../scherm';
+import { spaartBatterij, zetBatterijSparen } from '../systemen/batterij';
 import { Invoervelden, Naamveld } from '../menu/Invoervelden';
 import type { Overlevende } from '../systemen/Overlevenden';
 import { ditApparaat, verstuur } from '../systemen/feedback';
@@ -90,6 +91,8 @@ import { ZOMBIE_NAMEN, type ZombieNaam } from '../config/zombies';
 import { zombieTextuur } from '../uiterlijk/zombieVerf';
 
 /** Het feedbackbordje (sinds 0.22.0): maat zonder schalen. */
+/** Het pauzebord: zo hoog (sinds 0.57.0 met "Batterij sparen" erbij). */
+const PAUZE_HOOG = 626;
 const FEEDBACK_BREED = 300;
 const FEEDBACK_HOOG = 470;
 
@@ -3662,44 +3665,53 @@ export class HudScene extends Phaser.Scene {
     // Sinds 0.19.1 iets hoger, voor de taalknop; sinds 0.22.0 nog iets hoger, voor de feedbackknop; sinds 0.26.4 voor
     // "Nieuw spel"; sinds 0.30.0 voor "Verzameling". Alles staat 25 hoger dan in 0.29.0 (het bord is 50 hoger).
     // Sinds 0.45.0 nog 25 hoger, voor de knop van de tutorial (het bord is 50 hoger).
-    const bord = uiterlijk.bord(this, 260, 576, kop);
-    kop.setY(-240);
-    const verder = this.knop(teksten.verder, 150, 48, 20, () => this.hervat()).setY(-186);
-    const versieTekst = this.tekst(teksten.versie(versie, versieDatum), letters.typemachine, 12, palet.oudPapier.hex).setOrigin(0.5).setY(266).setAlpha(0.7);
-    const held = this.knop(teksten.held.knop(0), 150, 44, 18, () => this.openHeldBord()).setY(-132);
+    // Sinds 0.57.0 nog 25 hoger, voor "Batterij sparen" (het bord is 50 hoger).
+    const bord = uiterlijk.bord(this, 260, PAUZE_HOOG, kop);
+    kop.setY(-265);
+    const verder = this.knop(teksten.verder, 150, 48, 20, () => this.hervat()).setY(-211);
+    const versieTekst = this.tekst(teksten.versie(versie, versieDatum), letters.typemachine, 12, palet.oudPapier.hex).setOrigin(0.5).setY(291).setAlpha(0.7);
+    const held = this.knop(teksten.held.knop(0), 150, 44, 18, () => this.openHeldBord()).setY(-157);
     this.pauzeHeldTekst = held.list[1] as Phaser.GameObjects.Text;
     // Geluid aan of uit (sinds 0.13.0), onthouden op dit toestel. Sinds 0.18.0 weer alleen tekst (zoals "Verder").
     const geluidKnop = this.knop(geluid.aan ? teksten.geluidAan : teksten.geluidUit, 170, 44, 18, () => {
       geluid.zetAan(!geluid.aan);
       this.pasIn((geluidKnop.list[1] as Phaser.GameObjects.Text).setText(geluid.aan ? teksten.geluidAan : teksten.geluidUit));
-    }).setY(-82);
+    }).setY(-107);
     // Muziek aan of uit (sinds 0.13.1), los van het geluid, ook onthouden.
     const muziekKnop = this.knop(geluid.muziekAan ? teksten.muziekAan : teksten.muziekUit, 170, 44, 18, () => {
       geluid.zetMuziekAan(!geluid.muziekAan);
       this.pasIn((muziekKnop.list[1] as Phaser.GameObjects.Text).setText(geluid.muziekAan ? teksten.muziekAan : teksten.muziekUit));
-    }).setY(-32);
+    }).setY(-57);
+    // Batterij sparen (sinds 0.57.0): minder beelden per seconde en iets minder scherp, meteen, en ook onthouden.
+    const batterijTekst = () => (spaartBatterij() ? teksten.batterijAan : teksten.batterijUit);
+    const batterijKnop = this.knop(batterijTekst(), 210, 44, 18, () => {
+      zetBatterijSparen(!spaartBatterij());
+      this.pasIn((batterijKnop.list[1] as Phaser.GameObjects.Text).setText(batterijTekst()));
+      nieuweStand();
+      nieuweScherpte();
+    }).setY(-7);
     // De taal (sinds 0.19.1): Nederlands of Engels, onthouden. De knop noemt de taal die nu aan staat.
-    const taalKnop = this.knop(teksten.taal, 210, 44, 18, () => this.wisselTaal()).setY(18);
+    const taalKnop = this.knop(teksten.taal, 210, 44, 18, () => this.wisselTaal()).setY(43);
     // De tutorial (sinds 0.45.0): aan of uit. Aanzetten = opnieuw vanaf het begin (wat je al deed, valt weg).
     const tutorialKnop = this.knop(teksten.tutorial.knopAan, 190, 44, 18, () => {
       this.spel.zetTutorial(!this.spel.tutorial.aan);
       this.zetTutorialKnop();
-    }).setY(68);
+    }).setY(93);
     this.tutKnopTekst = tutorialKnop.list[1] as Phaser.GameObjects.Text;
     // Feedback (sinds 0.22.0): een bordje om een idee of opmerking te sturen.
-    const feedbackKnop = this.knop(teksten.feedback.knop, 170, 44, 18, () => this.openFeedback()).setY(118);
+    const feedbackKnop = this.knop(teksten.feedback.knop, 170, 44, 18, () => this.openFeedback()).setY(143);
     // Het verzamelmenu (sinds 0.30.0): alle voorwerpkaarten die je ooit vond.
-    const verzamelKnop = this.knop(teksten.verzameling.knop, 170, 44, 18, () => this.openVerzameling()).setY(168);
+    const verzamelKnop = this.knop(teksten.verzameling.knop, 170, 44, 18, () => this.openVerzameling()).setY(193);
     // Nieuw spel (sinds 0.26.4): eerst de waarschuwing dat het huidige kamp verloren gaat.
-    const nieuwKnop = this.knop(teksten.start.nieuw, 170, 44, 18, () => this.vraagNieuwSpelInPauze()).setY(218);
+    const nieuwKnop = this.knop(teksten.start.nieuw, 170, 44, 18, () => this.vraagNieuwSpelInPauze()).setY(243);
     // Het versienummer is aan te tikken (sinds 0.24.2): dan opent "Wat is er nieuw". Een streepje eronder laat zien
     // dat het een knop is; het vak om te tikken is ruimer dan de tekst (goed te raken met een duim).
     versieTekst.setAlpha(0.9);
-    const streep = this.add.rectangle(0, 274, 120, 1.5, palet.oudPapier.getal, 0.6);
-    const versieVak = this.add.rectangle(0, 266, 200, 30, palet.nachtzwart.getal, 0.001).setInteractive({ useHandCursor: true });
+    const streep = this.add.rectangle(0, 299, 120, 1.5, palet.oudPapier.getal, 0.6);
+    const versieVak = this.add.rectangle(0, 291, 200, 30, palet.nachtzwart.getal, 0.001).setInteractive({ useHandCursor: true });
     versieVak.on(Phaser.Input.Events.GAMEOBJECT_POINTER_UP, () => this.openNieuws());
     this.pauzeBord = this.add
-      .container(0, 0, [bord, verder, held, geluidKnop, muziekKnop, taalKnop, tutorialKnop, feedbackKnop, verzamelKnop, nieuwKnop, versieTekst, streep, versieVak])
+      .container(0, 0, [bord, verder, held, geluidKnop, muziekKnop, batterijKnop, taalKnop, tutorialKnop, feedbackKnop, verzamelKnop, nieuwKnop, versieTekst, streep, versieVak])
       .setDepth(97)
       .setVisible(false);
   }
@@ -4341,12 +4353,12 @@ export class HudScene extends Phaser.Scene {
 
   /** Net boven het pauzebord, in het midden. */
   private plaatsMeetBlok(): void {
-    this.meetBlok?.setPosition(scherm.breedte / 2, this.pauzeBord.y - 238 * this.pauzeSchaal() - 12);
+    this.meetBlok?.setPosition(scherm.breedte / 2, this.pauzeBord.y - (PAUZE_HOOG / 2) * this.pauzeSchaal() - 12);
   }
 
-  /** Het pauzebord is 476 hoog (sinds 0.26.4): op een heel laag scherm wordt het iets kleiner, zodat alles past. */
+  /** Op een heel laag scherm wordt het pauzebord iets kleiner, zodat alles past. */
   private pauzeSchaal(): number {
-    return Math.min(1, (scherm.hoogte - scherm.veiligBoven - scherm.veiligOnder - 12) / 580, (scherm.breedte - 16) / 270);
+    return Math.min(1, (scherm.hoogte - scherm.veiligBoven - scherm.veiligOnder - 12) / (PAUZE_HOOG + 4), (scherm.breedte - 16) / 270);
   }
 
   private hervat(): void {

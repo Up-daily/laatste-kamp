@@ -29,6 +29,31 @@ export function pastOpIphone(breed: number, hoog: number): boolean {
   return breed <= maxZijde && hoog <= maxZijde && breed * hoog <= maxBeeldpunten;
 }
 
+/** Vellen die alleen in de grafische chip bestaan en niet in de lijst van Phaser staan (sinds 0.57.0: het grondvel). */
+export const losseVellen = new Set<{ naam: string; width: number; height: number }>();
+
+/**
+ * Phaser houdt vellen zo groot als het scherm klaar voor maskers en effecten die dit spel niet gebruikt: na het uitzetten
+ * van de effecten (main.ts) nog een stuk of zeven, op een iPhone samen meer dan 100 MB. Die maken we zo klein mogelijk
+ * (sinds 0.57.0). Geeft terug hoeveel het er waren. (Een lijst afknippen, zoals bij "Wat is er nieuw", werkt anders en
+ * heeft ze niet nodig.)
+ */
+export function ruimReserveVellenOp(game: Phaser.Game): number {
+  const chip = game.renderer;
+  if (!(chip instanceof Phaser.Renderer.WebGL.WebGLRenderer)) return 0;
+  type Vel = Phaser.Renderer.WebGL.RenderTarget;
+  const vellen = new Set<Vel>();
+  for (const vel of [chip.renderTarget, chip.maskTarget, chip.maskSource]) if (vel) vellen.add(vel);
+  for (const pijplijn of chip.pipelines.pipelines.getArray()) for (const vel of (pijplijn.renderTargets ?? []) as Vel[]) vellen.add(vel);
+  for (const vel of vellen) {
+    // (Alleen een vel dat meegroeit met het scherm kan van maat veranderen; daarna groeit het niet meer mee.)
+    vel.setAutoResize(true);
+    vel.resize(1, 1);
+    vel.setAutoResize(false);
+  }
+  return vellen.size;
+}
+
 /** De doeken die Phaser zelf bewaart (ook de patronen van herhaalde vlakken); staat niet in de typen van Phaser. */
 type Pool = { pool?: { parent: unknown; canvas: HTMLCanvasElement }[] };
 
@@ -65,6 +90,7 @@ export function meetGeheugen(game: Phaser.Game): Geheugen {
     gezien.add(vak.canvas);
     tel('doek', vak.canvas.width, vak.canvas.height, true, chip);
   }
+  for (const vel of losseVellen) tel(vel.naam, vel.width, vel.height, false, chip);
   // Het spelvlak zelf (met de grafische chip staat het daar; anders in het werkgeheugen).
   tel('spelvlak', game.canvas.width, game.canvas.height, !chip, chip);
   return { werkMB: werk / MB, chipMB: kopie / MB, grootste, teGroot };

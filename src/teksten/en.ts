@@ -20,6 +20,8 @@ export const teksten: Teksten = {
   geluidUit: 'Sound: off',
   muziekAan: 'Music: on',
   muziekUit: 'Music: off',
+  batterijAan: 'Battery saver: on',
+  batterijUit: 'Battery saver: off',
   taal: 'Language: English',
   start: {
     verder: 'Continue',

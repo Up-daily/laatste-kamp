@@ -24,6 +24,9 @@ export const teksten = {
   geluidUit: 'Geluid: uit',
   muziekAan: 'Muziek: aan',
   muziekUit: 'Muziek: uit',
+  /** Minder beelden per seconde en iets minder scherp (sinds 0.57.0): de telefoon blijft koeler. */
+  batterijAan: 'Batterij sparen: aan',
+  batterijUit: 'Batterij sparen: uit',
   /** De taalknop op het pauzebord (sinds 0.19.1): hij noemt de taal die nu aan staat. */
   taal: 'Taal: Nederlands',
   /** Het feedbackbordje (sinds 0.22.0), te openen vanaf het pauzebord. */

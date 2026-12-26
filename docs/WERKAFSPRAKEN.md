@@ -32,8 +32,21 @@ Een opdracht kan kort zijn: "Volg docs/WERKAFSPRAKEN.md". Dan gelden deze regels
    - wat niet lukte of waar je twijfelt.
 8. **Zuinig is verplicht** (harde eis: de telefoon mag niet warm worden en de batterij niet snel leeglopen).
    - Na elke stap meet je het rekenwerk per beeld (snelheidsmeter in testmodus, en de "Zware test") en meld je het in het verslag.
-   - Meten op de computer: `npm run build` en dan `npm run telefoon` (sinds 0.56.0). Dat opent een eigen, onzichtbare browser met een iPhone-scherm en een 4 keer tragere processor. Met `npm run telefoon -- --oud <map met een oudere bouw>` meet je oud en nieuw naast elkaar: alleen zo weet je zeker dat iets lichter of zwaarder is. Uitleg staat boven in `scripts/telefoon-check.mjs`.
-   - Hooguit 60 beelden per seconde (`zuinig.beeldenPerSeconde`), gelijkmatig verdeeld over de beelden van het scherm (op 120 Hz precies elk tweede beeld).
+   - **Warmtebudget (sinds 0.57.0): elke nieuwe functie blijft binnen het warmtebudget.** Een telefoon wordt heet van wat de grafische chip schildert, en daarna pas van het rekenwerk. Schilderen = beeldpunten x lagen x beelden per seconde. De grenzen staan in `instellingen.warmte` en gelden voor een vol kamp op een iPhone-scherm met "Batterij sparen" aan (30 beelden, scherpte 2) en een 4 keer tragere processor:
+
+     | | lagen per beeld | miljoen beeldpunten per seconde | rekenwerk (ms per seconde) |
+     |---|---|---|---|
+     | overdag, hooguit | 3 | 120 | 180 |
+     | 's nachts met 200 zombies, hooguit | 3,9 | 155 | 280 |
+     | gemeten in 0.57.0, overdag | 1,8 tot 2,2 (dicht bos 2,7) | 70 tot 90 (dicht bos 108) | 90 tot 140 |
+     | gemeten in 0.57.0, 's nachts | 3,6 | 140 | 210 |
+     | ter vergelijking 0.56.0 | 6 tot 7 | ruim 1000 | 280 tot 400 |
+
+     Op 2x snelheid mag het rekenwerk twee keer zoveel zijn. `npm run telefoon` meet dit en zegt of het erbinnen blijft; de lagen worden geteld, dus die zijn elke keer hetzelfde. Komt een stap erboven, dan maak je hem eerst zuiniger. Lukt dat niet, dan gaat hij er niet in zonder dat Mike het weet.
+   - Wat veel warmte kost: een vlak over het hele scherm (een kleur, waas of gloed: één laag erbij), veel grote doorzichtige plaatjes over elkaar, elk beeld van tekenvel wisselen, en plaatjes schilderen terwijl je loopt. Daarom: wat stilligt op de grond gaat op het grondvel (`grondvelVan(scene).leg(...)`, `src/uiterlijk/grondvel.ts`), een kleur over alles gaat in het tekenprogramma (`daglicht.ts`), en schilderen doe je vooraf of als het beeld stilstaat.
+   - Alles moet ook goed werken met 30 beelden per seconde: reken met de tijd (`dt`), nooit met "elk beeld een beetje". De spelregels lopen in stappen van hooguit `zuinig.stapSeconden`.
+   - Meten op de computer: `npm run build` en dan `npm run telefoon` (sinds 0.56.0). Dat opent een eigen, onzichtbare browser met een iPhone-scherm en een 4 keer tragere processor, en meet het rekenwerk en (sinds 0.57.0) het werk van de grafische chip. Met `npm run telefoon -- --oud <map met een oudere bouw>` meet je oud en nieuw naast elkaar: alleen zo weet je zeker dat iets lichter of zwaarder is. Uitleg staat boven in `scripts/telefoon-check.mjs`.
+   - Hooguit 60 beelden per seconde (`zuinig.beeldenPerSeconde`), gelijkmatig verdeeld over de beelden van het scherm (op 120 Hz precies elk tweede beeld). Met "Batterij sparen" (sinds 0.57.0, op een telefoon standaard aan) 30 (`zuinig.spaarBeelden`).
    - Het rekenbudget per beeld staat in de instellingen (`zuinig.rekenBudgetMs`, gemiddeld, gemeten op de testcomputer). Het is zo gekozen dat 60 beelden per seconde op een telefoon haalbaar blijft: een telefoon is 3 à 4 keer trager en een beeld duurt daar 16,7 ms. Pieken mogen niet boven het dubbele van het budget komen. Komt een stap daarboven, dan waarschuw je.
    - Kies altijd de zuinigste oplossing die goed werkt.
    - Werk voor veel dingen tegelijk (zombies, overlevenden) staat in een eigen functie per ding, niet in één lange functie die één keer per beeld draait. Zo'n lange functie valt in de browser steeds terug op trage code. (Sinds 0.56.0: bij de zombies gebeurde dat ruim 30 keer per seconde. Alleen het opsplitsen maakte een nacht met 200 zombies ongeveer een tiende lichter, met precies dezelfde regels.)
