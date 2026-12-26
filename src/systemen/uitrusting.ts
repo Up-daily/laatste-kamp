@@ -1,7 +1,7 @@
 // Uitrusting (sinds 0.41.0, deel B van de nachtopdracht van 23 december 2026). Alleen spelregels, zonder beeld
 // (WERKAFSPRAKEN punt 10, en deel 5b van docs/MULTIPLAYER.md): getallen en lijsten, geen Phaser.
 // - De held heeft vaste vakjes: één vuurwapen (pistool of sniper, eventueel met een demper erop), een mes, een bijl,
-//   een hamer, een lantaarn, een rugtas, hardloopschoenen en bodyarmor.
+//   een hamer, een houweel (sinds 0.58.0), een lantaarn, een rugtas, hardloopschoenen en bodyarmor.
 // - Wat hij vindt, bewaart hij altijd ("vol" bestaat niet meer): beter dan wat hij heeft, dan kiest de speler
 //   "Uitrusten" of "Naar de opslag"; slechter gaat meteen naar de opslag.
 // - De voorraad voorwerpen is de gratis kist bij de tent plus de wapenkamers (de grote versie). Werkers nemen er de
@@ -13,8 +13,8 @@ import type { ZombieNaam } from '../config/zombies';
 import { altijdWit, isVuurwapen, kiesZeldzaamheid, trede, wapenVan, type Voorwerp, type VoorwerpNaam } from './voorwerpen';
 
 /** De vaste vakjes van de held. */
-export type Vak = 'vuurwapen' | 'demper' | 'mes' | 'bijl' | 'hamer' | 'lantaarn' | 'rugtas' | 'schoenen' | 'pantser';
-export const VAKKEN: readonly Vak[] = ['vuurwapen', 'demper', 'mes', 'bijl', 'hamer', 'lantaarn', 'rugtas', 'schoenen', 'pantser'];
+export type Vak = 'vuurwapen' | 'demper' | 'mes' | 'bijl' | 'hamer' | 'houweel' | 'lantaarn' | 'rugtas' | 'schoenen' | 'pantser';
+export const VAKKEN: readonly Vak[] = ['vuurwapen', 'demper', 'mes', 'bijl', 'hamer', 'houweel', 'lantaarn', 'rugtas', 'schoenen', 'pantser'];
 
 /** Kleding die ook een overlevende kan dragen. */
 export type Kleding = 'rugtas' | 'schoenen' | 'pantser';
@@ -62,6 +62,11 @@ export function rugtasPlekken(z: Zeldzaamheid | null): number {
 /** Hamer: zoveel leven per stuk hout of steen (zonder hamer: 0, dan kan hij niet herstellen; deel D). */
 export function hamerHerstel(z: Zeldzaamheid | null): number {
   return z ? instellingen.uitrusting.hamer[trede(z)] : 0;
+}
+
+/** Houweel (sinds 0.58.0): zoveel keer zo snel als een wit houweel (zonder: 0, dan kan hij geen steen hakken). */
+export function houweelKeer(z: Zeldzaamheid | null): number {
+  return z ? instellingen.uitrusting.houweel[trede(z)] : 0;
 }
 
 // ---------------------------------------------------------------- wat er in een lichaam zit

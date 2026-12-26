@@ -1582,7 +1582,7 @@ export function bankPlaatje(scene: Phaser.Scene): string {
 }
 
 /** Voorwerpen met een plaatje van de eigenaar (de rest wordt getekend). Hardloopschoenen: de laarzen. */
-const FOTO: Partial<Record<Voorwerp, IcoonNaam>> = { mes: 'mes', bijl: 'hakbijl', lantaarn: 'lantaarn', radio: 'radio', hamer: 'hamer', schep: 'schep', schoenen: 'laarzen' };
+const FOTO: Partial<Record<Voorwerp, IcoonNaam>> = { mes: 'mes', bijl: 'hakbijl', lantaarn: 'lantaarn', radio: 'radio', hamer: 'hamer', houweel: 'houweel', schep: 'schep', schoenen: 'laarzen' };
 
 export function tekenSniper(g: Phaser.GameObjects.Graphics): Phaser.GameObjects.Graphics {
   // Lange loop, kijker erop, houten kolf.
@@ -2202,6 +2202,12 @@ export const vormen: Uiterlijk = {
     const kleuren = [palet.oudPapier, palet.hout, palet.aarde];
     const maat = 2.5 + (nummer % 3) * 1.2;
     return scene.add.rectangle(0, 0, maat, maat * 0.6, kleuren[nummer % kleuren.length].getal);
+  },
+
+  steensplinter(scene, nummer) {
+    const kleuren = [palet.bot.getal, mengGetal(palet.beton, palet.bot, 0.5), palet.beton.getal];
+    const maat = 2.5 + (nummer % 3) * 1.2;
+    return scene.add.rectangle(0, 0, maat, maat * 0.8, kleuren[nummer % kleuren.length]);
   },
 
   boom(scene, x, y, kruin, variant) {
@@ -3107,7 +3113,15 @@ export const vormen: Uiterlijk = {
       g.lineStyle(1, palet.nachtzwart.getal, 0.9).strokeRect(30, -12, 8, 11);
     });
     bijl.setVisible(false);
-    // Het spoor van een zwaai: een vage boog voor de held (bij de bijl groter en voller).
+    // Het houweel (sinds 0.58.0): een steel met een gebogen ijzeren kop met twee punten.
+    const houweel = vastPlaatje(scene, 'vormen-held-houweel', { x: -1, y: -17, b: 41, h: 34 }, (g) => {
+      g.fillStyle(palet.hout.getal, 1).fillRect(10, -2, 26, 4);
+      g.fillStyle(palet.beton.getal, 1).fillTriangle(32, -5, 38, -4, 27, -15).fillTriangle(32, 5, 38, 4, 27, 15).fillRect(32, -5, 6, 10);
+      g.fillStyle(palet.oudPapier.getal, 1).fillTriangle(36, -4, 38, -4, 27, -15).fillTriangle(36, 4, 38, 4, 27, 15);
+      g.lineStyle(1, palet.nachtzwart.getal, 0.9).lineBetween(32, -5, 27, -15).lineBetween(27, -15, 38, -4).lineBetween(38, -4, 38, 4).lineBetween(38, 4, 27, 15).lineBetween(27, 15, 32, 5);
+    });
+    houweel.setVisible(false);
+    // Het spoor van een zwaai: een vage boog voor de held (bij de bijl en het houweel groter en voller).
     // Twee vaste plaatjes (mes en bijl), die alleen wisselen als hij iets anders pakt.
     const spoorPlaatje = (straal: number, dikte: number) =>
       vastPlaatje(scene, `vormen-held-spoor-${straal}`, { x: -1, y: -straal - dikte, b: straal + dikte + 2, h: (straal + dikte) * 2 }, (g) => {
@@ -3139,7 +3153,9 @@ export const vormen: Uiterlijk = {
     lamp.setPosition(-5, 13).setVisible(false);
     const figuur = scene.add.container(0, 0, [loop, g, oplicht, lamp]);
     let gebukt = false;
-    const beeld = scene.add.container(x, y, [plas, spoor, mes, bijl, figuur, flits]);
+    const beeld = scene.add.container(x, y, [plas, spoor, mes, bijl, houweel, figuur, flits]);
+    const slagDingen = [mes, bijl, houweel];
+    const zwaar = () => inHandNu === 'bijl' || inHandNu === 'houweel';
 
     return {
       beeld,
@@ -3151,27 +3167,25 @@ export const vormen: Uiterlijk = {
         figuur.setScale(ligt ? 1.1 : 1, ligt ? 0.7 : 1).setAngle(ligt ? 90 : 0).setAlpha(ligt ? 0.55 : 1);
         if (ligt) {
           flits.setVisible(false);
-          mes.setVisible(false);
-          bijl.setVisible(false);
+          for (const d of slagDingen) d.setVisible(false);
           spoor.setVisible(false);
         }
       },
       inHand(voorwerp) {
         inHandNu = voorwerp;
         loop.setVisible(voorwerp === 'pistool');
-        tekenSpoor(voorwerp === 'bijl' ? 40 : 28);
+        tekenSpoor(zwaar() ? 40 : 28);
       },
       zwaai(seconden) {
         // Van links naar rechts langs de voorkant, snel en duidelijk.
-        // De bijl zwaait trager en zwaarder dan het mes.
-        const ding = inHandNu === 'bijl' ? bijl : mes;
-        const duur = Math.min(inHandNu === 'bijl' ? 300 : 220, seconden * 1000 * 0.7);
-        scene.tweens.killTweensOf([mes, bijl, spoor]);
-        mes.setVisible(false);
-        bijl.setVisible(false);
+        // De bijl en het houweel zwaaien trager en zwaarder dan het mes.
+        const ding = inHandNu === 'bijl' ? bijl : inHandNu === 'houweel' ? houweel : mes;
+        const duur = Math.min(zwaar() ? 300 : 220, seconden * 1000 * 0.7);
+        scene.tweens.killTweensOf([...slagDingen, spoor]);
+        for (const d of slagDingen) d.setVisible(false);
         ding.setVisible(true).setRotation(-1.3);
         spoor.setVisible(true).setAlpha(0.9);
-        scene.tweens.add({ targets: ding, rotation: 1.2, duration: duur, ease: inHandNu === 'bijl' ? 'Cubic.easeIn' : 'Quad.easeOut', onComplete: () => ding.setVisible(false) });
+        scene.tweens.add({ targets: ding, rotation: 1.2, duration: duur, ease: zwaar() ? 'Cubic.easeIn' : 'Quad.easeOut', onComplete: () => ding.setVisible(false) });
         scene.tweens.add({ targets: spoor, alpha: 0, duration: duur * 1.4, ease: 'Quad.easeIn', onComplete: () => spoor.setVisible(false) });
       },
       buk(aan) {

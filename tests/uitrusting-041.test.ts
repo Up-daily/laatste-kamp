@@ -67,7 +67,7 @@ describe('de regels (los van het spel)', () => {
   test('één tabel met kansen: niets voor zijn nacht, een kolos vaker, een baas altijd iets van minstens blauw', () => {
     const r = toeval(7);
     // Nacht 1: geen sniper, demper, radio, bodyarmor.
-    for (let i = 0; i < 4000; i++) for (const v of rolVondsten(1, 'loper', r)) expect(['pistool', 'bijl', 'mes', 'lantaarn', 'hamer']).toContain(v.naam);
+    for (let i = 0; i < 4000; i++) for (const v of rolVondsten(1, 'loper', r)) expect(['pistool', 'bijl', 'mes', 'lantaarn', 'hamer', 'houweel']).toContain(v.naam);
     let loper = 0;
     let kolos = 0;
     for (let i = 0; i < 20000; i++) {
@@ -196,7 +196,7 @@ describe('de held en de kist', () => {
     const s = t.binnen;
     const hud = t.hud as Ding;
     s.geefVoorwerpen();
-    expect(s.voorraadVoorwerpen.length).toBe(12);
+    expect(s.voorraadVoorwerpen.length).toBe(13); // (sinds 0.58.0 met het houweel)
     hud.toonUitrustBord();
     expect(hud.uitrustBord).toBeTruthy();
     hud.sluitUitrustBord();

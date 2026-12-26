@@ -58,6 +58,7 @@ import { duwUitStukken, kanalen as kanaalStukken, meetTunnel, tunnelPast } from 
 import { geldigNiveau, HOOGSTE_NIVEAU, kampNiveau, kostenNaar, woningMag } from './woning';
 import { leesValInhoud, moetLeeg, valErbij, valWerkt } from './vallen';
 import { kwetsbaarGebouw } from './gebouwAanval';
+import { legInBak, neemUitBak, plekInBak, type BakSoort } from './opslagInhoud';
 
 /** Het geschilderde plaatje van je eigen woning bij dit niveau (sinds 0.49.0, deel I). */
 function woningVerf(niveau: number): GeschilderdSoort {
@@ -520,7 +521,7 @@ export class Bouwwerken implements VerschijnVerbod {
 
   /** Past er geen blok steen meer bij in deze opslag? */
   steenVol(b: Bouwwerk): boolean {
-    return (b.steenVoorraad ?? 0) >= instellingen.steen.opslag;
+    return plekInBak(b, 'steen') <= 0;
   }
 
   /** Is er een stenen muur getekend die nog steen nodig heeft (sinds 0.33.0 ook een houten muur die van steen wordt)? */
@@ -537,7 +538,7 @@ export class Bouwwerken implements VerschijnVerbod {
 
   /** Eén blok steen in de opslag leggen (sinds 0.26.0). */
   legSteenInOpslag(b: Bouwwerk, van: Punt): void {
-    b.steenVoorraad = Math.min(instellingen.steen.opslag, (b.steenVoorraad ?? 0) + 1);
+    legInBak(b, 'steen', 1);
     this.vlieg(van, { x: b.x, y: b.y }, () => {
       this.toonVoortgang(b);
       geluid.speel('houtLeggen', b);
@@ -546,9 +547,8 @@ export class Bouwwerken implements VerschijnVerbod {
 
   /** Steen uit de opslag halen: hooguit `aantal` blokken. Geeft hoeveel. */
   haalSteen(b: Bouwwerk, naar: Punt, aantal: number): number {
-    const n = Math.min(aantal, b.steenVoorraad ?? 0);
+    const n = neemUitBak(b, 'steen', aantal);
     if (n <= 0) return 0;
-    b.steenVoorraad = (b.steenVoorraad ?? 0) - n;
     this.toonVoortgang(b);
     this.vlieg({ x: b.x, y: b.y }, naar, () => {}, true);
     return n;
@@ -558,9 +558,8 @@ export class Bouwwerken implements VerschijnVerbod {
   vulSteen(aantal: number): number {
     let over = aantal;
     for (const b of this.opslagen) {
-      const erin = Math.min(over, instellingen.steen.opslag - (b.steenVoorraad ?? 0));
+      const erin = legInBak(b, 'steen', over);
       if (erin <= 0) continue;
-      b.steenVoorraad = (b.steenVoorraad ?? 0) + erin;
       over -= erin;
       this.toonVoortgang(b);
     }
@@ -2092,15 +2091,16 @@ export class Bouwwerken implements VerschijnVerbod {
     return b;
   }
 
-  /** Het getal boven een opslag of wapenkamer (en de stapel stammen in een opslag). */
+  /** Het getal boven een wapenkamer of munitiekist (en de stapel stammen in een opslag; die heeft sinds 0.58.0 geen getal). */
   private maakBordje(b: Bouwwerk): void {
+    b.stapel = [];
+    if (b.soort === 'opslag') return;
     b.bordje = this.scene.add
       .text(b.x, b.ay - 2, '', { fontFamily: letters.marker, fontSize: '22px', color: palet.gloed.hex, resolution: scherm.scherpte * 2 })
       .setOrigin(0.5, 1)
       .setShadow(1, 2, palet.nachtzwart.hex, 0, false, true)
       .setDepth(this.diepte + 1)
       .setVisible(false);
-    b.stapel = [];
   }
 
   // ---------------------------------------------------------------- opslaan (sinds 0.25.0)
@@ -2197,6 +2197,8 @@ export class Bouwwerken implements VerschijnVerbod {
         if (s.pistolen) b.pistolen = s.pistolen;
         if (s.radios) b.radios = s.radios;
       }
+      // Een spel van voor 0.58.0: de hakbijlen in een steengroeve worden houwelen van dezelfde kleur.
+      if (soort === 'steengroeve') for (const v of b.voorwerpen) if (v.naam === 'bijl') v.naam = 'houweel';
       if (s.schroot) b.schroot = s.schroot;
       if (s.lapVoorraad) b.lapVoorraad = s.lapVoorraad;
       if (s.stenen) {
@@ -3652,10 +3654,9 @@ export class Bouwwerken implements VerschijnVerbod {
       b.fakkel.beeld?.setVisible(aan);
     }
     if (b.soort === 'muur') this.toonKnopen();
-    if (b.soort === 'opslag' && b.bordje) {
-      b.bordje.setVisible(b.af).setText(teksten.bouwen.opslagInhoud(b.inhoud, instellingen.opslag.inhoud));
-      this.toonStapel(b);
-    }
+    // (Sinds 0.58.0 zonder "12/50" erboven: tik op de opslag en je ziet elke soort met zijn maximum. Je ziet het aan de
+    // stapels, en in de tellers bovenin.)
+    if (b.soort === 'opslag' && b.stapel) this.toonStapel(b);
     // De wapenkamer (sinds 0.18.0): het getal kogels dat erin ligt.
     if (b.soort === 'wapenkamer' && b.bordje) b.bordje.setVisible(b.af).setText(teksten.bouwen.wapenkamerInhoud(b.inhoud));
     // De munitiekist (sinds 0.51.0): hoeveel kogels erin liggen, van het maximum.
@@ -3988,9 +3989,53 @@ export class Bouwwerken implements VerschijnVerbod {
     return true;
   }
 
+  /**
+   * De dichtstbijzijnde opslag (af) waar nog iets van deze soort bij past, hooguit `bereik` van p (gemeten vanaf de rand;
+   * sinds 0.58.0), of null.
+   */
+  opslagMetPlek(p: Punt, soort: BakSoort, bereik = Infinity): Bouwwerk | null {
+    let beste: Bouwwerk | null = null;
+    let afstand = bereik;
+    for (const b of this.lijst) {
+      if (b.soort !== 'opslag' || !b.af || plekInBak(b, soort) <= 0) continue;
+      const d = this.afstandTot(b, p);
+      if (d <= afstand) {
+        afstand = d;
+        beste = b;
+      }
+    }
+    return beste;
+  }
+
+  /**
+   * Zoveel mogelijk van `aantal` in één keer in de opslag leggen (sinds 0.58.0: de held loopt erlangs). Geeft hoeveel erin
+   * ging. Een paar stammen of blokken zie je erheen vliegen.
+   */
+  legSoort(b: Bouwwerk, soort: BakSoort, aantal: number, van: Punt): number {
+    const n = legInBak(b, soort, aantal);
+    if (n <= 0) return 0;
+    const klaar = () => {
+      this.toonVoortgang(b);
+      geluid.speel(soort === 'lappen' ? 'lap' : 'houtLeggen', b);
+    };
+    if (soort === 'lappen') klaar();
+    else for (let i = 0; i < Math.min(n, 4); i++) this.vlieg({ x: van.x + (i % 2) * 8 - 4, y: van.y - i * 5 }, { x: b.x, y: b.y }, i === 0 ? klaar : () => {}, soort === 'steen');
+    return n;
+  }
+
+  /** Zoveel mogelijk van `aantal` uit deze opslag halen (sinds 0.58.0: de speler koos "Pak hout"). Geeft hoeveel. */
+  pakSoort(b: Bouwwerk, soort: BakSoort, aantal: number, naar: Punt): number {
+    const n = neemUitBak(b, soort, aantal);
+    if (n <= 0) return 0;
+    this.toonVoortgang(b);
+    geluid.speel(soort === 'lappen' ? 'lap' : 'houtLeggen', b);
+    if (soort !== 'lappen') for (let i = 0; i < Math.min(n, 4); i++) this.vlieg({ x: b.x + (i % 2) * 8 - 4, y: b.y - i * 5 }, naar, () => {}, soort === 'steen');
+    return n;
+  }
+
   /** Eén stam in de opslag leggen. */
   legInOpslag(b: Bouwwerk, van: Punt): void {
-    b.inhoud = Math.min(instellingen.opslag.inhoud, b.inhoud + instellingen.dragen.houtPerStam);
+    legInBak(b, 'hout', instellingen.dragen.houtPerStam);
     this.vlieg(van, { x: b.x, y: b.y }, () => {
       this.toonVoortgang(b);
       geluid.speel('houtLeggen', b);
@@ -4009,13 +4054,13 @@ export class Bouwwerken implements VerschijnVerbod {
 
   /** Hout in de opslag (testmenu), tot hij vol is. */
   vulOpslag(b: Bouwwerk, hout: number): void {
-    b.inhoud = Math.min(instellingen.opslag.inhoud, b.inhoud + hout);
+    legInBak(b, 'hout', hout);
     this.toonVoortgang(b);
   }
 
   /** Is de opslag vol (past er geen stam meer bij)? */
   opslagVol(b: Bouwwerk): boolean {
-    return b.inhoud + instellingen.dragen.houtPerStam > instellingen.opslag.inhoud;
+    return plekInBak(b, 'hout') < instellingen.dragen.houtPerStam;
   }
 
   /** Een stam die door de lucht gaat (neerleggen of oppakken). */

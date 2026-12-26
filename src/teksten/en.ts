@@ -84,6 +84,7 @@ export const teksten: Teksten = {
   kogelsVol: 'Full: the rest stays behind',
   etenVol: 'Hands full: the rest stays behind',
   hamerNodig: 'Repairs need a hammer',
+  houweelNodig: 'You need a pickaxe to cut stone',
   etenGelegd: (aantal: number) => `+${aantal} food in the pantry`,
   gegeten: 'Ate',
   nietGegeten: 'Hungry: weak until you eat',
@@ -130,6 +131,7 @@ export const teksten: Teksten = {
     schoenen: 'Running shoes',
     pantser: 'Body armor',
     schep: 'Shovel',
+    houweel: 'Pickaxe',
   },
   uitrusting: {
     kop: 'Equipment',
@@ -140,6 +142,7 @@ export const teksten: Teksten = {
     nu: 'Now',
     sluiten: 'Close',
     kleding: 'Gear',
+    schoenenKort: 'Shoes',
   },
   kaart: {
     kracht: 'Power',
@@ -303,6 +306,11 @@ export const teksten: Teksten = {
     komt: 'A trader is passing by',
     bordje: 'Trading comes later',
   },
+  opslagBord: {
+    pak: (soort: 'hout' | 'steen' | 'lappen' | 'schroot') => `Take ${{ hout: 'wood', steen: 'stone', lappen: 'rags', schroot: 'scrap' }[soort]}`,
+    vol: (soort: 'hout' | 'steen' | 'lappen' | 'schroot') => `No more room for ${{ hout: 'wood', steen: 'stone', lappen: 'rags', schroot: 'scrap' }[soort]}`,
+    loopErheen: 'Walk to the woodpile',
+  },
   wapenkamerBord: {
     bijJe: 'with you',
     inWapenkamer: 'in the armory',
@@ -316,6 +324,8 @@ export const teksten: Teksten = {
     lootModi: { zombies: 'Zombies', bessen: 'Berries', beide: 'Both' },
     geefBijl: 'Hand over hatchet',
     loopNaarHut: 'Walk to the hut',
+    geefHouweel: 'Hand over pickaxe',
+    loopNaarGroeve: 'Walk to the quarry',
     geefRadio: 'Hand over radio',
     loopNaarToren: 'Walk to the tower',
     bijlen: (n: number) => `axes: ${n}`,
@@ -436,6 +446,7 @@ export const teksten: Teksten = {
     geefVoorwerpen: 'One of every item',
     rijkLichaam: 'Body full of loot nearby',
     hamer: (kleur: string) => `Hammer: ${kleur}`,
+    houweel: (kleur: string) => `Pickaxe: ${kleur}`,
     geenHamer: 'none',
     struikenVol: 'All bushes full',
     keukenErbij: 'Add kitchen',

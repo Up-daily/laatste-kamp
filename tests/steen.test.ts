@@ -1,5 +1,5 @@
-// Steen (0.26.0, deel D, stap K20): rotsen hakken met de hakbijl, blokken steen dragen en in de opslag leggen,
-// stenen muren bouwen (de held en bouwers), "Geef 30 steen", en alles bewaard.
+// Steen (0.26.0, deel D, stap K20): rotsen hakken (sinds 0.58.0 met een houweel), blokken steen dragen en in de opslag
+// leggen, stenen muren bouwen (de held en bouwers), "Geef 30 steen", en alles bewaard.
 import { describe, expect, it } from 'vitest';
 import { startSpel, type TestSpel, vliegKlaar } from './spel';
 import { instellingen } from '../src/config/instellingen';
@@ -37,13 +37,13 @@ function stenenMuur(t: TestSpel) {
 }
 
 describe('Steen', () => {
-  it('met de hakbijl hak je blokken steen uit een rots; de held pakt ze op en legt ze in de opslag', async () => {
+  it('met een houweel hak je blokken steen uit een rots; de held pakt ze op en legt ze in de opslag', async () => {
     const t = await startSpel();
     const s = t.binnen;
-    s.geefBijl();
     t.dag(3);
     const h = s.held;
-    h.kies('bijl');
+    // (Wat hij in zijn hand heeft, maakt niet uit: bij een rots pakt hij vanzelf zijn houweel.)
+    h.uit.houweel = 'gewoon';
     const r = rotsBijVuur(t);
     h.x = r.x + instellingen.steen.rotsStraal + 14;
     h.y = r.y;

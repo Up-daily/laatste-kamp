@@ -1,7 +1,7 @@
 // ============================================================================
 //  BATTERIJ SPAREN (sinds 0.57.0)
 //  De stand op het pauzebord: 30 beelden per seconde in plaats van 60, en op een telefoon iets minder scherp getekend
-//  (2 beeldpunten per schermpunt in plaats van 3). Samen is dat ruim vier keer minder werk voor de grafische chip.
+//  (2 beeldpunten per schermpunt in plaats van 2,5). Samen is dat ongeveer drie keer minder werk voor de grafische chip.
 //  Op een telefoon of tablet staat hij vanzelf aan; de keuze van de speler wordt onthouden op dit toestel.
 //  Alleen tekenen: de spelregels merken er niets van (de getallen staan in instellingen.zuinig en instellingen.scherm).
 // ============================================================================

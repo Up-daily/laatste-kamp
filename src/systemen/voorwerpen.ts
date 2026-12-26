@@ -8,12 +8,12 @@ import { wapens, zeldzaamheden, type Wapen, type WapenNaam, type Zeldzaamheid } 
 
 /**
  * Alles wat de held kan vinden en op een kaart staat. Sinds 0.41.0 (deel B) ook de sniper, de demper, de hamer, de
- * rugtas, hardloopschoenen, bodyarmor (pantser) en de schep.
+ * rugtas, hardloopschoenen, bodyarmor (pantser) en de schep. Sinds 0.58.0 het houweel (steen hakken).
  */
-export type VoorwerpNaam = WapenNaam | 'lantaarn' | 'radio' | 'demper' | 'hamer' | 'rugtas' | 'schoenen' | 'pantser' | 'schep';
+export type VoorwerpNaam = WapenNaam | 'lantaarn' | 'radio' | 'demper' | 'hamer' | 'houweel' | 'rugtas' | 'schoenen' | 'pantser' | 'schep';
 
 /** Alle voorwerpen, in de volgorde van het verzamelmenu en het bord Uitrusting. */
-export const VOORWERP_NAMEN: readonly VoorwerpNaam[] = ['pistool', 'sniper', 'demper', 'mes', 'bijl', 'hamer', 'lantaarn', 'rugtas', 'schoenen', 'pantser', 'radio', 'schep'];
+export const VOORWERP_NAMEN: readonly VoorwerpNaam[] = ['pistool', 'sniper', 'demper', 'mes', 'bijl', 'hamer', 'houweel', 'lantaarn', 'rugtas', 'schoenen', 'pantser', 'radio', 'schep'];
 
 /** Eén voorwerp: wat het is en hoe zeldzaam (de kleur). */
 export interface Voorwerp {
@@ -115,6 +115,8 @@ export function eigenschappen(naam: VoorwerpNaam, z: Zeldzaamheid): Eigenschap[]
   if (naam === 'pantser') return [{ soort: 'leven', waarde: u.pantser[t] }];
   if (naam === 'rugtas') return [{ soort: 'plekken', waarde: u.rugtas[t] }];
   if (naam === 'hamer') return [{ soort: 'herstel', waarde: u.hamer[t] }];
+  // (Zoals bij de hakbijl: slagen per seconde.)
+  if (naam === 'houweel') return [{ soort: 'snelheid', waarde: Math.round(instellingen.steen.slagenPerSeconde * u.houweel[t] * 100) / 100 }];
   if (naam === 'radio' || naam === 'schep' || naam === 'demper') return [];
   const w = wapenVan(naam, z);
   const lijst: Eigenschap[] = [

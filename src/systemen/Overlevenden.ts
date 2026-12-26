@@ -60,7 +60,6 @@ import { nieuweTocht, Overslaan, restWeg, volgTocht, type Tocht } from './onderw
 import { palet } from '../stijl/palet';
 import { uiterlijk } from '../uiterlijk/uiterlijk';
 import { icoonTextuur } from '../uiterlijk/iconen';
-import { bundelPlaatje } from '../uiterlijk/vormen';
 import { scherm } from '../scherm';
 import type { Bos } from './Bos';
 import type { Tent, Tenten } from './Tenten';
@@ -216,6 +215,8 @@ export interface Overlevende {
   hamer: Zeldzaamheid | null;
   /** De schep van een bouwer (sinds 0.50.0, extra deel B): daarmee graaft hij grachten en tunnels (null: geen). */
   schep: Zeldzaamheid | null;
+  /** Het houweel van een steenhouwer (sinds 0.58.0; eerst hakte hij met een hakbijl; null: geen). */
+  houweel: Zeldzaamheid | null;
   /** Kogels die een bouwer (of 's avonds een bewaker, sinds 0.55.0) uit de wapenkamer naar een munitiekist brengt. */
   kistKogels: number;
   /**
@@ -263,8 +264,6 @@ export interface Overlevende {
   drager: Phaser.GameObjects.Container | null;
   dragerStammen: number;
   dragerBijl: Phaser.GameObjects.Image | null;
-  /** Sinds 0.42.0: het bundeltje op zijn rug (buit van een looter, lappen van een bouwer). */
-  dragerBundel: Phaser.GameObjects.Image | null;
   /**
    * Onderweg (sinds 0.23.0; sinds 0.55.0 in onderweg.ts, gemeten over zijn route): wordt de weg die hij nog moet lopen
    * korter, en wat slaat hij een poosje over omdat hij er niet kon komen (bomen, stammen, lichamen en gebouwen)?
@@ -525,8 +524,8 @@ export class Overlevenden {
       x, y, stand: 'wacht', tent, plek, honger: volleBalk(), wilEten: false, naar: 'tent', denk: Math.random() * 0.5, doel: { x, y }, beeld, hongerTeken,
       leven, max: leven, levenBalk, kogels: kogelsDragen, schietKlok: 0, taak: 'thuis', post: null, route: [], opMuur: false, doelZombie: null,
       buiten: 'zit', wachtDagen: 0, handmatig: false, toren: null, omMuur: null, routeKrap: false, loopVersie: -1, muurKlok: 0, muurDoel: { x: 0, y: 0 }, geenWeg: false,
-      naam: teksten.namen[this.naamTeller++ % teksten.namen.length], werkGebouw: null, gepland: undefined, verkent: null, geplandKant: undefined, bevel: false, geplandBevel: undefined, specialiteit: null, kanBevelen: commandeur, gloed: null, rustVanaf: 0, slaapt: false, bijl: false, pistool: false, radio: false, bijlZeld: 'gewoon', wapen: null, hamer: null, schep: null, kistKogels: 0, kogelKist: null, kleding: { rugtas: null, schoenen: null, pantser: null }, inToren: false, alarm: false, gewekt: false, moe: false,
-      werk: null, voor: null, herstel: null, bouwModus: 'beide', lootModus: 'zombies', stammen: 0, steen: 0, lappen: 0, buit: null, drager: null, dragerStammen: 0, dragerBijl: null, dragerBundel: null, tocht: nieuweTocht(), overslaan: new Overslaan(() => this.spelTijd),
+      naam: teksten.namen[this.naamTeller++ % teksten.namen.length], werkGebouw: null, gepland: undefined, verkent: null, geplandKant: undefined, bevel: false, geplandBevel: undefined, specialiteit: null, kanBevelen: commandeur, gloed: null, rustVanaf: 0, slaapt: false, bijl: false, pistool: false, radio: false, bijlZeld: 'gewoon', wapen: null, hamer: null, schep: null, houweel: null, kistKogels: 0, kogelKist: null, kleding: { rugtas: null, schoenen: null, pantser: null }, inToren: false, alarm: false, gewekt: false, moe: false,
+      werk: null, voor: null, herstel: null, bouwModus: 'beide', lootModus: 'zombies', stammen: 0, steen: 0, lappen: 0, buit: null, drager: null, dragerStammen: 0, dragerBijl: null, tocht: nieuweTocht(), overslaan: new Overslaan(() => this.spelTijd),
       voortgang: nieuweVoortgang(x, y), vlucht: null, zit: null, inKeuken: false,
     };
   }
@@ -1469,10 +1468,14 @@ export class Overlevenden {
     o.werk = null;
     o.voor = null;
     const baan = this.baan(o);
-    // (Een steenhouwer, sinds 0.49.0, hakt ook met een bijl.)
-    if (o.bijl && baan !== 'houthakker' && baan !== 'steenhouwer') {
+    if (o.bijl && baan !== 'houthakker') {
       o.bijl = false;
       this.bijlTerug(o);
+    }
+    // Sinds 0.58.0: het houweel van een steenhouwer (eerst had hij een hakbijl).
+    if (o.houweel && baan !== 'steenhouwer') {
+      this.geefTerug({ naam: 'houweel', zeld: o.houweel }, o);
+      o.houweel = null;
     }
     if (o.pistool && baan !== 'bewaker') this.geefWapenTerug(o);
     // Sinds 0.41.0: de hamer van een bouwer.
@@ -2113,7 +2116,7 @@ export class Overlevenden {
         kogels: o.kogels, werk: plekVan(o.werkGebouw), gepland: o.gepland === undefined ? -2 : plekVan(o.gepland),
         bijl: o.bijl, pistool: o.pistool, stammen: o.stammen, lappen: o.lappen, steen: o.steen, radio: o.radio || undefined,
         // Sinds 0.41.0: de kleur van zijn gereedschap en wapen, zijn hamer en zijn kleding.
-        uit: { bijl: o.bijlZeld, wapen: o.wapen ? { naam: o.wapen.naam, zeld: o.wapen.zeld } : undefined, hamer: o.hamer ?? undefined, schep: o.schep ?? undefined, rugtas: o.kleding.rugtas ?? undefined, schoenen: o.kleding.schoenen ?? undefined, pantser: o.kleding.pantser ?? undefined },
+        uit: { bijl: o.bijlZeld, wapen: o.wapen ? { naam: o.wapen.naam, zeld: o.wapen.zeld } : undefined, hamer: o.hamer ?? undefined, schep: o.schep ?? undefined, houweel: o.houweel ?? undefined, rugtas: o.kleding.rugtas ?? undefined, schoenen: o.kleding.schoenen ?? undefined, pantser: o.kleding.pantser ?? undefined },
         gewekt: o.gewekt || undefined, moe: o.moe || undefined, kistKogels: o.kistKogels > 0 ? o.kistKogels : undefined,
         // Sinds 0.43.0: zijn keuzes als bouwer en als looter.
         bouwModus: o.bouwModus, lootModus: o.lootModus,
@@ -2184,9 +2187,15 @@ export class Overlevenden {
           o.wapen = o.pistool ? (w && (w.naam === 'pistool' || w.naam === 'sniper') ? w : { naam: 'pistool', zeld: 'gewoon' }) : null;
           o.hamer = u.hamer ? kleur(u.hamer) : null;
           o.schep = u.schep ? kleur(u.schep) : null;
+          o.houweel = u.houweel ? kleur(u.houweel) : null;
           for (const k of KLEDING) o.kleding[k] = u[k] ? kleur(u[k]) : null;
           o.max = this.maxVan(o);
         } else if (o.pistool) o.wapen = { naam: 'pistool', zeld: 'gewoon' };
+        // Een spel van voor 0.58.0: de hakbijl van een steenhouwer wordt een houweel van dezelfde kleur.
+        if (o.bijl && o.werkGebouw?.soort === 'steengroeve') {
+          o.houweel = o.bijlZeld;
+          o.bijl = false;
+        }
         o.gewekt = s.gewekt === true;
         o.moe = s.moe === true;
         // Sinds 0.51.0 (ontbreekt in oudere spellen: niets).
@@ -2235,6 +2244,7 @@ export class Overlevenden {
     // Sinds 0.41.0: zijn hamer en kleding ook (niet bij game over).
     if (spullenTerug && o.hamer) this.geefTerug({ naam: 'hamer', zeld: o.hamer }, o);
     if (spullenTerug && o.schep) this.geefTerug({ naam: 'schep', zeld: o.schep }, o);
+    if (spullenTerug && o.houweel) this.geefTerug({ naam: 'houweel', zeld: o.houweel }, o);
     // (Sinds 0.51.0: kogels die hij naar een munitiekist bracht.)
     if (spullenTerug && o.kistKogels > 0) this.kistKogelsTerug(o.kistKogels, o);
     o.kistKogels = 0;
@@ -2249,6 +2259,7 @@ export class Overlevenden {
     o.radio = false;
     o.hamer = null;
     o.schep = null;
+    o.houweel = null;
     o.wapen = null;
     o.leven = 0; // zombies die op hem afgingen, laten hem los
     this.haalGloedWeg(o);
@@ -2359,9 +2370,6 @@ export class Overlevenden {
         else if (o.stand === 'thuis') this.taken.stap(o, dt * tempo);
       }
       if (o.stammen !== o.dragerStammen) this.zetRug(o);
-      // Het bundeltje (sinds 0.42.0): alleen als het verandert.
-      const bundel = o.lappen > 0 || (!!o.buit && o.buit.eten + o.buit.lappen + o.buit.schroot > 0);
-      if (bundel !== (o.dragerBundel?.visible ?? false)) this.zetBundel(o, bundel);
       if (o.drager) o.drager.setRotation(o.beeld.rotation);
       // Beslissen: een paar keer per seconde, buiten beeld minder vaak.
       o.denk -= dt;
@@ -2561,7 +2569,7 @@ export class Overlevenden {
     o.schietKlok = 1 / s.perSeconde;
     o.beeld.setRotation(Math.atan2(z.y - o.y, z.x - o.x));
     const baan = this.baan(o);
-    const bijl = o.bijl && (baan === 'houthakker' || baan === 'steenhouwer');
+    const bijl = (o.bijl && baan === 'houthakker') || (o.houweel !== null && baan === 'steenhouwer');
     this.slaan(o, z, (bijl ? s.bijlSchade : s.mesSchade) * this.schadeFactor(o), bijl);
   }
 
@@ -2839,7 +2847,7 @@ export class Overlevenden {
     const d = this.drager(o);
     const zichtbaar = Math.min(3, o.stammen);
     // (De bijl blijft het laatste kind; de stammen staan ervoor.)
-    const isStam = (x: Phaser.GameObjects.GameObject) => x !== o.dragerBijl && x !== o.dragerBundel;
+    const isStam = (x: Phaser.GameObjects.GameObject) => x !== o.dragerBijl;
     let stammen = d.list.filter(isStam) as Phaser.GameObjects.Image[];
     while (stammen.length < zichtbaar) {
       const i = stammen.length;
@@ -2851,31 +2859,22 @@ export class Overlevenden {
     d.setVisible(o.beeld.visible);
   }
 
-  /** Het bundeltje op zijn rug tonen of verbergen (sinds 0.42.0). */
-  private zetBundel(o: Overlevende, zien: boolean): void {
-    const d = this.drager(o);
-    if (!o.dragerBundel) {
-      o.dragerBundel = this.scene.add.image(-3, 8, bundelPlaatje(this.scene)).setScale(0.27);
-      d.add(o.dragerBundel);
-    }
-    o.dragerBundel.setVisible(zien);
-    d.setVisible(o.beeld.visible);
-  }
-
   private drager(o: Overlevende): Phaser.GameObjects.Container {
     if (!o.drager) o.drager = this.scene.add.container(o.x, o.y).setDepth(this.diepte + 0.5);
     return o.drager;
   }
 
-  /** Een houthakker slaat met zijn bijl (sinds 0.23.0): een korte zwaai langs zijn voorkant, zoals de held. */
+  /** Een houthakker slaat met zijn bijl (sinds 0.23.0), een steenhouwer met zijn houweel: een korte zwaai, zoals de held. */
   zwaai(o: Overlevende): void {
     if (!o.beeld.visible) return;
     const d = this.drager(o);
+    const icoon = o.houweel ? 'houweel' : 'hakbijl';
     if (!o.dragerBijl) {
-      o.dragerBijl = this.scene.add.image(0, 0, icoonTextuur(this.scene, 'hakbijl', 40 * scherm.scherpte)).setDisplaySize(20, 20).setOrigin(0.2, 0.8);
+      o.dragerBijl = this.scene.add.image(0, 0, '__DEFAULT').setOrigin(0.2, 0.8);
       d.add(o.dragerBijl);
     }
     const bijl = o.dragerBijl;
+    bijl.setTexture(icoonTextuur(this.scene, icoon, 40 * scherm.scherpte)).setDisplaySize(20, 20);
     this.scene.tweens.killTweensOf(bijl);
     bijl.setVisible(true).setPosition(8, 0).setRotation(-1.2);
     this.scene.tweens.add({ targets: bijl, rotation: 1.1, duration: 260, ease: 'Cubic.easeIn', onComplete: () => bijl.setVisible(false) });

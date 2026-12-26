@@ -35,11 +35,12 @@ import { Tutorial, type TutorialDoel, type TutorialKijk } from '../systemen/tuto
 import { wapens, zeldzaamheden, type WapenNaam, type Zeldzaamheid } from '../config/wapens';
 import { RADIO_ZELD, trede, VOORWERP_NAMEN, type Voorwerp } from '../systemen/voorwerpen';
 import { Kist } from '../systemen/Kist';
+import { OPSLAG_SOORTEN, schrootIn, schrootPlek, inBak, type OpslagSoort } from '../systemen/opslagInhoud';
 import { haalVoorwerpen, heeftVoorwerp, legInVoorraad, neemPrecies, neemSlechtste, rolVondsten, rugtasPlekken, stopInLichaam, tel, vakVan, vraagKeuze, type Bak, type Kleding, type Vak, type VoorraadPlek } from '../systemen/uitrusting';
 import { gezien, type Kijker, type Licht } from '../systemen/uitkijk';
 import { verzameling } from '../systemen/verzameling';
 import { leesZeld } from '../systemen/Lichamen';
-import { Bouwwerken, stofVan, type Bouwwerk } from '../systemen/Bouwwerken';
+import { Bouwwerken, type Bouwwerk } from '../systemen/Bouwwerken';
 import { Tenten, type Tent } from '../systemen/Tenten';
 import { Overlevenden, type Overlevende } from '../systemen/Overlevenden';
 import { Handelaar } from '../systemen/Handelaar';
@@ -139,6 +140,10 @@ export const BAAS_KOMT = 'baas-komt';
 export const NIEUWE_ZOMBIEKAART = 'nieuwe-zombiekaart';
 /** Sinds 0.43.0: de held wil herstellen, maar heeft geen hamer (x, y). */
 export const HAMER_NODIG = 'hamer-nodig';
+/** Sinds 0.58.0: de held staat stil bij een rots, maar heeft geen houweel (x, y). */
+export const HOUWEEL_NODIG = 'houweel-nodig';
+/** Sinds 0.58.0: de held wil iets in de opslag leggen, maar daar past niets meer van bij (de soort, x, y). */
+export const OPSLAG_VOL = 'opslag-vol';
 /** Het is 18:00 (sinds 0.44.0, deel E): de dagwerkers stoppen, iedereen eet en gaat rond het vuur zitten. */
 export const AVOND_BEGONNEN = 'avond-begonnen';
 /** Zombies sloegen een gebouw kapot (sinds 0.54.0, deel A): de soort (zoals op het bouwbord). */
@@ -259,6 +264,7 @@ export class SpelScene extends Phaser.Scene {
   private bankKlok = 0;
   private bankVorig = Number.NaN;
   private houtsnippers!: Snippers;
+  private steensplinters!: Snippers;
   /** Bouwwerken en bouwtekeningen (K9 en K10). */
   bouw!: Bouwwerken;
   /** De overlevenden (B7). */
@@ -293,14 +299,18 @@ export class SpelScene extends Phaser.Scene {
   private legKlok = 0;
   /** Stam in het kampvuur gooien (sinds 0.20.0): eigen klokje, los van het neerleggen bij bouwwerken. */
   private vuurLegKlok = 0;
-  /** Stond hij vorige stap al bij de opslag? En legt hij er nu hout in (besloten bij aankomst)? */
-  private bijOpslag = false;
+  /**
+   * De opslag (sinds 0.58.0): wat de held er zelf uit haalde (dat gaat er niet meteen weer in), hoe lang hij al bij elke
+   * opslag weg is, en van welke soorten hij deze keer al hoorde dat er niets meer bij past.
+   */
+  private readonly zelfGepakt = new Set<OpslagSoort>();
+  private wegBijOpslag = 0;
+  private readonly volGemeld = new Set<OpslagSoort>();
+  /** Wanneer de held voor het laatst hoorde dat hij een houweel nodig heeft. */
+  private houweelHint = -Infinity;
   /** Wie een poort kan laten opengaan (sinds 0.26.4): de held en de overlevenden. Eén keer gemaakt, elk beeld gevuld. */
   private readonly poortMensen: (readonly { x: number; y: number; opMuur?: boolean }[])[] = [GEEN_MENSEN, GEEN_MENSEN];
   private heldLijst: readonly { x: number; y: number; opMuur?: boolean }[] = GEEN_MENSEN;
-  private legtInOpslag = false;
-  /** Net hout in de opslag gelegd: pas weer oppakken als de held eerst wegloopt (sinds 0.12.1). */
-  private netGelegd = false;
   /** Over zoveel seconden kreunt er weer een zombie (geluid, 's nachts). */
   private kreunKlok = 2;
   /** Bukt hij voor looten of voor oppakken? */
@@ -449,6 +459,7 @@ export class SpelScene extends Phaser.Scene {
     this.kogels = new Kogels(this, DIEPTE.kogels);
     this.snippers = new Snippers(this, (n) => uiterlijk.snipper(this, n), instellingen.raakgevoel.maxSnippers, DIEPTE.snippers);
     this.houtsnippers = new Snippers(this, (n) => uiterlijk.houtsnipper(this, n), instellingen.raakgevoel.maxSnippers / 4, DIEPTE.houtsnippers);
+    this.steensplinters = new Snippers(this, (n) => uiterlijk.steensplinter(this, n), instellingen.raakgevoel.maxSnippers / 8, DIEPTE.houtsnippers);
     this.munten = new Munten(this, DIEPTE.munten);
     this.lichamen = new Lichamen(this, DIEPTE.lichamen);
     this.bouw = new Bouwwerken(this, DIEPTE.bouw, this.bos, this.kamp, this.vuur, (x, y, n) => this.stammen.strooi(x, y, n));
@@ -538,7 +549,8 @@ export class SpelScene extends Phaser.Scene {
           }
         }
         // De rotsen (sinds 0.28.0): ook daar lopen zombies omheen. Eerst liepen ze er recht op af; de rots duwde ze
-        // opzij, soms tegen een muur aan, en dan gingen ze die muur slaan. De rotsen liggen vast (geen kenmerk nodig).
+        // opzij, soms tegen een muur aan, en dan gingen ze die muur slaan. (Sinds 0.58.0 kan een rots op raken: zie het
+        // kenmerk hieronder en rotsen.veranderd.)
         const rs = instellingen.steen.rotsStraal;
         for (const r of this.rotsen.lijst) {
           markeer(Math.floor(r.x / cel), Math.floor(r.y / cel)); // altijd het vakje onder het midden
@@ -555,7 +567,7 @@ export class SpelScene extends Phaser.Scene {
           }
         }
       },
-      kenmerk: () => kenmerkVan(lijsten()),
+      kenmerk: () => kenmerkVan(lijsten()) + this.rotsen.lijst.length * 13.7,
     });
     // Droge grachten (sinds 0.50.0, extra deel B): begaanbaar, maar duur (zombies klimmen er langzaam doorheen).
     const traagVoorRoute = { vakken: (cel: number, markeer: (vx: number, vy: number, kost: number) => void) => bouw.traagVakken(cel, markeer), kenmerk: () => bouw.graafKenmerk };
@@ -592,7 +604,8 @@ export class SpelScene extends Phaser.Scene {
     this.bouw.extraBezet = () => [...this.tenten.vlakken, this.proviand.draai];
     // Geen smal gat tussen gebouwen (sinds 0.26.4): de tenten, de proviand en de rotsen tellen ook mee.
     this.bouw.extraVast = () => [...this.tenten.lijst, ...this.proviand.vast];
-    const rotsRondjes = this.rotsen.lijst.map((r) => ({ x: r.x, y: r.y, r: instellingen.steen.rotsStraal }));
+    const rotsRondjesNu = () => this.rotsen.lijst.map((r) => ({ x: r.x, y: r.y, r: instellingen.steen.rotsStraal }));
+    let rotsRondjes = rotsRondjesNu();
     this.bouw.extraRondjes = () => rotsRondjes;
     // Op de muur lopen (sinds 0.16.0). Eigen gebouwen bepalen de kant van een trap bij een open muur.
     this.muurloop = new Muurloop(this, this.bouw, () => [
@@ -607,10 +620,18 @@ export class SpelScene extends Phaser.Scene {
     ], DIEPTE.bouw);
     this.muurloop.held = this.held;
     // Het looprooster van mensen (sinds 0.26.4): ook gebouwen, het vuur en de rotsen, zodat overlevenden er echt omheen lopen.
-    const loopRondjes = [{ x: this.vuur.x, y: this.vuur.y, r: instellingen.kampvuur.botsStraal }, ...rotsRondjes];
+    const vuurRondje = { x: this.vuur.x, y: this.vuur.y, r: instellingen.kampvuur.botsStraal };
+    let loopRondjes = [vuurRondje, ...rotsRondjes];
     // (Sinds 0.53.0 ook de vallen: mensen lopen eromheen. Niet in de routekaart van zombies: die lopen erin.)
     const mensDelenLijst = [...delenLijst, this.bouw.vallenVast];
     this.muurloop.rooster.vast = { delen: () => mensDelenLijst, rondjes: () => loopRondjes, kenmerk: () => kenmerkVan(mensDelenLijst) };
+    // Een rots is op (sinds 0.58.0): je kunt er lopen en bouwen, en de routes worden opnieuw uitgerekend.
+    this.rotsen.veranderd = () => {
+      rotsRondjes = rotsRondjesNu();
+      loopRondjes = [vuurRondje, ...rotsRondjes];
+      this.routesVeranderd();
+      this.muurloop.vormVeranderd();
+    };
     this.held.klim = this.muurloop;
     // Een brug af, kapot of weg (sinds 0.26.0): routes, binnenkant van een ommuring en het looprooster opnieuw.
     this.bouw.bruggenVeranderd = () => {
@@ -760,6 +781,8 @@ export class SpelScene extends Phaser.Scene {
       geefLappen: (aantal, bij) => this.geefLappenAanKamp(aantal, bij),
       geefMunten: (aantal) => (this.muntenTotaal += aantal),
       geefSchroot: (aantal) => (this.schroot += aantal),
+      // Sinds 0.58.0 past er van elke soort maar zoveel in een opslag: looters laten de rest liggen.
+      plekInOpslag: (soort) => this.plekInOpslagen(soort),
       nacht: () => this.nacht,
       // Sinds 0.41.0 (deel B): de voorraad voorwerpen (kist en wapenkamers); looters leggen hun vondsten erin.
       bakken: () => this.voorraadPlekken,
@@ -893,8 +916,10 @@ export class SpelScene extends Phaser.Scene {
   private speelStap(dt: number, echt: number): void {
     const wapen = this.held.wapen;
     const vuurwapen = this.held.vuurwapen;
-    // Zijn draagruimte (sinds 0.42.0): ervaring.dragen plekken, plus zijn rugtas.
-    this.held.plekken = this.ervaring.dragen + rugtasPlekken(this.held.uit.rugtas);
+    // Zijn draagruimte (sinds 0.42.0; sinds 0.58.0 zijn rug en zijn buit apart), allebei plus zijn rugtas.
+    const tas = rugtasPlekken(this.held.uit.rugtas);
+    this.held.plekken = this.ervaring.dragen + tas;
+    this.held.buitPlekken = instellingen.draagruimte.held + tas;
 
     // De held richt op de dichtstbijzijnde zombie binnen bereik, en schiet of slaat als hij klaar is.
     // Tijdens het looten schiet en slaat hij niet (sinds 0.18.0); looten stopt alleen als hij wegloopt.
@@ -906,7 +931,7 @@ export class SpelScene extends Phaser.Scene {
     const boom = doel ? null : this.kiesBoom();
     // Geen boom? Dan misschien een rots (steen, sinds 0.26.0).
     const rots = doel || boom ? null : this.kiesRots();
-    const actie = this.held.update(dt, doel ?? boom ?? rots, nood);
+    const actie = this.held.update(dt, doel ?? boom ?? rots, nood, rots !== null);
     // (Met de zeldzaamheid van zijn wapen, sinds 0.30.0.)
     const slag = nood ? this.held.wapenMet(nood) : wapen;
     if (actie === 'schiet') {
@@ -935,8 +960,8 @@ export class SpelScene extends Phaser.Scene {
     if (!this.werkVuurBij(dt)) this.werkHoutBij(dt);
     this.werkEtenBij(dt);
     this.werkWapenkamerBij();
+    this.werkOpslagBij(dt);
     this.werkUitkijkBij(dt);
-    this.werkLappenBij();
     this.werkRekruterenBij(dt);
     this.werkOverlevendenBij(dt);
     this.werkTutorialBij(echt);
@@ -955,7 +980,7 @@ export class SpelScene extends Phaser.Scene {
       tril(this.cameras.main, schermTrilSeconden * extra, schermTrilSterkte * extra);
     }
     // Valt de held neer (sinds 0.42.0), dan laat hij vallen wat hij droeg; het ligt er als hij weer opstaat.
-    if (uitkomst.heldDood && !this.over) this.laatVallen();
+    if (uitkomst.heldDood && !this.over) this.laatVallen(true);
 
     if (uitkomst.vuurGedoofd && !this.over) {
       this.over = true;
@@ -1029,19 +1054,29 @@ export class SpelScene extends Phaser.Scene {
     return this.bos.boomBij(h.x, h.y, instellingen.bos.hakBereik, zonderFakkel);
   }
 
-  /** Steen hakken (K20): zoals hakken, maar bij een rots (er is nog geen houweel, dus met de hakbijl). */
+  /**
+   * Steen hakken (K20): overdag, stil naast een rots. Sinds 0.58.0 met een houweel, wat hij ook in zijn hand heeft: heeft hij
+   * er een, dan pakt hij het vanzelf. Zonder houweel zegt het spel af en toe dat hij er een nodig heeft.
+   */
   private kiesRots(): Rots | null {
     const h = this.held;
-    if (!this.magWerken || h.gekozen !== 'bijl' || this.lootDoel || this.oppak || this.teOppakken) return null;
-    if (this.zombies.dichtstbij(h.x, h.y, instellingen.bos.zombieVoorrang)) return null;
-    return this.rotsen.bij(h.x, h.y, instellingen.steen.rotsBereik);
+    if (!this.magWerken || this.bouwt || this.lootDoel || this.oppak || this.teOppakken || besturing.x !== 0 || besturing.y !== 0) return null;
+    const rots = this.rotsen.bij(h.x, h.y, instellingen.steen.rotsBereik);
+    if (!rots || this.zombies.dichtstbij(h.x, h.y, instellingen.bos.zombieVoorrang)) return null;
+    if (h.uit.houweel) return rots;
+    const nu = this.time.now;
+    if (nu - this.houweelHint > instellingen.steen.houweelHintSeconden * 1000) {
+      this.houweelHint = nu;
+      this.events.emit(HOUWEEL_NODIG, h.x, h.y);
+    }
+    return null;
   }
 
   /** Eén slag op een rots: steensplinters, en na een paar slagen valt er een blok steen naast. */
   private hakRots(rots: Rots, van: { x: number; y: number } = this.held): boolean {
     const hoek = Math.atan2(rots.y - van.y, rots.x - van.x);
     const { snippersBlijvenSeconden, snippersVervaagSeconden } = instellingen.raakgevoel;
-    this.houtsnippers.strooi(rots.x - Math.cos(hoek) * 18, rots.y - Math.sin(hoek) * 18, hoek + Math.PI, {
+    this.steensplinters.strooi(rots.x - Math.cos(hoek) * 18, rots.y - Math.sin(hoek) * 18, hoek + Math.PI, {
       aantal: 3,
       blijven: snippersBlijvenSeconden,
       vervagen: snippersVervaagSeconden,
@@ -1176,6 +1211,15 @@ export class SpelScene extends Phaser.Scene {
     this.bewaarNu();
   }
 
+  /** Testmenu (sinds 0.58.0): het houweel van de held wisselen, zoals de hamer. */
+  wisselHouweel(): void {
+    const nu = this.held.uit.houweel;
+    const i = nu ? zeldzaamheden.indexOf(nu) : -1;
+    this.held.uit.houweel = i + 1 < zeldzaamheden.length ? zeldzaamheden[i + 1] : null;
+    this.houweelGehad = true;
+    this.bewaarNu();
+  }
+
   /** Testmenu (sinds 0.43.0): de held naar de dichtstbijzijnde bessenstruik (vol of leeg). */
   naarStruik(): void {
     let beste: Punt | null = null;
@@ -1204,18 +1248,16 @@ export class SpelScene extends Phaser.Scene {
   /**
    * Hout dragen en neerleggen, overdag:
    * 1. Draagt de held hout en staat hij bij een bouwtekening die nog hout nodig heeft: hij legt het er vanzelf neer.
-   * 2. Komt hij met hout bij de opslag (af), dan legt hij het erin. Behalve als hij op weg is naar een bouwtekening
-   *    die nog hout nodig heeft (hij loopt die kant op): dan loopt hij door. Staat hij stil bij de opslag en kan hij
-   *    nog dragen, dan haalt hij er hout uit (balkje, net als stammen oppakken).
-   * 3. Staat hij stil bij een stam en kan hij nog dragen, dan pakt hij die op (balkje). Is hij een boom aan het
-   *    omhakken, dan hakt hij die eerst om; looten gaat ook voor.
+   * 2. Staat hij stil bij een stam en kan hij nog dragen, dan pakt hij die op (balkje), en meteen ook de stammen die er
+   *    vlak bij liggen, zoveel als hij kan dragen (sinds 0.58.0). Is hij een boom aan het omhakken, dan hakt hij die
+   *    eerst om; looten gaat ook voor.
+   * (De opslag staat sinds 0.58.0 apart: zie werkOpslagBij.)
    */
   private werkHoutBij(dt: number): void {
     const h = this.held;
     this.repareert = false;
     if (!this.magBouwen || this.bouwt) {
       this.stopOppakken();
-      this.bijOpslag = false;
       this.legKlok = 0;
       return;
     }
@@ -1228,14 +1270,12 @@ export class SpelScene extends Phaser.Scene {
       return;
     }
     const stil = besturing.x === 0 && besturing.y === 0;
-    // Stammen en blokken steen samen (sinds 0.26.0).
-    const kanDragen = h.bezet < h.plekken;
     // 's Nachts bouwt en herstelt hij alleen als hij stilstaat (sinds 0.40.0): dan valt hij niet aan, en loopt hij
     // weg, dan stopt het meteen. Overdag legt hij het neer als hij langsloopt (zoals eerst).
     const magLeggen = this.fase === 'dag' || stil;
 
     // 0. Lappen naar een tent-tekening (B6): de held legt ze er vanzelf bij, één voor één.
-    const tent = magLeggen && h.lappenBijJe > 0 ? this.bouw.nodigBij(h, legBereik, 'lappen') : null;
+    const tent = magLeggen && h.lappen > 0 ? this.bouw.nodigBij(h, legBereik, 'lappen') : null;
     if (tent) {
       this.repareert = stil;
       this.stopOppakken();
@@ -1278,62 +1318,135 @@ export class SpelScene extends Phaser.Scene {
     // hamer geeft. Eerst wat hij draagt (overdag ook als hij doorloopt); draagt hij niets dat past en staat hij stil, dan
     // uit de opslag. Is daar niets, dan een rode "-0" en er herstelt niets. Sinds 0.40.0 ook 's nachts (stilstaand).
     if (this.werkHerstellenBij(dt, magLeggen, stil)) return;
-
-    // 2. De opslag.
-    // (Sinds 0.12.1 kunnen er meer opslagplaatsen zijn: de dichtstbijzijnde telt.)
-    const opslag = this.bouw.opslagBij(h, legBereik);
-    const bijOpslag = !!opslag;
-    if (bijOpslag && !this.bijOpslag) {
-      this.legtInOpslag = h.last > 0 && !this.opWegNaarTekening();
-      this.netGelegd = false;
-    }
-    this.bijOpslag = bijOpslag;
-    if (opslag && bijOpslag) {
-      // Steen eerst (sinds 0.26.0), dan hout; elk tot zijn deel van de opslag vol is.
-      const steenErin = h.steen > 0 && !this.bouw.steenVol(opslag);
-      if (this.legtInOpslag && (steenErin || (h.draagt > 0 && !this.bouw.opslagVol(opslag)))) {
-        this.stopOppakken();
-        if (this.leg(dt, legSeconden)) {
-          if (steenErin) {
-            h.steen--;
-            this.bouw.legSteenInOpslag(opslag, h);
-          } else {
-            h.draagt--;
-            this.bouw.legInOpslag(opslag, h);
-          }
-          this.netGelegd = true;
-        }
-        return;
-      }
-      this.legtInOpslag = false;
-      // Net hout neergelegd: niet meteen weer oppakken (sinds 0.12.1); eerst even weglopen.
-      // Steen pakt hij als er een stenen muur steen nodig heeft (om en om met hout), of als er geen hout ligt.
-      const heeftHout = opslag.inhoud >= instellingen.dragen.houtPerStam;
-      const heeftSteen = (opslag.steenVoorraad ?? 0) > 0;
-      const pakSteen = heeftSteen && (!heeftHout || (this.bouw.steenNodig && h.steen <= h.draagt));
-      if (stil && kanDragen && !this.netGelegd && (heeftHout || heeftSteen)) {
-        if (this.pakOp(dt, opslag, opslag.x, opslag.y)) {
-          if (pakSteen) h.steen += this.bouw.haalSteen(opslag, h, 1);
-          else if (this.bouw.haalUitOpslag(opslag, h)) h.draagt++;
-        }
-        return;
-      }
-    }
     this.legKlok = 0;
 
-    // 3. Een stam van de grond.
+    // 2. Een stam van de grond.
     const stam = this.teOppakken;
     if (!stam) {
       this.stopOppakken();
       return;
     }
-    if (this.pakOp(dt, stam, stam.x, stam.y)) {
-      this.bouw.vlieg(stam, h, () => {}, stam.steen);
+    if (this.pakOp(dt, stam, stam.x, stam.y)) this.neemStammen(stam);
+  }
+
+  /**
+   * Deze stam (of dit blok steen) oppakken, en meteen ook wat er van dezelfde soort vlak bij ligt, tot hij niet meer kan
+   * dragen (sinds 0.58.0: van het begin af 2 tegelijk; eerst moest hij voor elke stam opnieuw wachten).
+   */
+  private neemStammen(eerste: Stam): void {
+    const h = this.held;
+    const steen = !!eerste.steen;
+    const { samenBereik } = instellingen.dragen;
+    for (let stam: Stam | null = eerste; stam && h.bezet < h.plekken; stam = this.stammen.dichtstbij(eerste.x, eerste.y, samenBereik, steen)) {
+      this.bouw.vlieg(stam, h, () => {}, steen);
       this.stammen.pak(stam);
-      if (stam.steen) h.steen++;
+      if (steen) h.steen++;
       else h.draagt++;
-      this.eersteKeer('dragen');
     }
+    this.eersteKeer('dragen');
+  }
+
+  // ---------------------------------------------------------------- de opslag (sinds 0.58.0)
+
+  /** Zoveel heeft de held van deze soort bij zich. */
+  heeftBij(soort: OpslagSoort): number {
+    const h = this.held;
+    return soort === 'hout' ? h.draagt * instellingen.dragen.houtPerStam : soort === 'steen' ? h.steen : soort === 'lappen' ? h.lappen : h.schroot;
+  }
+
+  /** Zoveel ligt er van deze soort in deze opslag (schroot hoort bij het hele kamp: zijn deel ervan). */
+  inOpslag(b: Bouwwerk, soort: OpslagSoort): number {
+    if (soort !== 'schroot') return inBak(b, soort);
+    const opslagen = this.bouw.opslagen;
+    return schrootIn(this.schrootInOpslag, Math.max(0, opslagen.indexOf(b)), opslagen.length);
+  }
+
+  /** Zoveel past er nog van deze soort in alle opslagen samen (voor looters). Zonder opslag: geen grens. */
+  private plekInOpslagen(soort: 'lappen' | 'schroot'): number {
+    const n = this.bouw.opslagen.length;
+    if (n === 0) return Infinity;
+    if (soort === 'schroot') return schrootPlek(this.schrootInOpslag, n);
+    return Math.max(0, n * instellingen.opslag.max.lappen - this.bouw.lappenInOpslag);
+  }
+
+  /**
+   * Loopt de held langs een opslag, dan gaat alles wat hij draagt er in één keer in: hout, steen, lappen en schroot, elk tot
+   * zijn eigen maximum (de rest houdt hij). Dag en nacht, ook als hij doorloopt, zoals kogels bij de wapenkamer. Eruit
+   * halen doet de speler zelf (een tik op de opslag, zie pakUitOpslag). Drie dingen houdt hij bij zich: wat een tekening
+   * vlak bij hem nog nodig heeft, hout voor het vuur als hij daar staat, en wat hij er net zelf uit haalde.
+   */
+  private werkOpslagBij(dt: number): void {
+    const h = this.held;
+    if (this.over || !h.levend) return;
+    if (!this.bouw.opslagBij(h, instellingen.wapenkamer.bereik * 1.5 + 20)) {
+      this.volGemeld.clear();
+      this.wegBijOpslag += dt;
+      if (this.wegBijOpslag >= instellingen.opslag.houdSeconden) this.zelfGepakt.clear();
+      return;
+    }
+    this.wegBijOpslag = 0;
+    for (const soort of OPSLAG_SOORTEN) this.brengNaarOpslag(soort);
+  }
+
+  private brengNaarOpslag(soort: OpslagSoort): void {
+    const h = this.held;
+    const aantal = this.heeftBij(soort);
+    if (aantal <= 0 || this.zelfGepakt.has(soort)) return;
+    const { legBereik } = instellingen.bouwen;
+    const bij = this.bouw.opslagBij(h, legBereik);
+    if (!bij) return;
+    if (soort !== 'schroot' && this.bouw.nodigBij(h, legBereik, soort)) return;
+    if (soort === 'hout' && this.vuur.wilHout && Phaser.Math.Distance.Between(h.x, h.y, this.vuur.x, this.vuur.y) <= instellingen.kampvuur.legBereik) return;
+    let erin = 0;
+    let naar = bij;
+    if (soort === 'schroot') {
+      erin = Math.min(aantal, schrootPlek(this.schrootInOpslag, this.bouw.opslagen.length));
+      this.schrootInOpslag += erin;
+      h.schroot -= erin;
+      if (erin > 0) geluid.speel('houtLeggen', bij);
+    } else {
+      naar = this.bouw.opslagMetPlek(h, soort, legBereik) ?? bij;
+      erin = this.bouw.legSoort(naar, soort, aantal, h);
+      if (soort === 'hout') h.draagt -= erin / instellingen.dragen.houtPerStam;
+      else if (soort === 'steen') h.steen -= erin;
+      else h.lappen -= erin;
+    }
+    if (erin > 0) {
+      this.stopOppakken();
+      this.verbruikt(naar.x, naar.y, { stof: soort, aantal: erin, erin: true });
+    } else if (!this.volGemeld.has(soort)) {
+      this.volGemeld.add(soort);
+      this.events.emit(OPSLAG_VOL, soort, h.x, h.y);
+    }
+  }
+
+  /** Zoveel van deze soort zou de held nu uit deze opslag kunnen pakken (0: er ligt niets, of zijn handen zijn vol). */
+  kanPakken(b: Bouwwerk, soort: OpslagSoort): number {
+    return this.held.kanErbij(soort === 'hout' ? 'stam' : soort, this.inOpslag(b, soort));
+  }
+
+  /**
+   * De speler koos "Pak hout" (steen, lappen, schroot) op het bord van de opslag: zoveel als hij kan dragen. Alleen als de
+   * held erbij staat. Geeft hoeveel hij pakte. Het gaat er pas weer in als hij even weg is geweest.
+   */
+  pakUitOpslag(b: Bouwwerk, soort: OpslagSoort): number {
+    const h = this.held;
+    if (this.over || b.soort !== 'opslag' || !b.af || !this.heldBijGebouw(b)) return 0;
+    const n = this.kanPakken(b, soort);
+    if (n <= 0) return 0;
+    if (soort === 'schroot') {
+      this.schrootInOpslag -= n;
+      h.schroot += n;
+      geluid.speel('houtLeggen', b);
+    } else {
+      const eruit = this.bouw.pakSoort(b, soort, n, h);
+      if (soort === 'hout') h.draagt += eruit / instellingen.dragen.houtPerStam;
+      else if (soort === 'steen') h.steen += eruit;
+      else h.lappen += eruit;
+    }
+    this.zelfGepakt.add(soort);
+    this.wegBijOpslag = 0;
+    return n;
   }
 
   /**
@@ -1387,23 +1500,6 @@ export class SpelScene extends Phaser.Scene {
     this.houtBalk.beeld.setVisible(false);
   }
 
-  /** Loopt de held naar een bouwtekening die nog hout nodig heeft (die kant op, binnen opWegHoek)? */
-  private opWegNaarTekening(): boolean {
-    if (besturing.x === 0 && besturing.y === 0) return false;
-    const { opWegHoek, opWegAfstand } = instellingen.bouwen;
-    const h = this.held;
-    const loop = Math.atan2(besturing.y, besturing.x);
-    return this.bouw.lijst.some((b) => {
-      if (b.soort === 'tent') return false;
-      // (Sinds 0.33.0 kan ook een houten stuk dat af is nog steen nodig hebben: het wordt van steen.)
-      const steen = this.bouw.steenTekort(b);
-      if (b.af ? steen <= 0 : b.hout >= b.nodig && steen <= 0) return false;
-      if (Math.hypot(b.x - h.x, b.y - h.y) > opWegAfstand) return false;
-      const naar = Math.atan2(b.y - h.y, b.x - h.x);
-      return Math.abs(Phaser.Math.Angle.Wrap(naar - loop)) < Phaser.Math.DegToRad(opWegHoek);
-    });
-  }
-
   /**
    * De bouwstand aan: de camera zoomt uit en kijkt naar het kamp, de bouwgrens is te zien.
    * Sinds 0.40.0 ook 's nachts. Geeft false als het niet kan. De klok loopt gewoon door.
@@ -1453,7 +1549,7 @@ export class SpelScene extends Phaser.Scene {
     // Verdeeld over de opslagplaatsen die af zijn, tot ze vol zijn; is er geen, dan in de handen.
     let over = aantal;
     for (const opslag of this.bouw.opslagen) {
-      const erin = Math.min(over, instellingen.opslag.inhoud - opslag.inhoud);
+      const erin = Math.min(over, Math.max(0, instellingen.opslag.max.hout - opslag.inhoud));
       if (erin > 0) this.bouw.vulOpslag(opslag, erin);
       over -= erin;
     }
@@ -1607,7 +1703,7 @@ export class SpelScene extends Phaser.Scene {
     lichaam.eten -= eten;
     // Lappen (B5): sinds 0.42.0 zoveel als in zijn draagruimte past (5 op een plek).
     const lappen = this.held.kanErbij('lappen', lichaam.lappen);
-    this.held.krijgLappen(lappen);
+    this.held.lappen += lappen;
     lichaam.lappen -= lappen;
     const schroot = this.held.kanErbij('schroot', lichaam.schroot);
     this.held.schroot += schroot;
@@ -1622,9 +1718,15 @@ export class SpelScene extends Phaser.Scene {
     }
     // De zekere eerste lantaarn (sinds 0.30.0, K16): wit, in het eerste lichaam dat hij op dag lantaarn.zekerOpDag loot
     // (zat er al een lantaarn in, dan is dat zijn eerste).
-    if (eersteDoorzoeking && this.fase !== 'nacht' && !this.lantaarnGehad && this.nacht >= instellingen.lantaarn.zekerOpDag && !lichaam.lantaarn) lichaam.lantaarn = 'gewoon';
+    const zekereLantaarn = eersteDoorzoeking && this.fase !== 'nacht' && !this.lantaarnGehad && this.nacht >= instellingen.lantaarn.zekerOpDag;
+    if (zekereLantaarn && !lichaam.lantaarn) lichaam.lantaarn = 'gewoon';
     // De zekere eerste hamer (sinds 0.41.0): wit, in het eerste lichaam dat hij op dag vondsten.hamerOpDag loot.
     if (eersteDoorzoeking && this.fase !== 'nacht' && !this.hamerGehad && this.nacht >= instellingen.vondsten.hamerOpDag) lichaam.extra.push({ naam: 'hamer', zeld: 'gewoon' });
+    // Het zekere eerste houweel (sinds 0.58.0): wit, op dag vondsten.houweelOpDag. Niet in hetzelfde lichaam als de zekere
+    // lantaarn (twee kaarten na elkaar), en niet als er al een houweel in zit.
+    if (eersteDoorzoeking && !zekereLantaarn && this.fase !== 'nacht' && !this.houweelGehad && this.nacht >= instellingen.vondsten.houweelOpDag && !lichaam.extra.some((v) => v.naam === 'houweel')) {
+      lichaam.extra.push({ naam: 'houweel', zeld: 'gewoon' });
+    }
     // Alles wat erin zit, bewaart hij (sinds 0.41.0): aan, of naar de opslag (zie vondVoorwerp).
     for (const v of haalVoorwerpen(lichaam)) this.vondVoorwerp(v);
     if (Lichamen.leeg(lichaam)) this.lichamen.weg(lichaam);
@@ -1952,62 +2054,31 @@ export class SpelScene extends Phaser.Scene {
     } else this.geefLappenAanKamp(Math.floor(instellingen.lappen.perTent / 2), t);
   }
 
-  /** Testmenu (B5): lappen erbij, in de handen van de held (wat hij niet zelf draagt, neemt hij mee voor de opslag). */
+  /** Testmenu (B5): lappen erbij, in de handen van de held. */
   lappenErbij(aantal: number): void {
-    this.held.krijgLappen(aantal);
+    this.held.lappen += aantal;
   }
 
   /**
-   * Lappen voor het kamp (sinds 0.23.0): in de dichtstbijzijnde opslag; is er geen opslag, dan bij de held (zijn
-   * eigen tot lappen.dragen, de rest neemt hij mee).
+   * Lappen voor het kamp (sinds 0.23.0; van een looter, of terug van iets wat weg is): in de opslagen met plek, de
+   * dichtstbijzijnde eerst (sinds 0.58.0 past er hooguit opslag.max.lappen in een opslag). Zijn ze allemaal vol, dan toch
+   * in de dichtstbijzijnde: er gaat niets verloren. Is er geen opslag, dan bij de held.
    */
   geefLappenAanKamp(aantal: number, bij: { x: number; y: number }): void {
-    if (aantal <= 0) return;
+    let over = aantal;
+    while (over > 0) {
+      const b = this.bouw.opslagMetPlek(bij, 'lappen');
+      if (!b) break;
+      over -= this.bouw.legSoort(b, 'lappen', over, bij);
+    }
+    if (over <= 0) return;
     const opslag = this.bouw.dichtsteOpslag(bij);
-    if (opslag) {
-      opslag.lapVoorraad = (opslag.lapVoorraad ?? 0) + aantal;
-      this.bouw.toonInhoud(opslag);
+    if (!opslag) {
+      this.held.lappen += over;
       return;
     }
-    this.held.krijgLappen(aantal);
-  }
-
-  /**
-   * Lappen bij de opslag (sinds 0.23.0): loopt de held erlangs, dan legt hij de lappen die hij meeneemt erin, en vult
-   * hij zijn eigen lappen aan tot lappen.dragen (zoals eten bij de proviand). Lappen zijn licht: dat gaat meteen.
-   */
-  private werkLappenBij(): void {
-    const h = this.held;
-    if (this.over || !h.levend) return;
-    const opslag = this.bouw.opslagBij(h, instellingen.bouwen.legBereik);
-    if (!opslag) return;
-    // Sinds 0.42.0 (deel C): hij houdt alleen de lappen die tekeningen nog nodig hebben (hooguit lappen.dragen); de
-    // rest, en al zijn schroot, gaat erin. Ontbreken er lappen voor een tekening, dan pakt hij ze (als ze passen).
-    const nodig = Math.min(instellingen.lappen.dragen, this.lappenNodig);
-    const teVeel = Math.max(0, h.lappenBijJe - nodig);
-    if (teVeel > 0) {
-      const uitMee = Math.min(teVeel, h.lappenMee);
-      h.lappenMee -= uitMee;
-      h.lappen -= teVeel - uitMee;
-      opslag.lapVoorraad = (opslag.lapVoorraad ?? 0) + teVeel;
-      this.bouw.toonInhoud(opslag);
-    }
-    if (h.schroot > 0) {
-      this.schrootInOpslag += h.schroot;
-      h.schroot = 0;
-    }
-    const tekort = h.kanErbij('lappen', nodig - h.lappenBijJe);
-    if (tekort > 0 && (opslag.lapVoorraad ?? 0) > 0) h.lappen += this.bouw.neemLappenUitOpslag(tekort, h, opslag);
-  }
-
-  /** Zoveel lappen hebben de tekeningen samen nog nodig (sinds 0.42.0). Een tent is helemaal van lappen. */
-  private get lappenNodig(): number {
-    let n = 0;
-    for (const b of this.bouw.lijst) {
-      if (b.af) continue;
-      n += Math.max(0, stofVan(b.soort) === 'lappen' ? b.nodig - b.hout : b.lappenNodig - b.lappen);
-    }
-    return n;
+    opslag.lapVoorraad = (opslag.lapVoorraad ?? 0) + over;
+    this.bouw.toonInhoud(opslag);
   }
 
   /** Al het hout dat je hebt (0.11.0, voor de teller): in de opslag en op de rug van de held. */
@@ -2075,6 +2146,8 @@ export class SpelScene extends Phaser.Scene {
 
   /** Heeft de held de zekere eerste hamer al gevonden (sinds 0.41.0)? */
   hamerGehad = false;
+  /** Heeft de held het zekere eerste houweel al gevonden (sinds 0.58.0)? */
+  houweelGehad = false;
 
   /** De voorraad voorwerpen (sinds 0.41.0, deel B): eerst de wapenkamers (de grote versie), dan de kist bij de tent. */
   get voorraad(): { bak: Bak; max: number }[] {
@@ -2107,6 +2180,7 @@ export class SpelScene extends Phaser.Scene {
   vondVoorwerp(v: Voorwerp): void {
     const nieuw = verzameling.voegToe(v.naam, v.zeld);
     if (v.naam === 'hamer') this.hamerGehad = true;
+    if (v.naam === 'houweel') this.houweelGehad = true;
     if (v.naam === 'lantaarn') this.lantaarnGehad = true;
     if (v.naam === 'bijl') this.tweedeBijl ||= this.bijlGehad;
     const vak = vakVan(v.naam);
@@ -2330,19 +2404,25 @@ export class SpelScene extends Phaser.Scene {
   bijlGehad = false;
 
   /** De held geeft zijn hakbijl af aan een houthakkershut (sinds 0.21.0). Geeft false als hij er geen heeft. */
+  /** Het gereedschap van dit werk: een houweel in de steengroeve (sinds 0.58.0), anders een hakbijl. */
+  gereedschapVan(hut: Bouwwerk): 'bijl' | 'houweel' {
+    return hut.soort === 'steengroeve' ? 'houweel' : 'bijl';
+  }
+
   /**
-   * Welke werkplekken van een houthakkershut een hakbijl hebben (sinds 0.23.0: elke houthakker heeft zijn eigen bijl
-   * nodig). Eerst de werkers die er een dragen, daarna de bijlen die in de hut liggen (voor wie er nog geen heeft, en
-   * anders voor een lege werkplek).
+   * Welke werkplekken van een houthakkershut (of steengroeve) een hakbijl (of houweel) hebben (sinds 0.23.0: elke
+   * houthakker heeft zijn eigen bijl nodig). Eerst de werkers die er een dragen, daarna wat er in de hut ligt (voor wie er
+   * nog geen heeft, en anders voor een lege werkplek).
    */
   hutBijlen(hut: Bouwwerk): boolean[] {
+    const wat = this.gereedschapVan(hut);
     const werkers = this.overlevenden.bezetting(hut);
     const plekken: boolean[] = [];
     for (let i = 0; i < instellingen.taken.werkplekken; i++) {
       const o = werkers[i];
-      plekken.push(!!o && o.bijl && o.werkGebouw === hut);
+      plekken.push(!!o && (wat === 'bijl' ? o.bijl : o.houweel !== null) && o.werkGebouw === hut);
     }
-    let los = hut.bijlen ?? 0;
+    let los = tel(hut.voorwerpen, [wat]);
     for (let i = 0; i < plekken.length && los > 0; i++) {
       if (plekken[i]) continue;
       plekken[i] = true;
@@ -2370,8 +2450,16 @@ export class SpelScene extends Phaser.Scene {
   }
 
   geefBijlAan(hut: Bouwwerk): boolean {
-    // Alle werkplekken hebben al een bijl: hij houdt de zijne. (Sinds 0.49.0 ook aan de steengroeve.)
+    // Alle werkplekken hebben al een bijl: hij houdt de zijne. (De steengroeve krijgt sinds 0.58.0 zijn houweel.)
     if ((hut.soort !== 'houthakkershut' && hut.soort !== 'steengroeve') || this.hutBijlen(hut).every((b) => b)) return false;
+    if (this.gereedschapVan(hut) === 'houweel') {
+      const houweel = this.held.uit.houweel;
+      if (!houweel) return false;
+      this.held.uit.houweel = null;
+      hut.voorwerpen.push({ naam: 'houweel', zeld: houweel });
+      geluid.speel('houtLeggen', hut);
+      return true;
+    }
     const z = this.held.zeld.bijl;
     if (!this.held.verlies('bijl')) return false;
     // (Sinds 0.41.0 met zijn kleur.)
@@ -2539,7 +2627,7 @@ export class SpelScene extends Phaser.Scene {
       case 'boom':
         return this.bos.boomBij(h.x, h.y, 1400, zonderFakkel);
       case 'stam':
-        return this.stammen.dichtstbij(h.x, h.y, 1600, true) ?? this.bos.boomBij(h.x, h.y, 1400, zonderFakkel);
+        return this.stammen.dichtstbij(h.x, h.y, 1600, false) ?? this.bos.boomBij(h.x, h.y, 1400, zonderFakkel);
       case 'opslag':
         return this.bouw.lijst.find((b) => b.soort === 'opslag' && !b.af) ?? this.bouw.lijst.find((b) => b.soort === 'opslag') ?? null;
       case 'hut':
@@ -2658,22 +2746,23 @@ export class SpelScene extends Phaser.Scene {
   }
 
   /**
-   * Laten vallen (sinds 0.40.0): wat de held draagt (stammen en steen) legt hij neer waar hij staat. Later weer op te
-   * pakken zoals elke stam. Geeft false als hij niets draagt.
+   * Laten vallen (sinds 0.40.0): wat de held op zijn rug draagt (stammen en steen) legt hij neer waar hij staat. Later weer
+   * op te pakken zoals elke stam. Met `alles` (hij valt neer) ook zijn buit, als een bundeltje; met de knop niet (sinds
+   * 0.58.0: buit zit zijn stammen niet meer in de weg). Geeft false als hij niets draagt.
    */
-  laatVallen(): boolean {
+  laatVallen(alles = false): boolean {
     const h = this.held;
-    if (h.bezet <= 0 || this.over) return false;
+    const buit = alles ? h.etenMee + h.lappen + h.schroot : 0;
+    if ((h.bezet <= 0 && buit <= 0) || this.over) return false;
     if (h.draagt > 0) this.stammen.strooi(h.x, h.y, h.draagt);
     if (h.steen > 0) this.stammen.legSteen(h.x, h.y, h.steen);
     h.draagt = 0;
     h.steen = 0;
     // Sinds 0.42.0 (deel C): ook eten (wat hij meeneemt, niet zijn noodvoorraad), lappen en schroot, als een bundeltje.
-    if (h.etenMee + h.lappenBijJe + h.schroot > 0) {
-      this.lichamen.legBundel(h.x + 8, h.y + 6, { eten: h.etenMee, lappen: h.lappenBijJe, schroot: h.schroot });
+    if (buit > 0) {
+      this.lichamen.legBundel(h.x + 8, h.y + 6, { eten: h.etenMee, lappen: h.lappen, schroot: h.schroot });
       h.etenMee = 0;
       h.lappen = 0;
-      h.lappenMee = 0;
       h.schroot = 0;
     }
     this.netGevallen = { x: h.x, y: h.y };
@@ -3284,6 +3373,8 @@ export class SpelScene extends Phaser.Scene {
     this.tweedeBijl = false;
     this.lantaarnGehad = false;
     this.hamerGehad = false;
+    this.houweelGehad = false;
+    this.zelfGepakt.clear();
     this.held.kogels = instellingen.start.kogels;
     this.held.beginOpnieuw();
     // Game over: ervaringspunten en verbeteringen voorlopig terug naar nul (besluit 10: alleen kaarten blijven).
@@ -3479,13 +3570,14 @@ export class SpelScene extends Phaser.Scene {
       held: {
         x: Math.round(h.x), y: Math.round(h.y), leven: h.leven, kogels: h.kogels, spullen: [...h.spullen], gekozen: h.gekozen,
         draagt: h.draagt, eten: h.eten, etenMee: h.etenMee, kogelsMee: h.kogelsMee, bijlenMee: h.bijlenMee, pistolenMee: h.pistolenMee, radiosMee: h.radiosMee,
-        lappen: h.lappen, lappenMee: h.lappenMee, steen: h.steen, schroot: h.schroot || undefined,
+        lappen: h.lappen, steen: h.steen, schroot: h.schroot || undefined,
         zeld: { ...h.zeld }, lantaarn: h.lantaarn,
         // Sinds 0.41.0: zijn vuurwapen (pistool of sniper) en de andere vakjes.
         vuurwapen: h.vuurwapenNaam, uit: { ...h.uit },
       },
       kist: this.kist.bewaar(),
       hamerGehad: this.hamerGehad || undefined,
+      houweelGehad: this.houweelGehad || undefined,
       honger: { balk: this.heldHonger.balk, leeg: this.heldHonger.leeg },
       ervaring: { xp: this.ervaring.xp, punten: this.ervaring.punten, niveau: { ...this.ervaring.niveau } },
       bomen: this.bos.bewaar(),
@@ -3579,8 +3671,8 @@ export class SpelScene extends Phaser.Scene {
     h.bijlenMee = d.held.bijlenMee;
     h.pistolenMee = d.held.pistolenMee;
     h.radiosMee = d.held.radiosMee ?? 0;
-    h.lappen = d.held.lappen;
-    h.lappenMee = d.held.lappenMee;
+    // (Een spel van voor 0.58.0 had de lappen voor de opslag apart; nu is het één getal.)
+    h.lappen = d.held.lappen + (d.held.lappenMee ?? 0);
     h.schroot = typeof d.held.schroot === 'number' ? Math.max(0, d.held.schroot) : 0;
     h.steen = d.held.steen ?? 0;
     // Sinds 0.30.0: de zeldzaamheid van zijn spullen en zijn lantaarn (een ouder spel: alles gewoon, geen lantaarn).
@@ -3593,6 +3685,8 @@ export class SpelScene extends Phaser.Scene {
     this.kist.laad(d.kist);
     this.kist.zetBijTent(this.tenten.lijst[0].draai);
     this.hamerGehad = d.hamerGehad === true;
+    this.houweelGehad = d.houweelGehad === true;
+    this.zelfGepakt.clear();
     this.ervaring.xp = d.ervaring.xp;
     this.ervaring.punten = d.ervaring.punten;
     for (const soort of Object.keys(this.ervaring.niveau) as Verbetering[]) this.ervaring.niveau[soort] = Math.max(0, Math.floor(d.ervaring.niveau[soort] ?? 0));

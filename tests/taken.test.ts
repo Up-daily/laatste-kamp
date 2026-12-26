@@ -201,11 +201,11 @@ describe('taken', () => {
       s.lichamen.leg(post.x - 80 + i * 40, post.y + 110, 0, 'loper', 5, 1, 1);
       bereikbaar.push(s.lichamen.lijst.at(-1));
     }
-    const lappenVoor = s.held.lappenBijJe + s.bouw.lappenInOpslag;
+    const lappenVoor = s.held.lappen + s.bouw.lappenInOpslag;
     t.stap(60 * 60);
     // Alle bereikbare lichamen zijn doorzocht (hun lappen zijn in het kamp), en hij loopt niet meer met buit rond.
     for (const l of bereikbaar) expect(l.doorzocht).toBe(true);
-    expect(s.held.lappenBijJe + s.bouw.lappenInOpslag).toBeGreaterThanOrEqual(lappenVoor + bereikbaar.length);
+    expect(s.held.lappen + s.bouw.lappenInOpslag).toBeGreaterThanOrEqual(lappenVoor + bereikbaar.length);
     expect(o.buit === null || (o.buit.eten === 0 && o.buit.kogels === 0)).toBe(true);
     // Het lichaam in de werkplaats: hij slaat het (voor vandaag) over, of (sinds 0.24.1, nu hij om gebouwen heen
     // loopt) hij komt dicht genoeg bij om het van buitenaf te doorzoeken. Vastlopen doet hij in elk geval niet.

@@ -239,8 +239,8 @@ describe('verzamelmenu en kaarten (K15)', () => {
     expect(verzameling.heeft('pistool', 'gewoon')).toBe(true);
     expect(verzameling.aantal.gevonden).toBe(2);
     // (Sinds 0.31.0 met de radio, sinds 0.37.0 ook de 4 zombiesoorten; sinds 0.41.0 twaalf voorwerpen: tien in vijf
-    // kleuren, de radio en de schep alleen wit.)
-    expect(verzameling.aantal.totaal).toBe(56);
+    // kleuren, de radio en de schep alleen wit; sinds 0.58.0 ook het houweel in vijf kleuren.)
+    expect(verzameling.aantal.totaal).toBe(61);
     const t = await startSpel();
     const s = t.binnen;
     s.geefLantaarn();

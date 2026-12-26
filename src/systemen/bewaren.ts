@@ -123,8 +123,8 @@ export interface BewaardeOverlevende {
   steen?: number;
   /** Een wachter met een radio (sinds 0.31.0). */
   radio?: boolean;
-  /** Sinds 0.41.0: de kleur van zijn hakbijl, zijn vuurwapen, zijn hamer en zijn kleding. Sinds 0.50.0 ook zijn schep. */
-  uit?: { bijl?: string; wapen?: { naam: string; zeld: string }; hamer?: string; schep?: string; rugtas?: string; schoenen?: string; pantser?: string };
+  /** Sinds 0.41.0: de kleur van zijn hakbijl, zijn vuurwapen, zijn hamer en zijn kleding. Sinds 0.50.0 ook zijn schep, sinds 0.58.0 zijn houweel. */
+  uit?: { bijl?: string; wapen?: { naam: string; zeld: string }; hamer?: string; schep?: string; houweel?: string; rugtas?: string; schoenen?: string; pantser?: string };
   /** Kogels die een bouwer naar een munitiekist brengt (sinds 0.51.0). */
   kistKogels?: number;
   /** Gewekt door het alarm van de omroepmast (sinds 0.32.0): de dag erna werkt hij langzamer. */
@@ -207,6 +207,8 @@ export interface Opgeslagen {
   /** Sinds 0.41.0: de voorwerpen in de kist bij de tent, en of de zekere eerste hamer al gevonden is. */
   kist?: { naam: string; zeld: string }[];
   hamerGehad?: boolean;
+  /** Sinds 0.58.0: of het zekere eerste houweel al gevonden is. */
+  houweelGehad?: boolean;
   /** Eenmalige meldingen die al getoond zijn. */
   gedaan: string[];
   /** Sinds 0.45.0: de tutorial (aan of uit, en welke stappen al gedaan zijn). Een ouder spel heeft hem niet: uit. */
@@ -228,7 +230,8 @@ export interface Opgeslagen {
     /** Radio's die hij meeneemt voor de wapenkamer (sinds 0.31.0). */
     radiosMee?: number;
     lappen: number;
-    lappenMee: number;
+    /** (Alleen in een spel van voor 0.58.0: lappen die hij meenam voor de opslag.) */
+    lappenMee?: number;
     /** Sinds 0.42.0: schroot dat hij bij zich heeft. */
     schroot?: number;
     /** Blokken steen op zijn rug (sinds 0.26.0). */

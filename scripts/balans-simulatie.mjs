@@ -288,7 +288,7 @@ function speel(type) {
           doe();
         }
       }
-      st.hout = Math.min(st.hout, st.opslag ? I.opslag.inhoud : I.ervaring.dragen.basis);
+      st.hout = Math.min(st.hout, st.opslag ? I.opslag.max.hout : I.ervaring.dragen.basis);
     }
 
     log.push({

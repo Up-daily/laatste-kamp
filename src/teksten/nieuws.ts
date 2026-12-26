@@ -10,6 +10,19 @@ export interface Nieuws {
 
 export const nieuws: readonly Nieuws[] = [
   {
+    versie: '0.58.0',
+    nl: [
+      'Je pakt meteen 2 stammen tegelijk. Loop je langs de opslag, dan gaat alles wat je bij je hebt er vanzelf in. Iets eruit halen? Tik op de opslag en kies.',
+      'Steen hak je nu met een houweel. Die vind je bij zombies, en rond dag 3 krijg je er zeker een. Een rots raakt een keer op.',
+      'Bovenin zie je met een kleine plus wat je zelf bij je hebt.',
+    ],
+    en: [
+      'You now pick up 2 logs at once. Walk past the woodpile and everything you carry goes in by itself. Want to take something out? Tap the woodpile and choose.',
+      'Stone now needs a pickaxe. Zombies drop them, and around day 3 you are sure to get one. A rock runs out after a while.',
+      'At the top, a small plus shows what you have on you.',
+    ],
+  },
+  {
     versie: '0.57.0',
     nl: [
       'Je telefoon blijft veel koeler en je batterij gaat langer mee, vooral als je over de kaart loopt.',

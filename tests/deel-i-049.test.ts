@@ -488,7 +488,7 @@ describe('Deel I 0.49.0: de steengroeve', () => {
     hud.sluitBouwBord();
   });
 
-  it('de steenhouwer haalt een bijl, hakt steen uit de rotsen en brengt het naar de opslag', async () => {
+  it('de steenhouwer haalt een houweel (sinds 0.58.0), hakt steen uit de rotsen en brengt het naar de opslag', async () => {
     const t = await startSpel();
     const s = t.binnen;
     s.springNaarDag(3);
@@ -497,8 +497,8 @@ describe('Deel I 0.49.0: de steengroeve', () => {
     t.stap(2);
     const ov = s.overlevenden;
     const groeve = s.bouwSteengroeve();
-    // Een bijl in de groeve en een opslag vlak bij het vuur.
-    groeve.voorwerpen.push({ naam: 'bijl', zeld: 'gewoon' });
+    // Een houweel in de groeve en een opslag vlak bij het vuur.
+    groeve.voorwerpen.push({ naam: 'houweel', zeld: 'gewoon' });
     s.bouw.directBouwen = true;
     const plek = s.bouw.beginPlekGebouw('opslag', { x: s.vuur.x + 160, y: s.vuur.y - 160 });
     const opslag = s.bouw.plaatsGebouw('opslag', plek.gx, plek.gy, 0);
@@ -512,13 +512,14 @@ describe('Deel I 0.49.0: de steengroeve', () => {
       t.stap(60);
       if (o.werk?.soort === 'rotsHakken') hakt = true;
     }
-    expect(o.bijl).toBe(true);
+    expect(o.houweel).toBe('gewoon');
+    expect(o.bijl).toBe(false);
     expect(hakt).toBe(true);
     expect(opslag.steenVoorraad ?? 0).toBeGreaterThan(0);
-    // 's Nachts houdt hij zijn bijl (een steenhouwer hakt met een bijl), en hij vecht ermee.
+    // 's Nachts houdt hij zijn houweel, en hij vecht ermee.
     s.startNacht();
     t.stap(2);
-    expect(o.bijl).toBe(true);
+    expect(o.houweel).toBe('gewoon');
   });
 
   it('opslaan en laden: de steengroeve blijft, met wie er werkt', async () => {

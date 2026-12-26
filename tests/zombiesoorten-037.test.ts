@@ -282,7 +282,7 @@ describe('zombiesoorten in het spel (0.37.0)', () => {
     // Bewaard op het toestel (ook na game over en een nieuw spel).
     const opgeslagen = window.localStorage.getItem('laatste-kamp.verzameling') ?? '';
     expect(opgeslagen).toContain('zombie:renner');
-    expect(verzameling.aantal.totaal).toBe(56); // (sinds 0.41.0 twaalf voorwerpen)
+    expect(verzameling.aantal.totaal).toBe(61); // (sinds 0.41.0 twaalf voorwerpen, sinds 0.58.0 dertien)
   });
 
   it('testknop: overdag begint eerst de nacht, en de zombie is gemeld', async () => {

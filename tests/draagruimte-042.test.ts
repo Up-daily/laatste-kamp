@@ -1,6 +1,7 @@
-// Draagruimte (0.42.0, deel C): één gedeelde ruimte in plekken (1 stam, 1 steen, 2 blikjes, 5 lappen of 3 schroot op
-// een plek), de held 2 plekken en een looter 4 (een rugtas geeft er meer), afgeven bij de opslag en de proviand, wat
-// niet past blijft liggen, laten vallen als bundeltje, en opslaan.
+// Draagruimte (0.42.0, deel C): ruimte in plekken (1 stam, 1 steen, 2 blikjes, 5 lappen of 3 schroot op een plek). Sinds
+// 0.58.0 heeft de held twee ruimtes: 2 plekken op zijn rug (stammen en steen) en 4 voor buit (eten, lappen, schroot); een
+// looter heeft er 4 (een rugtas geeft er overal meer). Verder: afgeven bij de opslag en de proviand, wat niet past blijft
+// liggen, een bundeltje op de grond, en opslaan.
 import { describe, test, expect, beforeEach } from 'vitest';
 import { instellingen } from '../src/config/instellingen';
 import { verzameling } from '../src/systemen/verzameling';
@@ -19,6 +20,7 @@ function rustig(s: Ding): void {
   s.tweedeBijl = true;
   s.lantaarnGehad = true;
   s.hamerGehad = true;
+  s.houweelGehad = true;
 }
 
 function lichaamBijHeld(t: TestSpel, eten: number, lappen: number, schroot = 0): Ding {
@@ -46,24 +48,25 @@ describe('de regels (los van het spel)', () => {
 });
 
 describe('de held', () => {
-  test('2 plekken: wat niet past blijft in het lichaam; munten en kogels tellen niet; zijn eigen blikjes ook niet', async () => {
+  test('4 plekken voor buit: wat niet past blijft in het lichaam; munten en kogels tellen niet; zijn eigen blikjes ook niet', async () => {
     const t = await startSpel();
     const s = t.binnen;
     rustig(s);
     t.stap(1);
     expect(s.held.plekken).toBe(2);
+    expect(s.held.buitPlekken).toBe(4);
     s.held.eten = 0;
     const l = lichaamBijHeld(t, 6, 15, 9);
     l.kogels = 30;
     s.gelootDoor(l);
-    // Eerst zijn eigen 2 blikjes (op zak), dan 4 mee (2 plekken): vol. Lappen en schroot blijven liggen.
+    // Eerst zijn eigen 2 blikjes (op zak), dan 4 mee (2 plekken) en 10 lappen (2 plekken): vol. De rest blijft liggen.
     expect(s.held.eten).toBe(instellingen.eten.dragen);
     expect(s.held.etenMee).toBe(4);
-    expect(s.held.lappenBijJe).toBe(0);
+    expect(s.held.lappen).toBe(10);
     expect(s.held.schroot).toBe(0);
     expect(s.held.kogels).toBeGreaterThan(0);
     expect(s.lichamen.lijst).toContain(l);
-    expect(l.lappen).toBe(15);
+    expect(l.lappen).toBe(5);
     expect(l.schroot).toBe(9);
   });
 
@@ -74,18 +77,20 @@ describe('de held', () => {
     s.held.uit.rugtas = 'legendarisch';
     t.stap(1);
     expect(s.held.plekken).toBe(2 + instellingen.uitrusting.rugtas[4]);
+    expect(s.held.buitPlekken).toBe(4 + instellingen.uitrusting.rugtas[4]);
     s.held.eten = instellingen.eten.dragen;
     const l = lichaamBijHeld(t, 4, 15, 6);
     s.gelootDoor(l);
-    // 4 blikjes (2 plekken) + 15 lappen (3) + 6 schroot (2) = 7 van de 8 plekken: alles mee, het lichaam is weg.
+    // 4 blikjes (2 plekken) + 15 lappen (3) + 6 schroot (2) = 7 van de 10 plekken: alles mee, het lichaam is weg.
     expect(s.held.etenMee).toBe(4);
-    expect(s.held.lappenBijJe).toBe(15);
+    expect(s.held.lappen).toBe(15);
     expect(s.held.schroot).toBe(6);
-    expect(s.held.bezet).toBe(7);
+    expect(plekken(s.held.buitLast)).toBe(7);
+    expect(s.held.bezet).toBe(0);
     expect(s.lichamen.lijst).not.toContain(l);
   });
 
-  test('stammen nemen plekken in: met 2 stammen neemt hij geen buit meer mee', async () => {
+  test('rug en buit zijn apart (sinds 0.58.0): met 2 stammen neemt hij gewoon buit mee, en andersom', async () => {
     const t = await startSpel();
     const s = t.binnen;
     rustig(s);
@@ -94,11 +99,21 @@ describe('de held', () => {
     s.held.eten = instellingen.eten.dragen;
     const l = lichaamBijHeld(t, 2, 5, 3);
     s.gelootDoor(l);
-    expect(s.held.etenMee + s.held.lappenBijJe + s.held.schroot).toBe(0);
-    expect(s.lichamen.lijst).toContain(l);
+    expect(s.held.etenMee).toBe(2);
+    expect(s.held.lappen).toBe(5);
+    expect(s.held.schroot).toBe(3);
+    expect(s.held.draagt).toBe(2);
+    expect(s.lichamen.lijst).not.toContain(l);
+    // Vol buit: hij kan nog steeds 2 stammen dragen.
+    s.held.draagt = 0;
+    s.held.lappen = 20;
+    expect(s.held.kanErbij('stam', 9)).toBe(2);
+    expect(s.held.kanErbij('steen', 9)).toBe(2);
+    s.held.draagt = 1;
+    expect(s.held.kanErbij('steen', 9)).toBe(1);
   });
 
-  test('laten vallen werkt voor alles: stammen op de grond, de rest als bundeltje; later weer op te pakken', async () => {
+  test('laten vallen: de stammen op de grond, zijn buit houdt hij; valt hij zelf neer, dan ligt die er als bundeltje', async () => {
     const t = await startSpel();
     const s = t.binnen;
     rustig(s);
@@ -107,12 +122,19 @@ describe('de held', () => {
     s.held.draagt = 1;
     s.held.eten = instellingen.eten.dragen; // (zijn eigen blikjes op zak: die blijven bij hem)
     s.held.etenMee = 2;
-    s.held.krijgLappen(5);
+    s.held.lappen = 5;
     s.held.schroot = 3;
     const stammen = s.stammen.lijst.length;
     expect(s.laatVallen()).toBe(true);
     expect(s.held.bezet).toBe(0);
     expect(s.stammen.lijst.length).toBe(stammen + 1);
+    // De knop laat zijn buit met rust (sinds 0.58.0), en zonder stammen doet hij niets.
+    expect(s.lichamen.lijst.some((l: Ding) => l.bundel)).toBe(false);
+    expect(s.held.lappen).toBe(5);
+    expect(s.laatVallen()).toBe(false);
+    // Valt hij neer, dan laat hij alles vallen.
+    expect(s.laatVallen(true)).toBe(true);
+    expect(s.held.etenMee + s.held.lappen + s.held.schroot).toBe(0);
     const bundel = s.lichamen.lijst.find((l: Ding) => l.bundel);
     expect(bundel).toBeTruthy();
     expect(bundel.eten).toBe(2);
@@ -121,28 +143,28 @@ describe('de held', () => {
     // Oppakken gaat zoals looten (sneller): alles terug, het bundeltje is weg.
     s.gelootDoor(bundel);
     expect(s.held.etenMee).toBe(2);
-    expect(s.held.lappenBijJe).toBe(5);
+    expect(s.held.lappen).toBe(5);
     expect(s.held.schroot).toBe(3);
     expect(s.lichamen.lijst).not.toContain(bundel);
   });
 
-  test('bij de opslag legt hij lappen (die geen tekening nodig heeft) en schroot neer; de schroot-teller telt alles', async () => {
+  test('bij de opslag legt hij lappen en schroot neer; het spel telt schroot bij hem en in de opslag samen', async () => {
     const t = await startSpel();
     t.dag(2);
     const s = t.binnen;
     rustig(s);
     const opslag = s.bouw.testGebouw('opslag', { x: s.vuur.x + 200, y: s.vuur.y });
-    s.held.krijgLappen(5);
+    s.held.lappen = 5;
     s.held.schroot = 3;
     expect(s.schroot).toBe(3);
     const lappenVoor = s.bouw.lappenInOpslag;
     s.held.x = opslag.x;
     s.held.y = opslag.y + 30;
-    s.werkLappenBij();
+    s.werkOpslagBij(1 / 60);
     expect(s.held.schroot).toBe(0);
     expect(s.schrootInOpslag).toBe(3);
     expect(s.schroot).toBe(3);
-    expect(s.held.lappenBijJe).toBe(0);
+    expect(s.held.lappen).toBe(0);
     expect(s.bouw.lappenInOpslag).toBe(lappenVoor + 5);
     // Uitgeven gaat eerst uit de opslag.
     s.schroot = 1;
